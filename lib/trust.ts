@@ -111,11 +111,11 @@ export const isEngineCall = (ctx: {
   (!isForwarded(ctx) && (ctx.depth ?? 0) === 0 && ctx.origin === "engine" && ctx.principal?.kind === "person");
 
 /**
- * A person's own press: a person, and not a call that came through the MCP door. Under the setup grant (owner ruling 3 Nov) an outside agent's call runs as its person, but it is still the agent's act:
+ * A person's own press: a person, and not a call that came through the MCP door or from a terminal sign-in. Under the setup grant (owner ruling 3 Nov) an outside agent's call runs as its person, but it is still the agent's act:
  * it never writes what only a press may write, such as an automation's standing permission to send (docs/ask-the-person.md).
  */
 export const isPersonPress = (ctx: { principal?: PrincipalLike | undefined; origin?: string | undefined }): boolean =>
-  !!ctx.principal && ctx.principal.kind === "person" && ctx.origin !== "mcp";
+  !!ctx.principal && ctx.principal.kind === "person" && ctx.origin !== "mcp" && ctx.origin !== "terminal";
 
 /**
  * A person's own direct call with their session: the app or the API ("user"), or their own offline writes ("sync"), and never on someone's behalf. An allowlist, not a denylist: a call the

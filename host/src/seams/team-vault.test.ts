@@ -52,6 +52,7 @@ function rig(over: Partial<TeamVaultDeps> = {}) {
     sharedWithAgent: (a, i, f) => SHARED[`${a}:${i}`]?.(f) ?? false,
     askersOf: (a) => (a in ASKERS ? ASKERS[a]! : null),
     personMayUse: (p, i, f) => USES.has(`${p}:${i}`) || f.every((x) => USES.has(`${p}:${i}:${x}`)),
+    personMayHave: (p, i) => USES.has(`${p}:${i}`) || (p === "usr_dana" && i === "vit_mine"),
     deviceOwner: (d) => (d === "dev_dana_mac" ? "usr_dana" : null),
     refused: (r) => {
       refused.push({ handle: r.handle, reason: r.reason });
@@ -190,6 +191,7 @@ test("fifth look 2: the value is used only when the Vault returned the very item
       sharedWithAgent: (_a, i) => i === "vit_api_a",
       askersOf: () => ["usr_dana"],
       personMayUse: () => false,
+      personMayHave: () => false,
       deviceOwner: () => null,
       refused: (r) => {
         refused.push(String(r.itemId));
@@ -220,6 +222,7 @@ test("fifth look: a handle with no field on an item whose fields cannot be read 
       sharedWithAgent: () => true,
       askersOf: () => ["usr_dana"],
       personMayUse: () => true,
+      personMayHave: () => true,
       deviceOwner: () => null,
       refused: () => undefined,
     },
@@ -242,6 +245,7 @@ test("a computer's own Vault calls (vault.items.match, vault.use) are held to th
     sharedWithAgent: (a, i, f) => SHARED[`${a}:${i}`]?.(f) ?? false,
     askersOf: (a) => (a in ASKERS ? ASKERS[a]! : null),
     personMayUse: (p, i, f) => USES.has(`${p}:${i}`) || f.every((x) => USES.has(`${p}:${i}:${x}`)),
+    personMayHave: () => true,
     deviceOwner: () => null,
     refused: (r) => {
       refused.push(`${r.handle}:${r.reason}`);
@@ -294,4 +298,28 @@ test("a computer's own Vault calls (vault.items.match, vault.use) are held to th
     ).items.length,
     4,
   );
+});
+
+test("a command on a person's computer over the link gets a value only when that person may see it", async () => {
+  const who = { agentId: "agt_scout", asker: "usr_dana", where: "device" as const, device: "dev_laptop" };
+  const ask = async (may: boolean) => {
+    const g = gateTeamAgents(
+      { lookup: async (_h: string, _w: unknown) => ({ kind: "value" as const, itemId: "vit_stripe", value: "v-0123456789", spaceOnly: false, injectIntoDeployments: false }) },
+      {
+        team: true,
+        agentOf: () => ({ kind: "assistant", ownerId: "usr_dana" }),
+        resolve: () => ({ itemId: "vit_stripe", scope: "shared", fieldKeys: ["key"] }),
+        itemById: () => ({ itemId: "vit_stripe", scope: "shared", fieldKeys: ["key"] }),
+        sharedWithAgent: () => true,
+        askersOf: () => ["usr_dana"],
+        personMayUse: () => true,
+        personMayHave: () => may,
+        deviceOwner: () => null,
+        refused: () => undefined,
+      },
+    );
+    return g.lookup("#Stripe.key", who);
+  };
+  assert.deepEqual(await ask(false), { kind: "denied", reason: "person_cannot_see" });
+  assert.equal((await ask(true)).kind, "value");
 });

@@ -210,8 +210,9 @@ test("lessonText: the person's own note first; with none, the draft's words, but
     "Ask me first",
   );
   assert.equal(
-    lessonText({ how: "edit", now: "Revenue $51,900, up 8%." }, false),
-    'Write drafts the way I edited this one: "Revenue $51,900, up 8%."',
+    lessonText({ how: "edit", was: "Revenue $51,000, up 7%.", now: "Revenue $51,900, up 8%." }, false),
+    null,
+    "a corrected figure says nothing about how the person writes",
   );
   assert.equal(
     lessonText({ how: "refuse", was: "Send the invoice to Dana" }, false),
@@ -219,9 +220,9 @@ test("lessonText: the person's own note first; with none, the draft's words, but
     "a no without a reason means not now",
   );
   assert.equal(
-    lessonText({ how: "edit", now: "Revenue $51,900, up 8%." }, true),
-    null,
-    "a shared chat with no note of their own keeps nothing",
+    lessonText({ how: "edit", was: "Dear Sara,\nThe code is 4471.\nRegards", now: "Hi Sara,\nThe code is 9902.\nCheers" }, true),
+    'Open a message with "Hi". Sign off with "Cheers".',
+    "how they write, with no name and nothing the mail said",
   );
   assert.equal(
     lessonText({ how: "refuse", was: "Send it", note: "never to clients without me" }, true),
@@ -463,7 +464,7 @@ test("a correction outside the chat: an edit of a draft makes one lesson, the sa
     agentId: AGENT,
     how: "edit" as const,
     was: DRAFT,
-    now: "Revenue $51,900, up 8%. One invoice open.",
+    now: "Hi Sara,\nRevenue $51,900, up 8%. One invoice open.\nThanks",
     ref: "eml_1:v1",
   };
   const out = await recordCorrection(h.ctx, input);
@@ -486,7 +487,7 @@ test("a correction outside the chat: an edit of a draft makes one lesson, the sa
         agentId: AGENT,
         how: "edit",
         was: DRAFT,
-        now: "Revenue $52,000.",
+        now: DRAFT.replace("8%", "9%"),
         threadId: "thr_chan",
         ref: "x",
       })

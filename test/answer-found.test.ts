@@ -153,3 +153,19 @@ test("how much the search has yet to read holds no answer back; anything else be
   assert.deepEqual(gave("search.query", { hits, tookMs: 3, reading: 12, note: "Cedar pays 310k" }), ["*", "task:tsk_1aaaa"]);
   assert.deepEqual(gave("tasks.list", { tasks: [], reading: 12 }), ["*"], "only for the search");
 });
+
+test("the card of a person is the same for every colleague; the card of an agent, or with a field nobody has looked at, is not", () => {
+  const noah = { id: "usr_noah", kind: "person", name: "Noah", status: "active", roles: ["rol_member"], groups: ["grp_sales"], title: "Sales", createdAt: 5 };
+  const get = (principal: object, beside: object = {}): string[] => gave("access.principals.get", { principal, ...beside });
+  assert.deepEqual(get(noah), []);
+  assert.deepEqual(get({ ...noah, title: undefined }), []);
+  assert.deepEqual(get({ ...noah, note: "Cedar pays 310k" }), ["*"], "a new field");
+  assert.deepEqual(get(noah, { note: "Cedar pays 310k" }), ["*"], "words beside the card");
+  // whose agent it is and what it is called differ by who looks
+  assert.deepEqual(get({ ...noah, id: "agt_1aaaa", kind: "agent" }), ["agent:agt_1aaaa"]);
+  assert.deepEqual(get({ ...noah, id: "agt_9aaaa", kind: "agent" }), ["*"]);
+  assert.deepEqual(get({ ...noah, kind: "agent" }), ["*"]);
+  assert.deepEqual(get({ ...noah, id: "agt_9aaaa" }), ["*"]);
+  // a list of people can say who wrote on a closed goal
+  assert.deepEqual(gave("access.principals.list", { principals: [noah], total: 1 }), ["*"]);
+});

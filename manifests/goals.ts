@@ -322,7 +322,7 @@ export default defineManifest({
       },
     ),
     ev("goal.status_changed", "A goal changed status", {
-      p: { ...target, ...thr, from: status, to: status, reason: t.opt(t.str()) },
+      p: { ...target, ...thr, from: status, to: status, reason: t.opt(t.str()), quiet: t.opt(t.bool({ description: "Somebody paused it: its cards leave Needs you until it goes on" })) },
       subject: ["thread", "/threadId"],
       vis: "participants",
       label: "subject",

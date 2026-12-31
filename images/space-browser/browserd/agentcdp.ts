@@ -257,6 +257,11 @@ export function createAgentCdp(manager: ProfileManager, log: (m: string) => void
               return;
             }
             const msg = parsed as Record<string, unknown>;
+            // The id comes back in the browser's answer, outside this handler: only what can be written back goes to the browser.
+            if (msg["id"] !== undefined && typeof msg["id"] !== "number" && typeof msg["id"] !== "string") {
+              ws.close(1008);
+              return;
+            }
             if (ready.vaultBusy > 0) {
               const id = msg["id"];
               if (typeof id === "number" || typeof id === "string") {

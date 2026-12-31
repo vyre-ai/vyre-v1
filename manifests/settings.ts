@@ -24,6 +24,7 @@ const settingRow = t.obj({
   source: t.enm("default", "space", "person"),
   floorable: t.bool(),
   floor: t.opt(t.json()),
+  changedAt: t.opt(t.int({ description: "When the Space value was set (ms); given for privacy.hide_confidential, so a screen claims hiding only for what came after" })),
 });
 // a real key in the examples of the capabilities that take one (the generated examples read the schema's first example); event payloads stay as frozen
 const key = t.str({ examples: ["appearance.mode"] });
@@ -436,6 +437,7 @@ export default defineManifest({
     setting("appearance.skin", "person", "appearance", "Skin", t.str(), "classic"),
     setting("appearance.look", "person", "appearance", "Look", t.json(), {}),
     setting("reports.send", "person", "privacy", "Send problem reports to Vyre", t.bool(), true),
+    setting("privacy.hide_confidential", "space", "privacy", "Hide confidential info from AI", t.bool(), false, { floorable: true }),
     setting("kit.person_choice", "person", "appearance", "My Kit", t.nullable(id.kit), null),
     setting("kit.space_choice", "space", "spaces", "Space Kit", t.nullable(id.kit), null),
     setting(

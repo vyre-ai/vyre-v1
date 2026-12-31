@@ -30,7 +30,7 @@ R["number"] = (b) => {
 };
 R["line"] = (b, o) =>
   `<div class="l-cv" data-line="${E(b.id)}" data-a="zoom" data-id="${E(b.id)}"></div><ol class="l-notes">${(b.d.marks as [number, string][])
-    .map(([day, t], k) => `<li><button class="${o.mark === k + 1 ? "on" : ""}" data-a="mark" data-k="${k + 1}"><i>${k + 1}</i><span class="dim">Day ${day}</span><span>${E(t)}</span></button></li>`)
+    .map(([day, t], k) => `<li><button class="${o.mark === k + 1 ? "on" : ""}" data-a="mark" data-k="${k + 1}" aria-pressed="${o.mark === k + 1}"><i>${k + 1}</i><span class="dim">Day ${day}</span><span>${E(t)}</span></button></li>`)
     .join("")}</ol>`;
 
 export function drawLine(b: CBlock, W: number, mark: number, big: boolean): string {
@@ -118,7 +118,7 @@ R["cards"] = (b, o, ads) => {
   const list = ads.slice(0, b.d.n || 6);
   const cur = ads.find((a) => a.id === o.ad);
   return `<div class="cd ${lg ? "lg" : "sm"}" style="--n:${list.length}">${list
-    .map((a) => `<button class="ad ${E(a.st.toLowerCase())}${o.ad === a.id ? " on" : ""}" data-a="ad" data-k="${E(a.id)}">${adPic(a)}<b>${E(a.n)}</b>${lg ? `<span class="ad-h">${E(a.head)}</span>` : ""}<span class="ad-m"><em>$${a.cpl}</em><u>${E(a.st)}</u>${lg ? `<s>${a.leads} leads</s>` : ""}</span></button>`)
+    .map((a) => `<button class="ad ${E(a.st.toLowerCase())}${o.ad === a.id ? " on" : ""}" data-a="ad" data-k="${E(a.id)}" aria-pressed="${o.ad === a.id}">${adPic(a)}<b>${E(a.n)}</b>${lg ? `<span class="ad-h">${E(a.head)}</span>` : ""}<span class="ad-m"><em>$${a.cpl}</em><u>${E(a.st)}</u>${lg ? `<s>${a.leads} leads</s>` : ""}</span></button>`)
     .join("")}</div>${cur ? adCard(cur) : ""}`;
 };
 R["places"] = (b) => {

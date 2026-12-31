@@ -27,6 +27,7 @@ import { forgetPicks, picksOf } from "./handlers/control.ts";
 import {
   wasParked,
   bindEngine,
+  ensure,
   keepForRestart,
   mintEngineId,
   sqlLeases,
@@ -38,7 +39,7 @@ import type { Db } from "./projections.ts";
 import type { Handler } from "../../host/src/invoke.ts";
 import { bridgeConsumers } from "./handlers/bridge.ts";
 import { stopCardConsumers } from "./stop-cards.ts";
-import { gateResumeConsumers } from "./handlers/gate-resume.ts";
+import { gateResumeConsumers, wasSetAside } from "./handlers/gate-resume.ts";
 import { sweepWaits } from "./crew-waits.ts";
 import { sweepHandoffs } from "./handoffs.ts";
 import { recoverClaimed } from "./left-claims.ts";
@@ -75,6 +76,8 @@ import { chatOfHold, heldNote, queueHeldNote, REASON } from "./held-notes.ts";
 import { inQuotes } from "../../lib/in-quotes.ts";
 import { BRIDGE_PREFIX } from "./handlers/bridge.ts";
 import { repairOldMateRoles } from "./old-mate-roles.ts";
+import { keepWord, setWord, touchWord } from "./word.ts";
+import { rootAndTyped } from "./handlers/extra/threads.ts";
 
 // Every engine capability first makes sure the runtime exists on a daemon that wired the engine seam (the first call builds it; a daemon without the seam leaves it unbound).
 export const handlers: Record<string, Handler> = Object.fromEntries(
@@ -322,6 +325,7 @@ export const consumers = keptWhileStopping({
         "engine_unblock",
         "engine_typed_message",
         "engine_pressed_message",
+        "engine_word",
         "engine_step_turns",
         "engine_task_baton",
         "engine_reply_outbox",
@@ -678,7 +682,7 @@ export const consumers = keptWhileStopping({
         /* no parked turns yet */
       }
       // a parked turn's hold whose wait row the resume already removed: that turn continues by itself; a second wake here would start a turn the person's newest message did not open
-      if (wasParked(p.taskId)) return [];
+      if (wasParked(p.taskId) && !wasSetAside(p.taskId)) return [];
       // the note does not say which chat: the people who get it may not be in it
       const threadId = await chatOfHold((cap, i) => host.call(cap, i), p.holdId);
       if (!threadId?.startsWith("thr_")) return [];
@@ -986,6 +990,7 @@ const ENGINE_BY_THREAD = [
   "engine_unblock",
   "engine_typed_message",
   "engine_pressed_message",
+  "engine_word",
   "engine_step_turns",
   "engine_task_baton",
   "engine_reply_outbox",
@@ -1000,6 +1005,27 @@ export const hostCalls = {
   /** For the chat's clean-up of what a colleague picked for somebody else's own agent (modules/chat/handlers/others-picks.ts): what is kept here, and taking the named picks out. */
   "engine.picks_of": picksOf,
   "engine.forget_picks": forgetPicks,
+  /** What an agent makes in its turn and that starts it again later (a wait) carries whose word that turn is (word.ts). */
+  "engine.keep_word": (ctx: EngineCtx, i: { id: string }): Record<string, never> => {
+    ensure(ctx.db);
+    if (ctx.principal.kind === "agent" && ctx.thread !== undefined && ctx.turn?.row !== undefined)
+      keepWord(ctx.db, { id: i.id, threadId: ctx.thread }, { threadId: ctx.thread, agentId: ctx.principal.id, row: ctx.turn.row }, ctx.now());
+    return {};
+  },
+  /** The words of a goal or a task were saved: whose word the work it starts is (word.ts). */
+  "engine.set_word": (ctx: EngineCtx, i: { id: string; threadId?: string; made?: boolean; like?: string }): Record<string, never> => {
+    ensure(ctx.db);
+    setWord(ctx.db, ctx, i, ctx.now());
+    return {};
+  },
+  /** Something a later wake of these goals and tasks reads was changed: they stay a person's word only when that person changed it (word.ts). */
+  "engine.touch_word": (ctx: EngineCtx, i: { ids: string[] }): Record<string, never> => {
+    ensure(ctx.db);
+    touchWord(ctx.db, ctx, i.ids);
+    return {};
+  },
+  /** The words a running turn goes back to, for the check before a serious step: told to that person only (extra/threads.ts). */
+  "engine.words_of": rootAndTyped,
   "engine.erase_agent": eraseTables(
     [
       ["engine_thread_queue", "agent_id"],

@@ -1,6 +1,6 @@
 # notifications.kinds.list
 
-The notification kinds with level and place, for the settings page
+Notification kinds with level and place
 
 | | |
 |---|---|

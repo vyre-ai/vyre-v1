@@ -6,9 +6,8 @@
 .v2-room .rm-ring.on { opacity: 1; visibility: visible; transition: opacity 1.6s, --l1 1.6s, --l2 1.6s, --l3 1.6s; }
 .v2-room .rm-edge, .v2-room .rm-halo > .rm-turn { position: absolute; overflow: hidden; -webkit-mask: linear-gradient(var(--ink) 0 0) content-box, linear-gradient(var(--ink) 0 0); -webkit-mask-composite: xor; mask: linear-gradient(var(--ink) 0 0) content-box exclude, linear-gradient(var(--ink) 0 0); }
 .v2-room .rm-edge { inset: -1px; padding: 1.5px; border-radius: 29px; background: var(--line2); transition: background .4s; }
-/* While lit, the ring is the edge of the box: the box drops its own, and focus tints the line under the light. */
+/* While lit, the ring is the edge of the box: the box drops its own. */
 .v2-room .v-box:has(> .rm-ring.on), .v2-room .v-box:has(> .rm-ring.on):focus-within { box-shadow: var(--shadow); }
-.v2-room .v-box:focus-within .rm-edge { background: color-mix(in srgb, var(--c, var(--ink3)) 40%, var(--line2)); }
 .v2-room .rm-halo { position: absolute; z-index: -1; inset: -9px; filter: blur(13px); opacity: .34; }
 .v2-room .rm-halo > .rm-turn { inset: 0; padding: 9px; border-radius: 37px; }
 .v2-room .rm-edge > .rm-turn { display: contents; }

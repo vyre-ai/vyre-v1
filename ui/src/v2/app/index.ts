@@ -51,10 +51,11 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
   root.addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest("[data-act]") as HTMLElement | null;
     if (!b || !root.contains(b)) return;
-    if (b.dataset["act"] === "gscrim" && e.target !== b) return; // only a press on the dimmed page itself closes the card
+    if ((b.dataset["act"] === "gscrim" || b.dataset["act"] === "cdscrim") && e.target !== b) return; // only a press on the dimmed page itself closes the card
     void model.press(b.dataset["act"] ?? "", { ...b.dataset } as Record<string, string>);
   }, sig);
   root.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") root.querySelector<HTMLElement>('.cd [aria-label="Close"]')?.click();
     const t = e.target as HTMLInputElement;
     if ((e.key === "Enter" || e.key === " ") && t.getAttribute && t.getAttribute("role") === "button" && t.dataset["act"]) { e.preventDefault(); void model.press(t.dataset["act"] ?? "", { ...t.dataset } as Record<string, string>); return; }
     if (e.key === "Enter" && t.matches && t.matches("[data-logq]")) { e.preventDefault(); void model.press("xlogq", {}); }

@@ -141,6 +141,18 @@ class Peer {
 /** What this relay does that a box may rely on, told in `ready` (an older relay says nothing): `registered` answers every ticket registration with 200 or 409. */
 export const FEATURES = ["registered", "revoke", "code", "signin"];
 
+// Anybody on the internet can send anything here, and a throw in a handler ends the process (ticket 705).
+// An object that brings its own "toString" or "valueOf" throws when a field is read as text or a number, so those two names are dropped.
+const readJson = (text) => JSON.parse(text, (k, v) => (k === "toString" || k === "valueOf" ? undefined : v));
+/** The request's address, or null when it is none ("//" is one such). */
+const addressOfRequest = (req) => {
+  try {
+    return new URL(req.url || "/", "http://relay");
+  } catch {
+    return null;
+  }
+};
+
 export function createRelay(o = {}) {
   const limits = { ...LIMITS, ...(o.limits || {}) };
   const log = o.log || (() => {});
@@ -279,7 +291,7 @@ export function createRelay(o = {}) {
       if (over) return;
       let m;
       try {
-        m = JSON.parse(body);
+        m = readJson(body);
       } catch {
         reply(res, 400, { error: "bad request" });
         return;
@@ -410,7 +422,7 @@ export function createRelay(o = {}) {
       if (over) return;
       let m;
       try {
-        m = JSON.parse(body);
+        m = readJson(body);
       } catch {
         reply(res, 400, { error: "bad request" });
         return;
@@ -507,7 +519,7 @@ export function createRelay(o = {}) {
     req.on("end", async () => {
       let j;
       try {
-        j = JSON.parse(body);
+        j = readJson(body);
       } catch {
         return reply(400, { error: { code: "bad_input", message: "JSON with a port" } });
       }
@@ -526,7 +538,12 @@ export function createRelay(o = {}) {
   }
 
   const server = http.createServer((req, res) => {
-    const url = new URL(req.url || "/", "http://relay");
+    const url = addressOfRequest(req);
+    if (!url) {
+      res.writeHead(400);
+      res.end();
+      return;
+    }
     if (url.pathname === "/health") {
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({ ok: true, version: String(process.env.RELAY_VERSION || "dev") }));
@@ -624,7 +641,7 @@ export function createRelay(o = {}) {
       if (over) return;
       let m;
       try {
-        m = JSON.parse(body);
+        m = readJson(body);
       } catch {
         res.writeHead(400, { "content-type": "application/json" });
         res.end('{"error":"bad request"}');
@@ -680,7 +697,7 @@ export function createRelay(o = {}) {
       if (over) return;
       let m;
       try {
-        m = JSON.parse(body);
+        m = readJson(body);
       } catch {
         return reply(res, 400, { error: "bad request" });
       }
@@ -781,7 +798,11 @@ export function createRelay(o = {}) {
   }
 
   server.on("upgrade", (req, socket, head) => {
-    const url = new URL(req.url || "/", "http://relay");
+    const url = addressOfRequest(req);
+    if (!url) {
+      socket.end("HTTP/1.1 400 Bad Request\r\nconnection: close\r\n\r\n");
+      return;
+    }
     const route = url.searchParams.get("route") || "";
     const key = req.headers["sec-websocket-key"];
     const kind = url.pathname === "/v1/box" ? "box" : url.pathname === "/v1/device" ? "device" : null;
@@ -816,7 +837,7 @@ export function createRelay(o = {}) {
       }
       let m;
       try {
-        m = JSON.parse(data.toString());
+        m = readJson(data.toString());
       } catch {
         peer.close(CLOSE.refused, "expected auth");
         return;
@@ -854,7 +875,7 @@ export function createRelay(o = {}) {
         if (bin2) return;
         let t;
         try {
-          t = JSON.parse(d2.toString());
+          t = readJson(d2.toString());
         } catch {
           return;
         }

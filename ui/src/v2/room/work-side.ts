@@ -8,6 +8,7 @@ import { finishedLine, liveLine, rowsView, saying, type RowLook, type WorkRow } 
 import { instrumentPage, instrumentTiles } from "./instruments.ts";
 import { face, firstName, iconButton, type RoomState } from "./view.ts";
 import { shownHere } from "./offer.ts";
+import { rowsOf } from "./turns.ts";
 import { h, type VNode } from "./vnode.ts";
 import { planOf, stepWords, type PlanView } from "./work-plan.ts";
 
@@ -164,7 +165,9 @@ function leadLine(s: RoomState, lead: WorkRow, runs: WorkRun[], look: RowLook): 
   const line = known || began === undefined ? lead : { ...bare, startedAt: began };
   // with two agents at work the box ends both, so the first keeps a Stop of its own
   const boxStops = runs.length <= 1 && !!(s.view?.live ?? s.live) && (!lead.stopIn || lead.stopIn === thread(s));
-  return liveLine(line, boxStops ? { ...look, mayStop: false } : look);
+  const writing = rowsOf(s.view?.live ?? s.live).some((r) => r.by === lead.agentId && !!r.words);
+  const own = lead.agentId;
+  return liveLine(line, { ...look, ...(own ? { face: (r: WorkRow) => (r.id === lead.id ? face(s, own, 32, r.state === "needs_you" ? "needs" : "thinking") : look.face(r)) } : {}), writing, ...(boxStops ? { mayStop: false } : {}) });
 }
 
 /** Under the last message: the line of the agent that leads and, while the side is shut, a row for each one still at work and one line for the finished. */

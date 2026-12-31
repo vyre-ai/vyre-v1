@@ -157,7 +157,7 @@ export function createExtra(e: ExtraEnv): Extra {
   const deals = (): string => {
     const ds = e.d().deals, won = ds.filter((d) => d.col === "won"), op = ds.filter((d) => d.col !== "won"), sum = (a: Deal[]): number => a.reduce((t, d) => t + (amtOf(d) ?? 0), 0);
     const sumL = `<div class="fl fl-t"><span><b class="tn">${ds.length}</b> deals</span><span><b class="tn">${money(sum(won))}</b> a month won</span><span><b class="tn">${money(sum(op))}</b> a month in play</span></div>`;
-    const hd = `<div class="db-h">${DCOLS.map(([c, n]) => { const g = gates()[c] ?? { req: [], strict: false }, nq = g.req.filter((k) => !(g.off && g.off[k])).length; return `<div class="db-hc${s.dcol === c ? " cur" : ""}"><button class="gn${s.gs === c ? " on" : ""}" data-act="xgs" data-col="${c}">${esc(n)}</button><span class="ct tn">${dealsOf(c).length}</span><span class="gi">${nq ? (g.strict ? `<span class="lk">${LOCK}</span>` : "") + nq + " needed" : "No gate"}</span></div>`; }).join("")}</div>`;
+    const hd = `<div class="db-h">${DCOLS.map(([c, n]) => { const g = gates()[c] ?? { req: [], strict: false }, nq = g.req.filter((k) => !(g.off && g.off[k])).length; return `<div class="db-hc${s.dcol === c ? " cur" : ""}"><button class="gn${s.gs === c ? " on" : ""}" data-act="xgs" data-col="${c}" aria-pressed="${s.gs === c}">${esc(n)}</button><span class="ct tn">${dealsOf(c).length}</span><span class="gi">${nq ? (g.strict ? `<span class="lk">${LOCK}</span>` : "") + nq + " needed" : "No gate"}</span></div>`; }).join("")}</div>`;
     const sent = s.gs && s.gs !== "booked" ? gateSentence(s.gs, "a deal") : "";
     const cols = DCOLS.map(([c]) => { const cs = dealsOf(c); return `<div class="pb-c db-c${s.dcol === c ? " cur" : ""}" data-col="${c}"><div class="pb-l" data-sc="dl-${c}">${cs.length ? cs.map(dealCard).join("") : '<div class="pb-e">Nothing here</div>'}</div></div>`; }).join("");
     const msgs = s.dmsg.map((m, i) => `<div class="ap-note"${m.who ? ` data-agent="${esc(m.who)}"` : ""}>${m.who ? face(m.who, 18) : ""}<span>${esc(m.t)}</span>${m.undo ? `<button class="ap-ql" data-act="xdundo" data-i="${i}">Undo</button>` : ""}</div>`).join("");
@@ -185,14 +185,14 @@ export function createExtra(e: ExtraEnv): Extra {
   const fnode = (id: string, N: Record<string, number | string>): string => {
     const c = N[id], amb = id === "e2", on = s.fnode === id;
     const cnt = amb ? "" : `<span class="c tn">${typeof c === "number" ? c.toLocaleString("en-US") : esc(c ?? "")}</span>`;
-    return `<button class="fn${HERE.includes(id) ? " here" : ""}${amb ? " amb" : ""}${on ? " on" : ""}" data-act="xnode" data-n="${esc(id)}"><span class="nm">${esc(fname(id))}</span>${amb ? `<span class="c amb">Version 3, waits for your OK<small>to ${esc(c ?? "")}</small></span>` : cnt}</button>`;
+    return `<button class="fn${HERE.includes(id) ? " here" : ""}${amb ? " amb" : ""}${on ? " on" : ""}" data-act="xnode" data-n="${esc(id)}" aria-pressed="${!!on}"><span class="nm">${esc(fname(id))}</span>${amb ? `<span class="c amb">Version 3, waits for your OK<small>to ${esc(c ?? "")}</small></span>` : cnt}</button>`;
   };
   const rulePanel = (): string => {
     const f = e.d().flow, parts = s.fedge ? f.rules[s.fedge] : undefined; if (!s.fedge || !parts) return "";
     const [a, b] = s.fedge.split(">") as [string, string];
-    const txt = parts.map((p) => (typeof p === "string" ? esc(p) : `<button class="pw${s.fchoice === p.k ? " sel" : ""}" data-act="xfw" data-k="${p.k}">${esc(f.values[p.k] ?? "")}</button>`)).join("");
-    const ch = s.fchoice ? `<div class="fw-ch">${(f.options[s.fchoice] ?? []).map((v) => `<button class="pw${f.values[s.fchoice!] === v ? " sel" : ""}" data-act="xfc" data-v="${esc(v)}">${esc(v)}</button>`).join("")}</div>` : "";
-    return `<div class="fw-p rule"><div class="k">From ${esc(fname(a))} to ${esc(fname(b))}</div><p>${txt}</p>${ch}${s.fnote ? `<div class="n">${esc(s.fnote)}</div>` : ""}</div>`;
+    const txt = parts.map((p) => (typeof p === "string" ? esc(p) : `<button class="pw${s.fchoice === p.k ? " sel" : ""}" data-act="xfw" data-k="${p.k}" aria-expanded="${s.fchoice === p.k}">${esc(f.values[p.k] ?? "")}</button>`)).join("");
+    const ch = s.fchoice ? `<div class="fw-ch">${(f.options[s.fchoice] ?? []).map((v) => `<button class="pw${f.values[s.fchoice!] === v ? " sel" : ""}" data-act="xfc" data-v="${esc(v)}" aria-pressed="${f.values[s.fchoice!] === v}">${esc(v)}</button>`).join("")}</div>` : "";
+    return `<div data-closes='[data-act="xedge"][data-e="${esc(s.fedge ?? "")}"]' class="fw-p rule"><div class="k">From ${esc(fname(a))} to ${esc(fname(b))}</div><p>${txt}</p>${ch}${s.fnote ? `<div class="n">${esc(s.fnote)}</div>` : ""}</div>`;
   };
   const nodePool = (id: string): Lead[] => {
     const L = e.leads(), pk = (k: number): Lead[] => L.filter((l) => e.peakOf(l) >= k), st = (v: string): Lead[] => L.filter((l) => l.step === v);
@@ -202,10 +202,10 @@ export function createExtra(e: ExtraEnv): Extra {
   const nodePanel = (): string => {
     const id = s.fnode; if (!id) return "";
     const N = counts(), n = N[id], pool = nodePool(id), nm = fname(id), say = e.d().flow.nodes.find((x) => x.id === id)?.say;
-    if (say) return `<div class="fw-p"><div class="k">${esc(nm)}</div><p>${esc(say)}${id === "e2" ? ' <button class="pw" data-act="xv3">Look at version 3</button>' : ""}</p></div>`;
+    if (say) return `<div data-closes='[data-act="xnode"][data-n="${esc(id)}"]' class="fw-p"><div class="k">${esc(nm)}</div><p>${esc(say)}${id === "e2" ? ' <button class="pw" data-act="xv3">Look at version 3</button>' : ""}</p></div>`;
     const cnt = typeof n === "number" ? n : pool.length, shown = pool.slice(0, Math.min(cnt, 7)), more = cnt - shown.length;
     const rows = shown.map((l) => `<button class="fr" data-act="row" data-id="${esc(l.id)}"><span class="c">${esc(l.clinic)}</span><span class="d">${esc(l.person)}</span><span class="r tn">${e.age(l.touch)}</span></button>`).join("");
-    return `<div class="fw-p"><div class="k">${esc(nm)}</div><p><b class="tn">${cnt.toLocaleString("en-US")}</b> ${id === "noreply" ? "are waiting for a reply." : id === "ver" ? "are in Leads." : "have been here."}</p><div class="fw-l">${rows}</div>${more > 0 ? `<button class="pw mr" data-act="tab" data-k="leads">${more.toLocaleString("en-US")} more, in Leads</button>` : ""}</div>`;
+    return `<div data-closes='[data-act="xnode"][data-n="${esc(id)}"]' class="fw-p"><div class="k">${esc(nm)}</div><p><b class="tn">${cnt.toLocaleString("en-US")}</b> ${id === "noreply" ? "are waiting for a reply." : id === "ver" ? "are in Leads." : "have been here."}</p><div class="fw-l">${rows}</div>${more > 0 ? `<button class="pw mr" data-act="tab" data-k="leads">${more.toLocaleString("en-US")} more, in Leads</button>` : ""}</div>`;
   };
   const flow = (): string => {
     const N = counts(), f = e.d().flow;
@@ -214,7 +214,7 @@ export function createExtra(e: ExtraEnv): Extra {
     let h = "";
     const walk = (id: string, depth: number, from: string): void => {
       const ee = from ? from + ">" + id : "";
-      h += `<div class="orow" style="--d:${depth}">${from ? `<button class="oe${s.fedge === ee ? " on" : ""}" data-act="xedge" data-e="${esc(ee)}">${esc(elabel(from, id, N))}</button>` : '<span class="oe"></span>'}${fnode(id, N)}</div>`;
+      h += `<div class="orow" style="--d:${depth}">${from ? `<button class="oe${s.fedge === ee ? " on" : ""}" data-act="xedge" data-e="${esc(ee)}" aria-pressed="${s.fedge === ee}">${esc(elabel(from, id, N))}</button>` : '<span class="oe"></span>'}${fnode(id, N)}</div>`;
       if (s.fedge && s.fedge === ee) h += `<div class="oph" style="--d:${depth}">${rulePanel()}</div>`;
       if (s.fnode === id && !s.fedge) h += `<div class="oph" style="--d:${depth}">${nodePanel()}</div>`;
       (kids[id] ?? []).forEach((k) => walk(k, depth + 1, id));
@@ -252,7 +252,7 @@ export function createExtra(e: ExtraEnv): Extra {
     const cell = (x: { t: string; k: string; txt: string; sub?: string; id?: string }, d: number): string => {
       const tm = x.t ? `<span class="tm tn">${x.t}</span>` : "", key = x.k + "-" + d;
       if (x.k === "call") return `<button class="ce call" data-act="xcal" data-id="${esc(x.id ?? "")}">${tm}<span class="tx">${esc(x.txt)}</span></button>`;
-      return `<button class="ce ${x.k}${s.calsel === key ? " sel" : ""}" data-act="xcal" data-key="${key}">${tm}<span class="tx">${esc(x.txt)}${x.sub ? `<small>${esc(x.sub)}</small>` : ""}</span></button>`;
+      return `<button class="ce ${x.k}${s.calsel === key ? " sel" : ""}" data-act="xcal" data-key="${key}" aria-pressed="${s.calsel === key}">${tm}<span class="tx">${esc(x.txt)}${x.sub ? `<small>${esc(x.sub)}</small>` : ""}</span></button>`;
     };
     const wk = (w: number): string => `<div class="cl-w"><div class="cl-wl">${w ? "Next week" : "This week"}</div><div class="cl-g">${cal.days.filter((x) => x.w === w).map((x) => `<div class="cl-d${x.d === cal.today ? " td" : ""}${x.d < cal.today ? " past" : ""}${["Sat", "Sun"].includes(x.n) ? " we" : ""}"><div class="dh"><span class="dn">${x.n}</span><span class="dd tn">${x.d}${x.d === 8 || x.d === 15 ? " Dec" : ""}</span></div><div class="es">${entries(x.d).map((y) => cell(y, x.d)).join("")}</div></div>`).join("")}</div></div>`;
     return `<div class="cl">${s.calsel ? `<div class="cl-n">${say(s.calsel)}</div>` : ""}<div class="cl-sc" data-sc="cl">${wk(0)}${wk(1)}</div></div>`;

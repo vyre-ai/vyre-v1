@@ -42,6 +42,10 @@ import { clientOf } from "../daemon/proxy-trust.ts";
 import type { PortRequest, PortSink } from "../seams/port-fetch.ts";
 import { safeUrl } from "../safe-url.ts";
 import { yesInTime } from "./yes-in-time.ts";
+import { createShellRelay } from "./compute-shell.ts";
+import type { ShellSpec } from "./compute-shell.ts";
+import { RelayError } from "./compute-relay.ts";
+import type { RelayExit, RelayProc } from "./compute-relay.ts";
 
 const TRACE = "0".repeat(32);
 const NODE_PATH = "/compute/stream";
@@ -61,6 +65,8 @@ export interface DeviceLink {
   person: string;
   name?: string;
   engines: string[];
+  /** The person's home folder there. Present only when this computer takes commands (compute/device-shell.ts). */
+  home?: string;
   since: number;
 }
 
@@ -107,34 +113,9 @@ export function linkIsSecure(req: Pick<http.IncomingMessage, "socket" | "headers
   return clientOf(req).secure;
 }
 
-/** How a relayed process ended (the same shape the local launcher reports). */
-export interface RelayExit {
-  code: number | null;
-  signal: string | null;
-}
-
-/** A CLI process running on a node, as the engine's launcher wants it (agent/src/drivers/cli/types.ts CliProcess, structural here). */
-export interface RelayProc {
-  readonly pid: number | undefined;
-  readonly stdout: AsyncIterable<Uint8Array>;
-  write(data: string): Promise<void>;
-  endInput(): void;
-  readonly exited: Promise<RelayExit>;
-  stderrTail(): string;
-  kill(signal?: "SIGTERM" | "SIGKILL"): void;
-}
-
-/** Why a process could not be started on a node: the node is not connected, or it refused. `code` is an engine error code. */
-export class RelayError extends Error {
-  readonly code: string;
-  constructor(code: string, message: string) {
-    super(message);
-    this.name = "RelayError";
-    this.code = code;
-  }
-}
-
 export interface ComputeStream {
+  /** Run one command on a person's own computer over its link. Rejects with words for the person when it is not linked, not theirs, or refuses. */
+  shell(nodeId: string, spec: ShellSpec): Promise<{ exitCode: number | null }>;
   /** Is this node's link private (see linkIsSecure)? False for one that is not connected. */
   secure(nodeId: string): boolean;
   /** Start a process on a node, over its socket. Rejects with RelayError (engine.server_off) when the node is not connected, or with the node's own refusal. */
@@ -157,6 +138,8 @@ export interface ComputeStream {
    */
   endSessions(m: { sessionId?: string; person?: string }, viewer?: string): number;
   connected(nodeId: string): boolean;
+  /** The servers connected now (a person's own computer, `device:<id>`, is not one). */
+  connectedServers(): string[];
   /** Turns running on this node now: the engine processes the Space started there (all nodes' when none is named). Zero for a node that is not connected. */
   running(nodeId?: string): number;
   /** Turns running on this node now: the engine processes the Space started there (all nodes' when none is named). Zero for a node that is not connected. */
@@ -286,8 +269,10 @@ export function createComputeStream(deps: ComputeStreamDeps): ComputeStream {
       }
     }
   };
+  const shells = createShellRelay(nodes, () => newId());
   /** The node went away with processes running: each one ends as killed, so the turn fails and says so. */
   function dropProcs(n: NodeConn): void {
+    shells.drop(n.nodeId);
     for (const id of [...n.procs]) {
       const p = procs.get(id);
       procs.delete(id);
@@ -407,6 +392,8 @@ export function createComputeStream(deps: ComputeStreamDeps): ComputeStream {
               ? h.engines.filter((x): x is string => typeof x === "string" && /^[a-z_]{1,32}$/.test(x)).slice(0, 16)
               : [];
             if (typeof h.name === "string" && h.name.trim() !== "") conn.device.name = h.name.trim().slice(0, 60);
+            const home = (h as { home?: unknown }).home;
+            if (typeof home === "string" && home.startsWith("/") && home.length <= 300) conn.device.home = home;
             if (nodes.get(conn.nodeId) === conn) tellDevice(conn.device, true);
             return;
           }
@@ -477,6 +464,7 @@ export function createComputeStream(deps: ComputeStreamDeps): ComputeStream {
           }
           return;
         }
+        if (shells.answer(conn.nodeId, m)) return;
         if (m.t === "chrome_event") {
           const ev = (m as { event?: unknown }).event;
           if (conn.device && ev && typeof ev === "object" && !Array.isArray(ev)) {
@@ -950,6 +938,7 @@ export function createComputeStream(deps: ComputeStreamDeps): ComputeStream {
         deviceListeners.delete(fn);
       };
     },
+    shell: (nodeId, spec) => shells.run(nodeId, spec),
     ask(nodeId, kind, input, timeoutMs = 20_000) {
       return new Promise((ok, no) => {
         const n = nodes.get(nodeId);
@@ -1018,6 +1007,7 @@ export function createComputeStream(deps: ComputeStreamDeps): ComputeStream {
       return 1;
     },
     connected: (nodeId) => nodes.get(nodeId)?.peer.open === true,
+    connectedServers: () => [...nodes].filter(([id, n]) => !id.startsWith("device:") && n.peer.open).map(([id]) => id),
     secure: (nodeId) => nodes.get(nodeId)?.secure === true,
     close() {
       clearInterval(timer);

@@ -3,6 +3,8 @@
 import { night, dayIn, type Ahead } from "../../../lib/chief-night.ts";
 import { LOOK_DAYS, nameWords } from "../../../lib/chief-look.ts";
 import { placeZone } from "../../../lib/routine-cron.ts";
+import { cheapestModel } from "../../../lib/cheap-model.ts";
+import type { ListedModel } from "../../../lib/cheap-model.ts";
 import { workIdeas, workRun } from "./look-work.ts";
 import { askerOf, call, ensure, mintId, raise, tolerant } from "../projections.ts";
 import type { AgentsCtx } from "../projections.ts";
@@ -122,7 +124,7 @@ export async function lookRun(ctx: AgentsCtx) {
   const stillOn = (): boolean => rowOf(ctx, me)?.onAt != null;
   try {
     if (kind !== "personal") return { ran: true, ideas: await workRun(ctx, me, day, r.zone, stillOn) };
-    const mine = await tolerant<{ accounts?: { ref: string; usable: boolean; kind: string }[] }>(ctx, "engine.my_ai", {}, {});
+    const mine = await tolerant<{ accounts?: { ref: string; usable: boolean; kind: string; driver?: string }[] }>(ctx, "engine.my_ai", {}, {});
     const usable = (mine.accounts ?? []).filter(a => a.usable);
     const account = usable.find(a => a.kind === "subscription") ?? usable[0];
     if (!account) {
@@ -130,11 +132,14 @@ export async function lookRun(ctx: AgentsCtx) {
       ctx.db.run("UPDATE agents_look SET ranDay = ?, tryDay = ?, tries = ? WHERE personId = ?", r.ranDay, r.tryDay, r.tries, me);
       return none;
     }
+    /* the looking and the picking use the small model of the person's own account; none known, the account default */
+    const listed = await tolerant<{ models?: ListedModel[] }>(ctx, "engine.models.list", { accountRef: account.ref, probe: false }, {});
+    const model = account.driver ? cheapestModel(account.driver, listed.models ?? []) : null;
     const coming = await ahead(ctx, now, r.zone);
     const ideas = await night(
       { now, zone: r.zone, ahead: coming.items, names: nameWords([...(await names(ctx)), ...coming.guests]) },
       {
-        complete: async (system, prompt) => (stillOn() ? ((await call<{ text?: string }>(ctx, "engine.complete", { accountRef: account.ref, system, prompt })).text ?? "") : ""),
+        complete: async (system, prompt) => (stillOn() ? ((await call<{ text?: string }>(ctx, "engine.complete", { accountRef: account.ref, ...(model ? { model } : {}), system, prompt })).text ?? "") : ""),
         search: async query => (stillOn() ? ((await tolerant<{ results?: { title: string; url: string; snippet: string }[] }>(ctx, "computers.chrome.search", { query }, {})).results ?? []) : []),
       },
     );

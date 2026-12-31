@@ -361,10 +361,10 @@ export const hostCalls = {
     return r ? { threadId: String(r["threadId"]) } : {};
   },
   /** Is this routine its owner's own word (routine-handed.ts wordOf)? Told to that owner's turn only. */
-  "agents.routine_word": (ctx: Ctx, i: { routineId: string }): { word?: "hand" | "asked" } => {
+  "agents.routine_word": (ctx: Ctx, i: { routineId: string }): { word?: "hand" | "asked"; event?: boolean } => {
     const r = routineBy(ctx.db, i.routineId);
     const word = r && r.ownerId === askerOf(ctx) ? wordOf(ctx.db, r) : undefined;
-    return word ? { word } : {};
+    return word ? { word, ...(r!.watchRef !== undefined ? { event: true } : {}) } : {};
   },
   /** Is this somebody else's own Assistant or outside agent? For what only its person may choose, asked by the chat and the engine (lib/others-own.ts). An agent that is not there is nobody's. */
   "agents.others_own": (ctx: Ctx, i: { agentId: string }): { othersOwn: boolean; owner?: string } => {

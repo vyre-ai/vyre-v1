@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "playwright-core";
 import { openConsolePage } from "./console-nav.ts";
-import { bootFreshSpace, claimOnEdge, edge, dismissOnboarding } from "./real-app-harness.test.ts";
+import { bootFreshSpace, claimOnEdge, edgeOld, dismissOnboarding } from "./real-app-harness.test.ts";
 
 const KEYS = {
   personKeyByPassword: "cGVyc29uLWJ5LXBhc3N3b3Jk",
@@ -41,7 +41,7 @@ test("production Console Access: outside agents and the agent lifecycle", async 
   const exe = process.env["CHROME_BIN"] || chromium.executablePath();
   assert.ok(fs.existsSync(exe), `Chromium is required at ${exe}`);
   const space = await bootFreshSpace();
-  const web = await edge(dist, space.url);
+  const web = await edgeOld(dist, space.url);
   const browser = await chromium.launch({ executablePath: exe, args: ["--no-sandbox"] });
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();

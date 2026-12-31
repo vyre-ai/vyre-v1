@@ -38,11 +38,13 @@ type In = {
       agentId?: string;
       person?: string;
       threadId?: string;
+      wroteOnly?: boolean;
     };
     wrote?: {
       agentId?: string;
       person?: string;
       threadId?: string;
+      wroteOnly?: boolean;
     };
     once?: string;
   };
@@ -52,6 +54,7 @@ type In = {
     person: string;
     threads: Array<string>;
   };
+  unmarked?: boolean;
   never?: {
     person: string;
     threads: Array<string>;
@@ -152,7 +155,8 @@ type Out = {
       "chosen": {
         "agentId": "example",
         "person": "example",
-        "threadId": "example"
+        "threadId": "example",
+        "wroteOnly": true
       },
       "defHash": "example",
       "filled": true,
@@ -161,7 +165,8 @@ type Out = {
       "wrote": {
         "agentId": "example",
         "person": "example",
-        "threadId": "example"
+        "threadId": "example",
+        "wroteOnly": true
       }
     },
     "targets": [
@@ -173,7 +178,8 @@ type Out = {
         "thr_a1b2c3"
       ]
     },
-    "unknown": true
+    "unknown": true,
+    "unmarked": true
   },
   "output": {
     "granted": true,

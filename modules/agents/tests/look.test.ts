@@ -273,3 +273,15 @@ test("a contact on a later page of contacts is kept out of searches too", async 
   await call(hn.ctx, "agents.look.run", key());
   assert.equal(asked(hn, "computers.chrome.search").length, 0);
 });
+
+test("the look uses the small model of the person's own account", async () => {
+  const hn = world();
+  Object.assign(hn.world.handlers, {
+    "engine.my_ai": () => ({ accounts: [{ ref: "acc_1", usable: true, kind: "subscription", driver: "claude_code" }] }),
+    "engine.models.list": () => ({ models: [{ model: "claude-opus-5-6" }, { model: "claude-haiku-5-5" }] }),
+  });
+  await call(hn.ctx, "agents.look.set", { on: true, zone: "Asia/Bangkok", ...key() });
+  await call(hn.ctx, "agents.look.run", key());
+  const used = asked(hn, "engine.complete").map(c => (c as { input: { model?: string } }).input.model);
+  assert.deepEqual(used, ["claude-haiku-5-5", "claude-haiku-5-5"]);
+});

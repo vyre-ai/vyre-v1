@@ -33,7 +33,7 @@ import type { LearnIn, LearnOut, LearnThread } from "./learn.ts";
 import type { Who } from "../trail.ts";
 import { emitAccepted, emitLearned, emitProposed, insertFact, normal } from "../factcore.ts";
 import { loadPage, readPage } from "../pages.ts";
-import { canSee, touchIfTrashed, trashFact } from "./lifecycle.ts";
+import { canSee, keptFromAgent, touchIfTrashed, trashFact } from "./lifecycle.ts";
 import { closeTask, endRequests } from "./requests.ts";
 import { answeredNow, refuseTakenBack, takenBack } from "./taken-back.ts";
 import { erasePage } from "./pages.ts";
@@ -152,6 +152,7 @@ async function readableFacts(ctx: MemCtx, access: Access, rows: Row[]): Promise<
     const f = readFact(ctx, r);
     // a person's own fact that cannot be opened now (their key is not held here) is left out; `locked` on the answer says why
     if (f.layer === "person" && (f.ownerRef !== me || f.text === "")) continue;
+    if (keptFromAgent(ctx, f)) continue;
     if (await access.can(f.layer, f.ownerRef, f.agentId, f.projectId, "view", f.audience)) out.push(f);
   }
   return out;
@@ -529,7 +530,7 @@ export async function factGet(ctx: MemCtx, input: { factId: string }) {
   ensure(ctx.db);
   const f = needFact(ctx, input.factId, "validation.not_found");
   const access = makeAccess(ctx);
-  if (!(await access.can(f.layer, f.ownerRef, f.agentId, f.projectId, "view", f.audience))) {
+  if (!(await canSee(ctx, access, f))) {
     raise(ctx, "validation.not_found", "There is no such fact.", { factId: input.factId });
   }
   touchIfTrashed(ctx, f);

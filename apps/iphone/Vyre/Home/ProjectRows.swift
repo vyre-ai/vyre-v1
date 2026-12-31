@@ -28,7 +28,9 @@ struct ProjectRows: View {
     private func view(_ row: Row) -> some View {
         let goal = goals.json["goals"].list.first { $0["projectId"].text == row.id }
         let stops = goal?["stops"]
-        return HStack(alignment: .top, spacing: 14) {
+        // a name alone sits level with its mark; with more under it, the rows start at the top
+        let alone = words(row.project, goal).isEmpty && goal?["updatedAt"].number == nil && (stops?["total"].number ?? 0) <= 0
+        return HStack(alignment: alone ? .center : .top, spacing: 14) {
             ProjectMark(mark: row.project["mark"].text)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline) {

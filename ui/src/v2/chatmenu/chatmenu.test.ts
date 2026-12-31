@@ -9,11 +9,11 @@ const withSam = { members: [{ kind: 'person', id: 'usr_me' }, { kind: 'person', 
 const channel = { kind: 'channel', channelId: 'ch1', title: 'intake', ...withSam };
 
 test('a chat only I am in can be deleted, never left', () => {
-  assert.deepEqual(actsFor(facts()).map((a) => a.label), ['Rename', 'Add people', 'Mute', 'Archive', 'Delete chat']);
+  assert.deepEqual(actsFor(facts()).map((a) => a.label), ['Rename', 'Add people', 'Mute', 'Make this an agent', 'Archive', 'Delete chat']);
 });
 
 test('a chat with other people can be left, never deleted', () => {
-  assert.deepEqual(actsFor(facts(withSam)).map((a) => a.label), ['Rename', 'Add people', 'Remove people', 'Mute', 'Archive', 'Leave chat']);
+  assert.deepEqual(actsFor(facts(withSam)).map((a) => a.label), ['Rename', 'Add people', 'Remove people', 'Mute', 'Make this an agent', 'Archive', 'Leave chat']);
 });
 
 test('a channel I am in, and one I am not in', () => {
@@ -88,8 +88,24 @@ test('taking somebody out of a project the whole company can open says they stil
     assert.deepEqual(d, { words: 'Removed.', closes: false });
 });
 
+test('who is added to a chat of a few people reads from now on, or gets everything so far', () => {
+  const pick = pickFor('add', facts(withSam))!;
+  assert.equal(pick.words, 'The chat becomes a group chat. Choose what they can see.');
+  assert.deepEqual(pick.list, [
+    { id: 'usr_ari', label: 'Ari, from now on', sub: 'Earlier messages stay private' },
+    { id: 'usr_ari', label: 'Ari, with everything so far', sub: 'Everything said here is shared', how: 'all' },
+  ]);
+  assert.deepEqual(callFor('add', facts(withSam), 'usr_ari', 'all').input, { threadId: 'th1', personId: 'usr_ari', fromStart: true });
+});
+
+test('a channel and the chat of a goal are read whole, so there is nothing to choose', () => {
+  assert.deepEqual(pickFor('add', facts(channel))!.list, [{ id: 'usr_ari', label: 'Ari' }]);
+  const goal = pickFor('add', facts({ ...withSam, scopeType: 'goal' }))!;
+  assert.deepEqual(goal, { title: 'Add people', words: 'They can read the whole chat.', list: [{ id: 'usr_ari', label: 'Ari' }] });
+});
+
 test('muting offers how long, and the longest is a year, not the server default of an hour', () => {
-  assert.deepEqual(pickFor('mute', facts())!.list.map((p) => [p.name, p.id]), [['For 1 hour', '60'], ['For 8 hours', '480'], ['For 1 day', '1440'], ['Until I turn it back on', '525600']]);
+  assert.deepEqual(pickFor('mute', facts())!.list.map((p) => [p.label, p.id]), [['For 1 hour', '60'], ['For 8 hours', '480'], ['For 1 day', '1440'], ['Until I turn it back on', '525600']]);
   assert.deepEqual(callFor('mute', facts(), '525600'), { act: 'mute', input: { target: { kind: 'thread', id: 'th1' }, minutes: 525600 } });
 });
 

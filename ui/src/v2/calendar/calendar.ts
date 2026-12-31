@@ -1,5 +1,8 @@
 // Calendar: a week with its hours on a wide page, one day as a list on a narrow one. Pressing an event opens it where it stands; pressing an empty hour begins a new one there.
+import { shape } from "../shape.ts";
+import { shutButton } from "../layers.ts";
 import { esc } from "../esc.ts";
+import { keptThing } from "../kept-words.ts";
 import { patch } from "../morph.ts";
 import type { Surface, SurfaceCtx } from "../surface.ts";
 import { addDays, dayStart, fieldsAt, isLong, monthOf, weekDays } from "./days.ts";
@@ -48,12 +51,17 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
   /** Each opening and each read of a week has a number, so a late answer for another one is dropped. */
   let turn = 0;
   let reading = 0;
+  let typed = false; // the person typed in the form that stands open
 
+  // a typed form outlives a reload or leaving the page; Cancel, Escape and a save that holds forget it
+  const unsent = keptThing<Form>("calendar");
+  typed = (S.form = unsent.get()) !== null;
   const days = (): number[] => weekDays(S.day);
   const seen = (): boolean => S.form !== null || S.open !== "";
 
   const draw = (): void => {
     if (gone) return;
+    if (typed && S.form) unsent.set(S.form);
     const now = ctx.now(), week = days(), events = S.week?.events ?? [];
     el.classList.add("v2", "v2-calendar");
     el.classList.toggle("dark", ctx.theme === "dark");
@@ -61,13 +69,13 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     el.setAttribute("data-theme", ctx.theme);
     const day = S.narrow || S.list;
     const page = S.failed && !S.week ? '<p class="cl-q" data-key="failed">The calendar could not be read. <button class="cl-link" data-act="again">Try again</button></p>'
-      : !S.week ? '<p class="cl-q" data-key="wait" role="status">Loading.</p>'
+      : !S.week ? `<div data-key="wait">${shape("rows", 5)}</div>`
       : day ? dayHtml(S.day, events, S.cals, now, S.open) : gridHtml(week, events, S.cals, now, S.open);
     const more = S.week?.more ? '<p class="cl-q" data-key="more">This week has more events than fit here.</p>' : "";
     const pop = S.form ? formHtml(S.form, S.cals, S.busy, S.said, S.found, now)
       : S.opened ? eventHtml(S.opened, S.cals, now, S)
       : S.open ? `<h2 id="cl-pt">Event</h2>${S.said ? `<p class="cl-err" role="alert">${esc(S.said)}</p>` : '<p role="status">Loading.</p>'}` : "";
-    patch(el, `<div class="cl${day ? " list" : ""}" data-key="page">${headHtml(monthOf(week, S.narrow), S.list && !S.narrow)}${day ? stripHtml(week, events, S.day, now) : ""}<div class="cl-body" data-key="body">${page}${more}</div></div>${pop ? `<div class="cl-back" data-act="shut" data-key="back"></div><div class="cl-pop" data-key="pop" role="dialog" aria-labelledby="cl-pt" tabindex="-1">${pop}</div>` : ""}`); // standard-ok: parts.ts puts every value through esc(), tested with hostile words
+    patch(el, `<div class="cl${day ? " list" : ""}" data-key="page">${headHtml(monthOf(week, S.narrow), S.list && !S.narrow)}${day ? stripHtml(week, events, S.day, now) : ""}<div class="cl-body" data-key="body">${page}${more}</div></div>${pop ? `<div class="cl-back" data-act="shut" data-key="back"></div><div class="cl-pop${S.form ? "" : " cl-x"}" data-key="pop" data-closes='.cl-back[data-act="shut"]' role="dialog" aria-labelledby="cl-pt" tabindex="-1">${S.form ? "" : shutButton('data-act="shut"')}${pop}</div>` : ""}`); // standard-ok: parts.ts puts every value through esc(), tested with hostile words
     place();
     if (!day && S.week && !S.placed) hours();
   };
@@ -134,9 +142,6 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     else void load();
   };
 
-  /** The person typed in the form that stands open. */
-  let typed = false;
-
   /** Free times of the next two weeks, for me and the guests, as long as the event is now. */
   const find = async (): Promise<void> => {
     const whole = readForm(), f = S.form;
@@ -172,6 +177,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
   const shut = (): void => {
     turn++;
     S.found = null;
+    if (S.form) unsent.set(null);
     const back = from;
     Object.assign(S, { open: "", opened: null, form: null, sure: false, all: false, busy: false, said: "" });
     from = null;
@@ -219,8 +225,8 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
   };
 
   /** What the fields hold now. A field left empty keeps the time it had, and Save says so. */
-  const readForm = (): boolean => {
-    const f = S.form, box = el.querySelector<HTMLFormElement>(".cl-pop form");
+  const readForm = (f = S.form): boolean => {
+    const box = el.querySelector<HTMLFormElement>(".cl-pop form");
     if (!f || !box) return false;
     const v = (n: string): string => box.querySelector<HTMLInputElement | HTMLSelectElement>(`[name="${n}"]`)?.value ?? "";
     f.title = v("title");
@@ -245,6 +251,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     draw();
     try {
       await ctx.data.act(act, input);
+      if (act === "calendar.add" || act === "calendar.change") unsent.set(null);
       await again();
       if (gone || n !== turn) return draw();
       S.busy = false;
@@ -337,7 +344,12 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
       }
     }
   };
-  const input = (): void => { typed = true; };
+  // a copy is read: the fields' own change handler still needs the times as they were
+  const input = (): void => {
+    typed = true;
+    const copy = S.form && { ...S.form };
+    if (copy && (readForm(copy), true)) unsent.set(copy);
+  };
   const submit = (e: Event): void => { e.preventDefault(); save(); };
   const key = (e: KeyboardEvent): void => {
     if (e.key !== "Escape" || !seen()) return;

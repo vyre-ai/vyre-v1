@@ -1,6 +1,6 @@
 # task.snoozed
 
-A request was snoozed until a time
+A request was snoozed until a time, or set aside
 
 | | |
 |---|---|
@@ -20,5 +20,7 @@ A request was snoozed until a time
 type Payload = {
   taskId: string;
   until: number | null;
+  aside?: boolean;
+  blockId?: string;
 };
 ```

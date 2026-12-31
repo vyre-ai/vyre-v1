@@ -139,7 +139,7 @@ async function askTaker(ctx: AgentsCtx, r: Left, a: AgentRec, to: string): Promi
 }
 
 async function make(ctx: AgentsCtx, r: Left, person: string, shown: unknown[], item: Record<string, unknown>): Promise<void> {
-  const taskId = await itemOnce(ctx, person, r.askId, `left-behind:${r.askId}`, item);
+  const taskId = await itemOnce(ctx, person, r.askId, `left-behind:${r.askId}`, item, [r.agentId]);
   ctx.db.run(
     "UPDATE agents_left_behind SET askedId = ?, shownJson = ?, taskId = ? WHERE agentId = ? AND askId = ?",
     person,

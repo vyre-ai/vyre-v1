@@ -44,6 +44,6 @@ export function offerView(s: RoomState, m: Line & { offer: NonNullable<Line["off
     h("div", { cls: "offer-mini", data: { key: "mini:" + id, mini: id }, attrs: { "aria-hidden": "true", inert: "" } }),
     h("div", { cls: "offer-words" }, h("b", null, title || "A page"), m.offer.why ? h("span", null, m.offer.why) : null),
     h("button", { cls: "offer-go", act: "show-beside", data, attrs: { type: "button" } }, over ? "See the finished page" : "Open beside"),
-    iconButton("offer-away", "Put away", "close", { cls: "qaway", data: { id: m.id } }),
+    iconButton("offer-away", "Set aside", "close", { cls: "qaway", data: { id: m.id } }),
   );
 }

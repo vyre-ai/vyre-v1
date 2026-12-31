@@ -1,6 +1,6 @@
 # notifications.delegate.set
 
-Set my standing approvals delegate chain; a delegate never gains access
+Set who approves when I cannot; a delegate never gains access
 
 | | |
 |---|---|

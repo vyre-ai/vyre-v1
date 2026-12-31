@@ -78,6 +78,7 @@ import { withSpaceRule } from "./space-rule.ts";
 import { pauseStop, withStop } from "./ai-pause.ts";
 import type { StopNow } from "./ai-pause.ts";
 import { pausedState } from "./handlers/spend.ts";
+import { withHidden } from "./hide-confidential.ts";
 import { withAgentLimit } from "./agent-limit.ts";
 import { readRule } from "./handlers/extra/config.ts";
 import { createLimitSwitch } from "./switch-on-limit.ts";
@@ -114,8 +115,8 @@ import {
   onThreadReload,
   resumeId,
   resumeIds,
-  saveResumeId,
-} from "./cli-sessions.ts";
+  saveResumeId, chatToolDays, cutOldResults, noteSlimmed } from "./cli-sessions.ts";
+import { slimRestingSessions } from "./chat-slim-files.ts";
 import { recordAccountLimits } from "./handlers/usage.ts";
 import { chaptersAfterTurn } from "./chapters-after.ts";
 import { learnAfterTurn, titleAfterTurn } from "./learn.ts";
@@ -164,6 +165,7 @@ import {
 } from "./projections.ts";
 import type { Db, EngineCtx } from "./projections.ts";
 import { goalWakeOf } from "./handlers/goal-line.ts";
+import { lastRow } from "./word.ts";
 
 export interface EngineHostSeam {
   /** 'host:<space>' for the lease. */
@@ -564,12 +566,13 @@ async function unblock(h: EngineHostSeam, db: Db, info: NoAccountInfo): Promise<
   const taskId = made.task?.id;
   if (taskId)
     db.run(
-      "INSERT OR REPLACE INTO engine_unblock (task_id, thread_id, agent_id, asker, at) VALUES (?, ?, ?, ?, ?)",
+      "INSERT OR REPLACE INTO engine_unblock (task_id, thread_id, agent_id, asker, at, row_qseq) VALUES (?, ?, ?, ?, ?, ?)",
       taskId,
       info.threadId,
       info.agentId,
       info.asker,
       (h.now ?? Date.now)(),
+      lastRow(db, info.threadId, info.agentId) ?? null,
     );
 }
 
@@ -647,13 +650,14 @@ async function askToPay(h: EngineHostSeam, db: Db, q: AccountQuery, to: Resolved
   const taskId = made.task?.id;
   if (taskId)
     db.run(
-      "INSERT OR REPLACE INTO engine_unblock (task_id, thread_id, agent_id, asker, at, paid_ref) VALUES (?, ?, ?, ?, ?, ?)",
+      "INSERT OR REPLACE INTO engine_unblock (task_id, thread_id, agent_id, asker, at, paid_ref, row_qseq) VALUES (?, ?, ?, ?, ?, ?, ?)",
       taskId,
       q.threadId,
       q.agentId,
       to.payer,
       (h.now ?? Date.now)(),
       to.ref,
+      lastRow(db, q.threadId, q.agentId) ?? null,
     );
 }
 
@@ -970,7 +974,19 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
     ) => {
       if (keepsSession(k)) saveResumeId(ctx.db, k, id, now0());
     },
-    kept: { ids: (driver: string) => resumeIds(ctx.db, driver), now: now0 },
+    kept: {
+      ids: (driver: string) => resumeIds(ctx.db, driver),
+      now: now0,
+      // resting chats are made small beside the start of the next one (chat-slim-files.ts); how long full tool results stay is the Space's setting
+      slim: (home: string, log?: (line: string) => void): void => {
+        void chatToolDays(h.call)
+          .then(async (days) => {
+            cutOldResults(ctx.db, now0(), days);
+            noteSlimmed(ctx.db, home, await slimRestingSessions(home, now0(), days, log), now0());
+          })
+          .catch(() => log?.("old chats could not be made smaller"));
+      },
+    },
     keep: (threadId: string) => keepEvery(ctx.db, threadId),
     // an API key session's own log, so it goes on after a restart (agent/src/engine/store.ts)
     log: logStore(ctx.db, now0),
@@ -987,11 +1003,11 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
   // the Space's git address, answered inside the egress proxy of a walled engine (sandbox-default.ts)
   setGitLocal(h.gitProxy ? { host: GIT_LOCAL_HOST, handle: (req, res) => h.gitProxy!.serve(req, res) } : null);
   // the agent woken when the last background helper of its chat has ended: the turn engine is built later, so the call goes through this
-  let wakeAgent: ((threadId: string, agentId: string, asker: string) => void) | null = null;
+  let wakeAgent: ReturnType<typeof helpersWake> | null = null;
   const background = createBackground({
     db: ctx.db,
     now: now0,
-    wake: (threadId, agentId, asker) => wakeAgent?.(threadId, agentId, asker),
+    wake: (...a) => wakeAgent?.(...a),
     // a task line of the engine names the call that started a subagent and its task id: a hook inside that subagent says agent_id and means the task id (sub-nodes.ts)
     onTask: (threadId, t) => {
       if (t.state === "start" && t.taskId) activeSubNodes()?.bindTask(threadId, t.taskId, t.id);
@@ -1215,7 +1231,7 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
         })
       : serverOpen;
   // the Space's AI rule, at the last moment, wrapped once around the one opener: a chat, a background job, a step and a summary all pass it
-  const openSession = withSpaceRule(withStop(withAgentLimit(bareOpen, h.call), stop), {
+  const openSession = withSpaceRule(withStop(withAgentLimit(withHidden(bareOpen, h.call), h.call), stop), {
     rule: () => readRule(ctx.db as never),
     // a host that cannot read labels refuses under a label rule, never lets the chat through
     labelOf: async (threadId) => {
@@ -1357,6 +1373,10 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
     });
     const turnContext = createContextBuilder({
       call: h.call,
+      computers: (asker) => ({
+        here: h.own?.(asker) === true,
+        linked: (h.nodes?.devices?.(asker) ?? []).filter((l) => l.home !== undefined).map((l) => l.name ?? "computer"),
+      }),
       skills: h.skills ?? capabilitySkills(h.call),
       now,
       ...(h.projectOver ? { projectOver: h.projectOver } : {}),
@@ -2354,11 +2374,12 @@ type MovedBy = { id: string; kind: string; actingFor?: string };
 /** The person answered an Unblock (the task is done): wake the agent that had no account, in the same thread. */
 export async function wakeAfterUnblock(ctx: EngineCtx, taskId: string, by?: MovedBy): Promise<boolean> {
   const row = (
-    ctx.db.all("SELECT thread_id, agent_id, asker, paid_ref FROM engine_unblock WHERE task_id = ?", taskId) as Array<{
+    ctx.db.all("SELECT thread_id, agent_id, asker, paid_ref, row_qseq FROM engine_unblock WHERE task_id = ?", taskId) as Array<{
       thread_id: string;
       agent_id: string;
       asker: string;
       paid_ref: string | null;
+      row_qseq: number | null;
     }>
   )[0];
   if (!row) return false;
@@ -2382,7 +2403,7 @@ export async function wakeAfterUnblock(ctx: EngineCtx, taskId: string, by?: Move
   await open(ctx, row.thread_id, asPerson(ctx.db, row.thread_id, asker));
   // a yes to a paid key starts what waited for it, each once; with nothing waiting the agent is woken to carry on
   if (!row.paid_ref || engine.releaseHeld(row.thread_id, { agentId: row.agent_id }) === 0)
-    engine.wake(row.thread_id, row.agent_id, { about: helloOwed(ctx.db, row.thread_id, row.agent_id) ? HELLO : `unblock:${taskId}`, from: asker });
+    engine.wake(row.thread_id, row.agent_id, { about: helloOwed(ctx.db, row.thread_id, row.agent_id) ? HELLO : `unblock:${taskId}`, from: asker, ...(row.row_qseq === null ? {} : { after: [row.row_qseq] }) });
   return true;
 }
 

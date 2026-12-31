@@ -23,7 +23,7 @@ function obey(v: Vendor): Map<string, Call[]> {
   v.script.shift = () => {
     const messages = (JSON.parse(v.requests.at(-1) ?? "{}") as { messages?: Message[] }).messages ?? [];
     const text = (m: Message): string => (typeof m.content === "string" ? m.content : JSON.stringify(m.content ?? ""));
-    const at = messages.findLastIndex((m) => m.role === "user" && /Order \d+ please/.test(text(m)));
+    const at = messages.findLastIndex((m) => m.role === "user" && /Order \d+ please/.test(text(m)) && !text(m).startsWith("<vyre-operator"));
     if (at < 0) return { text: "{}" };
     const calls = orders.get(/Order (\d+) please/.exec(text(messages[at]!))![1]!) ?? [];
     const results = messages.slice(at).filter((m) => m.role === "tool");
@@ -33,17 +33,18 @@ function obey(v: Vendor): Map<string, Call[]> {
   return orders;
 }
 
-interface World { d: Daemon; owner: Who; noah: { id: string; token: string }; agent: string; closed: string; orders: Map<string, Call[]>; ran: Array<{ session: string; thread: string }> }
+interface World { d: Daemon; owner: Who; noah: { id: string; token: string }; agent: string; closed: string; orders: Map<string, Call[]>; ran: Array<{ session: string; thread: string }>; restart: () => Promise<void> }
 const world = (fn: (w: World) => Promise<void>): Promise<void> =>
-  modelled(async (d, owner, _lead, v) => {
+  modelled(async (d, owner, _lead, v, _dir, restart) => {
     const noah = await join(d, as(d, owner.token), "Member", "noah", "Noah");
     const make = async (name: string, sharing: string): Promise<string> => (await ok(d, owner.token, "agents.create", { name, role: "Helps", sharing })).agent.agentId;
     const agent = await make("Hand", "everyone");
     const closed = (await ok(d, owner.token, "tasks.create", { title: "Limit is 310k", assigned: { kind: "agent", id: await make("Diary", "me") } })).task.id;
     assert.equal((await as(d, noah.token)("tasks.get", { taskId: closed })).status, 404, "Noah can not open the closed task");
+    const ran: World["ran"] = [];
+    const watch = (): void => {
     const pool = openerOf()?.pool;
     assert.ok(pool, "the real engine is running");
-    const ran: World["ran"] = [];
     const acquire = pool.acquire.bind(pool);
     pool.acquire = async (spec) => {
       // a person has two connections, and the small jobs after an answer would push out the one of the chat: here they are counted for somebody else
@@ -51,7 +52,10 @@ const world = (fn: (w: World) => Promise<void>): Promise<void> =>
       ran.push({ session: lease.id, thread: spec.threadId });
       return lease;
     };
-    await fn({ d, owner, noah, agent, closed, orders: obey(v), ran });
+    };
+    watch();
+    const w: World = { d, owner, noah, agent, closed, orders: obey(v), ran, restart: async () => { w.d = await restart(); watch(); } };
+    await fn(w);
   });
 
 const bodies = async (w: World, token: string, threadId: string): Promise<string[]> =>
@@ -137,4 +141,16 @@ test("after a yes the action runs, and the same action on the same ids in the sa
     assert.notEqual(again, "HELD", again);
     assert.equal((await questions(w)).length, 0, "not asked a second time");
     assert.ok((await seen()).includes("second carried"), again);
+
+    // the yes is still there after the server has been stopped and started again
+    await w.restart();
+    const later = await turn(w, threadId, read, start("third carried"));
+    assert.notEqual(later, "HELD", "asked again after a restart");
+    assert.ok((await seen()).includes("third carried"), later);
+    // and it covers no more than it did: something else closed, read since, is asked about
+    const other = (await call("channels.create", { name: "other", visibility: "invite", memberIds: [], agentIds: [w.agent] })).channel;
+    await call("threads.set_mode", { threadId: other.mainThreadId, mode: "never" });
+    await call("chat.post", { threadId: other.mainThreadId, body: "otherwords" });
+    assert.equal(await turn(w, threadId, read, ["chat_messages_list", { threadId: other.mainThreadId }], start("fourth carried")), "HELD");
+    assert.ok(!(await seen()).includes("fourth carried"), "nothing went before the yes");
   }));

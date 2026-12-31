@@ -1,7 +1,7 @@
 // The top of a folder: one sentence on what is happening, the work that runs as live cards, and the chats. Pure markup; every value from data goes through esc().
 import { esc } from "../esc.ts";
 import { faceSvg } from "../faces/draw.ts";
-import { ago } from "../team/when.ts";
+import { ago } from "../ago.ts";
 import type { FolderChat } from "./folder-chats.ts";
 
 const CARDS = 3;
@@ -27,13 +27,13 @@ export function sentence(chats: readonly FolderChat[], me: string): string {
 }
 
 function card(c: FolderChat, me: string, now: number): string {
-  return `<button class="fcc" data-c="open" data-id="${esc(c.threadId)}"><span><b>${esc(titleOf(c))}</b><i>${c.at === undefined ? "" : esc(ago(c.at, now))}</i></span><em>${esc(c.preview || "Working")}</em><span class="fcline">${face(c, me, 28)}</span></button>`;
+  return `<button class="fcc" data-c="open" data-id="${esc(c.threadId)}"><span><b>${esc(titleOf(c))}</b><i>${c.at === undefined ? "" : esc(ago(c.at, now, { short: true }))}</i></span><em>${esc(c.preview || "Working")}</em><span class="fcline">${face(c, me, 28)}</span></button>`;
 }
 
 function row(c: FolderChat, me: string, now: number): string {
   const names = (c.with ?? []).map((w) => (w.id === me ? "You" : w.name)).filter(Boolean);
   const who = names.length > 3 ? `${names.slice(0, 3).join(", ")} +${names.length - 3}` : names.join(", ");
-  const when = c.working ? "Working" : c.at === undefined ? "" : ago(c.at, now);
+  const when = c.working ? "Working" : c.at === undefined ? "" : ago(c.at, now, { short: true });
   return `<button class="fcr" data-c="open" data-id="${esc(c.threadId)}">${face(c, me, 20)}<b>${esc(titleOf(c))}</b><em>${esc(c.preview ?? "")}</em><span>${esc([who, when].filter(Boolean).join(" \u00b7 "))}</span></button>`;
 }
 

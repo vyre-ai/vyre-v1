@@ -53,21 +53,25 @@ export const ownerReleased = (
   ctx.principal.kind === "agent" &&
   ctx.actingFor === ownerId;
 
+/** "maybe": it is their work, and words from outside may have had a hand in it: it is not enough on their own computer. */
+export type OwnWord = "yes" | "maybe" | "no";
+
 /**
- * Is what this agent does now this person's own word? They typed the message that started the turn or, in a chat that nothing from outside came into, pressed the answer that did, or said yes to this very call, or it is the turn of a routine that is their word as it stands. What was read on the way (a mail,
- * a page, another person's or a helper's message) never is.
+ * Is what this agent does now this person's own word? They typed the message or pressed the answer the work began with (where nothing from outside had come in), however many helpers, waits and tries came in between, or said yes to this very call, or it is the turn of
+ * a routine that is their word as it stands. The server follows the work back (modules/engine/word.ts); what was read on the way (a mail, a page, another person's message) never begins it.
  */
 export async function ownWord(
   ctx: AskCtx & { callerCap?: string | undefined; approvedBy?: string | undefined },
   person: string,
-): Promise<boolean> {
-  if (ctx.principal.kind !== "agent" || ctx.actingFor !== person || !ctx.call) return false;
-  if (ownerReleased(ctx, person)) return true;
+): Promise<OwnWord> {
+  if (ctx.principal.kind !== "agent" || ctx.actingFor !== person || !ctx.call) return "no";
+  if (ownerReleased(ctx, person)) return "yes";
   try {
-    const r = (await ctx.call("engine.turn.asked_by", {})) as { askedBy?: AskedBy; routineBy?: string; beganBy?: string } | null;
-    return (r?.askedBy?.person === person && r.askedBy.messageIds.length > 0) || r?.routineBy === person || r?.beganBy === person;
+    const r = (await ctx.call("engine.turn.asked_by", {})) as { askedBy?: AskedBy; routineBy?: string; beganBy?: string; lookBy?: string } | null;
+    if ((r?.askedBy?.person === person && r.askedBy.messageIds.length > 0) || r?.routineBy === person || r?.beganBy === person) return "yes";
+    return r?.lookBy === person ? "maybe" : "no";
   } catch {
-    return false;
+    return "no";
   }
 }
 

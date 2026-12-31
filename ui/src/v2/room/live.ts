@@ -53,9 +53,12 @@ import { workOf } from "../../stream/work.ts";
 import { maps as signinMaps } from "./signin-live.ts";
 import { truthOf } from "./work-truth.ts";
 import { foldLines, savedLines, withWritten } from "./saved-steps.ts";
-import type { Running, Block, Message, Thread, ThreadView, Worked } from "./queries.ts";
+import { savedDuring } from "./kept.ts";
+import { keptAct, keptGet } from "./kept-live.ts";
+import type { RawHold, Running, Block, Message, Thread, ThreadView, Worked } from "./queries.ts";
 import { skillsMap } from "../skill-list.ts";
 import { SHUT_VIEW } from "../provider/shut.ts";
+import { sharedAsk } from "../shared-ask.ts";
 import { folderNotesMap } from "./folder-notes.ts";
 
 type Row = CapMap["chat.messages.list"]["out"]["messages"][number];
@@ -79,7 +82,8 @@ export function messageOf(r: Row): Message {
     const goal = (r.blocks ?? []).map((b) => (b.type === "goal" ? obj(b.data) : {})).find((d) => d["kind"] === "draft");
     const calls = (r.mentions ?? []).filter((m) => m.kind === "agent").map((m) => m.id);
     const work = workedOf(r);
-    return { k: "m", ...base, ...(work ? { work } : {}), by: r.filledBy ?? r.author.id, ...(r.filledBy ? { sentFor: r.author.id } : {}), text: r.body, seq: r.threadSeq, ...afterOf(r), ...(calls.length ? { calls } : {}), ...(goal ? { goal: str(goal["goalId"]) } : {}), ...(taken ? { taken } : {}) };
+    const saved = savedDuring(r);
+    return { k: "m", ...base, ...(work ? { work } : {}), ...(saved ? { saved } : {}), by: r.filledBy ?? r.author.id, ...(r.filledBy ? { sentFor: r.author.id } : {}), text: r.body, seq: r.threadSeq, ...afterOf(r), ...(calls.length ? { calls } : {}), ...(goal ? { goal: str(goal["goalId"]) } : {}), ...(taken ? { taken } : {}) };
   }
   // a job an agent made here is a card with its own buttons
   const made = (r.blocks ?? []).map((b) => (b.type === "link_card" ? obj(b.data) : {})).find((d) => obj(d["target"])["type"] === "automation");
@@ -163,7 +167,7 @@ export function messagesOf(r: Row): Message[] {
     const v = statusView(b as unknown as Parameters<typeof statusView>[0], { details: false });
     // a waiting question or plan names its own block: it is its card, never an Allow or Deny (in the chat above the thread, thread-asks.ts reads it)
     if (v.kind === "approval" && v.taskId.startsWith("blk_")) continue;
-    if (v.kind === "approval") out.push({ k: "ask", ...base, id: "ask:" + v.taskId, by: r.author.id, question: "Waiting for your OK", what: "", yes: "Allow", no: "Deny", task: v.taskId });
+    if (v.kind === "approval") out.push({ k: "ask", ...base, id: "ask:" + v.taskId, by: r.author.id, question: "Waiting for your OK", what: "", yes: "Allow", no: "Don't allow", task: v.taskId });
     // the question that turns an agent's tools on: a yes is the only answer, and leaving it is the no
     else if (v.kind === "turnon") out.push({ k: "ask", ...base, id: "ask:" + v.taskId, by: r.author.id, question: "Turn on tools?", what: "", yes: "Turn on", no: "", task: v.taskId, turnOn: true });
     else if (v.kind === "note") out.push({ k: "line", ...base, text: v.text });
@@ -239,6 +243,7 @@ export function threadOf(t: ThreadRow): Thread {
     movedTs: last,
     startedTs: t.createdAt,
     ...(oldChat ? { oldChat } : {}),
+    ...(t.hidingOff ? { hidingOff: true as const } : {}),
     ...(t.unread ? { unread: t.unread } : {}),
     ...(done ? { closedTs: t.closedAt as number } : {}),
     ...(t.parentThreadId && t.parentMessageId ? { from: { thread: t.parentThreadId, message: t.parentMessageId } } : {}),
@@ -338,6 +343,9 @@ const threadOut: NonNullable<LiveMap["out"]> = (raw, i, _also, call, client) => 
   return Promise.resolve(full ?? messages).then((m) => withThreadAsks(call, rows, m)).then((m) => withJobs(call, m)).then((m) => withAnswers(call, client, m)).then((m) => withReplies(call, view.thread.id, m)).then((m) => ({ ...view, messages: m }));
 };
 
+/** Passwords are not hidden from the AI in this chat although the Space hides them. Asked of the chat itself: a chat with one agent is no row of any list. Not known says nothing. */
+const hidingOff = async (call: LiveCall, threadId: string): Promise<boolean> => call("threads.hiding", { threadId }).then((r) => obj(r)["space"] === true && obj(r)["hides"] === false, () => false);
+
 const thread: LiveMap = {
   cap: "chat.messages.list",
   input: (i) => ({ threadId: str(obj(i)["thread"]), limit: 80 }),
@@ -349,9 +357,9 @@ const thread: LiveMap = {
     const rows = byTime(raw);
     const tid = str(obj(i)["thread"]);
     const own = ownAsk(call, tid, shown(rows), [...questionTasks(rows), ...planTasks(rows)]);
-    return Promise.all([view, own, posted(call, tid)]).then(([v, o, p]) => {
+    return Promise.all([view, own, posted(call, tid), hidingOff(call, tid)]).then(([v, o, p, off]) => {
       const t = v as ThreadView;
-      const done: ThreadView = { ...t, messages: [...placed(t.messages, p, t.older !== undefined), ...o] };
+      const done: ThreadView = { ...t, ...(off ? { thread: { ...t.thread, hidingOff: true as const } } : {}), messages: [...placed(t.messages, p, t.older !== undefined), ...o] };
       if (!t.messages.some((m) => m.k === "old")) return done;
       return oldChatFor(tid, call).then((oldChat) => (oldChat ? { ...done, thread: { ...done.thread, oldChat } } : done));
     });
@@ -441,7 +449,7 @@ const record: LiveMap = {
   input: (i) => ({ projectId: str(obj(i)["projectId"]) }),
   out: (raw) => {
     const p = (raw as CapMap["projects.get"]["out"]).project;
-    return { name: p.title, recordId: p.recordId, channelId: p.channelId, folderId: p.folderId, ...(p.lead?.startsWith("agt_") ? { lead: p.lead } : {}) };
+    return { name: p.title, recordId: p.recordId, channelId: p.channelId, folderId: p.folderId, ...(p.mark ? { mark: p.mark } : {}), ...(p.lead?.startsWith("agt_") ? { lead: p.lead } : {}) };
   },
 };
 
@@ -460,6 +468,12 @@ const team: LiveMap = {
   cap: "projects.members.list",
   input: (i) => ({ projectId: str(obj(i)["projectId"]) }),
   out: (raw) => (raw as CapMap["projects.members.list"]["out"]).members.filter((m) => m.kind === "agent").map((m) => m.principal),
+};
+
+const managers: LiveMap = {
+  cap: "projects.members.list",
+  input: (i) => ({ projectId: str(obj(i)["projectId"]) }),
+  out: (raw) => (raw as CapMap["projects.members.list"]["out"]).members.filter((m) => m.role === "lead").map((m) => m.principal),
 };
 
 const goalCount: LiveMap = {
@@ -539,13 +553,24 @@ const work: LiveMap = {
   out: (raw) => truthOf(raw),
 };
 
+/** What only the Gate knows about a held approval: its group, and how it ended. A reader who may not see the hold gets none of it. */
+async function gateSays(call: LiveCall | undefined, blocks: readonly { type: string; data: unknown }[]): Promise<Pick<RawHold, "group" | "ended" | "endedWhy"> & { closed?: true }> {
+  const holdId = str(obj(blocks.find((b) => b.type === "approval")?.data)["holdId"]);
+  if (!call || !holdId) return {};
+  const got = (await call("gate.holds.get", { holdId }).catch(() => null)) as CapMap["gate.holds.get"]["out"] | null;
+  const h = (got?.hold ?? {}) as Pick<RawHold, "group" | "ended" | "endedWhy">;
+  // an ask nobody has to answer is over, even where its task did not close
+  return { ...(h.group ? { group: h.group } : {}), ...(h.ended ? { ended: h.ended } : {}), ...(h.endedWhy ? { endedWhy: h.endedWhy } : {}), ...(h.ended === "not_needed" ? { closed: true } : {}) };
+}
+
 /** A held approval, from its task (the same task the 1.0 approval card reads): the title, the summary and the blocks the Gate wrote. The room turns them into words (hold.ts). */
 const hold: LiveMap = {
   cap: "tasks.get",
   input: (i) => ({ taskId: str(obj(i)["task"]) }),
-  out: (raw) => {
+  out: async (raw, _i, _also, call) => {
     const t = (raw as CapMap["tasks.get"]["out"]).task;
-    return { title: t.title, assigned: str(obj(t.assigned)["id"]), ...(t.snoozedUntil ? { snoozedUntil: t.snoozedUntil } : {}), ...(t.state === "done" || t.state === "canceled" ? { closed: true, ...(t.state === "done" ? { done: true } : {}) } : {}), ...(t.summary ? { summary: t.summary } : {}), ...((t as { digest?: unknown }).digest ? { digest: String((t as { digest?: unknown }).digest) } : {}), blocks: t.blocks.map((b) => ({ type: b.type, data: b.data })) };
+    const gate = await gateSays(call, t.blocks);
+    return { title: t.title, assigned: str(obj(t.assigned)["id"]), ...(sharedAsk(t) ? { shared: true as const } : {}), ...(t.snoozedUntil ? { snoozedUntil: t.snoozedUntil } : {}), ...(t.state === "done" || t.state === "canceled" ? { closed: true, ...(t.state === "done" ? { done: true } : {}) } : {}), ...(t.summary ? { summary: t.summary } : {}), ...((t as { digest?: unknown }).digest ? { digest: String((t as { digest?: unknown }).digest) } : {}), blocks: t.blocks.map((b) => ({ type: b.type, data: b.data })), ...gate };
   },
 };
 
@@ -602,12 +627,13 @@ const aside: LiveMap = {
 };
 
 export const maps: LiveMaps = {
-  get: { ...chatMenuMaps.get, ...absentMaps.get, ...messageMaps.get, ...signinMaps.get, "room.chapters": { cap: "chat.chapters", input: (i) => ({ threadId: str(obj(i)["thread"]) }), out: (raw) => raw }, "room.catchup": { cap: "chat.catch_up", input: (i) => ({ threadId: str(obj(i)["thread"]) }), out: (raw) => raw }, "room.pause": pause, "room.brain": brain, "room.wrote": wrote, "room.answering": answering, "room.ai.models": aiModels, "room.ai.used": aiUsed, "room.full": full, "room.folder_notes": folderNotesMap, "room.brief": brief, "room.level": level, "room.row": own, "room.agent": { cap: "agents.get", input: (i) => ({ agentId: str(obj(i)["id"]) }), out: (a) => (a as CapMap["agents.get"]["out"]).agent }, "room.role": { cap: "spaces.switcher", input: () => ({}), out: (a) => (a as CapMap["spaces.switcher"]["out"]).role }, "room.assistant": { cap: "agents.list", input: () => ({ section: "personal", limit: 100 }), out: assistantOf }, "room.talk": talk, "room.skills": skillsMap, "room.speaks": speaks, "room.goal": goal, "room.record": record, "room.files_open": filesOpen, "room.channel": channel, "room.team": team, "room.old_chats": { cap: "sessions.list", input: (i) => ({ projectId: str(obj(i)["projectId"]), limit: 100 }), out: (a, i, _also, call) => oldChats(a, call, { projectId: str(obj(i)["projectId"]) }) }, "room.filecount": fileCount, "room.goalcount": goalCount, "room.goalstates": goalStates, "room.project.threads": projectThreads, "room.agent.threads": agentThreads, "room.threads": threads, "room.thread": thread, "room.older": older, "room.old_full": oldFull, "room.live": live, "room.waits": waits, "room.crew": crew, "room.work": work, "room.running": running, "room.aside": aside, "room.hold": hold, "room.install.plan": installPlan, "room.command.where": commandWhere, "room.command.tail": commandTail, "room.need.key": needKey, "room.need.connect": needConnect, "room.connect.told": connectTold, "room.need.access": needAccess, "room.voice": voice, "room.hold.text": holdText, "room.hold.key": holdKey, "room.hold.bind": holdBind },
+  get: { ...chatMenuMaps.get, ...absentMaps.get, ...messageMaps.get, ...signinMaps.get, ...keptGet, "room.chapters": { cap: "chat.chapters", input: (i) => ({ threadId: str(obj(i)["thread"]) }), out: (raw) => raw }, "room.catchup": { cap: "chat.catch_up", input: (i) => ({ threadId: str(obj(i)["thread"]) }), out: (raw) => raw }, "room.pause": pause, "room.brain": brain, "room.wrote": wrote, "room.answering": answering, "room.ai.models": aiModels, "room.ai.used": aiUsed, "room.full": full, "room.folder_notes": folderNotesMap, "room.brief": brief, "room.level": level, "room.row": own, "room.agent": { cap: "agents.get", input: (i) => ({ agentId: str(obj(i)["id"]) }), out: (a) => (a as CapMap["agents.get"]["out"]).agent }, "room.role": { cap: "spaces.switcher", input: () => ({}), out: (a) => (a as CapMap["spaces.switcher"]["out"]).role }, "room.assistant": { cap: "agents.list", input: () => ({ section: "personal", limit: 100 }), out: assistantOf }, "room.talk": talk, "room.skills": skillsMap, "room.speaks": speaks, "room.goal": goal, "room.record": record, "room.files_open": filesOpen, "room.channel": channel, "room.team": team, "room.managers": managers, "room.old_chats": { cap: "sessions.list", input: (i) => ({ projectId: str(obj(i)["projectId"]), limit: 100 }), out: (a, i, _also, call) => oldChats(a, call, { projectId: str(obj(i)["projectId"]) }) }, "room.filecount": fileCount, "room.goalcount": goalCount, "room.goalstates": goalStates, "room.project.threads": projectThreads, "room.agent.threads": agentThreads, "room.threads": threads, "room.thread": thread, "room.older": older, "room.old_full": oldFull, "room.live": live, "room.waits": waits, "room.crew": crew, "room.work": work, "room.running": running, "room.aside": aside, "room.hold": hold, "room.install.plan": installPlan, "room.command.where": commandWhere, "room.command.tail": commandTail, "room.need.key": needKey, "room.need.connect": needConnect, "room.connect.told": connectTold, "room.need.access": needAccess, "room.voice": voice, "room.hold.text": holdText, "room.hold.key": holdKey, "room.hold.bind": holdBind },
   act: {
     ...chatMenuMaps.act,
     ...absentMaps.act,
     ...messageMaps.act,
     ...signinMaps.act,
+    ...keptAct,
     ...jobActs,
     ...voiceActs,
     "room.brain.set": brainSet,
@@ -679,6 +705,8 @@ export const maps: LiveMaps = {
     "room.rename": { cap: "agents.update", input: (i) => ({ agentId: str(obj(i)["id"]), patch: { name: str(obj(i)["name"]) } }), out: () => ({ ok: true }) },
     "room.files_limit": { cap: "access.audience_set", input: (i) => limitCall(str(obj(i)["recordId"])), out: () => ({ ok: true }) },
     "room.project.lead": { cap: "projects.members.set", input: (i) => ({ projectId: str(obj(i)["project"]), principal: str(obj(i)["agent"]), role: "lead", idempotencyKey: key() }), out: () => ({ ok: true }) },
+    // the folder is what a project with no icon shows, so picking it takes the icon off
+    "room.mark": { cap: "projects.set", input: (i) => ({ projectId: str(obj(i)["project"]), mark: str(obj(i)["mark"]) === "folder" ? null : str(obj(i)["mark"]) }), out: () => ({ ok: true }) },
     "room.ask_person": { cap: "chat.start", input: (i) => ({ kind: "chat", agentIds: [], personId: str(obj(i)["person"]), idempotencyKey: key() }), out: (raw) => ({ thread: (raw as CapMap["chat.start"]["out"]).thread.threadId }) },
     // reading a thread marks it read: the next visit draws "Since you were here" from what was unread
     "room.seen": { cap: "threads.mark_read", input: (i) => ({ threadId: str(obj(i)["thread"]) }), out: () => ({ ok: true }) },
@@ -691,8 +719,8 @@ export const maps: LiveMaps = {
       out: () => ({ ok: true }),
     },
     "room.question.put_away": { cap: "chat.question.put_away", input: (i) => ({ threadId: str(obj(i)["thread"]), blockId: str(obj(i)["block"]) }), out: () => ({ ok: true }) },
-    // put away: snoozed far off, so it is neither a yes nor a no
-    "room.hold.put_away": { cap: "tasks.snooze", input: (i) => ({ taskId: str(obj(i)["task"]), until: Date.UTC(2100, 0, 1) }), out: () => ({ ok: true }) },
+    // set aside: neither a yes nor a no, until a person brings it back
+    "room.hold.put_away": { cap: "tasks.snooze", input: (i) => ({ taskId: str(obj(i)["task"]), aside: true }), out: () => ({ ok: true }) },
     "room.hold.bring_back": { cap: "tasks.snooze", input: (i) => ({ taskId: str(obj(i)["task"]), until: null }), out: () => ({ ok: true }) },
     // a yes or no to a plan: the plan itself
     "room.look.mark": { cap: "agents.look.mark", input: (i) => ({ ideaId: str(obj(i)["idea"]), mark: str(obj(i)["mark"]) }), out: () => ({ ok: true }) },

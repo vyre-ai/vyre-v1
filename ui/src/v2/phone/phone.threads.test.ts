@@ -72,7 +72,7 @@ test('a thread: the project small above its name, messages from one left edge, t
   assert.match(await text(p, '.ms:not(.me)'), /^Mira\s+10:52\s+Drafting it now/);
   assert.equal(await p.locator('.sn-l').count() > 0, true);
   const pinned = p.locator('.pca.pin');
-  assert.match(await pinned.innerText(), /^Urgent\s+Send version 3 to 120 dental clinics\?\s+Window closes 17:00$/);
+  assert.match(await pinned.innerText(), /^Urgent\s+Send version 3 to 120 dental clinics\?\s+Window closes 17:00\s+Details$/);
   await pinned.click();
   assert.deepEqual((await opened(p)).at(-1), { kind: 'ask', id: 'g-v3', view: 'calls' });
   await p.close();
@@ -119,4 +119,22 @@ test('threads and a thread draw in both themes at both widths without sideways s
       await p.close();
     }
   }
+});
+
+test("the box shows the face of who answers, and a press opens the names", async () => {
+  const p = await boot('thread', 'calls:list');
+  const face = p.locator('.cm .cm-f[data-a=tag]');
+  assert.equal(await face.getAttribute('aria-label'), 'Who answers: Sage');
+  await face.click();
+  assert.equal(await p.locator('textarea[data-in=draft]').inputValue(), '@');
+});
+
+test("with no one agent to answer there is no face until a name is typed, and it goes again with the name", async () => {
+  const p = await boot('thread', 'calls:v3');
+  const face = p.locator('.cm .cm-f[data-a=tag]');
+  assert.equal(await face.count(), 0);
+  await p.locator('textarea[data-in=draft]').fill('@Otto can you look');
+  assert.equal(await face.getAttribute('aria-label'), 'Who answers: Otto');
+  await p.locator('textarea[data-in=draft]').fill('hello');
+  assert.equal(await face.count(), 0);
 });

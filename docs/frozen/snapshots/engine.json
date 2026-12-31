@@ -3,6 +3,7 @@
   "capabilities": {
     "engine.account.resolve@1": "f070f60299e4b38fce249289e26e9997ca613f952930575cc1aecd4f197aaf8a",
     "engine.accounts.list@1": "71bfa9985d6e8694180ba96edfa03a8f93b9974443027e3b11506ba68742bf07",
+    "engine.chats.size@1": "3db54a540dd7f70466cf746109566814975f397e4f9809da351db299d50f312d",
     "engine.checkpoint.get@1": "7c044eb20dc721274f268e7dc750bcb317de3c29a89bee8c11d97bc5eadf661e",
     "engine.checkpoint.set@1": "802c521ccf4355ce3d3f466f941ad2e3983f5d606f6659dd3715044ae115effe",
     "engine.compact@1": "48ff04b060857c4d32138a593b2c4b2598529cfa71c338de5e879b12166d39bf",
@@ -101,7 +102,7 @@
     "engine.thread_states@1": "ad14ae101c23baec88e178a7c1eeab88ea13edb8453356b6feb7599758b34a54",
     "engine.time_convert@1": "478c9c0fff9160de29491aecb6c875198c05a53509bbe0ab9b896a1a764b04f2",
     "engine.turn.append@1": "bae35db3140e8bea9419fecbd1ce8a322f79ee6c88a43a6dea90d42dd709a773",
-    "engine.turn.asked_by@1": "b23aeec31b9d36b32a948eb70e90c7fc283e3524f8ed2f3e2f22816d7c5710da",
+    "engine.turn.asked_by@1": "ab93bd3c37f624dc8f84abd906da165bcf234dbc4be050fd888a032fe79bde18",
     "engine.turn.enqueue@1": "88bc3f0ee0db7b478f1d0e252212c88c3cbc0134070c4497cb7d959b81896851",
     "engine.turn.fallback@1": "c88b4ae7fc5e80325267c79468d5a49265f92c384ba037f62995c1c514f2bbf1",
     "engine.turn.finish@1": "6e2d2dd7753b2d33e7ba49b6b8d89e60d822ea5bed8cd00ad444d1a9e8142b46",

@@ -329,7 +329,7 @@ export function createToolSession(deps: CallDeps): ToolSession {
       !loadedSet(ctx.thread.threadId).has(t.name)
     ) {
       return fail("validation.precondition_failed", traceId, {
-        message: "Find this tool with tool_search first.",
+        message: `${t.name} is not loaded yet, so it did not run. Call tool_search with query "${t.name.replace(/_/g, " ")}", then call ${t.name} again.`,
         details: { tool: t.name, reason: "not_loaded" },
       });
     }

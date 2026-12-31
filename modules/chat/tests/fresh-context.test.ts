@@ -49,7 +49,7 @@ function world(o: { turns?: () => Turn[]; titling?: () => void } = {}) {
 const FRESH = "Fresh context";
 const remove = (hn: Harness, threadId: string, messageId: string) => h["chat.delete_message"]!(hn.person(DANA), { threadId, messageId });
 
-test("words from Home draw no line, so the Assistant still has what was said before", async () => {
+test("a message from Home later on starts a new talk, with the older one above the line", async () => {
   const w = world();
   const first = await w.say("the client is Ana");
   w.answer(first.threadId, "noted");
@@ -57,8 +57,10 @@ test("words from Home draw no line, so the Assistant still has what was said bef
   await w.say("Hi");
   w.answer(first.threadId, "hello");
   await w.say("who is the client?");
-  assert.deepEqual(w.lines(), ["the client is Ana", "noted", "Hi", "hello", "who is the client?"]);
-  assert.deepEqual(await w.talk(first.threadId), {}, "the engine is told of no cut, so it reads on");
+  const drawn = w.lines() as string[];
+  assert.deepEqual(drawn.filter((b) => !b.startsWith(FRESH)), ["the client is Ana", "noted", "Hi", "hello", "who is the client?"]);
+  assert.equal(drawn.findIndex((b) => b.startsWith(FRESH)), 2, "one line, between the old talk and Hi");
+  assert.equal(drawn.filter((b) => b.startsWith(FRESH)).length, 1, "words within a minute stay together");
 });
 
 test("the first words in the chat have no line above them; the next ones after a clean start do", async () => {

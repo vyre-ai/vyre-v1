@@ -347,7 +347,7 @@ export async function listEvents(
 ): Promise<{ events: EventOut[]; next?: string; total: number }> {
   ensure(ctx);
   const { startsAt: from, endsAt: to } = checkRange(ctx, input.from, input.to);
-  if (to - from > MAX_RANGE) bad(ctx, "Ask for at most two months at a time.");
+  if (to - from > MAX_RANGE) bad(ctx, "Ask for at most two months at a time. Make from and to closer, then call again for the next part.");
   const limit = input.limit ?? DEFAULT_LIMIT;
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) bad(ctx, "The limit is 1 to 500.");
   const offset = input.cursor === undefined ? 0 : Number(input.cursor);
@@ -1228,7 +1228,7 @@ async function busyOf(
   if (!Array.isArray(people) || people.length < 1 || people.length > 50) bad(ctx, "Ask about 1 to 50 people.");
   if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || to <= from)
     bad(ctx, "The range ends after it starts.");
-  if (to - from > MAX_RANGE) bad(ctx, "Ask for at most two months at a time.");
+  if (to - from > MAX_RANGE) bad(ctx, "Ask for at most two months at a time. Make from and to closer, then call again for the next part.");
   const who = [...new Set(people)].map((p) => {
     if (typeof p !== "string") bad(ctx, "A person is a member id or an email address.");
     return p.trim();

@@ -105,11 +105,11 @@ export function noteWord(db: Db, r: RoutineRec, byHand: boolean): void {
 }
 /**
  * Is this routine, as it stands now, its owner's own word: for exactly this job, at this time? "hand" when they saved it themselves, "asked" when their agent wrote it because they asked. One that waits for something to
- * happen is not: a stranger's mail would start it.
+ * happen is theirs as well; what it does is looked at first, for a stranger's mail may start it (agents.routine_word `event`).
  */
 export function wordOf(db: Db, r: RoutineRec): "hand" | "asked" | undefined {
   const w = (db.all("SELECT person, byHand, bodyJson FROM agents_routine_word WHERE routineId = ?", r.id) as Row[])[0];
-  if (!w || r.watchRef !== undefined || w["person"] !== r.ownerId || w["bodyJson"] !== JSON.stringify(bodyOf(r))) return undefined;
+  if (!w || w["person"] !== r.ownerId || w["bodyJson"] !== JSON.stringify(bodyOf(r))) return undefined;
   return Number(w["byHand"]) === 1 ? "hand" : "asked";
 }
 
@@ -302,7 +302,7 @@ async function makeOne(ctx: AgentsCtx, ask: Row, r: RoutineRec): Promise<void> {
       { key: "resolved", label: mayRun ? "Switch it on" : "Delete it", note: "optional" },
       { key: "cannot", label: "Leave it off", note: "optional" },
     ],
-  });
+  }, [r.id, r.agentId]);
   ctx.db.run(
     "UPDATE agents_routine_ask SET state = 'open', press = ?, taskId = ? WHERE id = ? AND state = 'wanted'",
     mayRun ? "on" : "delete",

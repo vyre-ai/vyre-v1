@@ -1,6 +1,6 @@
 # chat.handoff
 
-Hand work to another agent: opens that agent thread linked from this one, counted against the hop limit
+Open a linked thread for another agent, or for yourself by naming none. Hop limit applies
 
 | | |
 |---|---|
@@ -26,7 +26,7 @@ Hand work to another agent: opens that agent thread linked from this one, counte
 ```ts
 type In = {
   threadId: string;
-  toAgentId: string;
+  toAgentId?: string;
   note: string;
   idempotencyKey?: string;
 };
@@ -78,6 +78,7 @@ type Out = {
       }>;
     createdAt: number;
     closedAt?: number;
+    hidingOff?: boolean;
     projectId?: string;
     reach?: "project" | "people";
     closedBy?: string;
@@ -166,6 +167,7 @@ type Out = {
       "foldedInto": "thr_a1b2c3",
       "folderId": "fld_a1b2c3",
       "following": true,
+      "hidingOff": true,
       "joinedAt": {},
       "kind": "chat",
       "lastMessageAt": 1760000000000,

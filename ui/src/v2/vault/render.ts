@@ -1,5 +1,7 @@
 // The Vault page as markup: a state in, a string out. Every value from data goes through esc().
 // A secret's value is never an input here: an item carries names, hosts, rules and the server's own masked hint.
+import { leftoverCard } from "./leftovers.ts";
+import type { Leftover } from "./leftovers.ts";
 import { editFacts, type Editing } from "./edit.ts";
 import { exportCard, exportOne, type Exporting } from "./export.ts";
 import { whoName } from "../../../../lib/who.ts";
@@ -71,12 +73,16 @@ export { nice };
 
 /* ---------- state ---------- */
 export interface View {
+  /** The first read did not come back: the page says so and offers to read again. */
+  failed?: boolean;
   secrets: Secrets;
   asks: Asks;
   /** Read histories by item id; null is one that did not load. `now` is the kernel clock. */
   past: Record<string, Past[] | null>;
   now: number;
   gone: { id: string; name: string } | null;
+  leftovers: Leftover[];
+  wiping: boolean;
   page: Page;
   cls: Cls | null;
   open: Record<string, boolean>;
@@ -102,6 +108,8 @@ export interface View {
   /** The person pressed Allow for the suggested host */
   hostOk: boolean;
   msg: string | null;
+  /** msg is about a save: the card stays under it */
+  unsaved: boolean;
 }
 
 const AGENT_ROLE = (h: Holder) => h.note;
@@ -151,7 +159,12 @@ export function search(items: VItem[], q: string): VItem[] {
 const got = (title: string, sub: string, right: string, rest = "") => `<div class="vt-got"><div class="vt-got-h"><div class="vt-got-t"><b>${title}</b><span>${sub}</span></div>${right}</div>${rest}</div>`;
 const okMark = (t: string) => `<span class="vt-ok">${I.check}${t}</span>`;
 
+/** A save that failed says why above its card, so the same press can be made again. */
 function result(v: View): string {
+  if (v.msg && v.unsaved && v.cls) return `<p class="vt-note" role="status">${esc(v.msg)}</p>` + answer({ ...v, msg: null });
+  return answer(v);
+}
+function answer(v: View): string {
   const c = v.cls;
   if (v.msg) return got(esc(v.msg), "", btn("clear", "Clear", "", "plain"));
   if (!c) {
@@ -199,6 +212,7 @@ function itemRow(v: View, it: VItem, ctx: string | null, forMode: boolean): stri
   let line3 = "";
   if (forMode) line3 = `<span class="vt-l3">${alsoT ? esc(alsoT) + (warn ? "." : ". ") : ""}${warn ? "" : esc(nextText(v, it)) + "."}</span>`;
   else if (alsoT) line3 = `<span class="vt-l3">${esc(alsoT)}</span>`;
+  if (it.retype) line3 = `<span class="vt-l3">The saved address had a key in it. Make a new key, then enter the address and key again.</span>`;
   const st = it.warn ? (v.renewed ? "" : `<span class="st a">${esc(it.status)}</span>`) : it.status ? `<span class="st">${esc(it.status)}</span>` : '<span class="st"></span>';
   const right = it.account ? `<span class="vt-faces">${it.who.slice(0, 3).map((w) => face(w, 22)).join("")}</span><span class="vt-gauge">${bar(it.account.pct, it.account.pct > 80)}<span class="n">${esc(it.account.right)}</span></span>` : `${faces(it.who)}${st}${forMode && warn ? `<button class="vt-word" data-a="renew" data-id="${esc(it.id)}">Renew</button>` : ""}`;
   const main = `<div class="vt-main" role="button" tabindex="0" data-a="${it.account ? "ai" : "toggle"}" data-id="${esc(it.id)}"${it.account ? "" : ` aria-expanded="${open}"`}><span class="vt-gi">${it.account ? I.key : GI[it.kind]}</span><span class="vt-t"><b>${esc(it.name)}</b><span>${esc(forMode ? it.forThere || it.short : it.short)}</span>${line3}</span><span class="vt-r">${right}<span class="vt-chev">${I.chev}</span></span></div>`;
@@ -210,8 +224,8 @@ function whoBlock(v: View, it: VItem): string {
   return `<div class="vt-fact"><span class="k">Who can use it</span><div class="vt-who2">
     ${have.map((w) => `<div class="vt-w">${face(w, 24)}<span class="nm">${esc(w.name)}<small>${esc(w.note)}</small></span><button class="vt-btn plain sm" data-a="rm" data-id="${esc(it.id)}" data-w="${esc(w.id)}">Remove</button></div>`).join("") || '<div class="vt-w"><span class="nm vt-dim">Nobody yet</span></div>'}
     ${it.kind === "login" ? '<p class="vt-note">A person who can use this can fill it in their own browser, and that page then gets the password.</p>' : ""}
-    <div class="vt-add"><button class="vt-link" data-a="addmenu" data-id="${esc(it.id)}" style="padding-left:0">${open ? "Close" : "Add"}</button></div>
-    ${open ? `<div class="vt-menu">${left.map((w) => `<button class="vt-mi" data-a="add" data-id="${esc(it.id)}" data-w="${esc(w.id)}">${face(w, 20)}<span>${esc(w.name)}</span></button>`).join("") || '<span class="vt-mi vt-dim">Everyone has it</span>'}</div>` : ""}</div></div>`;
+    <div class="vt-add"><button class="vt-link" data-a="addmenu" data-id="${esc(it.id)}" aria-expanded="${open}" style="padding-left:0">${open ? "Close" : "Add"}</button></div>
+    ${open ? `<div class="vt-menu" data-closes='[data-a="addmenu"][aria-expanded="true"]'>${left.map((w) => `<button class="vt-mi" data-a="add" data-id="${esc(it.id)}" data-w="${esc(w.id)}">${face(w, 20)}<span>${esc(w.name)}</span></button>`).join("") || '<span class="vt-mi vt-dim">Everyone has it</span>'}</div>` : ""}</div></div>`;
 }
 
 function siteLine(v: View, it: VItem, r: SiteRule): string {
@@ -277,7 +291,7 @@ export function groupsOf(v: View): G[] {
 }
 function head(v: View): string {
   const T = v.page.items.length, gs = groupsOf(v), warn = v.page.items.filter((i) => i.warn && !v.renewed);
-  const parts = gs.map((g) => `<button class="vt-word${v.filter === g.id ? " on" : ""}" data-a="filter" data-id="${esc(g.id)}">${esc(g.word(g.items.length))}</button>`);
+  const parts = gs.map((g) => `<button class="vt-word${v.filter === g.id ? " on" : ""}" data-a="filter" data-id="${esc(g.id)}" aria-pressed="${v.filter === g.id}">${esc(g.word(g.items.length))}</button>`);
   const when = warn[0]?.status?.replace(/^Expires\s*/i, "") || "soon";
   const expw = warn.length ? ` <button class="vt-word a" data-a="expiring">${warn.length} ${warn.length === 1 ? "expires" : "expire"} ${esc(when)}</button>.` : "";
   return `<p class="vt-head"><b>${T}</b> ${T === 1 ? "key or login" : "keys and logins"}. ${andList(parts)}.${expw}</p>
@@ -291,9 +305,10 @@ const goneLine = (v: View) => (v.gone ? `<p class="vt-note" role="status">${esc(
 export const PHONE_BOX = '<div class="vt-phonebox"><input data-pb="1" placeholder="Paste a key or a sign-in" aria-label="Paste a key or a sign-in" autocomplete="off" autocapitalize="off" spellcheck="false"><button data-a="phonebox">Add</button></div>';
 
 export function render(v: View): string {
+  if (v.failed) return `<div class="vt-page"><p class="vt-note" role="status">This did not load.</p>${btn("reload", "Try again")}</div>`;
   const T = v.page.items.length;
   const asked = askRows(v.asks, (id) => whoName(id, v.page.holders.find((h) => h.id === id)?.name));
-  if (!T && !v.page.card && !v.forId) return `<div class="vt-page"><div data-result>${result(v)}</div>${goneLine(v)}${asked}${exportCard(v.ask, (id) => whoName(id, v.page.holders.find((h) => h.id === id)?.name))}${v.cls ? "" : `<p class="vt-hint">Nothing here yet. Paste a key or a sign-in in the box below.</p>`}${foot(v, false)}</div>`;
+  if (!T && !v.page.card && !v.forId) return `<div class="vt-page"><div data-result>${result(v)}</div>${goneLine(v)}${asked}${exportCard(v.ask, (id) => whoName(id, v.page.holders.find((h) => h.id === id)?.name))}${v.cls ? "" : `<p class="vt-hint">Nothing here yet. Paste a key or a sign-in in the box below.</p>`}${leftoverCard(v.leftovers, v.wiping)}${foot(v, false)}</div>`;
   if (v.forId) {
     const ctx = v.forId, its = v.page.items.filter((i) => i.uses.some((u) => u.id === ctx)), use = its[0]?.uses.find((u) => u.id === ctx);
     return `<div class="vt-page">
@@ -309,5 +324,6 @@ export function render(v: View): string {
     ${head(v)}
     ${groups}
     ${v.page.card ? `<section class="vt-g"><h2>Company card <span class="q">not counted above</span></h2><div class="vt-list">${visaRow(v)}</div></section>` : ""}
+    ${leftoverCard(v.leftovers, v.wiping)}
     ${foot(v, true)}</div>`;
 }

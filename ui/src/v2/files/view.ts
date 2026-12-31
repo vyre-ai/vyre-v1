@@ -1,4 +1,5 @@
 // The markup of Files, ported from prototypes/next-things (Things, files). Pure: what is on screen in, HTML out. Every name, place and picture comes from the product and goes through esc().
+import { ago } from "../ago.ts";
 import { esc } from "../esc.ts";
 import { faceSvg } from "../faces/draw.ts";
 import { COLOURS, recipe } from "../faces/shapes.ts";
@@ -32,18 +33,8 @@ const DRIVE = icon('<path d="M7.2 18a4.2 4.2 0 0 1-.5-8.370 5.500 5.500 0 0 1 10
 const TABLE = icon('<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 10h16M4 14.500h16M10 10v9"/>');
 export const FOLDER = icon('<path d="M3.5 7.500a2 2 0 0 1 2-2h4l2 2.200h7a2 2 0 0 1 2 2v7.300a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>', 22);
 
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-export function when(at: number, now: number): string {
-  const m = Math.max(0, Math.round((now - at) / 60_000));
-  if (m < 1) return "Just now";
-  if (m < 60) return `${m} min ago`;
-  if (m < 1440) return `${Math.round(m / 60)} h ago`;
-  // from here on it is days on this device's calendar, not hours counted back
-  const d = new Date(at);
-  const today = new Date(now);
-  if (d.toDateString() === new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1).toDateString()) return "Yesterday";
-  return `${d.getDate()} ${MONTHS[d.getMonth()]}${d.getFullYear() === today.getFullYear() ? "" : ` ${d.getFullYear()}`}`;
-}
+/** How long ago, in full. */
+export const when = (at: number, now: number): string => ago(at, now);
 
 const plural = (n: number, one: string, many: string): string => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 export function caption(n: Node, now: number): string {

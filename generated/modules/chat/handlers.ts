@@ -53,6 +53,7 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "chat.helpers.list": Handler<"chat.helpers.list", X>;
   "chat.history.page": Handler<"chat.history.page", X>;
   "chat.history.search": Handler<"chat.history.search", X>;
+  "chat.home_question": Handler<"chat.home_question", X>;
   "chat.hook_line": Handler<"chat.hook_line", X>;
   "chat.hook_resolve": Handler<"chat.hook_resolve", X>;
   "chat.make_task": Handler<"chat.make_task", X>;
@@ -121,6 +122,8 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "threads.follow": Handler<"threads.follow", X>;
   "threads.get": Handler<"threads.get", X>;
   "threads.given_to": Handler<"threads.given_to", X>;
+  "threads.hiding": Handler<"threads.hiding", X>;
+  "threads.hiding_set": Handler<"threads.hiding_set", X>;
   "threads.invite_guest": Handler<"threads.invite_guest", X>;
   "threads.leave": Handler<"threads.leave", X>;
   "threads.list": Handler<"threads.list", X>;

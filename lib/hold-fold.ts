@@ -2,6 +2,9 @@
 // folded away. The card offers the yes only after it has been opened. Pure, so both chat cards and Needs you can use it.
 export const FOLD_CHARS = 400;
 export const FOLD_LINES = 8;
+/** A press that opens only a little more is a press for nothing: up to this much past the fold, the text is shown whole. */
+export const SPARE_CHARS = 200;
+export const SPARE_LINES = 4;
 
 /** Every value of a field in words: a list as its entries, a group as "name: value" lines. Nothing is left out. `none` is the word for an empty value, where emptying is itself what the step does. */
 export function readable(v: unknown, none = ""): string {
@@ -21,8 +24,9 @@ export function readable(v: unknown, none = ""): string {
 
 /** The first part of a long text and how many characters stay folded; a short text is its own head, with nothing folded. */
 export function fold(s: string): { head: string; hidden: number } {
-  const head = s.split("\n").slice(0, FOLD_LINES).join("\n").slice(0, FOLD_CHARS);
-  if (head.length === s.length) return { head: s, hidden: 0 };
+  const lines = s.split("\n");
+  if (s.length <= FOLD_CHARS + SPARE_CHARS && lines.length <= FOLD_LINES + SPARE_LINES) return { head: s, hidden: 0 };
+  const head = lines.slice(0, FOLD_LINES).join("\n").slice(0, FOLD_CHARS);
   const shown = head.trimEnd();
   return { head: shown, hidden: s.length - shown.length };
 }

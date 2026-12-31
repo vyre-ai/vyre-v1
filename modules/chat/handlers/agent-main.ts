@@ -42,6 +42,13 @@ function remembered(db: Db, person: string, agentId: string): ThreadRec | null {
   return t && onlyTheirs(db, t, person, agentId) ? t : null;
 }
 
+/** The chat mainWith would give, without making one: for a screen that only looks. */
+export function mainNow(ctx: ChatCtx, person: string, agentId: string): ThreadRec | null {
+  ensure(ctx.db);
+  ensurePrivate(ctx.db);
+  return remembered(ctx.db, person, agentId) ?? latest(ctx, person, agentId);
+}
+
 /** Whether this chat is somebody's main chat with an agent. That one is always there: closed, it opens again when they write in it. */
 export function isMainChat(db: Db, t: ThreadRec): boolean {
   ensurePrivate(db);

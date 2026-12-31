@@ -26,6 +26,7 @@ System: which of these things came from outside the Space. Only the server and i
 ```ts
 type In = {
   ids: Array<string>;
+  toLeaveOut?: boolean;
 };
 ```
 
@@ -52,7 +53,8 @@ type Out = {
   "input": {
     "ids": [
       "example"
-    ]
+    ],
+    "toLeaveOut": true
   },
   "output": {
     "outside": [

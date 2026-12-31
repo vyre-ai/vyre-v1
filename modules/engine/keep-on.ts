@@ -319,7 +319,7 @@ async function lookAt(d: KeepOnDeps, k: Kept): Promise<boolean> {
     return false;
   }
   together(d.ctx, () => {
-    const row = d.engine.wake(k.threadId, k.agentId, { about: GOON + n.ended, from: k.person });
+    const row = d.engine.wake(k.threadId, k.agentId, { about: GOON + n.ended, from: k.person, after: [Number(n.ended)] });
     noteForRow(k.threadId, k.agentId, goOnNote(n), k.person, row);
     // it moves again: should it get stuck later, that is said again
     if (n.told) db.run("UPDATE engine_keep SET told_base = NULL WHERE thread_id = ? AND agent_id = ? AND person = ?", k.threadId, k.agentId, k.person);

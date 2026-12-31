@@ -2,10 +2,10 @@
 import { cosView } from "./cos-note.ts";
 import type { FollowedFile } from "./folder-notes.ts";
 import { factView } from "./fact.ts";
-import { sentForLine } from "./sent-for.ts";
+import { HIDDEN_LINE, MODEL_SAW, sentForLine } from "./sent-for.ts";
 import { jobView } from "./job.ts";
 import { HUDDLE_PATHS } from "../faces/huddle.ts";
-import { said, unsent } from "../outbox.ts";
+import { said, unsent, type Unsent } from "../outbox.ts";
 import { nameAbove } from "../fresh.ts";
 import { firstWords } from "./first.ts";
 import type { PauseState } from "../pause.ts";
@@ -13,10 +13,12 @@ import type { Drafts } from "../start.ts";
 import { FOLD_LINES, fold, showAllLabel } from "../../../../lib/hold-fold.ts";
 import { whoName } from "../../../../lib/who.ts";
 import { askVerb, asQuestion } from "./ask-title.ts";
+import { needsHold, vak } from "./vak.ts";
 import { COMPOSER_NAME_AT, groupThreads, initial, layout, mainOf, openAsks, rowOrder, settled, sparkPoints } from "./model.ts";
 import { installView } from "./install.ts";
 import { questionView, threadLink } from "./question.ts";
 import { repliesLine, type Replies } from "./replies.ts";
+import { markButton, markPicker } from "./project-icon.ts";
 import type { HeadFit } from "./model.ts";
 import type { Block, Composer, Message, Person, ProjectInfo, RoomHead, Thread, ThreadView, LiveNow, Crew, Running, Wrote, SigninWho } from "./queries.ts";
 import type { WorkTruth } from "./work-truth.ts";
@@ -28,7 +30,7 @@ import { editorView } from "./mail-edit.ts";
 import type { Edit } from "./mail-edit.ts";
 import { talkKeyView } from "./talk-key.ts";
 import type { InvitedLinks } from "./invited.ts";
-import { holdOf } from "./away.ts";
+import { crossOf } from "./away.ts";
 import { againLine, connectView } from "./connect.ts";
 import { needView } from "./needs.ts";
 import { absentView } from "./absent.ts";
@@ -36,7 +38,7 @@ import type { Absent } from "./absent.ts";
 import { cameOverView } from "./came-over.ts";
 import { archiveButton, archivedView } from "./thread-archive-view.ts";
 import type { CameOver } from "./came-over.ts";
-import { kidsView, sideView, unaskedView, unledView } from "./side.ts";
+import { kidsView, LIST_KEY, sideView, unaskedView, unledView } from "./side.ts";
 import { goalButtons } from "./start.ts";
 import { composerView } from "./composer.ts";
 import { sideNew, sideOpen, sidePanel, sideRing, underChat } from "./work-side.ts";
@@ -58,7 +60,7 @@ import type { OldWords } from "./old-words.ts";
 import { briefView } from "./job-brief.ts";
 import { editBox, editing, goneRow, msgBar, quoted } from "./msg-view.ts";
 import type { MsgUi } from "./msg.ts";
-import { h, textWithLinks } from "./vnode.ts";
+import { h } from "./vnode.ts";
 import { chipOf, sizeWords } from "../file-chips.ts";
 import { mdNodes } from "../md.ts";
 import { optionsIn } from "../options.ts";
@@ -68,8 +70,11 @@ import { withOlder, beforeOf, type Back, type Find } from "./find.ts";
 import type { Spot } from "./spot.ts";
 import { chapterMarks, type Chapters } from "./chapters.ts";
 import type { VNode } from "./vnode.ts";
+import { bubble } from "./emoji.ts";
 import { liveLine } from "./signin.ts";
 import { workedHead, workedView, writingDots } from "./work.ts";
+import { keptList, keptMark } from "./kept.ts";
+import { ticks, ticksOf } from "./ticks.ts";
 
 export interface RoomState {
   /** offers to watch beside that were put away here, by message id */
@@ -115,7 +120,7 @@ export interface RoomState {
   shorter?: ShortName | null;
   compName: boolean;
   menu: { open: boolean; filter: string; sel: string | null; doneOpen: boolean };
-  pop: null | "ai" | "lead" | "first-lead";
+  pop: null | "ai" | "lead" | "first-lead" | "mark";
   /** the AI menu while it is open: the account shown open, the models of the others, and how much of each limit is used */
   ai?: { open: string; lists: Record<string, Composer["models"] | "failed">; used: Record<string, { pct: number; resetsAt?: number }> };
   openNotes: Record<string, boolean>;
@@ -133,10 +138,21 @@ export interface RoomState {
   picker?: { find: string; all: boolean };
   /** with two or more requests above the box: the one that is open, by ask */
   openAsk?: string;
+  /** the ask bar that was just refused: the no goes out when its Undo is over */
+  askNo?: { id: string; sent?: true };
   /** held cards whose folded text has been opened, by task */
   unfolded?: Record<string, boolean>;
   /** what was just said to a chat that has not been read yet */
   first?: string[];
+  /** words that set off from here or from the bar, held until the message is read back: the outbox lets go of them as soon as the server says yes, a read earlier */
+  saying?: Unsent[];
+  /** a grouped card: what was left out, what stands open, the version opened, and why one did not go (ask-group.ts) */
+  left?: Record<string, boolean>;
+  opened?: Record<string, boolean>;
+  seen?: Record<string, string>;
+  failed?: Record<string, string>;
+  /** the request in front of the person, and those that have stood there alone: a newer one takes neither's place (ask-dock.ts) */
+  docked?: { front?: string; alone: Record<string, true> };
   /** choices pressed and words typed on a question card, by ask, until it is sent */
   picked?: Record<string, string[]>;
   /** the commands to run on the screen, by ask (command.ts) */
@@ -211,6 +227,8 @@ export interface RoomState {
   accountUsed?: { account: string; pct: number; resetsAt?: number } | null;
   /** what each agent reply says wrote it, by message, from the recorded turn; "loading" until read, null when none is recorded */
   stamps?: Record<string, Wrote | null | "loading">;
+  /** what each reply saved to memory (./kept.ts) */
+  keptFacts?: Record<string, import("./queries.ts").KeptFact[]>;
   /** how full the chat is, in percent; unknown until the server has said */
   full?: number | null;
   /** the notes files of the folders the open chat is in */
@@ -228,6 +246,9 @@ export interface RoomState {
   retried?: string[];
   /** wide enough for the list beside the chat */
   side: boolean;
+  /** the window is wide enough for the list of threads, and whether this device has it hidden */
+  sideFits?: boolean;
+  listOff?: boolean;
   /** the chats of this project that came over from another tool (came-over.ts) */
   cameOver?: CameOver;
   sideDone: boolean;
@@ -237,12 +258,16 @@ export interface RoomState {
   justArchived: string;
   /** The agent whose chat this is, or one of its threads: the list stands beside it as in a project. */
   mate?: string | undefined;
+  /** a thread open beside its main chat, which stands in the other window and not in `threads` */
+  beside?: boolean | undefined;
 }
 
 const ICONS: Record<string, string[]> = {
   heart: ["M12 20s-8-4.9-8-10.6C4 6.4 6.1 5 8.3 5c1.6 0 2.9.9 3.7 2.2C12.8 5.9 14.1 5 15.7 5 17.9 5 20 6.4 20 9.4 20 15.1 12 20 12 20z"],
   reply: ["M9 15l-5-5 5-5", "M4 10h10a6 6 0 016 6v3"],
   down: ["M6 9l6 6 6-6"],
+  // two sliders, each line broken where its knob stands
+  tune: ["M4 7h8.500", "M17.500 7H20", "M4 17h2.500", "M11.500 17H20", "M12.500 7a2.500 2.500 0 1 0 5 0 2.500 2.500 0 1 0-5 0", "M6.500 17a2.500 2.500 0 1 0 5 0 2.500 2.500 0 1 0-5 0"],
   prev: ["M15 6l-6 6 6 6"],
   next: ["M9 6l6 6-6 6"],
   copy: ["M11 8.500h6a2.500 2.500 0 0 1 2.500 2.500v6a2.500 2.500 0 0 1-2.500 2.500h-6a2.500 2.500 0 0 1-2.500-2.500v-6A2.500 2.500 0 0 1 11 8.500z", "M15.500 8.500V7A2.500 2.500 0 0 0 13 4.500H7A2.500 2.500 0 0 0 4.500 7v6A2.500 2.500 0 0 0 7 15.500h1.500"],
@@ -266,6 +291,8 @@ const ICONS: Record<string, string[]> = {
   mic: ["M12 3.750a2.750 2.750 0 0 1 2.750 2.750v5a2.750 2.750 0 0 1-5.500 0v-5A2.750 2.750 0 0 1 12 3.750z", "M6 11.500a6 6 0 0 0 12 0", "M12 17.500v2.750"],
   search: ["M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z", "M20 20l-4-4"],
   archive: ["M5 4.500h14a1.500 1.500 0 0 1 1.500 1.500v1.500A1.500 1.500 0 0 1 19 9H5a1.500 1.500 0 0 1-1.500-1.500V6A1.500 1.500 0 0 1 5 4.500z", "M5 9v8.500a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9", "M10 13h4"],
+  ticks: ["M2.500 12.500l4 4L15 7.500", "M11 15.500l1 1L20.500 7.500"],
+  kept: ["M7 4.500h10v15l-5-4-5 4z"],
   check: ["M5 12l5 5 9-10"], more: ["M6 12h.01", "M12 12h.01", "M18 12h.01"],
 };
 
@@ -286,7 +313,7 @@ export function iconButton(act: string, label: string, name: string, extra?: { c
 
 /** A name for an id, never the id: an id the room has no name for reads as a plain word ("Someone", "An agent"). Short names such as the sample's stay as they are. */
 /** What a card reads of the room: enough for another screen to draw the same card. */
-export type CardState = Pick<RoomState, "me" | "people" | "holds" | "checking" | "unfolded" | "picked" | "typed" | "edits" | "signin" | "secrets" | "links" | "commands" | "plans" | "folders" | "boxed">;
+export type CardState = Pick<RoomState, "me" | "people" | "holds" | "checking" | "unfolded" | "picked" | "typed" | "edits" | "signin" | "secrets" | "links" | "commands" | "plans" | "folders" | "boxed" | "left" | "opened" | "seen" | "failed" | "docked">;
 
 export const nameOf = (s: CardState, id: string): string => (id === "" ? "Someone" : id === s.me ? "You" : whoName(id, s.people.get(id)?.name));
 /** What a person is called in a line: a person by their first name. An agent's name is whole, since half of it is another name ("Ivan's Assistant"). */
@@ -324,6 +351,11 @@ const narrowRows = (s: RoomState): VNode[] => {
   ].filter((x): x is VNode => x !== null);
 };
 
+const openCount = (s: RoomState): string => {
+  const n = s.threads.filter((t) => !t.main && t.status !== "done").length;
+  return n === 1 ? "1 thread" : n + " threads";
+};
+
 export function headView(s: RoomState): VNode {
   const hd = s.head;
   if (!hd) return h("header", { cls: "rm-head" });
@@ -336,12 +368,14 @@ export function headView(s: RoomState): VNode {
     { cls: "rm-head", data: { centre: String(fit.centre), number: String(!!(fit.number && hd.number)), state: String(!!(fit.state && hd.state)), trend: String(!!showTrend) } },
     faceStack(s, hd.faces, 22),
     h("div", { cls: "rm-mid" },
+    hd.solo ? null : markButton(s),
     hd.solo ? (s.renamable === hd.thread.id ? h("button", { cls: "rm-proj solo", act: "cmtitle", attrs: { type: "button", title: "Rename" } }, hd.thread.name) : h("span", { cls: "rm-proj solo", attrs: { title: hd.thread.name } }, hd.thread.name)) : h("span", { cls: "rm-proj", attrs: { title: hd.project.name } }, fit.longName ? hd.project.name : hd.project.short),
     hd.solo || (s.side && onMain(s)) ? null : h(
       "button",
       { cls: "rm-thread" + (same ? " same" : "") + (s.menu.open ? " on" : ""), act: "menu", attrs: { type: "button", "aria-haspopup": "listbox", "aria-expanded": String(s.menu.open), "aria-label": "Threads, now " + hd.thread.name, title: "Threads" } },
-      h("b", null, hd.thread.name),
-      icon(same ? "branch" : "down"),
+      // the list hidden on a wide chat: the head says how many threads are open
+      s.sideFits && s.listOff && onMain(s) ? h("span", { cls: "rm-count" }, openCount(s)) : h("b", null, hd.thread.name),
+      icon(same && !(s.sideFits && s.listOff) ? "branch" : "down"),
     ),
     showTrend ? h("span", { cls: "rm-trend", attrs: { "aria-hidden": "true" } }, h("svg", { svg: true, cls: "spark", attrs: { viewBox: "0 0 44 16", width: "44", height: "16" } }, h("polyline", { svg: true, attrs: { points: sparkPoints(hd.trend ?? [], 44, 16) } }))) : null,
     fit.state && hd.state ? h("span", { cls: "rm-state" }, hd.state) : null,
@@ -349,6 +383,7 @@ export function headView(s: RoomState): VNode {
     ),
     h("div", { cls: "rm-right" }, s.view && !s.gone ? iconButton("cmopen", "Chat options", "more", { attrs: { "aria-expanded": String(!!s.chat) } }) : null, chatPanel(s.chat, narrowRows(s)), s.pause?.may && s.pause.live ? h("button", { cls: "rm-hud", act: "pause", attrs: { type: "button", title: "Nothing new starts until it carries on" } }, "Pause") : null, s.head ? iconButton("copyctx", "Copy context", "copy", { cls: "rm-copy" }) : null, s.view && (s.hosted || !s.crowded) ? sideNew(s, sideRing(s, iconButton("work-side", s.hosted?.fresh ? "Work in this chat, something new" : "Work in this chat", "side", { attrs: { "aria-pressed": String(sideOpen(s)) } }))) : null, s.view ? h("button", { cls: "rm-hud", act: "huddle", attrs: { type: "button", "aria-label": "Huddle", title: "Huddle" } }, huddleSign()) : null),
     s.menu.open ? menuView(s) : null,
+    markPicker(s),
   );
 }
 
@@ -357,7 +392,7 @@ function threadRow(s: RoomState, t: Thread): VNode {
   const cur = s.head?.thread.id === t.id;
   return h(
     "div",
-    { cls: "rm-trow" + (s.menu.sel === t.id ? " sel" : "") + (cur ? " cur" : "") + (t.status === "needs" ? " needs" : ""), act: "thread", data: { id: t.id }, attrs: { role: "option", id: "rm-opt-" + t.id, "aria-selected": String(s.menu.sel === t.id), tabindex: "-1" } },
+    { cls: "rm-trow" + (s.menu.sel === t.id ? " sel" : "") + (cur ? " cur" : "") + (t.status === "needs" ? " needs" : ""), act: "beside", data: { id: t.id }, attrs: { role: "option", id: "rm-opt-" + t.id, "aria-selected": String(s.menu.sel === t.id), tabindex: "-1" } },
     faceStack(s, t.faces, 20),
     h("span", { cls: "tx" }, h("b", null, t.name), h("span", { cls: "st" }, t.status === "needs" && t.question ? t.question : t.state)),
     h("span", { cls: "mv" }, t.moved),
@@ -457,8 +492,9 @@ export function msgView(s: RoomState, m: Message, lastMineId: string | null, cho
       const marks = [m.sentFor ? sentForLine(m.sentFor, s.me, (id) => nameOf(s, id)) : "", m.edited ? "Edited" : "", m.pinned ? "Pinned" : ""].filter(Boolean).join(", ");
       const mark = marks ? h("span", { cls: "rm-mark" }, marks) : null;
       if (mine) {
-        const seen = m.id === lastMineId && m.seenBy && m.seenBy.length ? h("span", { cls: "seen" }, "Seen by", m.seenBy.map((i) => face(s, i, 14))) : null;
-        return h("div", { cls: "msg mine", data: { mk: m.id }, attrs: { tabindex: "-1" } }, h("div", null, to, box ?? (m.text ? h("div", { cls: "bub" }, textWithLinks(m.text)) : null), m.blocks?.map(blockView), h("div", { cls: "tm" }, bar, h("span", { cls: "rm-at" }, m.at), mark, seen), waits));
+        const seen = m.id === lastMineId && !waits ? ticksOf(s, m) : null;
+        const at = h("span", { cls: "rm-at" }, m.at);
+        return h("div", { cls: "msg mine", data: { mk: m.id }, attrs: { tabindex: "-1" } }, h("div", null, to, box ?? (m.text ? h("div", { cls: "rm-said" }, at, bubble(m.text)) : null), m.blocks?.map(blockView), m.passwordHidden ? (m.modelSaw ? h("details", { cls: "rm-hid" }, h("summary", null, HIDDEN_LINE), h("div", { cls: "rm-saw" }, `${MODEL_SAW} ${m.modelSaw}`)) : h("div", { cls: "rm-hid" }, HIDDEN_LINE)) : null, h("div", { cls: "tm" }, bar, box || !m.text ? at : null, mark, seen), waits));
       }
       const stamp = s.stamps?.[m.id];
       const wrote = stamp && stamp !== "loading" ? stamp : null;
@@ -466,7 +502,7 @@ export function msgView(s: RoomState, m: Message, lastMineId: string | null, cho
         "div",
         { cls: "msg", data: { mk: m.id, agent: m.by } },
         face(s, m.by, 32),
-        h("div", { cls: "bd" }, h("div", { cls: "hd" }, h("b", null, nameOf(s, m.by)), h("span", null, m.at), wrote ? h("span", { cls: "rm-model" }, stampWords(wrote)) : null, mark, m.work ? workedHead(m.id, m.work, !!s.openNotes["work:" + m.id]) : null, bar), to, m.work ? workedView(m.id, m.work, !!s.openNotes["work:" + m.id], (id) => firstName(s, id)) : null, h("div", { cls: "md" }, m.cos ? h("p", null, m.text) : mdNodes(m.text, { code: diagramCode, copy: true, open: true, choose, name: refName(s) })), m.cos ? cosView(m.cos, s.openNotes) : null, m.goal ? goalButtons(s, m.goal) : null, m.blocks?.map(blockView)),
+        h("div", { cls: "bd" }, h("div", { cls: "hd" }, h("b", null, nameOf(s, m.by)), keptMark(s, m.id), mark, m.work ? workedHead(m.id, m.work, !!s.openNotes["work:" + m.id]) : null, wrote ? h("span", { cls: "rm-model" }, stampWords(wrote)) : null, h("span", { cls: "rm-at" }, m.at), bar), keptList(s, m.id), to, m.work ? workedView(m.id, m.work, !!s.openNotes["work:" + m.id], (id) => firstName(s, id)) : null, h("div", { cls: "md" }, m.cos ? h("p", null, m.text) : mdNodes(m.text, { code: diagramCode, copy: true, open: true, choose, name: refName(s) })), m.cos ? cosView(m.cos, s.openNotes) : null, m.goal ? goalButtons(s, m.goal) : null, m.blocks?.map(blockView)),
       );
     }
     case "note": {
@@ -537,8 +573,11 @@ export function listView(s: RoomState): VNode {
   const out: VNode[] = [];
   let cut = -1; // where the latest fresh start stands
   let from = 0; // where the talk that is being listed starts
-  for (const e of layout({ ...v, messages: settled(withOlder(s.back, v.messages), (t) => s.holds[t]?.result, (t) => s.holds[t]?.again) })) {
-    if (e.kind === "day") out.push(h("div", { cls: "day", data: { key: e.key } }, e.label));
+  const rows = layout({ ...v, messages: settled(withOlder(s.back, v.messages), (t) => s.holds[t]?.result, (t) => s.holds[t]?.again) });
+  for (const [i, e] of rows.entries()) {
+    const next = rows[i + 1];
+    const first = next?.kind === "item" && next.msg.k === "m" ? " " + next.msg.at : null;
+    if (e.kind === "day") out.push(h("div", { cls: "day", data: { key: e.key } }, h("b", null, e.label), first));
     else if (e.kind === "since") out.push(h("div", { cls: "since", data: { key: e.key } }, h("span", null, "Since you were here")), ...(s.catchup?.thread === v.thread.id ? [h("p", { cls: "rm-catchup" }, s.catchup.line)] : []));
     else {
       const line = e.msg.k === "note" && e.msg.fresh ? e.msg : null;
@@ -557,11 +596,14 @@ export function listView(s: RoomState): VNode {
       else if (s.unasked?.message === e.msg.id) out.push(unaskedView(s, s.unasked.agent));
     }
   }
-  for (const e of unsent(v.thread.id, s.me)) {
+  const kept = unsent(v.thread.id, s.me);
+  const held = (s.saying ?? []).filter((e) => e.thread === v.thread.id && !kept.some((k) => k.key === e.key));
+  for (const e of [...held, ...kept]) {
     if (said(v, s.me, e.text) > (e.had ?? 0)) continue;
-    out.push(h("div", { cls: "msg mine", data: { mk: "unsent-" + e.key } }, h("div", null, h("div", { cls: "bub" }, textWithLinks(e.text)), h("div", { cls: "tm", attrs: { role: "status" } }, "Sending\u2026"))));
+    out.push(h("div", { cls: "msg mine", data: { mk: "unsent-" + e.key } }, h("div", null, bubble(e.text), h("div", { cls: "tm", attrs: { role: "status" } }, ticks("sending")))));
   }
   // the reply being written; what else an agent does stands under it (work-side.ts)
+  const work = underChat(s);
   const working = rowsOf(v.live ?? s.live);
   for (const live of working) {
     if (!live.words) continue;
@@ -569,17 +611,21 @@ export function listView(s: RoomState): VNode {
     const many = working.length > 1 || new Set([...(s.threads.find((t) => t.id === v.thread.id)?.faces ?? v.thread.faces), live.by]).size > 1;
     const name = many ? h("div", { cls: "hd" }, h("b", null, nameOf(s, live.by)), writingDots()) : null;
     const words = h("div", { cls: "md livet" }, mdNodes(live.words, { code: diagramCode, open: true, name: refName(s), streaming: true }));
-    out.push(h("div", { cls: "msg live", data: { agent: live.by }, attrs: { role: "status" } }, who, h("div", { cls: "bd" }, name, words, many ? null : h("div", { cls: "livew" }, writingDots()))));
+    out.push(h("div", { cls: "msg live", data: { agent: live.by }, attrs: { role: "status" } }, who, h("div", { cls: "bd" }, name, words, many || work ? null : h("div", { cls: "livew" }, writingDots()))));
   }
   const shown = cut < 0 ? out : [h("div", { cls: "fr-old" }, out.slice(0, cut)), out[cut]!, h("div", { cls: "fr-now" }, out.slice(cut + 1))];
-  const work = underChat(s);
   const more = beforeOf(s.back, v) === null ? null : h("button", { cls: "rm-earlier", act: "earlier", attrs: { type: "button" } }, "Show earlier messages");
   return h("div", { cls: "rm-conv" }, more, out.length ? shown : work ? null : emptyView(s), work);
 }
 
 /* ---------------- the decision card and the composer ---------------- */
+/** Said on a card or bar whose words changed while it waited. */
+export const changedChip = (): VNode => h("span", { cls: "chg", attrs: { role: "status" } }, "Changed");
+/** Old values that have no new one to stand beside. */
+export const oldValues = (was: readonly { text: string }[]): VNode[] => was.map((x) => h("s", { cls: "was" }, x.text));
+
 /** What the person reads before Allow: who it goes to, what it says, when, the lines of an edit, the whole address of a page. */
-function holdDetail(hv: HoldView, open: boolean, editor: VNode | null): { node: VNode | null; hidden: number } {
+export function holdDetail(hv: HoldView, open: boolean, editor: VNode | null): { node: VNode | null; hidden: number } {
   let hidden = 0;
   const cut = (text: string): string => {
     if (open) return text;
@@ -590,7 +636,17 @@ function holdDetail(hv: HoldView, open: boolean, editor: VNode | null): { node: 
   const lines = hv.diff?.lines ?? [];
   const seen = open ? lines : lines.slice(0, FOLD_LINES).map((l) => ({ ...l, text: cut(l.text) }));
   if (!open) for (const l of lines.slice(FOLD_LINES)) hidden += l.text.length;
-  const row = (label: string, text: string, cls = ""): VNode => h("div", { cls: "hrow" + (cls ? " " + cls : "") }, h("span", { cls: "hl" }, label), h("span", { cls: "ht" }, text));
+  // old values not yet shown beside a new one; the two lines at the top of the card show their own
+  const old = (hv.was ?? []).filter((x) => x.label !== "title" && x.label !== "what");
+  const oldAt = (label: string): VNode[] => {
+    const mine = old.filter((x) => x.label === label);
+    for (const x of mine) old.splice(old.indexOf(x), 1);
+    return oldValues(mine);
+  };
+  const row = (label: string, text: string, cls = ""): VNode => {
+    const before = oldAt(label);
+    return h("div", { cls: "hrow" + (cls ? " " + cls : "") }, h("span", { cls: "hl" }, label), h("span", { cls: "ht" }, before.length ? h("mark", null, text) : text, before));
+  };
   const parts = [
     // in the editor, To, Cc, Subject and the words stand whole and can be changed; the rows left are what it cannot
     !editor && hv.to.length ? row("To", cut(hv.to.join(", "))) : null,
@@ -598,7 +654,7 @@ function holdDetail(hv: HoldView, open: boolean, editor: VNode | null): { node: 
     !editor && hv.subject ? row("Subject", cut(hv.subject)) : null,
     hv.when ? row("When", hv.when) : null,
     // the whole of it, at its full height: a person reads all of what they allow
-    !editor && hv.body ? h("div", { cls: "hrow" }, h("span", { cls: "hl" }, "Says"), h("span", { cls: "ht hbody" }, cut(hv.body))) : null,
+    !editor && hv.body ? h("div", { cls: "hrow" }, h("span", { cls: "hl" }, "Says"), h("span", { cls: "ht hbody" }, cut(hv.body), oldAt("Says"))) : null,
     ...hv.rows.map((r) => row(r.label, cut(r.text), r.whole ? "whole" : "")),
     hv.address ? row("Address", cut(hv.address), "addr") : null,
     seen.length
@@ -606,13 +662,25 @@ function holdDetail(hv: HoldView, open: boolean, editor: VNode | null): { node: 
       : null,
     hv.note ? h("div", { cls: "hnote" }, hv.note) : null,
   ].filter((x) => x !== null);
+  // what is no longer asked at all still shows, crossed out
+  parts.push(...old.map((x) => h("div", { cls: "hrow" }, h("span", { cls: "hl" }, x.label), h("span", { cls: "ht" }, oldValues([x])))));
   return { node: parts.length || editor ? h("div", { cls: "hold" }, editor, parts) : null, hidden };
 }
 
 /** Who asks, on top of every card that waits: the face and the name beside it. */
-const askBy = (s: CardState, id: string): VNode => h("div", { cls: "askby" }, face(s, id, 32, "needs"), h("span", null, nameOf(s, id)));
+export const askBy = (s: CardState, id: string): VNode => h("div", { cls: "askby" }, face(s, id, 32, "needs"), h("span", null, nameOf(s, id)));
 
+/** One card, whichever kind, in the colour of the agent who asks, with the cross that sets it aside. */
 export function askView(s: CardState, a0: Extract<Message, { k: "ask" }>): VNode {
+  const hold = a0.task ? s.holds[a0.task] : undefined;
+  const by = hold?.need?.by ?? hold?.connect?.by ?? hold?.access?.by ?? a0.by;
+  const drawn = askParts(s, a0);
+  const cross = crossOf(s, a0);
+  // under the title: what kind of thing it is where the title already names who asks, else who asks
+  return vak(cross ? { ...drawn, children: [...drawn.children, cross] } : drawn, by, hold?.mail && !a0.turnOn ? "Email" : nameOf(s, by));
+}
+
+function askParts(s: CardState, a0: Extract<Message, { k: "ask" }>): VNode {
   if (a0.q) return questionView(s, a0, a0.q, askBy(s, a0.by));
   if (a0.install) return installView(s, a0, askBy(s, a0.by));
   const hold = a0.task ? s.holds[a0.task] : undefined;
@@ -620,34 +688,45 @@ export function askView(s: CardState, a0: Extract<Message, { k: "ask" }>): VNode
   if (hold?.connect) return connectView(s, a0, hold.connect, firstName(s, hold.connect.by), hold.connect.admin ? nameOf(s, hold.connect.admin) : "", askBy(s, hold.connect.by));
   if (hold?.voice) return talkKeyView(a0, hold.voice, firstName(s, a0.by), askBy(s, a0.by));
   if (hold?.access) return accessView(a0, hold.access, firstName(s, hold.access.by), askBy(s, hold.access.by));
-  // as drawn: the yes says what will happen ("Create"), the no says "Don't"
+  // as drawn: the yes says what will happen ("Create"), the no says No
   const verb = hold && !hold.yes && a0.yes === "Allow" ? askVerb(hold.question) : null; // words a card brings of its own stay
-  const a = hold ? { ...a0, question: hold.question, what: hold.what, yes: hold.yes ?? verb ?? a0.yes, no: verb && a0.no ? "Don't" : a0.no } : a0;
+  const a = hold ? { ...a0, question: hold.question, what: hold.what, yes: hold.yes ?? verb ?? a0.yes, no: verb && a0.no ? "No" : a0.no } : a0;
   const editor = hold?.mail && a.task && !a.turnOn ? editorView(a.task, hold.mail, s.edits?.[a.task], () => null) : null;
+  // a held mail, as drawn: the no is one short word, and a line says the words can be changed where they stand
+  const no = editor && a.no ? "No" : a.no;
   const detail = hold ? holdDetail(hold, !!(a.task && s.unfolded?.[a.task]), editor) : null;
+  const held = needsHold(a.question);
   // the yes is offered only once everything it covers can be read; until then the same place opens it
-  const first = detail?.hidden && a.task
-    ? h("button", { cls: "do", act: "unfold", data: { id: a.task }, attrs: { type: "button", "aria-expanded": "false" } }, showAllLabel(detail.hidden))
-    : h("button", { cls: "do", act: "answer", data: { id: a.id, answer: "yes" }, attrs: { type: "button" } }, a.yes);
+  const first = hold?.gone
+    ? h("button", { cls: "do", attrs: { type: "button", disabled: "" } }, a.yes)
+    : detail?.hidden && a.task
+      ? h("button", { cls: "do", act: "unfold", data: { id: a.task }, attrs: { type: "button", "aria-expanded": "false" } }, showAllLabel(detail.hidden))
+      : held
+        ? h("button", { cls: "do hold", act: "answer", data: { key: `yes:${a.id}:${hold?.changed ?? 0}`, id: a.id, answer: "yes", hold: "7" }, attrs: { type: "button" } }, h("i", null), h("span", null, a.yes === "Allow" ? "Hold to allow" : "Hold to " + a.yes.charAt(0).toLowerCase() + a.yes.slice(1)))
+        : h("button", { cls: "do", act: "answer", data: { key: `yes:${a.id}:${hold?.changed ?? 0}`, id: a.id, answer: "yes" }, attrs: { type: "button" } }, a.yes);
   return h(
     "div",
     { cls: "askc", data: { ask: a.id } },
-    s.holds[holdOf(a) ?? ""]?.mine ? iconButton("qaway", "Put away", "close", { cls: "qaway", data: { id: a.id } }) : null,
     askBy(s, a.by),
     h(
       "div",
       null,
+      hold?.changed ? changedChip() : null,
       h("b", null, asQuestion(a.question)),
+      oldValues((hold?.was ?? []).filter((x) => x.label === "title")),
       h(
         "div",
         { cls: "askwords", attrs: { tabindex: "0" } },
         a.what || a.price ? h("span", null, a.what + (a.what && a.price ? " " : "") + (a.price ?? "")) : null,
+        oldValues((hold?.was ?? []).filter((x) => x.label === "what")),
         detail?.node ?? null,
         a.in ? threadLink(a.in) : null,
         a.plan ? h("ol", { cls: "plan" }, a.plan.steps.map((t) => h("li", null, t))) : null,
       ),
       // shown by read-gate.ts in Allow's place while words are still below
-      h("div", { cls: "prb" }, first, h("button", { cls: "do", data: { readon: "1" }, attrs: { type: "button", hidden: "" } }, "Read to the end"), a.no ? h("button", { cls: "undo", act: "answer", data: { id: a.id, answer: "no" }, attrs: { type: "button" } }, a.no) : null),
+      hold?.gone ? h("p", { cls: "askwhy", attrs: { role: "status" } }, hold.gone) : null,
+      a.task && s.failed?.[a.task] ? h("p", { cls: "askwhy", attrs: { role: "status" } }, s.failed[a.task]!) : null,
+      h("div", { cls: "prb" }, first, h("button", { cls: "do", data: { readon: "1" }, attrs: { type: "button", hidden: "" } }, "Read to the end"), no ? (hold?.gone ? h("button", { cls: "undo", attrs: { type: "button", disabled: "" } }, no) : h("button", { cls: "undo", act: "answer", data: { id: a.id, answer: "no" }, attrs: { type: "button" } }, no)) : null, editor && !hold?.gone ? h("span", { cls: "edhint" }, "Tap the text to edit") : null),
     ),
   );
 }
@@ -671,7 +750,7 @@ export function findView(s: RoomState): VNode | null {
 }
 
 export function roomView(s: RoomState): VNode {
-  return h("div", { cls: "rm" + (s.side ? " has-side" : "") + (sideOpen(s) && !s.hosted ? " has-work" : "") }, headView(s), findView(s), chapterMarks(s), s.side ? sideView(s) : null, h("div", { cls: "rm-scroll", attrs: { id: "rm-scroll" } }, listView(s)), s.lost === SHUT || (s.gone && !s.view) ? null : composerView(s), s.hosted ? null : sidePanel(s));
+  return h("div", { cls: "rm" + (s.side ? " has-side" : "") + (sideOpen(s) && !s.hosted ? " has-work" : "") }, headView(s), findView(s), chapterMarks(s), s.side ? sideView(s) : null, s.sideFits && s.listOff ? iconButton("list-toggle", "Show threads", "side", { cls: "rm-lst rm-show", attrs: { title: "Show threads (" + LIST_KEY + ")" } }) : null, h("div", { cls: "rm-scroll", attrs: { id: "rm-scroll" } }, listView(s)), s.lost === SHUT || (s.gone && !s.view) ? null : composerView(s), s.hosted ? null : sidePanel(s));
 }
 
 export { COMPOSER_NAME_AT, rowOrder };

@@ -1,5 +1,6 @@
 // The harness page: mounts one surface by address on the sample provider. ?mod=&view=&id=&theme=&start=a,b
 // Built by build.ts, which writes the surface table (every ui/src/v2/<mod>/ with an index.ts) into the entry; nothing here names a surface.
+import { keepWindowFocus } from "../window-focus.ts";
 import { createCopy } from "../copy.ts";
 import { replace } from "../outbox.ts";
 import { TEST_START, createTestClock } from "../clock.ts";
@@ -7,6 +8,7 @@ import type { Clock } from "../clock.ts";
 import type { TestClock } from "../clock.ts";
 import { createPickFile } from "../pick-file.ts";
 import type { PickFile } from "../pick-file.ts";
+import { watchLayers } from "../layers.ts";
 import { createMountSurface } from "../mount-surface.ts";
 import { createRegistry } from "../registry.ts";
 import type { Registry } from "../registry.ts";
@@ -98,6 +100,7 @@ export async function boot(registry: Registry): Promise<void> {
   host.dataset["theme"] = theme;
   host.style.cssText = "position:absolute;inset:0;overflow:hidden";
   document.body.appendChild(host);
+  keepWindowFocus(); // as the app does
   const fail = (m: string): void => {
     state.error = m;
     state.ready = true;
@@ -141,6 +144,7 @@ export async function boot(registry: Registry): Promise<void> {
     if (id) ctx.id = id;
     const start = q.get("start");
     if (start) ctx.start = start.split(",").filter(Boolean);
+    watchLayers(host.ownerDocument);
     state.surface = r.module.mount(host, ctx);
     // two frames and a turn for the surface's first draw and its watched queries
     await new Promise((x) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(x))));

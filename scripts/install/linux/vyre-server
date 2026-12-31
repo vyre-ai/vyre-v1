@@ -62,7 +62,8 @@ DATA_DIR=$(cat "$DIR/data-dir" 2>/dev/null || printf '%s/data' "$DIR")
 # where backups are written: with the data (so a data folder on an encrypted volume holds its backups too); an install made before this was recorded keeps $VYRE_DIR/backups
 BACKUP_DIR=$(cat "$DIR/backup-dir" 2>/dev/null || printf '%s/backups' "$DIR")
 UNIT_DIR=${VYRE_SYSTEMD_DIR:-/etc/systemd/system}
-KEEP_RELEASES=3
+# the running release and the one before it, which is what a rollback goes to
+KEEP_RELEASES=2
 NEWLINE='
 '
 
@@ -1972,6 +1973,25 @@ wait_healthy() {
 }
 check_quiet() { FINDINGS=""; DOWN=0; check_all; [ "$DOWN" = 0 ]; }
 
+# The disk the images are on: Docker's own folder where this machine can see it, else the data folder.
+room_dir() {
+  rd=$(docker info --format '{{.DockerRootDir}}' 2>/dev/null | head -n 1)
+  if [ -n "$rd" ] && [ -d "$rd" ]; then printf '%s' "$rd"; else printf '%s' "$DATA_DIR"; fi
+}
+free_mb_of() { df -Pm "$1" 2>/dev/null | awk 'NR==2 {print $4+0}'; }
+
+# say_room BEFORE: after an update cleared old versions, what it freed and what is left; a warning from 80% full. Never fails the update.
+say_room() {
+  d=$(room_dir)
+  now=$(free_mb_of "$d")
+  [ -n "$now" ] || return 0
+  cleared=$(( now - ${1:-$now} ))
+  [ "$cleared" -gt 0 ] || cleared=0
+  say "Cleared $cleared MB of old versions; $now MB free on the disk."
+  used=$(df -P "$d" 2>/dev/null | awk 'NR==2 {sub("%","",$5); print $5+0}')
+  [ "${used:-0}" -lt 80 ] || say "Warning: the disk is ${used}% full. Free some space or use a larger disk before it runs out."
+}
+
 prune_releases() {
   keep=$(cur_version)
   prev=$(sed -n 's|^releases/||p' "$DIR/previous" 2>/dev/null | head -n 1)
@@ -2287,10 +2307,12 @@ update_apply() {
     put_line "$DIR/update-url" "$UPDATE_URL" || true
     record_update "$from" "$REL_VERSION" ok "$secs" ""
     rm -f "$DIR/state/keep-backup"
+    free_before=$(free_mb_of "$(room_dir)") || free_before=""
     prune_releases || true
     prune_images || true
     ensure_schedules || true
     say "Updated to $REL_VERSION in $secs s."
+    say_room "$free_before" || true
     return 0
   fi
   # Roll back: the previous release's code and image. Data written by the new version stays; the backup is kept. What the new version said last is kept first, so the reason is never lost.

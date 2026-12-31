@@ -30,6 +30,8 @@ test("an agent that read company words renames a goal: it asks only when a guest
   const source: Call = ["chat_messages_list", { threadId: company.mainThreadId }];
   const secret: Call = ["tasks_get", { taskId: w.closed }];
   const helpers = [{ kind: "person", id: guest.personId }];
+  // what a colleague's card says is the same for every colleague, and a guest is not shown it
+  const card: Call = ["access_principals_get", { principal: { kind: "person", id: w.owner.id } }];
 
   for (const [what, more, read, asks] of [
     ["a draft only members can open", {}, source, false],
@@ -39,6 +41,8 @@ test("an agent that read company words renames a goal: it asks only when a guest
     ["a draft the guest helps with", { helpers }, source, true],
     ["a started goal the guest helps with", { helpers, start: true }, source, true],
     ["a draft, after something a colleague may not open", {}, secret, true],
+    ["a started goal only members can open, after a look at who the owner is", { start: true }, card, false],
+    ["a started goal in a project the guest can open, after a look at who the owner is", { projectId, start: true }, card, true],
   ] as Array<[string, object, Call, boolean]>) {
     const goalId = await goal(more);
     // the premise: the guest sees the goal exactly when they were let in

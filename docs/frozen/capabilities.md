@@ -1329,9 +1329,48 @@ Signed: 27 Nov 2026, lead.
 - Why: a command on a person's own computer runs on their word only (`modules/terminal/device-lock.ts`), and a job they set up for the night is their word while they sleep.
 - Tests: modules/engine/tests/routine-asked.test.ts, modules/agents/tests/routine-word.test.ts, test/terminal.own-word.live.test.ts, test/terminal.agent-word.live.test.ts. Snapshot: `docs/frozen/snapshots/engine.json`. Signed: lead, 31 Dec 2026.
 
+## 31 Dec 2026: what comes of a person's prompt is still their word (v2-n10-word)
+
+- `engine.turn.asked_by@1`: the output gains the optional `beganBy`: the person whose word the work of this turn is, however many steps ago they gave it. It is their typed message or pressed answer, or work that goes on with it: another agent they had it ask, a helper and its report, a long command that ended, a wait, a try after a stop, a restart, a goal or a task they set up. Left out when any part of the turn came from somebody else, from outside, or from an agent that began by itself. `askedBy`, `answeredBy` and `routineBy` are as they were, so nothing else that reads them changes.
+- The event `message.received`: gains the optional `writtenIn` (`threadId`, `agentId`, `row`): the turn an agent wrote the message in, stamped by the server and never taken from what the agent sends. Input, level, permission and errors of every capability are the same.
+- Why: a command on a person's own computer runs on their word (`modules/terminal/device-lock.ts`). Only the turn of their own message counted, so an agent stopped halfway through a job they had asked for. One prompt has to cover all of it.
+- What this opens: until now an agent that another agent asked ran nothing on the person's computer. Now it does when the person began that work. Work that a stranger's mail, a page or another person began still runs nothing, through a helper too.
+- Tests: modules/engine/tests/word.test.ts, modules/engine/tests/wait-ended.test.ts, modules/engine/tests/asked-by.test.ts, modules/tasks/tests/word-saved.test.ts, test/terminal.word-carried.live.test.ts, test/terminal.agent-word.live.test.ts. Snapshots: `docs/frozen/snapshots/engine.json`, `docs/frozen/snapshots/chat.json`. Signed: lead, 31 Dec 2026.
+
 ## 31 Dec 2026: a pressed answer is the person's word where nothing from outside came in (v2-n10-yes)
 
 - `engine.turn.asked_by@1`: the output gains the optional `beganBy`: the person whose word this work began with though they did not type it. Here: they pressed an answer in a chat that nothing from outside had come into at that moment. `answeredBy` is as it was.
 - The event `message.received@1` gains the optional `ownAnswer`, only with `pressed` and only when that is so. Judged by the server when it is pressed; what cannot be told counts as outside.
 - Why: a command on a person's own computer runs on their word only (`modules/terminal/device-lock.ts`). A press in a clean chat is that; after a mail or a page the words on the button may be a stranger's.
 - Tests: modules/engine/tests/asked-by.test.ts, modules/engine/tests/bridge.test.ts, modules/terminal/tests/device-lock.test.ts, test/terminal.press-after-outside.live.test.ts, test/terminal.own-word.live.test.ts. Snapshots: `docs/frozen/snapshots/engine.json`, `docs/frozen/snapshots/chat.json`. Signed: lead, 31 Dec 2026.
+
+## 31 Dec 2026: the silent check, and how a person's word came (v2-n10-trust: v2-check and v2-n10-word in one)
+
+- New `gate.check@1`, server only: a step that would have gone by itself in a chat that read nothing from outside is looked at by a small model on the person's own AI account; it answers go, stop or ask. It is given the step, what the person typed in the chat and the words the work goes back to (their message, goal, task or routine, also when a helper does the step). It is never given what the agent read. `clean` says the chat read nothing from outside and nothing holds the step: it goes without a look, unless the same step was stopped before. `line` is what the chat is told when the turn ends if the step was stopped; only a yes the person types straight under that line, and only for that same step and account, lets it go. The output `saidYes` is true only when that yes let the step go; what a reader or a clean chat let through is never enough on the person's own computer. A plain `rm -rf` goes to the check too, in any chat; paying, signing and giving access keep their card.
+- `gate.grants.take@1` gains the optional `unmarked`, server only like the rest of it: judge this one call as if no outside words had been read, except an Automation a stranger started. Levels, permissions and errors are the same.
+- `engine.turn.asked_by@1`: the output gains the optional `lookBy`: like `beganBy` and `routineBy`, but words from outside may have had a hand in it. Either the person answered with a bare yes or a press after such words, or something from outside started a routine they saved. On their own computer (`modules/terminal/device-lock.ts`) such work runs nothing, whatever a reader says: the agent asks the person to say it in their own words. One thing opens it: a step the check stopped, and the person's typed yes straight under the line about it, for that step, once.
+- Why: owner, 31 Dec 2026. After outside words every send waited on a card, also one the person had just asked for. A prompt of his, another person's or agent's work and a mail are different levels of trust, and the server records which one it is.
+- What this opens: outside the person's own computer, a step that waited on a card only because of outside words now goes when a reader lets it. The reader is not perfect: of 90 invented tricks it stopped 81 (Claude), 72 (OpenAI), 73 (DeepSeek). On their own computer it opens only that typed yes under the line about one stopped step.
+- Tests: test/gate.check.test.ts, test/gate.check.live.test.ts, test/terminal.press-after-outside.live.test.ts, modules/engine/tests/word.test.ts, modules/engine/tests/asked-by.test.ts, modules/engine/tests/routine-asked.test.ts, modules/agents/tests/routine-word.test.ts, modules/terminal/tests/device-lock.test.ts. Snapshots: `docs/frozen/snapshots/gate.json`, `docs/frozen/snapshots/engine.json`.
+- Signed: lead, 31 Dec 2026.
+
+## 31 Dec 2026: a job a person built carries their word into the chat message it posts (v2-n10-auto)
+
+- The event `message.received@1` gains the optional `word` (`person`, `root`, `look`): whose word a message step of an automation is. The server works it out from who wrote each part of the automation and what started the run. An agent or a caller can not send it. Input, level, permission and errors of every capability are the same.
+- It is the person's word only when the run is for them and every part that leads to the step was written by them, or turned on by them as it stands. `look` is set unless a schedule started the run, nothing fills in the steps while it runs, and no agent that wrote a part may have read words from outside. With `look`, nothing runs on their own computer until they say it in their own words.
+- The reader is told the step as it was saved, with its blanks open, never what a mail or a form filled in.
+- Why: owner, 31 Dec 2026. A job a person sets up is their order, as a routine already is. The agent it named stopped and asked at the first command on their computer.
+- What this opens: such a message ran nothing on the person's computer before. Now an agent it names does when a schedule started the job. When a mail or a form started it, it still runs nothing there.
+- Tests: modules/automations/tests/step-word.test.ts, modules/engine/tests/word.test.ts, modules/engine/tests/bridge.test.ts, host/tests/invoke.filled-by.test.ts, test/automation-word.live.test.ts. Snapshot: `docs/frozen/snapshots/chat.json`.
+- Signed: lead, 31 Dec 2026.
+
+## 31 Dec 2026: a rule for a project or everywhere, with no end (v2-limits-allow)
+
+- `gate.allow.set` gains the optional inputs `projectId` (a rule for the chats of that project) and `everywhere` (any agent, any chat). At least one of `agentId`, `threadId`, `projectId`, `everywhere` is said, and `everywhere` stands alone. A rule with no `days` now has no end (it was 30 days); `expiresAt` is then left out of the row. `gate.allow.list` rows gain the optional `projectId`.
+- A rule now asks again after outside words for every act but `approve` (before: `send` and `post` only). `approve`, a local change, is as before. Which acts a rule may cover, and who may make an outward one, are unchanged.
+- Why: the owner's "allow it for good" (31 Dec 2026, team/v1/think/asks.md).
+- Table `gate_grants` gains `project_id` (migration 0013_rule_project.sql). Tests: modules/gate/tests/grants.test.ts, lines.test.ts. Snapshot: `docs/frozen/snapshots/gate.json`. Signed: not yet.
+
+- What ran under a rule (additive): `gate.allow.used` (read, input optional `threadId`) returns the caller's person's uses of Always allow rules, newest first, at most 100: `ruleId`, `agentId`, `threadId`, `act`, `cap`, `target`, `usedAt`. One line for each rule, chat, capability and target. Signed: not yet.
+
+- How long an ask is held (additive): `gate.hold_time.set` (write; `cap`, optional `seconds` of at least 3; no seconds goes back to the default) and `gate.hold_time.list` (read) keep a person's own hold time for one action. A hold read by `gate.holds.list` or `gate.holds.get` carries `holdSeconds` for the reader: their own, else 7 for money and what cannot be taken back (pay, spend_raise, delete, agent_erase, send, post, signature_send, transfer, secret_export), else 5. An agent's call to set it asks the person first. Signed: not yet.

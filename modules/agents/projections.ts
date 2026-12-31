@@ -48,6 +48,8 @@ export interface AgentsCtx {
   /** The host's directory (host/src/seams/people.ts): a person's groups, for connections shared with groups. Absent in a bare harness. */
   directory?: { of(personId: string): { roles: string[]; groups: string[] } };
   /** The host's half of left-behind.ts (host/src/seams/people.ts): who owns the Space, whom an agent was shared with by name, whether somebody can open its files today, and its access and folder moved to a new owner. */
+  /** The shared keys this agent was really given, by name (host/src/daemon/agent-keys.ts keysGiven). Absent in a bare harness. */
+  keysOf?(agentId: string): string[];
   left?: {
     spaceOwner(): string | null;
     named(gone: string, a: { agentId: string; madeFor?: string }): string[] | undefined;
@@ -82,7 +84,7 @@ export interface AgentsCtx {
   now(): number;
   db: Db;
   emit(name: EventName, subject: string, payload: unknown): unknown;
-  call?(cap: string, input: unknown, opts?: { idempotencyKey?: string }): Promise<unknown>;
+  call?(cap: string, input: unknown, opts?: { idempotencyKey?: string; madeFrom?: readonly string[] }): Promise<unknown>;
   authorize?(
     action: { perm: string | null; level: "view" | "use" | "edit" | "manage" },
     resource: { type: string; id: string | null },
@@ -1975,5 +1977,7 @@ export function agentView(a: AgentRec, now: number): Record<string, unknown> {
 /** agentView for this caller: every read of an agent goes through here. */
 export function agentFor(ctx: AgentsCtx, a: AgentRec, now: number): Record<string, unknown> {
   const out = agentView(capped(ctx.db, a), now);
+  // the keys it was given, not the names its settings happen to hold
+  if (ctx.keysOf) out["vaultKeys"] = ctx.keysOf(a.id);
   return seesSetup(ctx, a) ? out : withoutSetup(out);
 }

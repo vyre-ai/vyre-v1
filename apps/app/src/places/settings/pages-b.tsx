@@ -8,6 +8,7 @@ import { skins, system } from "../../../../../ui/src/tokens/skins.ts";
 import { RegistrySections } from "./blocks.tsx";
 import { ApprovalsSection } from "./Approvals.tsx";
 import { AddPhone } from "./AddPhone.tsx";
+import { ConnectTerminal } from "./ConnectTerminal.tsx";
 import type { CapMap } from "../../../../../generated/types.ts";
 import { DEVICES, useScreenQuery, useSettingsData } from "./data.tsx";
 import type { SettingsData, SpaceSecurity, SpaceTile } from "./data.tsx";
@@ -55,6 +56,7 @@ export function SignInPage(): ReactElement {
   const saved = useSaved();
   const q = useScreenQuery<DevicesOut>(DEVICES, "mine", {});
   const [adding, setAdding] = useState(false);
+  const [terminal, setTerminal] = useState(false);
   const [sure, setSure] = useState<string | null>(null);
   const now = data.clock().now;
   const fail = (e: unknown): void => saved.failed(e instanceof Error ? e.message : "That did not work.");
@@ -179,6 +181,16 @@ export function SignInPage(): ReactElement {
             now={() => data.clock().now}
             onClose={() => setAdding(false)}
           />
+        ) : null}
+        <SettingsRow
+          id="signin.terminal"
+          label="Connect a terminal"
+          lead={<Glyph name="terminal" size={16} />}
+          sub="Use Vyre from a command line on your computer"
+          control={<SmallButton label="Connect..." testID="connect-terminal" onPress={() => setTerminal(true)} />}
+        />
+        {terminal ? (
+          <ConnectTerminal call={data.call} clock={data.clock} address={serverAddress(data)} onClose={() => setTerminal(false)} />
         ) : null}
         {list}
         {others > 0 ? (

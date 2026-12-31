@@ -58,6 +58,8 @@ const ANSWERS: Record<string, string> = {
   "docusign.create": OPENS,
   "dropbox_sign.create": OPENS,
   "files.agent_access.set": NOT_READ,
+  "terminal.file.allow": NOT_READ,
+  "terminal.file.put": OPENS,
   "files.comments.add": NOT_READ,
   "files.delete": NOT_READ,
   "files.marks.add": NOT_READ,

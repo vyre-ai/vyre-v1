@@ -1,11 +1,13 @@
 // Computers in Settings, for a real company: what is connected, adding one (a name, one line to paste, its fingerprint to compare), allow or deny, remove.
 // The calls are the ones the older Machines page makes (network.*). A person who may not list computers gets "" and the page keeps its old line.
-import { addressKind, factsLine, joinCommand, phaseOf, validNickname } from "./computers-model.ts";
+import { addressKind, factsLine, joinCommand, peerServerCommand, phaseOf, validNickname } from "./computers-model.ts";
 import type { ServerInfo, Sheet } from "./computers-model.ts";
 import type { Dyn } from "./dyn.ts";
 import { esc as E } from "./esc.ts";
 
 type Computer = ServerInfo & { role: "space" | "compute" };
+/** One computer of a Personal Space (network.peers): each holds a copy of the whole Space. */
+type Peer = { peerId: string; name: string; kind: "computer" | "server"; self: boolean; online: boolean };
 
 const POLL_MS = 3000;
 // No license, or one that is over: a computer cannot join. A state not known asks for nothing; the server is the gate.
@@ -18,9 +20,13 @@ export function makeComputers(c: Dyn) {
   const { ask, act, redraw, L, pw, btn, inp, nonce, now, later } = c;
   let list: Computer[] | null = null, read = false, licence: unknown = null, polling = false, removing = "";
   let sheet: Sheet | null = null, busy = false, note = "";
+  // A Personal Space has no company server list: its computers copy it whole, and a server among them keeps the Chief of Staff on.
+  let personal = false, peers: Peer[] | null = null, had = new Set<string>();
 
   async function load(): Promise<void> {
-    const [servers, lic] = await Promise.all([ask("settings.computers"), ask("settings.license")]);
+    personal = (await ask("session.space"))?.kind === "personal";
+    const [servers, lic] = await Promise.all([ask(personal ? "settings.peers" : "settings.computers"), ask("settings.license")]);
+    peers = personal && Array.isArray(servers?.computers) ? servers.computers : null;
     list = Array.isArray(servers?.servers) ? servers.servers.map((s: Dyn) => ({ ...s, enrollment: s.enrollment ?? "approved" })) : null;
     licence = lic?.state;
     read = true;
@@ -30,7 +36,7 @@ export function makeComputers(c: Dyn) {
 
   /** While a line waits to be pasted, look again every few seconds. One chain at a time. */
   function poll(): void {
-    if (polling || !sheet?.code || sheet.approved || c.still()) return;
+    if (polling || !sheet?.code || sheet.approved || (personal && joined()) || c.still()) return;
     polling = true;
     later(() => { polling = false; void load(); }, POLL_MS);
   }
@@ -77,9 +83,46 @@ export function makeComputers(c: Dyn) {
     return L(`${head} ${pw("Remove", "sv-remove", `data-id="${E(s.serverId)}"`, "q")}`);
   }
 
+  const joined = (): Peer | undefined => peers?.find((p) => p.kind === "server" && !had.has(p.peerId));
+
+  function addingPeer(s: Sheet): string {
+    if (lacksLicense(licence)) return L("To add a server, this workspace needs a license.") + L(pw("Close", "sv-close", "", "q"));
+    const gives = "The server gets a copy of your whole Personal Space, chats included, and stays in step with it. Add only a server that is yours.";
+    if (!s.code) {
+      return L(`A Linux server or Mac that stays on. A small cloud server works. ${gives}`, "g") + L(`Its name: ${inp("svname", "home-server", s.nickname)}`)
+        + L(`${btn(busy ? "Making" : "Get the command", "sv-make", "", "pri")} ${pw("Cancel", "sv-close", "", "q")}`);
+    }
+    const added = joined();
+    if (added) return L(`${E(added.name)} is connected. Your Chief of Staff now keeps going while your computers sleep.`) + L(pw("Done", "sv-close"));
+    const command = peerServerCommand(s.code);
+    const left = Math.max(0, Math.ceil(((s.expiresAt ?? 0) - now()) / 60000));
+    return L("Paste this on your server:") + L(`<code class="vs-code">${E(command)}</code>`)
+      + L(pw(c.copied("svcmd") ? "Copied" : "Copy", "copy", `data-k="svcmd" data-txt="${E(command)}"`)) + L(gives, "g")
+      + L(left ? `Waiting for it. The command works once, for ${left} more minute${left === 1 ? "" : "s"}.` : "The command ran out.", "g")
+      + L(left ? pw("Cancel", "sv-close", "", "q") : `${pw("Make a new one", "sv-add")} ${pw("Cancel", "sv-close", "", "q")}`);
+  }
+
+  function peerHtml(): string {
+    if (!peers) return "";
+    const servers = peers.filter((p) => p.kind === "server");
+    const up = servers.find((p) => p.online);
+    let h = L(up ? `Your Chief of Staff is always on: ${E(up.name)} keeps it going while your computers sleep.`
+      : servers[0] ? `${E(servers[0].name)} is offline. Until it is back, your Chief of Staff works only while one of your computers is awake.`
+      : "Add a server that stays on, and your Chief of Staff keeps going while your computers sleep.");
+    if (peers.length > 1) h += peers.map((p) => {
+      const head = `<b>${E(p.name)}</b>${p.self ? ", this computer" : p.kind === "server" ? ", server" : ""}. ${p.online ? "Online" : "Offline"}.`;
+      if (p.self) return L(head);
+      if (removing === p.peerId) return L(`${head} Removing it ends its access at once. It keeps the copy it already has. ${pw("Remove it", "sv-removego", `data-id="${E(p.peerId)}"`)} ${pw("Cancel", "sv-removex", "", "q")}`);
+      return L(`${head} ${pw("Remove", "sv-remove", `data-id="${E(p.peerId)}"`, "q")}`);
+    }).join("");
+    h += sheet ? `<div class="vs-d">${addingPeer(sheet)}</div>` : L(pw("Add a server", "sv-add"), "g");
+    return note ? h + L(E(note)) : h;
+  }
+
   /** The computers part of the page, or "" when this person may not see it. */
   function html(): string {
     if (!read) return L("Reading the computers.", "g");
+    if (personal) return peerHtml();
     if (!list) return "";
     // the one being added is shown in its own steps below, not twice
     const inSheet = sheet ? phaseOf(sheet, list).arrived?.serverId : null;
@@ -94,8 +137,9 @@ export function makeComputers(c: Dyn) {
     if (!s) return;
     const nickname = s.nickname.trim();
     if (!validNickname(nickname)) { note = "Give it a short name: letters, digits, spaces or dashes."; return; }
+    had = new Set(peers?.map((p) => p.peerId));
     void run("No command was made.", async () => {
-      const got = await act("settings.computer-code", { nickname, idempotencyKey: nonce() });
+      const got = await act(personal ? "settings.peer-code" : "settings.computer-code", { nickname, idempotencyKey: nonce() });
       if (sheet) sheet = { ...sheet, nickname, code: String(got?.code ?? ""), expiresAt: Number(got?.expiresAt ?? 0), address: got?.address ?? null };
     });
   }
@@ -110,7 +154,7 @@ export function makeComputers(c: Dyn) {
     else if (name === "deny") void run("Not refused.", async () => { await act("settings.computer-deny", { serverId: id }); if (sheet?.code) sheet = null; });
     else if (name === "remove") removing = id;
     else if (name === "removex") removing = "";
-    else if (name === "removego") void run("Not removed.", async () => { await act("settings.computer-remove", { serverId: id }); removing = ""; });
+    else if (name === "removego") void run("Not removed.", async () => { if (personal) await act("settings.peer-remove", { peerId: id }); else await act("settings.computer-remove", { serverId: id }); removing = ""; });
     redraw();
   }
 

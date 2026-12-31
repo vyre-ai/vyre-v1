@@ -170,7 +170,7 @@ function menuItems(id: string, s: TState, sp: Sp, mm: MenuState): Array<[string,
 }
 function menuHtml(s: TState) {
   const mc = V.MENU_CTX, mm = s.menu; if (!mc || !mm) return ''; const { id, sp } = mc;
-  return `<div class="dt-menu${mm.m === 'agg' || mm.m === 'aggc' ? ' up' : ''}" role="menu">${menuItems(id, s, sp, mm).map((it) => `<button role="menuitem" data-a="mpick" data-v="${E(it[0])}"><span class="dt-mt">${it[2] ? TICK : ''}</span>${E(it[1])}</button>`).join('')}</div>`;
+  return `<div data-closes='.dt-wd[data-a="m"][aria-expanded="true"]' class="dt-menu${mm.m === 'agg' || mm.m === 'aggc' ? ' up' : ''}" role="menu">${menuItems(id, s, sp, mm).map((it) => `<button role="menuitemradio" aria-checked="${it[2]}" data-a="mpick" data-v="${E(it[0])}"><span class="dt-mt">${it[2] ? TICK : ''}</span>${E(it[1])}</button>`).join('')}</div>`;
 }
 
 

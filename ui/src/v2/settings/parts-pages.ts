@@ -47,7 +47,7 @@ function addBody() {
   }
   if (k === 'cloud') {
     const c = S.cloud;
-    const sizes = SIZES.map(([id, n, spec, price]: Dyn) => `<p class="vs-l vs-size${c.size === id ? ' on' : ''}"><button class="vs-pick" data-a="size" data-id="${id}"><span class="vg-size" aria-hidden="true">${[0, 1, 2].map((i: Dyn) => `<i class="${i <= (id === 's' ? 0 : id === 'm' ? 1 : 2) ? 'k' : ''}"></i>`).join('')}</span><span><span class="vs-w${c.size === id ? ' on' : ''}">${n}</span>: ${spec}, ${price} a month.</span></button></p>`).join('');
+    const sizes = SIZES.map(([id, n, spec, price]: Dyn) => `<p class="vs-l vs-size${c.size === id ? ' on' : ''}"><button class="vs-pick" data-a="size" data-id="${id}" aria-pressed="${c.size === id}"><span class="vg-size" aria-hidden="true">${[0, 1, 2].map((i: Dyn) => `<i class="${i <= (id === 's' ? 0 : id === 'm' ? 1 : 2) ? 'k' : ''}"></i>`).join('')}</span><span><span class="vs-w${c.size === id ? ' on' : ''}">${n}</span>: ${spec}, ${price} a month.</span></button></p>`).join('');
     return `${L(`Provider: ${mword('prov', { items: PROVIDERS, cur: c.prov, act: 'pickprov' })}.`)}${sizes}${L(`${btn('Create it', 'createcloud', '', 'pri')}${cancelW('addx')}`)}`;
   }
   if (k === 'rent') return `${L(`Its address: ${inp('rentaddr', 'server.example.com', S.rent.addr)}`)}${L(`Its key: ${mword('rentkey', { items: VAULT_KEYS, cur: S.rent.key, act: 'pickrentkey', label: S.rent.key + ' from the Vault' })}.`)}${L('Vyre signs in, installs itself and tells you when it is ready.', 'g')}${L(`${btn('Add it', 'addrent', '', 'pri')}${cancelW('addx')}`)}`;
@@ -70,8 +70,8 @@ function exportBlock() {
 
 function pStorage() {
   if (!SAMPLE) {
-    const own = c.backups.html(), out = c.zip.html();
-    const kept = (own ? `<p class="vs-sub">Backups</p>` + own : '') + (out ? `<p class="vs-sub">Export</p>` + out : '');
+    const own = c.backups.html(), out = c.zip.html(), chats = c.chats.html();
+    const kept = (own ? `<p class="vs-sub">Backups</p>` + own : '') + (chats ? `<p class="vs-sub">Old chats</p>` + chats : '') + (out ? `<p class="vs-sub">Export</p>` + out : '') + c.keeping.html() + c.erasing.html();
     return only(kept || none('An owner or admin looks after storage and backups.'));
   }
   const bk = S.vals['k-back'];
@@ -254,7 +254,7 @@ function pMembers() {
 function pPerms() {
   const money = `<p class="vs-sub">Money</p>${L('Raising how much one run may spend always asks you.', 'g')}`;
   if (!SAMPLE) { const rules = oldLine('approvals', 'Open approval rules'); return only(`${c.own.html('permissions') || rules}${money}`); }
-  const dial = DIAL.map(([id, t, d]: Dyn) => `<p class="vs-l vs-dialrow"><button class="vs-pick" data-a="dial" data-id="${id}"><span><span class="vs-w${S.dial === id ? ' on' : ''}">${t}</span>: ${d.charAt(0).toLowerCase() + d.slice(1)}</span><span class="vg-dial" aria-hidden="true">${[0, 1, 2, 3, 4, 5, 6, 7, 8].map((i: Dyn) => `<i class="${(id === 'step' || (id === 'mile' && [2, 5, 8].includes(i)) || (id === 'stuck' && i === 5)) ? 'k' + (id === 'stuck' ? ' am' : '') : ''}"></i>`).join('')}</span></button></p>`).join('');
+  const dial = DIAL.map(([id, t, d]: Dyn) => `<p class="vs-l vs-dialrow"><button class="vs-pick" data-a="dial" data-id="${id}" aria-pressed="${S.dial === id}"><span><span class="vs-w${S.dial === id ? ' on' : ''}">${t}</span>: ${d.charAt(0).toLowerCase() + d.slice(1)}</span><span class="vg-dial" aria-hidden="true">${[0, 1, 2, 3, 4, 5, 6, 7, 8].map((i: Dyn) => `<i class="${(id === 'step' || (id === 'mile' && [2, 5, 8].includes(i)) || (id === 'stuck' && i === 5)) ? 'k' + (id === 'stuck' ? ' am' : '') : ''}"></i>`).join('')}</span></button></p>`).join('');
   const allowed = S.allowed.map((t: Dyn, i: Dyn) => L(`${E(t)}. ${pw('Remove', 'unallow', `data-i="${i}"`, 'q')}`)).join('');
   return { state: '', body: `<div class="vs-sec"><p class="vs-sub">How often agents check in</p>${dial}<p class="vs-sub">Always allowed</p>${allowed || L('Nothing. Agents ask about everything.', 'g')}${money}</div>` };
 }

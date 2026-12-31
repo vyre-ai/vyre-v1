@@ -46,7 +46,7 @@ function sentence(v: View): string {
           );
     const menu =
       v.menu === k
-        ? `<span class="db-menu" role="menu">${opts.map(([id, label, on, days]) => `<button role="menuitemradio" aria-checked="${on}" data-a="set-${k}" data-v="${esc(id)}"><span>${esc(title(label))}</span><em>${esc(days)}</em></button>`).join("")}</span>`
+        ? `<span data-closes='.db-wh[aria-expanded="true"]' class="db-menu" role="menu">${opts.map(([id, label, on, days]) => `<button role="menuitemradio" aria-checked="${on}" data-a="set-${k}" data-v="${esc(id)}"><span>${esc(title(label))}</span><em>${esc(days)}</em></button>`).join("")}</span>`
         : "";
     return `<span class="db-pick"><button class="db-wh" data-a="menu" data-v="${k}" aria-haspopup="menu" aria-expanded="${v.menu === k}">${esc(text)}</button>${menu}</span>`;
   };
@@ -137,7 +137,7 @@ function caption(v: View): string {
   return `<p class="db-mu">${esc(`${spanName(span(v.period, v.today), v.today)}, against ${spanName(comparedSpan(v.period, v.today, v.against), v.today)}`)}</p>`;
 }
 
-export function render(v: View): string {
+export function render(v: View, under = ""): string {
   if (v.state === "loading") return `<div class="db-state">${shape("tiles")}</div>`;
   if (v.state === "failed") return `<div class="db-state" role="alert"><p>Your numbers did not load.</p><button class="db-b2" data-a="retry">Try again</button></div>`;
   const page = drawn(v);
@@ -148,5 +148,5 @@ export function render(v: View): string {
   const rows = Math.ceil(page.items.length / 8);
   const more = v.numbers.length > v.page.items.length && !v.mine && v.page.items.length >= 60 ? `<p class="db-mu">Showing ${v.page.items.length} of ${v.numbers.length} numbers.</p>` : "";
   const links = lines(v);
-  return `<div class="db-page"><div class="db-top"><button class="db-w2" data-a="tv">Show on a TV</button></div>${sentence(v)}<div class="db-map${rows > 4 ? " tall" : ""}" data-rows="${rows}">${links.paths}${page.items.map((i) => node(v, i.name, i.size)).join("")}${links.words}</div><div class="db-cap">${caption(v)}${more}</div></div>`;
+  return `<div class="db-page"><div class="db-top"><button class="db-w2" data-a="tv">Show on a TV</button></div>${sentence(v)}<div class="db-map${rows > 4 ? " tall" : ""}" data-rows="${rows}">${links.paths}${page.items.map((i) => node(v, i.name, i.size)).join("")}${links.words}</div><div class="db-cap">${caption(v)}${more}</div>${under}</div>`;
 }

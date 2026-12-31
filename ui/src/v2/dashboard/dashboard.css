@@ -27,7 +27,7 @@
 .v2-dashboard .db-ln path.hi{stroke:var(--ink)}
 .v2-dashboard .db-ln path.dash{stroke-dasharray:4 5}
 .v2-dashboard .db-ln path.lo{opacity:.25}
-.v2-dashboard .db-nd{--x:50;--y:50;--size:50;position:absolute;left:calc(var(--x) * 1%);top:calc(var(--y) * 1%);transform:translate(-50%,-50%);text-align:center;background:var(--main);padding:6px 14px;border-radius:18px;transition:opacity .3s,left .35s var(--ease-out),top .35s var(--ease-out);cursor:grab;touch-action:none;user-select:none;max-width:260px}
+.v2-dashboard .db-nd{--x:50;--y:50;--size:50;position:absolute;left:calc(var(--x) * 1%);top:calc(var(--y) * 1%);transform:translate(-50%,-50%);text-align:center;background:var(--main);padding:6px 14px;border-radius:var(--r-pill);transition:opacity .3s,left .35s var(--ease-out),top .35s var(--ease-out);cursor:grab;touch-action:none;user-select:none;max-width:260px}
 .v2-dashboard .db-nd.lo{opacity:.22}
 .v2-dashboard .db-nd.dr{cursor:grabbing;z-index:5;transition:none;box-shadow:var(--shadow)}
 .v2-dashboard .db-nd.sug{outline:1.5px dashed var(--ink3)}
@@ -108,3 +108,23 @@
   .v2-dashboard .db-row{flex-direction:column;gap:0}
   .v2-dashboard .db-row dt{flex:none}
 }
+.v2-dashboard .db-shape, .v2-dashboard .db-rename { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.v2-dashboard .db-rename h2, .v2-dashboard .db-rename p, .v2-dashboard .db-rename .db-acts { flex-basis: 100%; margin: 0; }
+.v2-dashboard .db-shape select, .v2-dashboard .db-rename input { font: inherit; padding: 6px 8px; min-height: 36px; border: 1px solid var(--line2); border-radius: 8px; background: transparent; color: inherit; max-width: 100%; }
+.v2-dashboard .db-about .db-acts { justify-content: flex-start; }
+.v2-dashboard .db-about.db-new { margin-bottom: 28px; }
+.v2-dashboard .db-add-open{text-align:center;margin:18px 0 28px}
+.v2-dashboard .db-tabs~.db-add-open,.v2-dashboard .db-tabs~.db-add,.v2-dashboard .db-tabs~.db-found{flex:none}
+.v2-dashboard .db-tabs~.db-about.db-add,.v2-dashboard .db-tabs~.db-about.db-found{width:min(720px,calc(100% - 32px));margin:18px auto 28px}
+.v2-dashboard .db-add-row{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0}
+.v2-dashboard .db-add-row input{flex:1;min-width:200px;font:inherit;color:var(--ink);background:var(--raised);border:1px solid var(--line2);border-radius:12px;padding:10px 12px}
+.v2-dashboard .db-file{display:flex;flex-wrap:wrap;gap:8px;align-items:center;color:var(--ink3);margin-bottom:8px}
+.v2-dashboard .db-file input{max-width:100%;font:inherit}
+.v2-dashboard .db-found details{border-top:1px solid var(--line2);padding:8px 0}
+.v2-dashboard .db-found summary{display:flex;flex-wrap:wrap;gap:4px 14px;cursor:pointer;min-height:32px;align-items:center}
+.v2-dashboard .db-found summary .db-t{flex:1;min-width:120px}
+.v2-dashboard .db-act1{display:flex;justify-content:space-between;gap:12px;padding:4px 0 4px 18px}
+.v2-dashboard .db-act1 code{font-size:13px;min-width:0;overflow-wrap:anywhere}
+.v2-dashboard .db-fx{font-size:13px;color:var(--ink3);white-space:nowrap}
+.v2-dashboard .db-fx[data-fx=Deletes]{color:var(--red);font-weight:600}
+.v2-dashboard .db-found .db-acts{margin-top:14px}

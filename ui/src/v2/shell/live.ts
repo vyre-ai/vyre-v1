@@ -1,6 +1,8 @@
 // The shell's queries and actions mapped to capabilities of the product (the shared live provider calls them). A name with no map is a gap: a read answers null, an action
 // rejects, and each is listed in GAPS.md. Nothing here invents data the product does not have. The Space and the person are the runtime's own reads (session.space, session.me).
+import { homeQuestionMap } from "../home-question.ts";
 import { uploadActs } from "../upload-maps.ts";
+import type { Reminder } from "./reminders.ts";
 import { answerOf } from "../view/file-work.ts";
 import type { OldWork } from "./old-work.ts";
 import { homeSayMap } from "../home-say.ts";
@@ -26,6 +28,7 @@ import { stoppedOf } from "./stopped.ts";
 import { isKeyAsk } from "../../../../lib/key-command.ts";
 import { forumPostRows } from "../../../../lib/forum-post-rows.ts";
 import { visibleWords } from "../../../../lib/visible-text.ts";
+import { sharedAsk } from "../shared-ask.ts";
 import { skillsMap } from "../skill-list.ts";
 
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
@@ -240,12 +243,12 @@ function askOf(t: Rec): Ask {
   const read = { readIn: askedIn(t) ? { threadId: askedIn(t) } : {} };
   const question = questionOf(t);
   const goes = goesOf(t);
-  const base = { id: str(t.id), project, ...(goes ? { goes } : {}), ...(str(t.kind) ? { kind: str(t.kind) } : {}), ...(askedIn(t) ? { chat: askedIn(t) } : {}) };
+  const base = { id: str(t.id), project, ...(goes ? { goes } : {}), ...(str(t.kind) ? { kind: str(t.kind) } : {}), ...(sharedAsk(t) ? { shared: true as const } : {}), ...(askedIn(t) ? { chat: askedIn(t) } : {}) };
   const opens = warningAt(t);
-  if (opens) return { ...base, text: str(t.title), ...(str(t.summary) ? { detail: str(t.summary) } : {}), action: "Open", opens, no: { key: "cannot", label: "Not now" } };
+  if (opens) return { ...base, text: str(t.title), ...(str(t.summary) ? { detail: str(t.summary) } : {}), action: "Open", opens, no: { key: "cannot", label: "I can't" } };
   if (str(t.kind) === "work") return { ...base, ...workOf(t) };
   if (str(t.kind) === "answer") {
-    const no = list(t.actions).map(rec).some((x) => x.key === "dismiss") ? { no: { key: "dismiss", label: "Not now" } } : {};
+    const no = list(t.actions).map(rec).some((x) => x.key === "dismiss") ? { no: { key: "dismiss", label: "Skip" } } : {};
     /* what can be answered where it stands keeps its chat one press away, on the title */
     const see = question && read.readIn.threadId ? { see: read.readIn.threadId } : {};
     return { ...base, ...saidOf(t), action: "Open", ...read, ...question, ...see, ...no };
@@ -265,6 +268,12 @@ function askOf(t: Rec): Ask {
   return { ...base, ...saidOf(t), ...(why ? { detail: why } : {}), ...(isKeyAsk(t) || readsFirst(t) || str(t.digest) ? { action: "Open", ...read } : { action: "Approve" }) };
 }
 
+/** One agent on one goal or project is one cause: its asks are shown as one card. */
+function causeOf(t: Rec): { cause?: string } {
+  const agent = [str(rec(t.assigned).id), str(t.createdBy)].find((x) => x.startsWith("agt_"));
+  return agent ? { cause: `${agent}|${str(rec(t.workingNotes)["goal.id"]) || str(t.goalId) || str(t.projectId)}` } : {};
+}
+
 /** What waits on the person: the most urgent first, then what has waited longest. A fact nobody recorded leaves its line out. */
 export function asksOf(answer: unknown): Ask[] {
   const rank = (t: Rec): number => (t.priority === "urgent" ? 0 : t.priority === "high" ? 1 : 2);
@@ -273,8 +282,31 @@ export function asksOf(answer: unknown): Ask[] {
     .map((it) => rec(rec(it).task))
     .map((t) => ({ t, w: waiter(t) }))
     .sort((a, b) => rank(a.t) - rank(b.t) || (a.w.since ?? Number.MAX_SAFE_INTEGER) - (b.w.since ?? Number.MAX_SAFE_INTEGER))
-    .map(({ t, w }): Ask => ({ ...askOf(t), ...(w.by ? { by: w.by } : {}), ...(w.since === undefined ? {} : { since: w.since }), ...(typeof t.due === "number" ? { due: t.due } : {}), ...(t.priority === "urgent" ? { urgent: true } : {}) }));
+    .map(({ t, w }): Ask => ({ ...askOf(t), ...causeOf(t), ...(w.by ? { by: w.by } : {}), ...(w.since === undefined ? {} : { since: w.since }), ...(typeof t.due === "number" ? { due: t.due } : {}), ...(t.priority === "urgent" ? { urgent: true } : {}) }));
 }
+
+/** The read behind what was set aside: this person's open tasks, with those that are out of the way. */
+const ASIDE = { scope: "mine", states: ["todo", "doing", "in_review", "awaiting_approval"], includeSnoozed: true, limit: 200 };
+
+/** Every page of that read as one list, so an ask set aside long ago is not lost behind newer tasks. */
+async function everyTask(first: unknown, call?: LiveCall): Promise<unknown[]> {
+  const out: unknown[] = [];
+  let page = rec(first);
+  for (let n = 0; n < 20; n++) {
+    out.push(...list(page.tasks));
+    if (!call || !page.next) break;
+    page = rec(await call("tasks.list", { ...ASIDE, cursor: page.next }));
+  }
+  return out;
+}
+
+/** What this person set aside, the last one first. A task that only sleeps until a day comes back by itself, so it is not one of them. */
+export const asideOf = (answer: unknown): Ask[] =>
+  list(rec(answer).tasks)
+    .map(rec)
+    .filter((t) => t.setAside === true)
+    .sort((a, b) => num(b.updatedAt) - num(a.updatedAt))
+    .map(askOf);
 
 /** How many the list asks for at most: the most the server gives. */
 export const ASKS = 200;
@@ -391,17 +423,35 @@ export async function foundOf(answer: unknown, input: unknown, _also: unknown, c
   return reading > 0 ? Object.assign(out, { reading }) : out;
 }
 
+/** The place a catch-up line is about, by the kind of thing the server names. A kind with no place leaves the line as words. */
+const ABOUT: Record<string, string> = { task: "task", chat: "chat", thread: "chat", agent: "agent", automation: "loop", run: "autos", record: "data", person: "team" };
+function aboutOf(subject: Rec): { open?: { kind: string; id?: string } } {
+  const [type, id] = [str(subject.type), str(subject.id)];
+  const kind = Object.hasOwn(ABOUT, type) ? ABOUT[type]! : "";
+  if (!kind) return {};
+  /* a list has no page for one run or one record here */
+  return { open: { kind, ...(["autos", "data", "team"].includes(kind) ? {} : { id }) } };
+}
+
 /** home.digest to the catch-up: what agents decided for the person (each can be undone) first, then what else changed. What still waits is the asks, which the shell already has. */
 export function catchupOf(answer: unknown): CatchUp | null {
   const d = rec(rec(answer).digest);
   const items = list(d.items).map(rec);
   if (!str(d.id) || items.length === 0) return null;
-  const row = (it: Rec, i: number) => ({ id: `${str(d.id)}:${i}`, text: str(it.line) || str(it.title) });
+  /* "Did not finish." or "Changed by Tess." alone says nothing: those are read with the name of what they are about */
+  const bare = /^(Done|Done for you|Finished|Did not finish|While you were away|Changed by [^.]+)\.$/;
+  const said = (it: Rec): string => {
+    const [title, line] = [str(it.title), str(it.line)];
+    if (!line) return title;
+    return title && title !== "A decision" && !line.includes(title) && (it.stuck === true || bare.test(line)) ? `${title}: ${line}` : line;
+  };
+  const row = (it: Rec, i: number) => ({ id: `${str(d.id)}:${i}`, text: said(it), ...aboutOf(rec(it.subject)) });
   return {
     id: str(d.id),
     asks: [],
     did: items.flatMap((it, i) => (it.kind === "decision" ? [row(it, i)] : [])),
-    changed: items.flatMap((it, i) => (it.kind !== "decision" && it.kind !== "waiting" ? [row(it, i)] : [])),
+    changed: items.flatMap((it, i) => (it.kind !== "decision" && it.kind !== "waiting" && it.stuck !== true ? [row(it, i)] : [])),
+    stuck: items.flatMap((it, i) => (it.stuck === true ? [row(it, i)] : [])),
   };
 }
 
@@ -411,6 +461,7 @@ export const maps: LiveMaps = {
     "shell.projects": { cap: "goals.list", input: () => ({ scope: "mine" }), also: { cap: "projects.list", input: () => ({ mine: true, limit: 200 }) }, out: (a, _i, p) => cardsOf(a, p) },
     "shell.pause": { cap: "goals.get", input: (i) => ({ goalId: str(rec(i).project) }), out: (a) => pauseOf(rec(a).goal) },
     "shell.asks": { cap: "tasks.needs_you", input: () => ({ limit: ASKS }), out: asksOf },
+    "shell.aside": { cap: "tasks.list", input: () => ASIDE, out: async (a, _i, _also, call) => asideOf({ tasks: await everyTask(a, call) }) },
     "shell.waiting": { cap: "mcp.oauth.waiting", input: () => ({}), out: waitingOf },
     "shell.count.needs": { cap: "tasks.count_needs_you", out: (a) => ({ count: num(rec(a).count) }) },
     "shell.count.running": { cap: "runs.count", input: () => ({ scope: "mine", statuses: ["running"] }), out: (a) => ({ count: num(rec(a).count) }) },
@@ -472,6 +523,7 @@ export const maps: LiveMaps = {
     },
     "shell.skills": skillsMap,
     "shell.assistant": { cap: "agents.list", input: () => ({ section: "personal", limit: 100 }), out: assistantOf },
+    "shell.home.question": homeQuestionMap,
     "shell.hello": { cap: "agents.list", input: () => ({ section: "personal", limit: 100 }), also: { cap: "memory.profile.get", input: () => ({}), refusable: true }, out: (a, _i, mine) => helloOf(rec(a).agents, mine) ?? null },
     "shell.accounts": { cap: "engine.accounts.list", out: (a) => ({ count: list(rec(a).accounts).map(rec).filter((x) => x.status === "ok" || x.status === "untested").length }) },
     "shell.account": { cap: "spaces.switcher", out: (a) => ({ role: str(rec(a).role), kind: str(rec(a).kind) }) },
@@ -479,6 +531,7 @@ export const maps: LiveMaps = {
     "shell.email": { cap: "identity.whoami", out: (a) => ({ ...(str(rec(a).email) && rec(a).emailVerified !== false ? { email: str(rec(a).email) } : {}) }) }, // only a verified email is shown
     "shell.spaces": { cap: "spaces.mine", out: (a) => list(rec(a).spaces).map(rec).map((s) => ({ id: str(s.id), name: str(s.name), active: s.active === true, ...(str(s.address) ? { address: str(s.address) } : {}) })) },
     "shell.lock": { cap: "notifications.list", input: () => ({ urgent: true, unseenOnly: true, limit: 20 }), out: lockOf },
+    "shell.reminders": { cap: "notifications.list", input: () => ({ level: "interrupt", unseenOnly: true, limit: 100 }), out: remindersOf },
     // no map yet (GAPS.md): shell.screens
   },
   act: {
@@ -488,7 +541,11 @@ export const maps: LiveMaps = {
     "shell.close": { cap: "goals.stop", input: (i) => ({ goalId: str(rec(i).id), onlyMissed: true }) },
     "shell.approve": { cap: "tasks.act", input: (i) => ({ taskId: str(rec(i).ask), action: str(rec(i).key, "approve"), ...answerGiven(rec(i)) }) },
     "shell.decide": { cap: "tasks.decide", input: (i) => ({ taskId: str(rec(i).ask), verdict: "approve" }) },
+    "shell.aside.put": { cap: "tasks.snooze", input: (i) => ({ taskId: str(rec(i).ask), aside: true }) },
+    "shell.aside.back": { cap: "tasks.snooze", input: (i) => ({ taskId: str(rec(i).ask), until: null }) },
     "shell.reject": { cap: "tasks.act", input: (i) => ({ taskId: str(rec(i).ask), action: str(rec(i).key, "reject"), ...(str(rec(i).note) ? { note: str(rec(i).note) } : {}) }) },
+    "shell.snooze": { cap: "tasks.snooze", input: (i) => ({ taskId: str(rec(i).ask), until: num(rec(i).until) }) },
+    "shell.drop": { cap: "tasks.archive", input: (i) => ({ taskId: str(rec(i).ask), why: "Dropped from Needs you" }) },
     "shell.decide.reject": { cap: "tasks.decide", input: (i) => ({ taskId: str(rec(i).ask), verdict: "reject", reason: str(rec(i).note) }) },
     "shell.signout": { cap: "identity.sign_out", input: () => ({}) },
     /* Archive on a chat's row: the chat menu's own two calls */
@@ -499,6 +556,7 @@ export const maps: LiveMaps = {
     "shell.away": { cap: "notifications.away.set", input: () => ({}) }, // open-ended Away, no delegate (L58)
     "shell.undo": { cap: "home.undo_item", input: (i) => undoOf(str(rec(i).id)) },
     "shell.lock.act": { cap: "notifications.act", input: (i) => ({ id: str(rec(i).id), action: str(rec(i).action) }) },
+    "shell.reminder.seen": { cap: "notifications.mark_seen", input: (i) => ({ notificationIds: [str(rec(i).id)] }) },
     "shell.checklist.dismiss": { cap: "home.dismiss_checklist", input: () => ({}) },
     "shell.look.set": { cap: "agents.look.set", input: (i) => ({ on: rec(i).on === true, zone: str(rec(i).zone), ...(rec(i).hide === true ? { hide: true } : {}) }) },
     "shell.look.mark": { cap: "agents.look.mark", input: (i) => ({ ideaId: str(rec(i).ideaId), mark: str(rec(i).mark) }) },
@@ -518,6 +576,16 @@ export const maps: LiveMaps = {
     // no map yet (GAPS.md): shell.space.switch, shell.say, shell.screens.save
   },
 };
+
+/** notifications.list (interrupt, unseen) to the reminders among them: the ones a person asked for ("remind me at 9"), not other due tasks. */
+export function remindersOf(answer: unknown): { items: Reminder[] } {
+  return {
+    items: list(rec(answer).notifications).map(rec).filter((n) => n.kind === "task.reminder").map((n): Reminder => {
+      const subject = rec(n.subject);
+      return { id: str(n.id), title: str(n.title), ...(subject.type === "task" && str(subject.id) ? { taskId: str(subject.id) } : {}) };
+    }),
+  };
+}
 
 /** notifications.list (urgent, unseen) to what the lock screen shows. */
 export function lockOf(answer: unknown): { items: LockItem[] } {

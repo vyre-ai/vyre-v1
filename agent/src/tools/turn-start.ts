@@ -19,7 +19,7 @@ export interface TurnDid {
   /** the things it was about, and those it made: tells a change to what was just made from a change to something else */ ids?: readonly string[];
 }
 const MOST_DID = 200;
-const starts = new Map<string, { at: number; cause?: string; trigger?: TurnTrigger; said?: TurnSaid; did?: TurnDid[] }>();
+const starts = new Map<string, { at: number; row?: number; cause?: string; trigger?: TurnTrigger; said?: TurnSaid; did?: TurnDid[] }>();
 const MAX = 2000;
 
 /**
@@ -32,10 +32,11 @@ export function noteTurnStart(
   cause?: string,
   trigger?: TurnTrigger,
   said?: TurnSaid,
+  row?: number,
 ): void {
   const k = `${threadId}|${agentId}`;
   starts.delete(k);
-  starts.set(k, { at, ...(cause ? { cause } : {}), ...(cause && trigger ? { trigger } : {}), ...(said ? { said } : {}) });
+  starts.set(k, { at, ...(row !== undefined ? { row } : {}), ...(cause ? { cause } : {}), ...(cause && trigger ? { trigger } : {}), ...(said ? { said } : {}) });
   if (starts.size > MAX) starts.delete(starts.keys().next().value as string);
 }
 
@@ -85,11 +86,12 @@ export function turnCauseOf(threadId: string, agentId: string): string | undefin
 }
 
 /** What started this turn, as each call the agent makes in it is stamped with: nothing between turns. */
-export function turnSeedOf(threadId: string, agentId: string): { turn?: { kind: string; messageId?: string; authorKind?: string; authorId?: string } } {
+export function turnSeedOf(threadId: string, agentId: string): { turn?: { kind: string; row?: number; messageId?: string; authorKind?: string; authorId?: string } } {
   const kind = turnCauseOf(threadId, agentId);
   if (!kind) return {};
-  const t = turnTriggerOf(threadId, agentId);
-  return { turn: { kind, ...(t ? { messageId: t.messageId, authorKind: t.authorKind, authorId: t.authorId } : {}) } };
+  const t = turnTriggerOf(threadId, agentId),
+    row = starts.get(`${threadId}|${agentId}`)?.row;
+  return { turn: { kind, ...(row !== undefined ? { row } : {}), ...(t ? { messageId: t.messageId, authorKind: t.authorKind, authorId: t.authorId } : {}) } };
 }
 
 /** The turn ended: a call that comes now (a CLI engine's long-lived MCP session, between turns) has no cause. The start time stays (F50). */

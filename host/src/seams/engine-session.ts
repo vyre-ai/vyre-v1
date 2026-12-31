@@ -40,6 +40,7 @@ export type VaultLookup =
         | "team_agent"
         | "team_shared"
         | "team_unknown_agent"
+        | "person_cannot_see"
         | "needs_approval";
       /** The Gate task a use held for approval waits on (reason needs_approval). */
       taskId?: string;

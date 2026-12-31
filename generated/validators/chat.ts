@@ -107,7 +107,6 @@ const L_d3a44ead0b: Leaf = { "t":["string"],"en":["\"single\"","\"multi\"","\"fr
 const L_d3c5642d95: Leaf = { "t":["string"],"en":["\"engine\"","\"outside_queue\""] };
 const L_d627bdfcd6: Leaf = { "t":["string"],"en":["\"follow\"","\"mute\"","\"none\""] };
 const L_d68e3a0816: Leaf = { "t":["string"],"en":["\"open\"","\"done\"","\"all\""] };
-const L_d6a0b96e31: Leaf = { "t":["string"],"en":["\"up\"","\"down\""] };
 const L_d959871ce0: Leaf = { "t":["string"],"en":["\"people\"","\"agents\"","\"runs\""] };
 const L_da5241727c: Leaf = { "t":["string"],"en":["\"running\"","\"done\"","\"failed\"","\"stopped\""] };
 const L_ded8065fe9: Leaf = { "t":["integer"],"mn":0 };
@@ -133,6 +132,7 @@ const L_f6ef457d27: Leaf = { "t":["string"],"en":["\"chat\"","\"channel\"","\"pr
 const L_f9222adb8d: Leaf = { "t":["string"],"xl":20000 };
 const L_facba45bdb: Leaf = { "t":["string"],"en":["\"read\"","\"change\"","\"danger\""] };
 const L_fe4456098d: Leaf = { "t":["string"],"en":["\"approval\"","\"review\"","\"key\""] };
+const L_fe6c0d51c8: Leaf = { "t":["string"],"en":["\"up\"","\"down\"","\"side\""] };
 
 function d_s_0ad6ce166f(v: unknown, p: string, e: string[]): void {
 {
@@ -165,116 +165,7 @@ if ("dryRun" in o0) lf(o0["dryRun"], p + "/dryRun", e, L_d2db619344);
 }
 }
 
-function d_s_1d32907513(v: unknown, p: string, e: string[]): void {
-{
-const x0 = v;
-const g0 = typeOf(x0);
-const b0: string[] = []; lf(x0, p, b0, L_ede80168e0); if (b0.length) e.push(...b0);
-if (g0 === "array") {
-if (g0 === 'array') { const a0 = x0 as unknown[];
-for (let i0 = 0; i0 < a0.length; i0++) {
-{
-const x1 = a0[i0];
-const g1 = typeOf(x1);
-const b1: string[] = []; lf(x1, p + '/' + i0, b1, L_941f74a340); if (b1.length) e.push(...b1);
-if (g1 === "object") {
-if (g1 === 'object') { const o1 = x1 as Record<string, unknown>;
-if (!("key" in o1)) e.push(p + '/' + i0 + "/key" + ': required');
-if (!("label" in o1)) e.push(p + '/' + i0 + "/label" + ': required');
-if ("key" in o1) lf(o1["key"], p + '/' + i0 + "/key", e, L_446a505861);
-if ("label" in o1) lf(o1["label"], p + '/' + i0 + "/label", e, L_446a505861);
-if ("detail" in o1) lf(o1["detail"], p + '/' + i0 + "/detail", e, L_446a505861);
-}
-}
-}
-}
-}
-}
-}
-}
-
-function d_s_1e7d706a53(v: unknown, p: string, e: string[]): void {
-{
-const x0 = v;
-const g0 = typeOf(x0);
-const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
-if (g0 === "object") {
-if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
-if (!("messageId" in o0)) e.push(p + "/messageId" + ': required');
-if (!("threadId" in o0)) e.push(p + "/threadId" + ': required');
-if ("messageId" in o0) lf(o0["messageId"], p + "/messageId", e, L_6ce47f2800);
-if ("threadId" in o0) lf(o0["threadId"], p + "/threadId", e, L_f25dbcf559);
-}
-}
-}
-}
-
-function d_s_21762a4164(v: unknown, p: string, e: string[]): void {
-{
-const x0 = v;
-const g0 = typeOf(x0);
-const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
-if (g0 === "object") {
-if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
-if (!("threadId" in o0)) e.push(p + "/threadId" + ': required');
-if (!("agentId" in o0)) e.push(p + "/agentId" + ': required');
-if ("threadId" in o0) lf(o0["threadId"], p + "/threadId", e, L_f25dbcf559);
-if ("agentId" in o0) lf(o0["agentId"], p + "/agentId", e, L_af6a3acc3a);
-}
-}
-}
-}
-
-function d_s_28c6895a5d(v: unknown, p: string, e: string[]): void {
-{
-const x0 = v;
-const g0 = typeOf(x0);
-const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
-if (g0 === "object") {
-if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
-if (!("text" in o0)) e.push(p + "/text" + ': required');
-if (!("by" in o0)) e.push(p + "/by" + ': required');
-if (!("at" in o0)) e.push(p + "/at" + ': required');
-if ("text" in o0) lf(o0["text"], p + "/text", e, L_446a505861);
-if ("by" in o0) lf(o0["by"], p + "/by", e, L_446a505861);
-if ("at" in o0) lf(o0["at"], p + "/at", e, L_ded8065fe9);
-}
-}
-}
-}
-
-function d_s_2a7bd8f420(v: unknown, p: string, e: string[]): void {
-{
-const x0 = v;
-const g0 = typeOf(x0);
-const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
-if (g0 === "object") {
-if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
-if (!("title" in o0)) e.push(p + "/title" + ': required');
-if (!("threadId" in o0)) e.push(p + "/threadId" + ': required');
-if ("title" in o0) lf(o0["title"], p + "/title", e, L_446a505861);
-if ("threadId" in o0) lf(o0["threadId"], p + "/threadId", e, L_f25dbcf559);
-}
-}
-}
-}
-
-function d_s_3ae2c776e4(v: unknown, p: string, e: string[]): void {
-{
-const x0 = v;
-const g0 = typeOf(x0);
-const b0: string[] = []; lf(x0, p, b0, L_ede80168e0); if (b0.length) e.push(...b0);
-if (g0 === "array") {
-if (g0 === 'array') { const a0 = x0 as unknown[];
-for (let i0 = 0; i0 < a0.length; i0++) {
-d_s_80e3d9ded3(a0[i0], p + '/' + i0, e);
-}
-}
-}
-}
-}
-
-function d_s_3ff4fb1b7b(v: unknown, p: string, e: string[]): void {
+function d_s_12e2d4277e(v: unknown, p: string, e: string[]): void {
 {
 const x0 = v;
 const g0 = typeOf(x0);
@@ -393,6 +284,7 @@ if ("routineOwner" in o6) lf(o6["routineOwner"], p + "/via" + "/routineOwner", e
 }
 if ("paidBy" in o0) lf(o0["paidBy"], p + "/paidBy", e, L_7a2209e13f);
 if ("filledBy" in o0) lf(o0["filledBy"], p + "/filledBy", e, L_af6a3acc3a);
+if ("terminal" in o0) lf(o0["terminal"], p + "/terminal", e, L_d2db619344);
 if ("depth" in o0) lf(o0["depth"], p + "/depth", e, L_ded8065fe9);
 if ("attachments" in o0) {
 {
@@ -413,7 +305,153 @@ if ("pinned" in o0) lf(o0["pinned"], p + "/pinned", e, L_d2db619344);
 if ("editedAt" in o0) lf(o0["editedAt"], p + "/editedAt", e, L_ded8065fe9);
 if ("createdAt" in o0) lf(o0["createdAt"], p + "/createdAt", e, L_ded8065fe9);
 if ("enc" in o0) lf(o0["enc"], p + "/enc", e, L_be987e9f35);
+if ("passwordHidden" in o0) lf(o0["passwordHidden"], p + "/passwordHidden", e, L_d2db619344);
+if ("modelSaw" in o0) lf(o0["modelSaw"], p + "/modelSaw", e, L_446a505861);
 if ("mentions" in o0) d_s_fe17a01e9e(o0["mentions"], p + "/mentions", e);
+}
+}
+}
+}
+
+function d_s_1d32907513(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_ede80168e0); if (b0.length) e.push(...b0);
+if (g0 === "array") {
+if (g0 === 'array') { const a0 = x0 as unknown[];
+for (let i0 = 0; i0 < a0.length; i0++) {
+{
+const x1 = a0[i0];
+const g1 = typeOf(x1);
+const b1: string[] = []; lf(x1, p + '/' + i0, b1, L_941f74a340); if (b1.length) e.push(...b1);
+if (g1 === "object") {
+if (g1 === 'object') { const o1 = x1 as Record<string, unknown>;
+if (!("key" in o1)) e.push(p + '/' + i0 + "/key" + ': required');
+if (!("label" in o1)) e.push(p + '/' + i0 + "/label" + ': required');
+if ("key" in o1) lf(o1["key"], p + '/' + i0 + "/key", e, L_446a505861);
+if ("label" in o1) lf(o1["label"], p + '/' + i0 + "/label", e, L_446a505861);
+if ("detail" in o1) lf(o1["detail"], p + '/' + i0 + "/detail", e, L_446a505861);
+}
+}
+}
+}
+}
+}
+}
+}
+
+function d_s_1e7d706a53(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("messageId" in o0)) e.push(p + "/messageId" + ': required');
+if (!("threadId" in o0)) e.push(p + "/threadId" + ': required');
+if ("messageId" in o0) lf(o0["messageId"], p + "/messageId", e, L_6ce47f2800);
+if ("threadId" in o0) lf(o0["threadId"], p + "/threadId", e, L_f25dbcf559);
+}
+}
+}
+}
+
+function d_s_21762a4164(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("threadId" in o0)) e.push(p + "/threadId" + ': required');
+if (!("agentId" in o0)) e.push(p + "/agentId" + ': required');
+if ("threadId" in o0) lf(o0["threadId"], p + "/threadId", e, L_f25dbcf559);
+if ("agentId" in o0) lf(o0["agentId"], p + "/agentId", e, L_af6a3acc3a);
+}
+}
+}
+}
+
+function d_s_28255d3e7b(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("thread" in o0)) e.push(p + "/thread" + ': required');
+if ("thread" in o0) d_s_b6c893acf5(o0["thread"], p + "/thread", e);
+}
+}
+}
+}
+
+function d_s_28c6895a5d(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("text" in o0)) e.push(p + "/text" + ': required');
+if (!("by" in o0)) e.push(p + "/by" + ': required');
+if (!("at" in o0)) e.push(p + "/at" + ': required');
+if ("text" in o0) lf(o0["text"], p + "/text", e, L_446a505861);
+if ("by" in o0) lf(o0["by"], p + "/by", e, L_446a505861);
+if ("at" in o0) lf(o0["at"], p + "/at", e, L_ded8065fe9);
+}
+}
+}
+}
+
+function d_s_2a7bd8f420(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("title" in o0)) e.push(p + "/title" + ': required');
+if (!("threadId" in o0)) e.push(p + "/threadId" + ': required');
+if ("title" in o0) lf(o0["title"], p + "/title", e, L_446a505861);
+if ("threadId" in o0) lf(o0["threadId"], p + "/threadId", e, L_f25dbcf559);
+}
+}
+}
+}
+
+function d_s_30edeb6a64(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("hides" in o0)) e.push(p + "/hides" + ': required');
+if (!("space" in o0)) e.push(p + "/space" + ': required');
+if (!("locked" in o0)) e.push(p + "/locked" + ': required');
+if (!("mayTurn" in o0)) e.push(p + "/mayTurn" + ': required');
+if ("hides" in o0) lf(o0["hides"], p + "/hides", e, L_d2db619344);
+if ("space" in o0) lf(o0["space"], p + "/space", e, L_d2db619344);
+if ("locked" in o0) lf(o0["locked"], p + "/locked", e, L_d2db619344);
+if ("mayTurn" in o0) lf(o0["mayTurn"], p + "/mayTurn", e, L_d2db619344);
+}
+}
+}
+}
+
+function d_s_40ddf03dee(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("threads" in o0)) e.push(p + "/threads" + ': required');
+if ("threads" in o0) d_s_9985b4dcaf(o0["threads"], p + "/threads", e);
+if ("next" in o0) lf(o0["next"], p + "/next", e, L_446a505861);
+if ("total" in o0) lf(o0["total"], p + "/total", e, L_5585f7c65b);
 }
 }
 }
@@ -523,7 +561,111 @@ if ("goalId" in o1) lf(o1["goalId"], p + '/' + i0 + "/goalId", e, L_446a505861);
 }
 }
 
-function d_s_80e3d9ded3(v: unknown, p: string, e: string[]): void {
+function d_s_5661fc7d28(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_ede80168e0); if (b0.length) e.push(...b0);
+if (g0 === "array") {
+if (g0 === 'array') { const a0 = x0 as unknown[];
+for (let i0 = 0; i0 < a0.length; i0++) {
+d_s_12e2d4277e(a0[i0], p + '/' + i0, e);
+}
+}
+}
+}
+}
+
+function d_s_885756ef1f(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("threadId" in o0)) e.push(p + "/threadId" + ': required');
+if (!("idempotencyKey" in o0)) e.push(p + "/idempotencyKey" + ': required');
+if ("threadId" in o0) lf(o0["threadId"], p + "/threadId", e, L_f25dbcf559);
+if ("idempotencyKey" in o0) lf(o0["idempotencyKey"], p + "/idempotencyKey", e, L_f1ecce1def);
+}
+}
+}
+}
+
+function d_s_95b73dc67d(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_ede80168e0); if (b0.length) e.push(...b0);
+if (g0 === "array") {
+if (g0 === 'array') { const a0 = x0 as unknown[];
+for (let i0 = 0; i0 < a0.length; i0++) {
+{
+const x1 = a0[i0];
+const g1 = typeOf(x1);
+const b1: string[] = []; lf(x1, p + '/' + i0, b1, L_941f74a340); if (b1.length) e.push(...b1);
+if (g1 === "object") {
+if (g1 === 'object') { const o1 = x1 as Record<string, unknown>;
+if (!("type" in o1)) e.push(p + '/' + i0 + "/type" + ': required');
+if (!("id" in o1)) e.push(p + '/' + i0 + "/id" + ': required');
+if ("type" in o1) lf(o1["type"], p + '/' + i0 + "/type", e, L_446a505861);
+if ("id" in o1) lf(o1["id"], p + '/' + i0 + "/id", e, L_446a505861);
+if ("title" in o1) lf(o1["title"], p + '/' + i0 + "/title", e, L_446a505861);
+}
+}
+}
+}
+}
+}
+}
+}
+
+function d_s_9985b4dcaf(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_ede80168e0); if (b0.length) e.push(...b0);
+if (g0 === "array") {
+if (g0 === 'array') { const a0 = x0 as unknown[];
+for (let i0 = 0; i0 < a0.length; i0++) {
+d_s_b6c893acf5(a0[i0], p + '/' + i0, e);
+}
+}
+}
+}
+}
+
+function d_s_aad8a88d49(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_ede80168e0); if (b0.length) e.push(...b0);
+if (g0 === "array") {
+if (g0 === 'array') { const a0 = x0 as unknown[];
+for (let i0 = 0; i0 < a0.length; i0++) {
+{
+const x1 = a0[i0];
+const g1 = typeOf(x1);
+const b1: string[] = []; lf(x1, p + '/' + i0, b1, L_941f74a340); if (b1.length) e.push(...b1);
+if (g1 === "object") {
+if (g1 === 'object') { const o1 = x1 as Record<string, unknown>;
+if (!("stepId" in o1)) e.push(p + '/' + i0 + "/stepId" + ': required');
+if (!("text" in o1)) e.push(p + '/' + i0 + "/text" + ': required');
+if (!("state" in o1)) e.push(p + '/' + i0 + "/state" + ': required');
+if ("stepId" in o1) lf(o1["stepId"], p + '/' + i0 + "/stepId", e, L_4ea3f2f7ca);
+if ("text" in o1) lf(o1["text"], p + '/' + i0 + "/text", e, L_446a505861);
+if ("state" in o1) lf(o1["state"], p + '/' + i0 + "/state", e, L_c9d87e9ded);
+if ("detail" in o1) lf(o1["detail"], p + '/' + i0 + "/detail", e, L_446a505861);
+}
+}
+}
+}
+}
+}
+}
+}
+
+function d_s_b6c893acf5(v: unknown, p: string, e: string[]): void {
 {
 const x0 = v;
 const g0 = typeOf(x0);
@@ -557,6 +699,7 @@ if ("members" in o0) d_s_39a2155802(o0["members"], p + "/members", e);
 if ("agents" in o0) d_s_ef2020a8bd(o0["agents"], p + "/agents", e);
 if ("createdAt" in o0) lf(o0["createdAt"], p + "/createdAt", e, L_ded8065fe9);
 if ("closedAt" in o0) lf(o0["closedAt"], p + "/closedAt", e, L_ded8065fe9);
+if ("hidingOff" in o0) lf(o0["hidingOff"], p + "/hidingOff", e, L_d2db619344);
 if ("projectId" in o0) lf(o0["projectId"], p + "/projectId", e, L_e9c9fd02b4);
 if ("reach" in o0) lf(o0["reach"], p + "/reach", e, L_277f56d9e7);
 if ("closedBy" in o0) lf(o0["closedBy"], p + "/closedBy", e, L_446a505861);
@@ -617,96 +760,6 @@ d_s_6c1eb10d98(a3[i3], p + "/repliers" + '/' + i3, e);
 }
 if ("parentTitle" in o0) lf(o0["parentTitle"], p + "/parentTitle", e, L_446a505861);
 if ("preview" in o0) lf(o0["preview"], p + "/preview", e, L_446a505861);
-}
-}
-}
-}
-
-function d_s_8400d0f4b7(v: unknown, p: string, e: string[]): void {
-{
-const x0 = v;
-const g0 = typeOf(x0);
-const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
-if (g0 === "object") {
-if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
-if (!("threads" in o0)) e.push(p + "/threads" + ': required');
-if ("threads" in o0) d_s_3ae2c776e4(o0["threads"], p + "/threads", e);
-if ("next" in o0) lf(o0["next"], p + "/next", e, L_446a505861);
-if ("total" in o0) lf(o0["total"], p + "/total", e, L_5585f7c65b);
-}
-}
-}
-}
-
-function d_s_885756ef1f(v: unknown, p: string, e: string[]): void {
-{
-const x0 = v;
-const g0 = typeOf(x0);
-const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
-if (g0 === "object") {
-if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
-if (!("threadId" in o0)) e.push(p + "/threadId" + ': required');
-if (!("idempotencyKey" in o0)) e.push(p + "/idempotencyKey" + ': required');
-if ("threadId" in o0) lf(o0["threadId"], p + "/threadId", e, L_f25dbcf559);
-if ("idempotencyKey" in o0) lf(o0["idempotencyKey"], p + "/idempotencyKey", e, L_f1ecce1def);
-}
-}
-}
-}
-
-function d_s_95b73dc67d(v: unknown, p: string, e: string[]): void {
-{
-const x0 = v;
-const g0 = typeOf(x0);
-const b0: string[] = []; lf(x0, p, b0, L_ede80168e0); if (b0.length) e.push(...b0);
-if (g0 === "array") {
-if (g0 === 'array') { const a0 = x0 as unknown[];
-for (let i0 = 0; i0 < a0.length; i0++) {
-{
-const x1 = a0[i0];
-const g1 = typeOf(x1);
-const b1: string[] = []; lf(x1, p + '/' + i0, b1, L_941f74a340); if (b1.length) e.push(...b1);
-if (g1 === "object") {
-if (g1 === 'object') { const o1 = x1 as Record<string, unknown>;
-if (!("type" in o1)) e.push(p + '/' + i0 + "/type" + ': required');
-if (!("id" in o1)) e.push(p + '/' + i0 + "/id" + ': required');
-if ("type" in o1) lf(o1["type"], p + '/' + i0 + "/type", e, L_446a505861);
-if ("id" in o1) lf(o1["id"], p + '/' + i0 + "/id", e, L_446a505861);
-if ("title" in o1) lf(o1["title"], p + '/' + i0 + "/title", e, L_446a505861);
-}
-}
-}
-}
-}
-}
-}
-}
-
-function d_s_aad8a88d49(v: unknown, p: string, e: string[]): void {
-{
-const x0 = v;
-const g0 = typeOf(x0);
-const b0: string[] = []; lf(x0, p, b0, L_ede80168e0); if (b0.length) e.push(...b0);
-if (g0 === "array") {
-if (g0 === 'array') { const a0 = x0 as unknown[];
-for (let i0 = 0; i0 < a0.length; i0++) {
-{
-const x1 = a0[i0];
-const g1 = typeOf(x1);
-const b1: string[] = []; lf(x1, p + '/' + i0, b1, L_941f74a340); if (b1.length) e.push(...b1);
-if (g1 === "object") {
-if (g1 === 'object') { const o1 = x1 as Record<string, unknown>;
-if (!("stepId" in o1)) e.push(p + '/' + i0 + "/stepId" + ': required');
-if (!("text" in o1)) e.push(p + '/' + i0 + "/text" + ': required');
-if (!("state" in o1)) e.push(p + '/' + i0 + "/state" + ': required');
-if ("stepId" in o1) lf(o1["stepId"], p + '/' + i0 + "/stepId", e, L_4ea3f2f7ca);
-if ("text" in o1) lf(o1["text"], p + '/' + i0 + "/text", e, L_446a505861);
-if ("state" in o1) lf(o1["state"], p + '/' + i0 + "/state", e, L_c9d87e9ded);
-if ("detail" in o1) lf(o1["detail"], p + '/' + i0 + "/detail", e, L_446a505861);
-}
-}
-}
-}
 }
 }
 }
@@ -834,21 +887,6 @@ if ("by" in o0) lf(o0["by"], p + "/by", e, L_446a505861);
 }
 }
 
-function d_s_cb28fedd32(v: unknown, p: string, e: string[]): void {
-{
-const x0 = v;
-const g0 = typeOf(x0);
-const b0: string[] = []; lf(x0, p, b0, L_ede80168e0); if (b0.length) e.push(...b0);
-if (g0 === "array") {
-if (g0 === 'array') { const a0 = x0 as unknown[];
-for (let i0 = 0; i0 < a0.length; i0++) {
-d_s_3ff4fb1b7b(a0[i0], p + '/' + i0, e);
-}
-}
-}
-}
-}
-
 function d_s_cf70e9ce10(v: unknown, p: string, e: string[]): void {
 {
 const x0 = v;
@@ -889,34 +927,6 @@ lf(a2[i2], p + '/' + i0 + "/by" + '/' + i2, e, L_446a505861);
 }
 }
 
-function d_s_d61619aa37(v: unknown, p: string, e: string[]): void {
-{
-const x0 = v;
-const g0 = typeOf(x0);
-const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
-if (g0 === "object") {
-if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
-if (!("thread" in o0)) e.push(p + "/thread" + ': required');
-if ("thread" in o0) d_s_80e3d9ded3(o0["thread"], p + "/thread", e);
-}
-}
-}
-}
-
-function d_s_da19144d7d(v: unknown, p: string, e: string[]): void {
-{
-const x0 = v;
-const g0 = typeOf(x0);
-const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
-if (g0 === "object") {
-if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
-if (!("message" in o0)) e.push(p + "/message" + ': required');
-if ("message" in o0) d_s_3ff4fb1b7b(o0["message"], p + "/message", e);
-}
-}
-}
-}
-
 function d_s_db01560fdb(v: unknown, p: string, e: string[]): void {
 {
 const x0 = v;
@@ -943,6 +953,20 @@ if (!("channelId" in o0)) e.push(p + "/channelId" + ': required');
 if (!("agentId" in o0)) e.push(p + "/agentId" + ': required');
 if ("channelId" in o0) lf(o0["channelId"], p + "/channelId", e, L_68746ede6b);
 if ("agentId" in o0) lf(o0["agentId"], p + "/agentId", e, L_af6a3acc3a);
+}
+}
+}
+}
+
+function d_s_e6e8450552(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("message" in o0)) e.push(p + "/message" + ': required');
+if ("message" in o0) d_s_12e2d4277e(o0["message"], p + "/message", e);
 }
 }
 }
@@ -2550,7 +2574,7 @@ if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("thread" in o0)) e.push(p + "/thread" + ': required');
 if (!("copied" in o0)) e.push(p + "/copied" + ': required');
-if ("thread" in o0) d_s_80e3d9ded3(o0["thread"], p + "/thread", e);
+if ("thread" in o0) d_s_b6c893acf5(o0["thread"], p + "/thread", e);
 if ("copied" in o0) lf(o0["copied"], p + "/copied", e, L_ded8065fe9);
 }
 }
@@ -2565,7 +2589,6 @@ const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b
 if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("threadId" in o0)) e.push(p + "/threadId" + ': required');
-if (!("toAgentId" in o0)) e.push(p + "/toAgentId" + ': required');
 if (!("note" in o0)) e.push(p + "/note" + ': required');
 if ("threadId" in o0) lf(o0["threadId"], p + "/threadId", e, L_f25dbcf559);
 if ("toAgentId" in o0) lf(o0["toAgentId"], p + "/toAgentId", e, L_af6a3acc3a);
@@ -2585,7 +2608,7 @@ if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("thread" in o0)) e.push(p + "/thread" + ': required');
 if (!("depth" in o0)) e.push(p + "/depth" + ': required');
-if ("thread" in o0) d_s_80e3d9ded3(o0["thread"], p + "/thread", e);
+if ("thread" in o0) d_s_b6c893acf5(o0["thread"], p + "/thread", e);
 if ("depth" in o0) lf(o0["depth"], p + "/depth", e, L_5585f7c65b);
 }
 }
@@ -2632,6 +2655,7 @@ if ("label" in o2) lf(o2["label"], p + "/options" + '/' + i1 + "/label", e, L_44
 }
 }
 }
+if ("to" in o0) lf(o0["to"], p + "/to", e, L_446a505861);
 }
 }
 }
@@ -2830,7 +2854,7 @@ if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("helper" in o0)) e.push(p + "/helper" + ': required');
 if (!("blockId" in o0)) e.push(p + "/blockId" + ': required');
-if ("helper" in o0) d_s_80e3d9ded3(o0["helper"], p + "/helper", e);
+if ("helper" in o0) d_s_b6c893acf5(o0["helper"], p + "/helper", e);
 if ("blockId" in o0) lf(o0["blockId"], p + "/blockId", e, L_312c0b2dff);
 }
 }
@@ -2966,7 +2990,7 @@ if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("messages" in o0)) e.push(p + "/messages" + ': required');
 if (!("hasMore" in o0)) e.push(p + "/hasMore" + ': required');
-if ("messages" in o0) d_s_cb28fedd32(o0["messages"], p + "/messages", e);
+if ("messages" in o0) d_s_5661fc7d28(o0["messages"], p + "/messages", e);
 if ("hasMore" in o0) lf(o0["hasMore"], p + "/hasMore", e, L_d2db619344);
 if ("next" in o0) lf(o0["next"], p + "/next", e, L_5585f7c65b);
 }
@@ -3043,6 +3067,45 @@ if ("score" in o2) lf(o2["score"], p + "/hits" + '/' + i1 + "/score", e, L_00feb
 }
 }
 }
+}
+}
+}
+}
+}
+}
+}
+}
+
+function c_chat$home_question_v1_in(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+}
+}
+}
+
+function c_chat$home_question_v1_out(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if ("question" in o0) {
+{
+const x1 = o0["question"];
+const g1 = typeOf(x1);
+const b1: string[] = []; lf(x1, p + "/question", b1, L_941f74a340); if (b1.length) e.push(...b1);
+if (g1 === "object") {
+if (g1 === 'object') { const o1 = x1 as Record<string, unknown>;
+if (!("messageId" in o1)) e.push(p + "/question" + "/messageId" + ': required');
+if (!("text" in o1)) e.push(p + "/question" + "/text" + ': required');
+if (!("agentName" in o1)) e.push(p + "/question" + "/agentName" + ': required');
+if ("messageId" in o1) lf(o1["messageId"], p + "/question" + "/messageId", e, L_6ce47f2800);
+if ("text" in o1) lf(o1["text"], p + "/question" + "/text", e, L_446a505861);
+if ("agentName" in o1) lf(o1["agentName"], p + "/question" + "/agentName", e, L_446a505861);
 }
 }
 }
@@ -3266,7 +3329,7 @@ if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("messages" in o0)) e.push(p + "/messages" + ': required');
 if (!("hasMore" in o0)) e.push(p + "/hasMore" + ': required');
-if ("messages" in o0) d_s_cb28fedd32(o0["messages"], p + "/messages", e);
+if ("messages" in o0) d_s_5661fc7d28(o0["messages"], p + "/messages", e);
 if ("hasMore" in o0) lf(o0["hasMore"], p + "/hasMore", e, L_d2db619344);
 if ("foldedInto" in o0) lf(o0["foldedInto"], p + "/foldedInto", e, L_f25dbcf559);
 }
@@ -3665,7 +3728,7 @@ const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b
 if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("messages" in o0)) e.push(p + "/messages" + ': required');
-if ("messages" in o0) d_s_cb28fedd32(o0["messages"], p + "/messages", e);
+if ("messages" in o0) d_s_5661fc7d28(o0["messages"], p + "/messages", e);
 }
 }
 }
@@ -4730,6 +4793,7 @@ lf(a1[i1], p + "/attachments" + '/' + i1, e, L_ad86febf23);
 }
 }
 if ("mentions" in o0) d_s_fe17a01e9e(o0["mentions"], p + "/mentions", e);
+if ("answering" in o0) lf(o0["answering"], p + "/answering", e, L_6ce47f2800);
 if ("idempotencyKey" in o0) lf(o0["idempotencyKey"], p + "/idempotencyKey", e, L_f1ecce1def);
 }
 }
@@ -4749,7 +4813,7 @@ if ("reason" in o0) lf(o0["reason"], p + "/reason", e, L_72a69f38d5);
 if ("agentId" in o0) lf(o0["agentId"], p + "/agentId", e, L_af6a3acc3a);
 if ("name" in o0) lf(o0["name"], p + "/name", e, L_446a505861);
 if ("threadId" in o0) lf(o0["threadId"], p + "/threadId", e, L_f25dbcf559);
-if ("message" in o0) d_s_3ff4fb1b7b(o0["message"], p + "/message", e);
+if ("message" in o0) d_s_12e2d4277e(o0["message"], p + "/message", e);
 }
 }
 }
@@ -5429,7 +5493,7 @@ if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("thread" in o0)) e.push(p + "/thread" + ': required');
 if (!("agentId" in o0)) e.push(p + "/agentId" + ': required');
-if ("thread" in o0) d_s_80e3d9ded3(o0["thread"], p + "/thread", e);
+if ("thread" in o0) d_s_b6c893acf5(o0["thread"], p + "/thread", e);
 if ("agentId" in o0) lf(o0["agentId"], p + "/agentId", e, L_af6a3acc3a);
 }
 }
@@ -5760,7 +5824,7 @@ const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b
 if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("thread" in o0)) e.push(p + "/thread" + ': required');
-if ("thread" in o0) d_s_80e3d9ded3(o0["thread"], p + "/thread", e);
+if ("thread" in o0) d_s_b6c893acf5(o0["thread"], p + "/thread", e);
 if ("foldedInto" in o0) lf(o0["foldedInto"], p + "/foldedInto", e, L_f25dbcf559);
 }
 }
@@ -5819,6 +5883,36 @@ if ("youMayRemove" in o2) lf(o2["youMayRemove"], p + "/chats" + '/' + i1 + "/you
 }
 }
 }
+}
+}
+}
+}
+
+function c_threads$hiding_v1_in(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("threadId" in o0)) e.push(p + "/threadId" + ': required');
+if ("threadId" in o0) lf(o0["threadId"], p + "/threadId", e, L_f25dbcf559);
+}
+}
+}
+}
+
+function c_threads$hiding_set_v1_in(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("threadId" in o0)) e.push(p + "/threadId" + ': required');
+if (!("off" in o0)) e.push(p + "/off" + ': required');
+if ("threadId" in o0) lf(o0["threadId"], p + "/threadId", e, L_f25dbcf559);
+if ("off" in o0) lf(o0["off"], p + "/off", e, L_d2db619344);
 }
 }
 }
@@ -5964,7 +6058,7 @@ const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b
 if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("threads" in o0)) e.push(p + "/threads" + ': required');
-if ("threads" in o0) d_s_3ae2c776e4(o0["threads"], p + "/threads", e);
+if ("threads" in o0) d_s_9985b4dcaf(o0["threads"], p + "/threads", e);
 if ("next" in o0) lf(o0["next"], p + "/next", e, L_446a505861);
 if ("total" in o0) lf(o0["total"], p + "/total", e, L_5585f7c65b);
 if ("main" in o0) lf(o0["main"], p + "/main", e, L_f25dbcf559);
@@ -6095,7 +6189,7 @@ const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b
 if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("thread" in o0)) e.push(p + "/thread" + ': required');
-if ("thread" in o0) d_s_80e3d9ded3(o0["thread"], p + "/thread", e);
+if ("thread" in o0) d_s_b6c893acf5(o0["thread"], p + "/thread", e);
 if ("note" in o0) lf(o0["note"], p + "/note", e, L_446a505861);
 }
 }
@@ -6199,7 +6293,7 @@ if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("thread" in o0)) e.push(p + "/thread" + ': required');
 if (!("granted" in o0)) e.push(p + "/granted" + ': required');
-if ("thread" in o0) d_s_80e3d9ded3(o0["thread"], p + "/thread", e);
+if ("thread" in o0) d_s_b6c893acf5(o0["thread"], p + "/thread", e);
 if ("granted" in o0) {
 {
 const x1 = o0["granted"];
@@ -6242,7 +6336,7 @@ if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("thread" in o0)) e.push(p + "/thread" + ': required');
 if (!("revoked" in o0)) e.push(p + "/revoked" + ': required');
-if ("thread" in o0) d_s_80e3d9ded3(o0["thread"], p + "/thread", e);
+if ("thread" in o0) d_s_b6c893acf5(o0["thread"], p + "/thread", e);
 if ("revoked" in o0) lf(o0["revoked"], p + "/revoked", e, L_ded8065fe9);
 }
 }
@@ -6461,7 +6555,7 @@ if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("thread" in o0)) e.push(p + "/thread" + ': required');
 if (!("enforced" in o0)) e.push(p + "/enforced" + ': required');
-if ("thread" in o0) d_s_80e3d9ded3(o0["thread"], p + "/thread", e);
+if ("thread" in o0) d_s_b6c893acf5(o0["thread"], p + "/thread", e);
 if ("enforced" in o0) lf(o0["enforced"], p + "/enforced", e, L_d2db619344);
 }
 }
@@ -6862,7 +6956,7 @@ if (!("direction" in o0)) e.push(p + "/direction" + ': required');
 if (!("kind" in o0)) e.push(p + "/kind" + ': required');
 if (!("messageId" in o0)) e.push(p + "/messageId" + ': required');
 if ("helperThreadId" in o0) lf(o0["helperThreadId"], p + "/helperThreadId", e, L_f25dbcf559);
-if ("direction" in o0) lf(o0["direction"], p + "/direction", e, L_d6a0b96e31);
+if ("direction" in o0) lf(o0["direction"], p + "/direction", e, L_fe6c0d51c8);
 if ("kind" in o0) lf(o0["kind"], p + "/kind", e, L_2ae1b34c59);
 if ("messageId" in o0) lf(o0["messageId"], p + "/messageId", e, L_6ce47f2800);
 }
@@ -7002,20 +7096,53 @@ if ("typed" in o0) lf(o0["typed"], p + "/typed", e, L_d2db619344);
 if ("home" in o0) lf(o0["home"], p + "/home", e, L_d2db619344);
 if ("main" in o0) lf(o0["main"], p + "/main", e, L_d2db619344);
 if ("jobOf" in o0) d_s_da0a8cbea6(o0["jobOf"], p + "/jobOf", e);
-if ("pressed" in o0) lf(o0["pressed"], p + "/pressed", e, L_d2db619344);
-if ("ownAnswer" in o0) lf(o0["ownAnswer"], p + "/ownAnswer", e, L_d2db619344);
-if ("poke" in o0) {
+if ("writtenIn" in o0) {
 {
-const x1 = o0["poke"];
+const x1 = o0["writtenIn"];
 const g1 = typeOf(x1);
-const b1: string[] = []; lf(x1, p + "/poke", b1, L_941f74a340); if (b1.length) e.push(...b1);
+const b1: string[] = []; lf(x1, p + "/writtenIn", b1, L_941f74a340); if (b1.length) e.push(...b1);
 if (g1 === "object") {
 if (g1 === 'object') { const o1 = x1 as Record<string, unknown>;
-if (!("agentId" in o1)) e.push(p + "/poke" + "/agentId" + ': required');
-if (!("by" in o1)) e.push(p + "/poke" + "/by" + ': required');
-if ("agentId" in o1) lf(o1["agentId"], p + "/poke" + "/agentId", e, L_af6a3acc3a);
-if ("by" in o1) lf(o1["by"], p + "/poke" + "/by", e, L_7a2209e13f);
-if ("outside" in o1) lf(o1["outside"], p + "/poke" + "/outside", e, L_d2db619344);
+if (!("threadId" in o1)) e.push(p + "/writtenIn" + "/threadId" + ': required');
+if (!("agentId" in o1)) e.push(p + "/writtenIn" + "/agentId" + ': required');
+if (!("row" in o1)) e.push(p + "/writtenIn" + "/row" + ': required');
+if ("threadId" in o1) lf(o1["threadId"], p + "/writtenIn" + "/threadId", e, L_f25dbcf559);
+if ("agentId" in o1) lf(o1["agentId"], p + "/writtenIn" + "/agentId", e, L_af6a3acc3a);
+if ("row" in o1) lf(o1["row"], p + "/writtenIn" + "/row", e, L_5585f7c65b);
+}
+}
+}
+}
+if ("pressed" in o0) lf(o0["pressed"], p + "/pressed", e, L_d2db619344);
+if ("ownAnswer" in o0) lf(o0["ownAnswer"], p + "/ownAnswer", e, L_d2db619344);
+if ("word" in o0) {
+{
+const x2 = o0["word"];
+const g2 = typeOf(x2);
+const b2: string[] = []; lf(x2, p + "/word", b2, L_941f74a340); if (b2.length) e.push(...b2);
+if (g2 === "object") {
+if (g2 === 'object') { const o2 = x2 as Record<string, unknown>;
+if (!("person" in o2)) e.push(p + "/word" + "/person" + ': required');
+if (!("root" in o2)) e.push(p + "/word" + "/root" + ': required');
+if ("person" in o2) lf(o2["person"], p + "/word" + "/person", e, L_7a2209e13f);
+if ("root" in o2) lf(o2["root"], p + "/word" + "/root", e, L_446a505861);
+if ("look" in o2) lf(o2["look"], p + "/word" + "/look", e, L_d2db619344);
+}
+}
+}
+}
+if ("poke" in o0) {
+{
+const x3 = o0["poke"];
+const g3 = typeOf(x3);
+const b3: string[] = []; lf(x3, p + "/poke", b3, L_941f74a340); if (b3.length) e.push(...b3);
+if (g3 === "object") {
+if (g3 === 'object') { const o3 = x3 as Record<string, unknown>;
+if (!("agentId" in o3)) e.push(p + "/poke" + "/agentId" + ': required');
+if (!("by" in o3)) e.push(p + "/poke" + "/by" + ': required');
+if ("agentId" in o3) lf(o3["agentId"], p + "/poke" + "/agentId", e, L_af6a3acc3a);
+if ("by" in o3) lf(o3["by"], p + "/poke" + "/by", e, L_7a2209e13f);
+if ("outside" in o3) lf(o3["outside"], p + "/poke" + "/outside", e, L_d2db619344);
 }
 }
 }
@@ -7351,7 +7478,7 @@ export const validators: Record<string, { in: Check; out: Check }> = {
   "chat.aside_keep@1": { in: c_chat$aside_keep_v1_in, out: c_chat$aside_keep_v1_out },
   "chat.ask_level@1": { in: c_chat$ask_level_v1_in, out: c_chat$ask_level_v1_out },
   "chat.ask_suggest@1": { in: c_chat$ask_suggest_v1_in, out: c_chat$ask_suggest_v1_out },
-  "chat.asks_of@1": { in: c_chat$asks_of_v1_in, out: d_s_8400d0f4b7 },
+  "chat.asks_of@1": { in: c_chat$asks_of_v1_in, out: d_s_40ddf03dee },
   "chat.board_line@1": { in: d_s_885756ef1f, out: c_chat$board_line_v1_out },
   "chat.catch_up@1": { in: c_chat$catch_up_v1_in, out: c_chat$catch_up_v1_out },
   "chat.chapters@1": { in: c_chat$chapters_v1_in, out: c_chat$chapters_v1_out },
@@ -7360,7 +7487,7 @@ export const validators: Record<string, { in: Check; out: Check }> = {
   "chat.connect_line@1": { in: c_chat$connect_line_v1_in, out: c_chat$connect_line_v1_out },
   "chat.crew_line@1": { in: c_chat$crew_line_v1_in, out: c_chat$crew_line_v1_out },
   "chat.delete_message@1": { in: d_s_1e7d706a53, out: c_chat$delete_message_v1_out },
-  "chat.edit@1": { in: c_chat$edit_v1_in, out: d_s_da19144d7d },
+  "chat.edit@1": { in: c_chat$edit_v1_in, out: d_s_e6e8450552 },
   "chat.flow_card@1": { in: c_chat$flow_card_v1_in, out: c_chat$flow_card_v1_out },
   "chat.fork@1": { in: c_chat$fork_v1_in, out: c_chat$fork_v1_out },
   "chat.handoff@1": { in: c_chat$handoff_v1_in, out: c_chat$handoff_v1_out },
@@ -7373,17 +7500,18 @@ export const validators: Record<string, { in: Check; out: Check }> = {
   "chat.helpers.list@1": { in: c_chat$helpers$list_v1_in, out: c_chat$helpers$list_v1_out },
   "chat.history.page@1": { in: c_chat$history$page_v1_in, out: c_chat$history$page_v1_out },
   "chat.history.search@1": { in: c_chat$history$search_v1_in, out: c_chat$history$search_v1_out },
+  "chat.home_question@1": { in: c_chat$home_question_v1_in, out: c_chat$home_question_v1_out },
   "chat.hook_line@1": { in: c_chat$hook_line_v1_in, out: c_chat$hook_line_v1_out },
   "chat.hook_resolve@1": { in: c_chat$hook_resolve_v1_in, out: c_chat$hook_resolve_v1_out },
   "chat.make_task@1": { in: c_chat$make_task_v1_in, out: c_chat$make_task_v1_out },
-  "chat.message.get@1": { in: d_s_da0a8cbea6, out: d_s_da19144d7d },
+  "chat.message.get@1": { in: d_s_da0a8cbea6, out: d_s_e6e8450552 },
   "chat.message_person@1": { in: c_chat$message_person_v1_in, out: c_chat$message_person_v1_out },
   "chat.messages.list@1": { in: c_chat$messages$list_v1_in, out: c_chat$messages$list_v1_out },
   "chat.messages.private_typed@1": { in: c_chat$messages$private_typed_v1_in, out: c_chat$messages$private_typed_v1_out },
   "chat.note_offer.answer@1": { in: c_chat$note_offer$answer_v1_in, out: c_chat$note_offer$answer_v1_out },
   "chat.note_offer.make@1": { in: c_chat$note_offer$make_v1_in, out: c_chat$note_offer$make_v1_out },
   "chat.noted@1": { in: c_chat$noted_v1_in, out: c_chat$noted_v1_out },
-  "chat.open_as_chat@1": { in: c_chat$open_as_chat_v1_in, out: d_s_d61619aa37 },
+  "chat.open_as_chat@1": { in: c_chat$open_as_chat_v1_in, out: d_s_28255d3e7b },
   "chat.open_tab@1": { in: c_chat$open_tab_v1_in, out: d_s_db01560fdb },
   "chat.own_thread@1": { in: c_chat$own_thread_v1_in, out: c_chat$own_thread_v1_out },
   "chat.pace_of@1": { in: c_chat$pace_of_v1_in, out: c_chat$pace_of_v1_out },
@@ -7393,7 +7521,7 @@ export const validators: Record<string, { in: Check; out: Check }> = {
   "chat.plan.propose@1": { in: c_chat$plan$propose_v1_in, out: c_chat$plan$propose_v1_out },
   "chat.plan.reject@1": { in: c_chat$plan$reject_v1_in, out: c_chat$plan$reject_v1_out },
   "chat.plan.step_done@1": { in: c_chat$plan$step_done_v1_in, out: c_chat$plan$step_done_v1_out },
-  "chat.post@1": { in: c_chat$post_v1_in, out: d_s_da19144d7d },
+  "chat.post@1": { in: c_chat$post_v1_in, out: d_s_e6e8450552 },
   "chat.question.ask@1": { in: c_chat$question$ask_v1_in, out: c_chat$question$ask_v1_out },
   "chat.question.put_away@1": { in: d_s_c0c421f88f, out: c_chat$question$put_away_v1_out },
   "chat.question.withdraw@1": { in: d_s_c0c421f88f, out: c_chat$question$withdraw_v1_out },
@@ -7409,9 +7537,9 @@ export const validators: Record<string, { in: Check; out: Check }> = {
   "chat.screen.get@1": { in: d_s_a02beb108e, out: c_chat$screen$get_v1_out },
   "chat.search@1": { in: c_chat$search_v1_in, out: c_chat$search_v1_out },
   "chat.share@1": { in: c_chat$share_v1_in, out: c_chat$share_v1_out },
-  "chat.start@1": { in: c_chat$start_v1_in, out: d_s_d61619aa37 },
+  "chat.start@1": { in: c_chat$start_v1_in, out: d_s_28255d3e7b },
   "chat.talk@1": { in: d_s_a02beb108e, out: c_chat$talk_v1_out },
-  "chat.thread@1": { in: d_s_da0a8cbea6, out: d_s_d61619aa37 },
+  "chat.thread@1": { in: d_s_da0a8cbea6, out: d_s_28255d3e7b },
   "chat.title_make@1": { in: c_chat$title_make_v1_in, out: c_chat$title_make_v1_out },
   "chat.to_assistant@1": { in: c_chat$to_assistant_v1_in, out: c_chat$to_assistant_v1_out },
   "chat.transcript.append@1": { in: c_chat$transcript$append_v1_in, out: c_chat$transcript$append_v1_out },
@@ -7426,50 +7554,52 @@ export const validators: Record<string, { in: Check; out: Check }> = {
   "chat.waiting_line@1": { in: c_chat$waiting_line_v1_in, out: c_chat$waiting_line_v1_out },
   "chats.presence@1": { in: c_chats$presence_v1_in, out: c_chats$presence_v1_out },
   "chats.sidebar@1": { in: c_chats$sidebar_v1_in, out: c_chats$sidebar_v1_out },
-  "threads.add_agent@1": { in: c_threads$add_agent_v1_in, out: d_s_d61619aa37 },
-  "threads.agent.configure@1": { in: c_threads$agent$configure_v1_in, out: d_s_d61619aa37 },
+  "threads.add_agent@1": { in: c_threads$add_agent_v1_in, out: d_s_28255d3e7b },
+  "threads.agent.configure@1": { in: c_threads$agent$configure_v1_in, out: d_s_28255d3e7b },
   "threads.agent.create@1": { in: c_threads$agent$create_v1_in, out: c_threads$agent$create_v1_out },
-  "threads.agent_settings.set@1": { in: c_threads$agent_settings$set_v1_in, out: d_s_d61619aa37 },
+  "threads.agent_settings.set@1": { in: c_threads$agent_settings$set_v1_in, out: d_s_28255d3e7b },
   "threads.answers_at@1": { in: d_s_21762a4164, out: c_threads$answers_at_v1_out },
   "threads.archive@1": { in: c_threads$archive_v1_in, out: c_threads$archive_v1_out },
   "threads.assign_project@1": { in: c_threads$assign_project_v1_in, out: c_threads$assign_project_v1_out },
-  "threads.close@1": { in: c_threads$close_v1_in, out: d_s_d61619aa37 },
-  "threads.continue_from@1": { in: c_threads$continue_from_v1_in, out: d_s_d61619aa37 },
+  "threads.close@1": { in: c_threads$close_v1_in, out: d_s_28255d3e7b },
+  "threads.continue_from@1": { in: c_threads$continue_from_v1_in, out: d_s_28255d3e7b },
   "threads.delete@1": { in: c_threads$delete_v1_in, out: c_threads$delete_v1_out },
   "threads.erase@1": { in: d_s_885756ef1f, out: c_threads$erase_v1_out },
   "threads.fold@1": { in: d_s_bf0a996924, out: d_s_0ad6ce166f },
   "threads.follow@1": { in: c_threads$follow_v1_in, out: c_threads$follow_v1_out },
   "threads.get@1": { in: c_threads$get_v1_in, out: c_threads$get_v1_out },
   "threads.given_to@1": { in: c_threads$given_to_v1_in, out: c_threads$given_to_v1_out },
+  "threads.hiding@1": { in: c_threads$hiding_v1_in, out: d_s_30edeb6a64 },
+  "threads.hiding_set@1": { in: c_threads$hiding_set_v1_in, out: d_s_30edeb6a64 },
   "threads.invite_guest@1": { in: c_threads$invite_guest_v1_in, out: c_threads$invite_guest_v1_out },
   "threads.leave@1": { in: c_threads$leave_v1_in, out: c_threads$leave_v1_out },
-  "threads.list@1": { in: c_threads$list_v1_in, out: d_s_8400d0f4b7 },
+  "threads.list@1": { in: c_threads$list_v1_in, out: d_s_40ddf03dee },
   "threads.list_with_state@1": { in: c_threads$list_with_state_v1_in, out: c_threads$list_with_state_v1_out },
-  "threads.main@1": { in: c_threads$main_v1_in, out: d_s_d61619aa37 },
+  "threads.main@1": { in: c_threads$main_v1_in, out: d_s_28255d3e7b },
   "threads.make_channel@1": { in: c_threads$make_channel_v1_in, out: d_s_fa55aa199d },
   "threads.mark_read@1": { in: c_threads$mark_read_v1_in, out: c_threads$mark_read_v1_out },
   "threads.mark_unread_from@1": { in: c_threads$mark_unread_from_v1_in, out: c_threads$mark_unread_from_v1_out },
   "threads.members.add@1": { in: c_threads$members$add_v1_in, out: c_threads$members$add_v1_out },
-  "threads.members.remove@1": { in: c_threads$members$remove_v1_in, out: d_s_d61619aa37 },
-  "threads.move@1": { in: c_threads$move_v1_in, out: d_s_d61619aa37 },
+  "threads.members.remove@1": { in: c_threads$members$remove_v1_in, out: d_s_28255d3e7b },
+  "threads.move@1": { in: c_threads$move_v1_in, out: d_s_28255d3e7b },
   "threads.open_state@1": { in: c_threads$open_state_v1_in, out: c_threads$open_state_v1_out },
   "threads.outside_agent.add@1": { in: c_threads$outside_agent$add_v1_in, out: c_threads$outside_agent$add_v1_out },
   "threads.outside_agent.remove@1": { in: d_s_21762a4164, out: c_threads$outside_agent$remove_v1_out },
   "threads.poke@1": { in: c_threads$poke_v1_in, out: c_threads$poke_v1_out },
   "threads.promote@1": { in: d_s_bf0a996924, out: d_s_0ad6ce166f },
   "threads.read_summary@1": { in: c_threads$read_summary_v1_in, out: c_threads$read_summary_v1_out },
-  "threads.remove_agent@1": { in: d_s_21762a4164, out: d_s_d61619aa37 },
-  "threads.reopen@1": { in: c_threads$reopen_v1_in, out: d_s_d61619aa37 },
-  "threads.restore@1": { in: c_threads$restore_v1_in, out: d_s_d61619aa37 },
-  "threads.set_agent_replies@1": { in: c_threads$set_agent_replies_v1_in, out: d_s_d61619aa37 },
-  "threads.set_folder@1": { in: c_threads$set_folder_v1_in, out: d_s_d61619aa37 },
-  "threads.set_mode@1": { in: c_threads$set_mode_v1_in, out: d_s_d61619aa37 },
-  "threads.set_plan_mode@1": { in: c_threads$set_plan_mode_v1_in, out: d_s_d61619aa37 },
+  "threads.remove_agent@1": { in: d_s_21762a4164, out: d_s_28255d3e7b },
+  "threads.reopen@1": { in: c_threads$reopen_v1_in, out: d_s_28255d3e7b },
+  "threads.restore@1": { in: c_threads$restore_v1_in, out: d_s_28255d3e7b },
+  "threads.set_agent_replies@1": { in: c_threads$set_agent_replies_v1_in, out: d_s_28255d3e7b },
+  "threads.set_folder@1": { in: c_threads$set_folder_v1_in, out: d_s_28255d3e7b },
+  "threads.set_mode@1": { in: c_threads$set_mode_v1_in, out: d_s_28255d3e7b },
+  "threads.set_plan_mode@1": { in: c_threads$set_plan_mode_v1_in, out: d_s_28255d3e7b },
   "threads.set_reach@1": { in: c_threads$set_reach_v1_in, out: c_threads$set_reach_v1_out },
   "threads.settle_replies@1": { in: c_threads$settle_replies_v1_in, out: c_threads$settle_replies_v1_out },
-  "threads.start@1": { in: c_threads$start_v1_in, out: d_s_d61619aa37 },
+  "threads.start@1": { in: c_threads$start_v1_in, out: d_s_28255d3e7b },
   "threads.unarchive@1": { in: c_threads$unarchive_v1_in, out: c_threads$unarchive_v1_out },
-  "threads.update@1": { in: c_threads$update_v1_in, out: d_s_d61619aa37 },
+  "threads.update@1": { in: c_threads$update_v1_in, out: d_s_28255d3e7b },
 };
 
 export const eventValidators: Record<string, Check> = {

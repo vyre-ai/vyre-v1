@@ -320,6 +320,13 @@ function mustUseNamed(ctx: GoalsCtx, input: In, was?: Goal): void {
   }
 }
 
+/** The words of a goal an agent works by. */
+const WORK_WORDS: ReadonlySet<string> = new Set(["title", "outcome", "finish", "plan"]);
+/** Whose word the work of this goal is, for the turns it starts (modules/engine/word.ts). It fails loud: words that changed must not stay marked as the person's. */
+async function saveWord(ctx: GoalsCtx, g: Goal, made: boolean): Promise<void> {
+  await ctx.call?.("host.hook.call.engine.set_word", { input: { id: g.id, ...(g.threadId ? { threadId: g.threadId } : {}), made } });
+}
+
 export async function create(ctx: GoalsCtx, input: In) {
   ensure(ctx.db);
   const owner: string = input.owner ?? (me(ctx).startsWith("usr_") ? me(ctx) : "");
@@ -339,7 +346,7 @@ export async function create(ctx: GoalsCtx, input: In) {
   }
   mustUseNamed(ctx, input);
   if (input.deadline <= ctx.now())
-    raise(ctx, "validation.precondition_failed", "The deadline has passed.", { reason: "deadline_past" });
+    raise(ctx, "validation.precondition_failed", "The deadline has passed. Call again with a deadline that is still ahead.", { reason: "deadline_past" });
   const agent = await tryCall<{ agent?: { runtime?: string } }>(ctx, "agents.get", { agentId: input.leadAgentId });
   if (ctx.call && !agent?.agent)
     raise(ctx, "validation.not_found", "That agent does not exist.", { agentId: input.leadAgentId });
@@ -398,6 +405,7 @@ export async function create(ctx: GoalsCtx, input: In) {
   link(ctx, g);
   const seated: Seat[] = [];
   await ensureThread(ctx, g, seated);
+  await saveWord(ctx, g, true);
   emit(ctx, g, "goal.created", { title: g.title, owner: g.owner, leadAgentId: g.leadAgentId, status: g.status });
   note(
     ctx,
@@ -504,6 +512,7 @@ export async function confirm(ctx: GoalsCtx, input: In) {
   mustHaveLead(ctx, g);
   if (afterYes) await mustBeOwnersYes(ctx, g, input.shown);
   rememberAsked(ctx, asked);
+  await saveWord(ctx, g, true);
   const press = !afterYes && isOwnerPress(ctx, g);
   const pick = input.permissions as string[] | undefined;
   g.permissions = g.permissions.map((p) => ({
@@ -885,7 +894,6 @@ export async function update(ctx: GoalsCtx, input: In) {
         "Only a draft has a plan to rewrite; a running goal's steps are its tasks.",
         { reason: "not_draft" },
       );
-    saveDraftPlan(ctx, g, input.plan as PlanChild[]);
     fields.push("plan");
   }
   if (input.quiet !== undefined) {
@@ -922,7 +930,7 @@ export async function update(ctx: GoalsCtx, input: In) {
   }
   if (fields.length === 0) return out(ctx, g);
   if (input.deadline !== undefined && input.deadline <= ctx.now())
-    raise(ctx, "validation.precondition_failed", "The deadline has passed.", { reason: "deadline_past" });
+    raise(ctx, "validation.precondition_failed", "The deadline has passed. Call again with a deadline that is still ahead.", { reason: "deadline_past" });
   if (ctx.call && ctx.principal.id !== wasOwner && !isSystem(ctx)) {
     const joins = g.helpers.some((n) => !wasHelpers.some((o) => o.kind === n.kind && o.id === n.id));
     if ((g.owner !== wasOwner || joins) && !(await maySeatOthers(ctx, g, wasOwner)))
@@ -955,6 +963,9 @@ export async function update(ctx: GoalsCtx, input: In) {
     await shareFolder(ctx, g);
   }
   if (g.owner !== wasOwner) await syncGrants(ctx, g, { press: false });
+  if (fields.some((f) => WORK_WORDS.has(f))) await saveWord(ctx, g, false);
+  // like the goal's other words: kept only when nothing refused this edit and whose word it is was written down
+  if (input.plan !== undefined) saveDraftPlan(ctx, g, input.plan as PlanChild[]);
   emit(ctx, g, "goal.updated", { fields, by: ctx.principal.id });
   note(ctx, g.id, "edit", said(ctx, `changed the ${andList(fields.map((f) => `${FIELD_WORDS[f] ?? f}`))}.`));
   if (input.finish && LIVE.has(g.status)) {
@@ -994,7 +1005,7 @@ export async function pause(ctx: GoalsCtx, input: In) {
   await mustControl(ctx, g);
   if (!LIVE.has(g.status))
     raise(ctx, "validation.precondition_failed", `A ${g.status} goal cannot be paused.`, { reason: "not_live" });
-  setStatus(ctx, g, "paused", input.reason ?? "Paused.");
+  setStatus(ctx, g, "paused", input.reason ?? "Paused.", true);
   g.pausedBy = ctx.actingFor ?? ctx.principal.id;
   await syncGrants(ctx, g);
   saveGoal(ctx, g);
@@ -1051,6 +1062,8 @@ export async function resume(ctx: GoalsCtx, input: In) {
   mustHaveLead(ctx, g);
   // its chat was deleted: the lead is woken in a new one. Pressed by somebody else, the clock makes it as the owner, so nobody gets a seat by pressing
   if (!g.threadId && isOwner(ctx, g)) await ensureThread(ctx, g);
+  // to press Resume, or to say yes to it, is to say: go on with this
+  if (isOwnerPress(ctx, g) || ctx.approvedBy === g.owner) await saveWord(ctx, g, false);
   await resumeGoal(ctx, g, "resumed");
   saveGoal(ctx, g);
   return out(ctx, g);

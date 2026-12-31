@@ -114,6 +114,7 @@ const FULL = {
   },
   "settings.get": { row: { value: "Asia/Karachi" } },
   "computers.list": { computers: [{ computerId: "cmt_1", agentId: "agt_intake", state: "asleep", tabs: 0 }] },
+  "connections.list": { connections: [{ connector: "hubspot", state: "active" }, { connector: "slack", state: "pending" }] },
 };
 const skills: SkillsPort = {
   async index() {
@@ -986,4 +987,10 @@ test("an agent taken out of a channel and named in a thread again gets that thre
   const back = await build(5);
   assert.equal(back.from, 5);
   assert.doesNotMatch(back.said, /while it was out|before it came back|the question the thread hangs off/);
+});
+
+test("an agent is told which outside apps are connected, by name", async () => {
+  const f = fake({ ...FULL });
+  const ctx = await createContextBuilder({ call: f.call, skills, now: () => at }).build(input());
+  assert.match(ctx.sections.find((s) => s.id === "can")?.text ?? "", /Connected apps: hubspot\./);
 });

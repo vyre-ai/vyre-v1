@@ -81,6 +81,7 @@ const threadRow = t.obj({
   agents: t.arr(threadAgent),
   createdAt: t.ts(),
   closedAt: t.opt(t.ts()),
+  hidingOff: t.opt(t.bool({ description: "the Space hides confidential information from the AI and this chat was turned off" })),
   projectId: t.opt(id.project),
   reach: t.opt(t.enm("project", "people")),
   closedBy: t.opt(t.str({ description: "Who marked it done: a person or agent id" })),
@@ -154,6 +155,7 @@ const messageRow = t.obj({
   via: t.opt(t.obj({ routineOwner: id.user })),
   paidBy: t.opt(id.user),
   filledBy: t.opt(id.agent), // the agent that filled it in, when an automation sent it in somebody else's name
+  terminal: t.opt(t.bool()), // sent from a terminal sign-in: never read as the person's own order
   depth: t.int({ minimum: 0 }),
   attachments: t.arr(id.file),
   reactions: t.arr(reaction),
@@ -161,6 +163,10 @@ const messageRow = t.obj({
   editedAt: t.opt(t.ts()),
   createdAt: t.ts(),
   enc: t.opt(t.int({ minimum: 0, maximum: 2 })),
+  // the reader's own message, sent while "Hide confidential info from AI" was on, with a password in it: the model was given it hidden
+  passwordHidden: t.opt(t.bool()),
+  // with passwordHidden: the same words as the model was given them, for the person to open and check
+  modelSaw: t.opt(t.str()),
   // the composer's chips, as chat.post kept them (a name typed as plain words is not one): the "Maya is not in this chat." line reads these, never names in the body (12 Nov)
   mentions: t.opt(t.arr(t.obj({ kind: t.enm("person", "agent"), id: t.str({ examples: ["usr_a1b2c3"] }) }))),
 });
@@ -546,7 +552,7 @@ export default defineManifest({
       "chat.to_assistant",
       "Say something to my own Assistant in our main chat, in one go: finds the Assistant and the chat, and posts the message there",
       {
-        in: { body: t.str(), attachments: t.opt(t.arr(id.file)), mentions: t.opt(t.arr(mention)) },
+        in: { body: t.str(), attachments: t.opt(t.arr(id.file)), mentions: t.opt(t.arr(mention)), answering: t.opt(id.message) },
         out: {
           sent: t.bool({
             description: "False when nothing was posted; `reason` says why, and the words stay with whoever sent them",
@@ -565,6 +571,15 @@ export default defineManifest({
         errors: ["validation.not_found", "validation.bad_input", "validation.precondition_failed"],
       },
     ),
+    read("chat.home_question", "What my own Assistant is waiting to hear from me: the question my main chat with it ends on, if it does", {
+      in: {},
+      out: {
+        question: t.opt(t.obj({ messageId: id.message, text: t.str(), agentName: t.str() })),
+      },
+      perm: "chats.private",
+      agent: false,
+      errors: ["validation.precondition_failed"],
+    }),
     create(
       "threads.continue_from",
       "Carry on from a message in a new thread of its project; the source keeps one quiet line",
@@ -729,6 +744,26 @@ export default defineManifest({
         tool: "chats",
         offline: "queue",
         idem: "natural",
+      },
+    ),
+    read("threads.hiding", "Whether passwords typed in this chat are hidden from the AI, and whether you may change it", {
+      in: { ...threadT },
+      out: { hides: t.bool(), space: t.bool(), locked: t.bool(), mayTurn: t.bool() },
+      on: ["thread", "/threadId"],
+      level: "view",
+    }),
+    write(
+      "threads.hiding_set",
+      "Turn hiding passwords from the AI off for one chat, or back on. Only a person, never an agent; not while the owner has it locked on",
+      {
+        in: { ...threadT, off: t.bool() },
+        out: { hides: t.bool(), space: t.bool(), locked: t.bool(), mayTurn: t.bool() },
+        on: ["thread", "/threadId"],
+        level: "view",
+        emits: ["thread.updated"],
+        idem: "natural",
+        audit: "always",
+        errors: ["permission.role_lacks_permission"],
       },
     ),
     write(
@@ -2294,9 +2329,9 @@ export default defineManifest({
     ),
     write(
       "chat.handoff",
-      "Hand work to another agent: opens that agent thread linked from this one, counted against the hop limit",
+      "Open a linked thread for another agent, or for yourself by naming none. Hop limit applies",
       {
-        in: { ...threadT, toAgentId: id.agent, note: t.str(), idempotencyKey: t.opt(t.str({ minLength: 1, maxLength: 200 })) },
+        in: { ...threadT, toAgentId: t.opt(id.agent), note: t.str(), idempotencyKey: t.opt(t.str({ minLength: 1, maxLength: 200 })) },
         out: { thread: threadRow, depth: t.int() },
         on: ["thread", "/threadId"],
         level: "use",
@@ -2367,7 +2402,7 @@ export default defineManifest({
     ),
     write(
       "chat.helper.note",
-      "Note between a helper and the agent that started it: a follow-up down, or progress, a result or a question up. Set needsPerson only when no one but the person can answer",
+      "A note between a helper and its starter, either way, or `to` a helper beside it. needsPerson: only the person can answer",
       {
         in: {
           ...threadT,
@@ -2375,6 +2410,7 @@ export default defineManifest({
           kind: t.opt(t.enm("followup", "progress", "question", "result")),
           needsPerson: t.opt(t.bool()),
           options: t.opt(t.arr(t.obj({ key: t.str(), label: t.str() }), { maxItems: 20 })),
+          to: t.opt(t.str()),
         },
         out: { messageId: id.message },
         on: ["thread", "/threadId"],
@@ -2974,10 +3010,14 @@ export default defineManifest({
         main: t.opt(t.bool()),
         // the person's words in the thread of their job: the words on Home they are
         jobOf: t.opt(t.obj({ threadId: id.thread, messageId: id.message })),
+        // the turn an agent wrote it in, as the server stamped the call: the chat, the agent and the row of its queue
+        writtenIn: t.opt(t.obj({ threadId: id.thread, agentId: id.agent, row: t.int() })),
         // an option an agent offered, pressed by a person, or an answer after outside words: it orders nothing and ends the orders before it
         pressed: t.opt(t.bool()),
         // with pressed: nothing from outside ever came into the chat, so the answer counts as the person's own word on their own computer
         ownAnswer: t.opt(t.bool()),
+        // a message step of an automation that is this person's own word, as the server worked it out; look: something from outside may have had a hand in it
+        word: t.opt(t.obj({ person: id.user, root: t.str(), look: t.opt(t.bool()) })),
         poke: t.opt(t.obj({ agentId: id.agent, by: id.user, outside: t.opt(t.bool()) })),
       },
       subject: ["thread", "/threadId"],
@@ -3172,7 +3212,7 @@ export default defineManifest({
     ev("helper.note", "A note went between a helper and the agent that started it", {
       p: {
         helperThreadId: id.thread,
-        direction: t.enm("up", "down"),
+        direction: t.enm("up", "down", "side"),
         kind: t.enm("followup", "progress", "question", "result"),
         messageId: id.message,
       },

@@ -16,9 +16,9 @@ for (const theme of ["light", "dark"] as const)
       md.innerHTML = "<p>Take Northline.</p><div class=\"tw\"><table><thead><tr><th>Offer</th><th>Two years</th></tr></thead><tbody><tr><td><strong>Northline</strong></td><td>$2,136</td></tr><tr><td>Fibro</td><td>$1,680</td></tr></tbody></table></div><p>Say which.</p>";
       const css = (q: string) => getComputedStyle(md.querySelector(q)!);
       const card = css(".tw"), cell = css("td:last-child");
-      return { round: card.borderTopLeftRadius, ring: card.boxShadow, pad: cell.paddingLeft, line: cell.borderTopWidth, under: cell.borderBottomWidth, head: css("th").borderTopWidth, quiet: cell.color, bold: css("strong").color, wide: md.querySelector("table")!.getBoundingClientRect().width / md.querySelector(".tw")!.getBoundingClientRect().width };
+      return { round: parseFloat(card.borderTopLeftRadius) / Number(getComputedStyle(document.documentElement).getPropertyValue("--corner-size") || 1), ring: card.boxShadow, pad: cell.paddingLeft, line: cell.borderTopWidth, under: cell.borderBottomWidth, head: css("th").borderTopWidth, quiet: cell.color, bold: css("strong").color, wide: md.querySelector("table")!.getBoundingClientRect().width / md.querySelector(".tw")!.getBoundingClientRect().width };
     });
-    assert.equal(got.round, "16px");
+    assert.equal(got.round, 16, "the radius of the design, before the soft corner makes it larger");
     assert.notEqual(got.ring, "none");
     assert.equal(got.pad, "16px");
     assert.deepEqual([got.line, got.under, got.head], ["1px", "0px", "0px"]);

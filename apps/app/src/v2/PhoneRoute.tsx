@@ -8,6 +8,7 @@ import { useCarriedGoal } from "./use-carried-goal.ts";
 import { placePath } from "./path.ts";
 import { PHONE_HOME, PHONE_QUERY, barTitle, phoneTarget, placeOfScreen, screenFrom, screenOfPlace } from "./phone-nav.ts";
 import { PhoneMore } from "./PhoneMore.tsx";
+import { usePageNotice } from "./PhoneNotice.tsx";
 import type { PhoneScreen } from "./phone-nav.ts";
 
 interface Win {
@@ -68,10 +69,14 @@ export function RoutedPhone(props: {
   // the last screen of the phone itself stays mounted and drawn under a desktop surface
   const [under, setUnder] = useState<PhoneScreen>(at.screen.surface === "phone" ? at.screen : PHONE_HOME);
   const cur = useRef(at);
-  const draft = useCarriedGoal();
+  const carried = useCarriedGoal();
+  // what a page over the phone asked for: it waits in the chat box, and the person sends it
+  const [wanted, setWanted] = useState<string>();
+  const draft = wanted ?? carried;
   const show = useCallback((e: Entry): void => {
     cur.current = e;
     setAt(e);
+    if (e.screen.surface !== "phone") setWanted(undefined);
     if (e.screen.surface === "phone") setUnder(e.screen);
   }, []);
 
@@ -90,20 +95,25 @@ export function RoutedPhone(props: {
   const go = useCallback(
     (screen: PhoneScreen, depth: number, swap = false): void => {
       const w = win();
+      const now = cur.current.screen;
+      // the same row pressed twice goes there once
+      if (!swap && screen.surface === now.surface && screen.view === now.view && screen.id === now.id) return;
       const place = placeOfScreen(screen);
       const path = place === null ? (w.location?.pathname ?? "/v2") : placePath(place);
       const e = { screen, depth };
       const url = `${path}${w.location?.search ?? ""}`;
-      if (swap) w.history?.replaceState({ vyrePhone: e }, "", url);
+      // an open sheet holds a step of its own (ui/src/v2/layers.ts): the screen it leads to takes that step's place, or Back would stop on it twice
+      const onSheet = !!(w.history?.state as { v2layer?: number } | null)?.v2layer;
+      if (swap || onSheet) w.history?.replaceState({ vyrePhone: e }, "", url);
       else w.history?.pushState({ vyrePhone: e }, "", url);
       show(e);
     },
     [show],
   );
   const back = useCallback((): void => {
-    // an address opened straight on a screen has nothing behind it: Back is Home
+    // an address opened straight on a screen has nothing behind it: Home takes its place, so the phone's Back does not return to it
     if (cur.current.depth > 0) win().history?.back();
-    else go(PHONE_HOME, 0);
+    else go(PHONE_HOME, 0, true);
   }, [go]);
   const open = useCallback(
     (t: SurfaceTarget): void => {
@@ -124,6 +134,7 @@ export function RoutedPhone(props: {
 
   const over = at.screen.surface === "phone" ? null : at.screen;
   const title = over ? barTitle(over) : "";
+  const notice = usePageNotice(over?.surface ?? null, props.onAction);
   const shared = {
     registry: props.reg,
     ...(props.theme ? { theme: props.theme } : {}),
@@ -189,6 +200,7 @@ export function RoutedPhone(props: {
               : null,
             createElement(PhoneMore, { screen: over, onOpen: open }),
           ),
+          notice.line,
           createElement(
             "div",
             { style: { position: "relative", flex: 1, minHeight: 0 } },
@@ -205,7 +217,11 @@ export function RoutedPhone(props: {
               // only the screen the address opened at, not one gone back to later
               ...(start && at.depth === 0 && over.surface === "settings" ? { start } : {}),
               onOpen: open,
-              onAction: props.onAction,
+              onAction: notice.onAction,
+              onAsk: (text) => {
+                setWanted(text);
+                go(PHONE_HOME, cur.current.depth + 1);
+              },
             }),
           ),
         )

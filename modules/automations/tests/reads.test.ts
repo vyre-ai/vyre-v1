@@ -49,13 +49,15 @@ test("the class: every event trigger accepts exactly the keys its payload and fi
       false,
       `${t.key} lets a filter name the record, which its event does not carry`,
     );
+    // "Something happens" names a real piece of news; its own words are in happenings.test.ts
+    const news = t.key === "happening" ? { event: "project.created", where: { type: "x" } } : {};
     assert.deepEqual(
       filterIssues(
-        def([{ key: t.key, filter: Object.fromEntries(keys.map((k) => [k, k === "fields" ? ["x"] : "x"])) }]),
+        def([{ key: t.key, filter: { ...Object.fromEntries(keys.map((k) => [k, k === "fields" ? ["x"] : "x"])), ...news } }]),
       ),
       [],
     );
-    assert.equal(filterIssues(def([{ key: t.key, filter: { zzzNotAKey: 1 } }])).length, 1, t.key);
+    assert.equal(filterIssues(def([{ key: t.key, filter: { ...news, zzzNotAKey: 1 } }])).length, 1, t.key);
   }
   assert.ok(checked >= 6, `only ${checked} event triggers checked`);
 });

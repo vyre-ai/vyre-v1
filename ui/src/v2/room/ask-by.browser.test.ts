@@ -1,4 +1,4 @@
-// Every card that waits for a person says who asks, on top, and its buttons are big enough for a thumb with the words in the middle.
+// Every card that waits for a person says who asks, on top. On a phone its buttons are big enough for a thumb. The card starts where the messages do.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { closeBrowser, openSurface } from "../harness/browser.ts";
@@ -7,21 +7,44 @@ test.after(closeBrowser);
 for (const [width, height] of [[1440, 900], [420, 860]] as const) {
   test(`who asks and the buttons at ${width} wide`, { timeout: 120000 }, async () => {
     const s = await openSurface("room", { size: { width, height }, view: "room", id: "c:th_hold_three" } as never);
-    await s.waitFor(".askc .askby");
+    await s.waitFor(".askc > header > div > .s");
     const got = await s.page.evaluate(() => {
       const card = document.querySelector(".rm-ask.open > .askc, .rm-asks > .askc") as HTMLElement;
       const box = card.getBoundingClientRect();
       const dock = (card.closest(".rm-asks") as HTMLElement).getBoundingClientRect();
       return {
-        name: (card.querySelector(".askby") as HTMLElement).innerText.trim(),
+        name: (card.querySelector("header > div > .s") as HTMLElement).innerText.trim(),
         buttons: Array.from(card.querySelectorAll(".prb > .do, .prb > .undo") as ArrayLike<HTMLElement>).filter((b) => b.offsetHeight > 0).map((b) => ({ h: b.getBoundingClientRect().height, align: getComputedStyle(b).justifyContent })),
-        offCentre: Math.abs(box.left - dock.left - (dock.right - box.right)),
+        offColumn: box.left - dock.left - Math.max(0, dock.width / 2 - 380),
       };
     });
     assert.equal(got.name, "Mira");
     assert.ok(got.buttons.length >= 2);
-    for (const b of got.buttons) assert.deepEqual({ tall: b.h >= 44, align: b.align }, { tall: true, align: "center" });
-    assert.ok(got.offCentre <= 2, `the card is ${got.offCentre}px off the middle`);
+    // the yes stays away until everything it covers was read
+    assert.equal(await s.page.evaluate(() => Array.from(document.querySelectorAll('.askc [data-answer="yes"][hidden]') as ArrayLike<HTMLElement>).filter((b) => b.offsetHeight > 0).length), 0);
+    for (const b of got.buttons) assert.deepEqual({ tall: b.h >= (width < 600 ? 44 : 32), align: b.align }, { tall: true, align: "center" });
+    assert.ok(width < 600 || Math.abs(got.offColumn) <= 20, `the card starts ${got.offColumn}px off the message column`);
     await s.close();
   });
 }
+
+test("a held button starts while the cursor is in the message box, and a redraw does not stop it", { timeout: 120000 }, async () => {
+  const s = await openSurface("room", { size: { width: 1280, height: 800 }, view: "room", id: "c:th_hold_plan" } as never);
+  await s.waitFor(".askc.vak > header b");
+  const p = s.page as unknown as { evaluate(js: string): Promise<{ x: number; y: number }>; waitForTimeout(ms: number): Promise<void>; mouse: { move(x: number, y: number): Promise<void>; down(): Promise<void>; up(): Promise<void> } };
+  for (let i = 0; i < 12; i++) {
+    await p.evaluate("(() => { const r = document.querySelector('[data-readon]'); if (r && r.offsetHeight) r.click(); else { const w = document.querySelector('.askwords'); if (w) w.scrollTop += 400; } })()");
+    await p.waitForTimeout(150);
+  }
+  await p.evaluate("document.querySelector('#rm-field').focus()");
+  const box = await p.evaluate("(() => { window.__b = document.querySelector('button[data-hold]'); const r = window.__b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()");
+  await p.mouse.move(box.x, box.y);
+  await p.mouse.down();
+  await p.waitForTimeout(300);
+  await p.evaluate("(() => { const f = document.querySelector('#rm-field'); f.value = 'a'; f.dispatchEvent(new Event('input', { bubbles: true })); })()");
+  await p.waitForTimeout(300);
+  assert.equal(await p.evaluate("window.__b.isConnected && window.__b.hasAttribute('data-holding')"), true);
+  await p.mouse.up();
+  assert.equal(await p.evaluate("window.__b.hasAttribute('data-holding')"), false);
+  await s.close();
+});

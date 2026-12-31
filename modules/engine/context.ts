@@ -60,6 +60,8 @@ export interface SkillsPort {
 
 export interface ContextDeps {
   call: Call;
+  /** The computers of the person asking that a command can reach from here: `here` when this Vyre runs on their own computer, `linked` the names of those that hold a link to this server. */
+  computers?: (asker: string) => { here: boolean; linked: string[] };
   skills?: SkillsPort;
   /** What the agent is waiting on in this thread: one plain line each (a held call, a wait_for, an unanswered question). */
   waiting?: (threadId: string, agentId: string) => string[] | Promise<string[]>;
@@ -518,6 +520,16 @@ export function takeHandoff(threadId: string, agentId?: string): string | undefi
   return t;
 }
 
+/** Which computers of the person a command can reach, and how to say which. Nothing when there is none: there is nothing to pick. */
+function theirComputers(c: { here: boolean; linked: string[] } | undefined): string | undefined {
+  if (!c || (!c.here && c.linked.length === 0)) return undefined;
+  const which = c.here
+    ? "This Vyre runs on the person's own computer."
+    : `The person's computers connected now: ${c.linked.map((n) => `"${n}"`).join(", ")}.`;
+  const pick = c.linked.length > 1 ? ', and computer "<name>" to choose which (ask when it is not clear)' : "";
+  return `${which} When they ask for something that is there (their files, their apps), do it with terminal_run and host "device"${pick}; a file from there into the chat is terminal_file_get, and back terminal_file_put. These run only on their own word.`;
+}
+
 export function createContextBuilder(d: ContextDeps) {
   const cache: ReadCache = new Map();
   return {
@@ -824,7 +836,7 @@ function turnBuilder(d: ContextDeps, cache: ReadCache, chat: string, lookUp: Cal
   async function build(input: TurnInput, driver?: string): Promise<TurnContext> {
     const asker = input.asker;
     const agentId = input.agent.id;
-    const [reviewerOut, screen, summary, agentOut, thread, nameMap, space, routines, zone, waits, computers] =
+    const [reviewerOut, screen, summary, agentOut, thread, nameMap, space, routines, zone, waits, computers, connected] =
       await Promise.all([
         read<Obj>("engine.reviewer.get", { threadId: input.threadId }, asker),
         screenOf(input),
@@ -837,6 +849,7 @@ function turnBuilder(d: ContextDeps, cache: ReadCache, chat: string, lookUp: Cal
         kept<Obj>(`tz:${asker}`, () => read("settings.get", { key: "profile.timezone" }, asker)),
         Promise.resolve(d.waiting?.(input.threadId, agentId)).catch(() => undefined),
         read<Obj>("computers.list", { limit: 50 }, asker),
+        read<Obj>("connections.list", { limit: 50 }, asker),
       ]);
     const agent = (agentOut?.["agent"] as Obj | undefined) ?? undefined;
     const chat = (thread?.["thread"] as Obj | undefined) ?? undefined;
@@ -868,7 +881,7 @@ function turnBuilder(d: ContextDeps, cache: ReadCache, chat: string, lookUp: Cal
       "identity",
       true,
       [...(md?.from ?? []), ...(always?.from ?? []), ...roleGiven(agentId, plain ? "" : role)],
-      `${whoYouAre}${styleLine ? `\n${styleLine}` : ""}${input.fromSeq !== undefined ? "\nThis talk began fresh. There is older talk above it in this chat that you were not given. Only when the person means something from it, read it with chat_history_page." : ""}\nTo show the person anything you made, use artifact_publish: it stays private and shows as a card the person opens; say it opened in a tab only when the result says opened is true. Report only what a tool result confirms. Never leave it as a loose file or send them to localhost. A file the person asks for goes into their Files: files_create with no folder, not your own file tools, whose work folder they never see. A table or list they ask for is sheets_create with its columns, made even when you have no rows yet; say it is empty.${md ? `\n\nYour AGENT.md:\n${md.text}` : ""}${always ? `\n\nWhat you always know (your context folder):\n${cutTo(always.text, 8_000)}` : ""}`,
+      `${whoYouAre}${styleLine ? `\n${styleLine}` : ""}${input.fromSeq !== undefined ? "\nThis talk began fresh. There is older talk above it in this chat that you were not given. Only when the person means something from it, read it with chat_history_page." : ""}\nTo show the person anything you made, use artifact_publish: it stays private and shows as a card the person opens; say it opened in a tab only when the result says opened is true. Report only what a tool result confirms. Never leave it as a loose file or send them to localhost. A file the person asks for goes into their Files: files_create into their Personal folder (files_tree gives its folderId), not your own file tools, whose work folder they never see. A table or list they ask for is sheets_create with its columns, made even when you have no rows yet; say it is empty.${md ? `\n\nYour AGENT.md:\n${md.text}` : ""}${always ? `\n\nWhat you always know (your context folder):\n${cutTo(always.text, 8_000)}` : ""}`,
     );
     add(
       "rules",
@@ -1040,7 +1053,7 @@ function turnBuilder(d: ContextDeps, cache: ReadCache, chat: string, lookUp: Cal
       );
     if (kind === "helper") {
       where.push(
-        'You are a helper: your brief is the first message. Your final words are the result itself, in plain words a person can read (the facts, the answer, what you changed), even when you also hand the work in to a task: never say you submitted, finished or handed in anything, and never name a tool. If you need something from the agent that started you, call helper_note {threadId (your own, under This chat), kind "question", body}: it answers with its next step, and you carry on with what you can do meanwhile. Use needsPerson only when nobody but the person can say (a choice that is theirs, a secret, a permission); then it becomes a card for them. A message from that agent in your chat is a follow-up to your brief: act on it. Progress notes are optional, one line (helper_note kind "progress"). If your answer is longer than a few short paragraphs, begin it with a summary of up to 120 words that holds everything the agent needs to act on (figures, ids, decisions), then a line with only --- and the full detail after it; the agent reads the summary at once and opens the rest when it needs it. To hand back named fields, add a fenced json block labelled result (```json result) with at most 2,000 characters.',
+        'You are a helper: your brief is the first message. Your final words are the result itself, in plain words a person can read (the facts, the answer, what you changed), even when you also hand the work in to a task: never say you submitted, finished or handed in anything, and never name a tool. If you need something from the agent that started you, call helper_note {threadId (your own, under This chat), kind "question", body}: it answers with its next step, and you carry on with what you can do meanwhile. Use needsPerson only when nobody but the person can say (a choice that is theirs, a secret, a permission); then it becomes a card for them. Another helper started beside you may need something you found: tell it with helper_note {threadId (your own), to (its name), body}; only those helpers can be reached. A message from that agent in your chat is a follow-up to your brief: act on it. Progress notes are optional, one line (helper_note kind "progress"). If your answer is longer than a few short paragraphs, begin it with a summary of up to 120 words that holds everything the agent needs to act on (figures, ids, decisions), then a line with only --- and the full detail after it; the agent reads the summary at once and opens the rest when it needs it. To hand back named fields, add a fenced json block labelled result (```json result) with at most 2,000 characters.',
       );
     }
     // a person who joined this chat without the earlier messages: the agent's own session may remember them, so it is told not to quote them
@@ -1203,12 +1216,27 @@ function turnBuilder(d: ContextDeps, cache: ReadCache, chat: string, lookUp: Cal
           ? arr(computers?.["computers"]).find((x) => str(x["agentId"]) === agentId)
           : undefined;
       can.push(
-        `${old ? "You never need to ask for a computer." : "You have no desktop computer, and you never need to ask for one."} You have a terminal in your own workspace (terminal_run, terminal_open) that keeps its files and sessions, and a browser of your own in the Space browser (chrome_open, chrome_snapshot, chrome_act) that keeps its sign-ins. Work in the person's own Chrome only when they ask for it.`,
+        `${old ? "You never need to ask for a computer." : "You never need to ask for a computer of your own."} You have a terminal in your own workspace (terminal_run, terminal_open) that keeps its files and sessions, and a browser of your own in the Space browser (chrome_open, chrome_snapshot, chrome_act) that keeps its sign-ins. Work in the person's own Chrome only when they ask for it.`,
       );
+      const theirs = theirComputers(d.computers?.(asker));
+      if (theirs) {
+        canFrom = "unknown";
+        can.push(theirs);
+      }
       if (old) {
         canFrom = "unknown";
         can.push(
           `Your computer is ${str(old["state"])}${typeof old["tabs"] === "number" ? `, ${old["tabs"]} tab${old["tabs"] === 1 ? "" : "s"} open` : ""}${str(old["caption"]) ? `: ${one(old["caption"], 100)}` : ""}${str(old["takeoverBy"]) ? ` (${who(String(old["takeoverBy"]))} is in control)` : ""}. ${(old["moved"] as { state?: string } | undefined)?.state === "done" ? "It is an older desktop; its sign-ins have moved to your browser and a person removes it when it is no longer needed." : "It is an older desktop, kept until its sign-ins have moved to your browser."}`,
+        );
+      }
+      // the outside apps it may reach, by name only: without this it guesses, or says it can not
+      if (connected) {
+        const apps = [...new Set(arr(connected["connections"]).filter((x) => x["state"] === "active").map((x) => str(x["connector"])))].filter(Boolean);
+        if (apps.length > 0) canFrom = "unknown";
+        can.push(
+          apps.length > 0
+            ? `Connected apps: ${apps.slice(0, 20).join(", ")}. connections_list has the detail. An app not named here is not connected: a person connects it first.`
+            : "No outside app is connected. A person connects one first.",
         );
       }
     }

@@ -960,6 +960,7 @@ export async function turnRetry(
     steer: false,
     // trying a hello again is still the hello: no tools
     ...(oldQ && str(oldQ["about"]) === HELLO ? { about: HELLO } : again ? { about: again } : {}),
+    after: [oldSeq],
   });
   // the messages that were read together in the failed turn are read together again
   queue.relink(threadId, oldSeq, item.qseq);

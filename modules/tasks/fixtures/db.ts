@@ -29,6 +29,7 @@ const proofSql2 = readFileSync(new URL("../migrations/0012_look_proof.sql", impo
 const workersSql = readFileSync(new URL("../migrations/0013_workers.sql", import.meta.url), "utf8");
 const readSql = readFileSync(new URL("../migrations/0014_read.sql", import.meta.url), "utf8");
 const unseenSql = readFileSync(new URL("../migrations/0015_read_unseen.sql", import.meta.url), "utf8");
+const quietSql = readFileSync(new URL("../migrations/0016_quiet.sql", import.meta.url), "utf8");
 export const TRACE = "0123456789abcdef0123456789abcdef";
 
 export interface Ev {
@@ -101,6 +102,7 @@ export function harness(o: HarnessOptions = {}) {
   sqlite.exec(workersSql);
   sqlite.exec(readSql);
   sqlite.exec(unseenSql);
+  sqlite.exec(quietSql);
   const raw: Db = {
     all: (sql, ...args) => sqlite.prepare(sql).all(...(args.map(norm) as never[])),
     run: (sql, ...args) => ({ changes: Number(sqlite.prepare(sql).run(...(args.map(norm) as never[])).changes) }),
@@ -153,6 +155,7 @@ export function harness(o: HarnessOptions = {}) {
       },
       async call(c, input) {
         if (c === "spaces.get" && !calleeMap[c]) return { space: { name: "Northwind" } }; // the Space's name gives its task keys their letters, once
+        if ((c === "host.hook.call.engine.set_word" || c === "host.hook.call.engine.touch_word") && !calleeMap[c]) return {}; // whose word the task is: the engine keeps it
         (THREAD_CAPS.has(c) ? threadCalls : calls).push({ cap: c, input });
         const f = calleeMap[c];
         if (c === "agents.get" && !f) return { agent: { agentId: (input as { agentId: string }).agentId } }; // made by a person

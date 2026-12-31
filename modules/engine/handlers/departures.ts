@@ -3,6 +3,7 @@
 import type { TurnEngine } from "../../../agent/src/turn-engine/engine.ts";
 import { keepForRestart, sqlQueue } from "../projections.ts";
 import type { EngineCtx } from "../projections.ts";
+import { lastRow } from "../word.ts";
 
 type Row = Record<string, unknown>;
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
@@ -106,7 +107,7 @@ export async function resumeAgent(
     if (!engine) continue;
     try {
       await open(threadId, str(r["asker"]));
-      engine.wake(threadId, agentId, { about: `job:${str(r["job_id"])}`, from: str(r["asker"]) });
+      engine.wake(threadId, agentId, { about: `job:${str(r["job_id"])}`, from: str(r["asker"]), after: [lastRow(ctx.db, threadId, agentId) ?? 0] });
       woken.push(threadId);
     } catch (e) {
       ctx.log.warn("a paused teammate could not pick up again", {

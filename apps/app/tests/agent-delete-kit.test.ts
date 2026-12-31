@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { bootFreshSpace, claimOnEdge, edge, dismissOnboarding, ownAgent } from "./real-app-harness.test.ts";
+import { bootFreshSpace, claimOnEdge, edgeOld, dismissOnboarding, ownAgent } from "./real-app-harness.test.ts";
 import { guardCrashes } from "./crash-guard.ts";
 import { vendor } from "../../../fixtures/model-vendor.ts";
 import { setArmDelay } from "../../../ui/src/InlineConfirm/index.tsx";
@@ -41,7 +41,7 @@ export async function agentDeleteWalk(
   const space = await bootFreshSpace(undefined, true);
   if (priorOptions === undefined) delete process.env["NODE_OPTIONS"];
   else process.env["NODE_OPTIONS"] = priorOptions;
-  const web = await edge(dist, space.url);
+  const web = await edgeOld(dist, space.url);
   const browser = await chromium.launch({ executablePath: exe, args: ["--no-sandbox"] });
   const shots = process.env["VYRE_AGENTDEL_SHOTS"] ?? "/tmp/vyre-agentdel-shots";
   fs.mkdirSync(shots, { recursive: true });

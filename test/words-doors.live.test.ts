@@ -312,7 +312,7 @@ test("a lasting yes for giving access does not cover it after something closed w
     await tries("a move to the guest's folder", guest, nothing, true, move);
     await tries("a move to the guest's folder, after", guest, closed, false, move);
     await tries("a share with somebody who can open what was read", w.noah, ours, true, share(to(w.noah.id)));
-    await tries("the same, with a field the action does not have", w.noah, ours, false, share(to(w.noah.id), { personIds: [w.noah.id] }), /request was not right/);
+    await tries("the same, with a field the action does not have", w.noah, ours, false, share(to(w.noah.id), { personIds: [w.noah.id] }), /was not run\. files_share has no input named personIds/);
     assert.ok(group, "a group was made");
     await tries("a share with a group", w.noah, ours, false, share({ kind: "group", id: group }));
   }));

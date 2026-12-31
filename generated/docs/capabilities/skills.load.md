@@ -50,6 +50,7 @@ type Out = {
     text?: string;
     hash?: string;
     own?: boolean;
+    outsideWords?: string;
   };
 };
 ```
@@ -86,6 +87,7 @@ type Out = {
       ],
       "hash": "example",
       "name": "example",
+      "outsideWords": "example",
       "own": true,
       "source": "example",
       "text": "example",

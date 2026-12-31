@@ -31,6 +31,8 @@ export interface Answer {
 }
 
 export interface Ask {
+  /** What it comes from, when an agent raised it: cards with the same one are shown as one. */
+  cause?: string | undefined;
   id: string;
   project: string;
   text: string;
@@ -46,7 +48,9 @@ export interface Ask {
   urgent?: boolean | undefined;
   /** The task kind: "work" is a hand-in (tasks.decide); the others are held acts and requests (tasks.act). */
   kind?: string | undefined;
-  /** A question with its own two answers (Raise once, Stop): the server's word for each and what its button says. Without them the buttons are Approve and Not now; with a yes alone there is nothing to refuse. */
+  /** Several people can answer it, so one of them cannot set it aside for all. */
+  shared?: true | undefined;
+  /** A question with its own two answers (Raise once, Stop): the server's word for each and what its button says. Without them the buttons are Approve and No; with a yes alone there is nothing to refuse. */
   yes?: Answer | undefined;
   no?: Answer | undefined;
   /** A question answered on a page of its own: the main button opens it. */
@@ -83,8 +87,17 @@ export interface CatchUp {
   /** The digest, so reading it can be marked seen. */
   id?: string | undefined;
   asks: Ask[];
-  did: Array<{ id: string; text: string; project?: string | undefined }>;
-  changed: Array<{ id: string; text: string; project?: string | undefined }>;
+  did: CatchUpLine[];
+  changed: CatchUpLine[];
+  /** What did not finish. */
+  stuck?: CatchUpLine[];
+}
+/** One line of the catch-up, and the place it opens when it is about one. */
+export interface CatchUpLine {
+  id: string;
+  text: string;
+  project?: string | undefined;
+  open?: { kind: string; id?: string | undefined } | undefined;
 }
 
 /** A Space the person belongs to (a person's own Space is the one called Personal). */

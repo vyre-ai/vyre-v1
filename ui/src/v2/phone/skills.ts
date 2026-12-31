@@ -4,6 +4,7 @@ import { esc } from '../esc.ts';
 import { I } from './icons.ts';
 import { nameOf } from './threads.ts';
 import type { KnowItem, Knows } from './types.ts';
+import { bottomSheet } from './sheet.ts';
 
 const E = esc;
 
@@ -39,8 +40,8 @@ const sheet = (x: KnowItem, d: Knows): string => {
     : `<h4>Steps</h4>${(x.steps ?? []).map((t, i) => `<p class="stx"><span>${i + 1}</span>${E(t)}</p>`).join('')}`;
   const share = `<p class="ln">Shared with ${E(d.reachWords[x.reach] ?? x.reach)}. Share it with ${word(`${CastName("priya")}`, 'kshare', `data-id="${E(x.id)}" data-r="people"`)}, ${word('this project', 'kshare', `data-id="${E(x.id)}" data-r="project"`)} or ${word('everyone', 'kshare', `data-id="${E(x.id)}" data-r="everyone"`)}.</p>`;
   const vers = x.ver.map(([n, w, by, why], i) => `<div class="dp"><b>Version ${E(n)}</b><span>${E(w)}, ${E(nameOf(by))}</span><p>${E(why)}</p>${i > 0 ? word('Restore', 'krestore', `data-id="${E(x.id)}" data-i="${i}"`) : '<em>Current</em>'}</div>`).join('');
-  return `<div class="bsl"><div class="scrim2 on" data-a="kx"></div><div class="bs open tall" role="dialog" aria-label="${E(x.n)}"><div class="bs-g"><i></i></div><div class="bs-h"><button class="bk ic-only" data-a="kx" aria-label="Back" title="Back">${I.back}</button><span></span></div>
-    <div class="bs-body"><h3 class="pt">${E(x.n)}</h3><p class="mlive">${con ? E(x.src) : 'Skill, written by ' + E(nameOf(x.by))}. ${E(x.st)}.</p>${rev}<h4>Description</h4><p class="ln">${E(x.line)}</p>${body}<h4>Requires</h4>${x.req.map((t) => `<p class="pl">${E(t)}</p>`).join('')}<h4>Shared with</h4>${share}<h4>Usage</h4><p class="ln">${E(x.use)}</p><h4>Version history</h4>${vers}</div></div></div>`;
+  return bottomSheet({ close: 'kx', label: E(x.n), tall: true, inside: `<div class="bs-g"><i></i></div><div class="bs-h"><button class="bk ic-only" data-a="kx" aria-label="Back" title="Back">${I.back}</button><span></span></div>
+    <div class="bs-body"><h3 class="pt">${E(x.n)}</h3><p class="mlive">${con ? E(x.src) : 'Skill, written by ' + E(nameOf(x.by))}. ${E(x.st)}.</p>${rev}<h4>Description</h4><p class="ln">${E(x.line)}</p>${body}<h4>Requires</h4>${x.req.map((t) => `<p class="pl">${E(t)}</p>`).join('')}<h4>Shared with</h4>${share}<h4>Usage</h4><p class="ln">${E(x.use)}</p><h4>Version history</h4>${vers}</div>` });
 };
 
 export function viewSkills(d: Knows, u: SkillsUi): string {

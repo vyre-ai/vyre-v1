@@ -4,7 +4,7 @@ Lane L2. Kind module. Version 0.1.0.
 
 Requires: engine, hooks, mcp, members.
 
-## Capabilities (145)
+## Capabilities (148)
 
 - [channels.agent_watch.set](../capabilities/channels.agent_watch.set.md): Let an agent act unmentioned in a channel ("watches this channel"); every such act is logged like a routine
 - [channels.agents.add](../capabilities/channels.agents.add.md): Invite an agent into a channel; agents listen by default
@@ -44,8 +44,8 @@ Requires: engine, hooks, mcp, members.
 - [chat.edit](../capabilities/chat.edit.md): Edit the text of a message you wrote
 - [chat.flow_card](../capabilities/chat.flow_card.md): Leave the card of a drafted Flow in its chat: its name, what it does in plain words and Turn on and Test buttons. Written by the server from the draft itself; only a draft gets one
 - [chat.fork](../capabilities/chat.fork.md): Branch a chat at one message: a new private chat that holds a copy of everything up to there, with the same agents and a line that links back
-- [chat.handoff](../capabilities/chat.handoff.md): Hand work to another agent: opens that agent thread linked from this one, counted against the hop limit
-- [chat.helper.note](../capabilities/chat.helper.note.md): Note between a helper and the agent that started it: a follow-up down, or progress, a result or a question up. Set needsPerson only when no one but the person can answer
+- [chat.handoff](../capabilities/chat.handoff.md): Open a linked thread for another agent, or for yourself by naming none. Hop limit applies
+- [chat.helper.note](../capabilities/chat.helper.note.md): A note between a helper and its starter, either way, or `to` a helper beside it. needsPerson: only the person can answer
 - [chat.helper.note_seen](../capabilities/chat.helper.note_seen.md): Mark the notes waiting for a helper as read
 - [chat.helper.notes](../capabilities/chat.helper.notes.md): The notes in a helper chat with who sent each: the person, the agent that started it, or the helper
 - [chat.helper.restart](../capabilities/chat.helper.restart.md): Start a helper again on another model: the person it works for picks an account and a model, and it does its brief again from the start
@@ -54,6 +54,7 @@ Requires: engine, hooks, mcp, members.
 - [chat.helpers.list](../capabilities/chat.helpers.list.md): Helpers running under a chat, with status
 - [chat.history.page](../capabilities/chat.history.page.md): Older messages and tool calls of this chat before a message number, up to 100, oldest first, beyond the window given. No other chat
 - [chat.history.search](../capabilities/chat.history.search.md): Word-for-word search of the messages and tool calls the asker can open, for exact quotes, with author, time and a link
+- [chat.home_question](../capabilities/chat.home_question.md): What my own Assistant is waiting to hear from me: the question my main chat with it ends on, if it does
 - [chat.hook_line](../capabilities/chat.hook_line.md): Hooks module only: leave a quiet line in a chat when a hook is added, changed, removed or paused, when one stops something, or when one could not finish
 - [chat.hook_resolve](../capabilities/chat.hook_resolve.md): Hooks module only: mark a stop line answered (allowed this time, always allowed, or denied), for everyone in the chat
 - [chat.make_task](../capabilities/chat.make_task.md): Turn a message into a task: the title is its first line, the task points back at it and a "Task created" card in the thread links to the task. An agent may do it for the person it acts for
@@ -122,6 +123,8 @@ Requires: engine, hooks, mcp, members.
 - [threads.follow](../capabilities/threads.follow.md): Follow a thread (its replies reach me), mute it (I stay in it, its replies are quiet and do not count as new) or leave it
 - [threads.get](../capabilities/threads.get.md): Read one thread with its members, agents, modes, plan mode and (for helpers) the address bar path
 - [threads.given_to](../capabilities/threads.given_to.md): The chats of a project that a person was given by name: they keep these when their role in the project ends. A chat you may not read is left out and not counted
+- [threads.hiding](../capabilities/threads.hiding.md): Whether passwords typed in this chat are hidden from the AI, and whether you may change it
+- [threads.hiding_set](../capabilities/threads.hiding_set.md): Turn hiding passwords from the AI off for one chat, or back on. Only a person, never an agent; not while the owner has it locked on
 - [threads.invite_guest](../capabilities/threads.invite_guest.md): Invite someone by email as a guest of this channel chat only: no files folder, no records, no other chats. level view reads, reply also writes. Only the channel owner or a manager invites; a private chat becomes a channel first
 - [threads.leave](../capabilities/threads.leave.md): Leave a chat with other people (a channel: channels.leave)
 - [threads.list](../capabilities/threads.list.md): List threads by kind, folder, scope or record; or the threads I am in, newest reply first

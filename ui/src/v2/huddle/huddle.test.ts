@@ -300,11 +300,17 @@ test("two mounts share nothing, and a failed load says so in words", async () =>
   assert.match(a.m.html(), /aria-label="Unmute"/);
   assert.doesNotMatch(b.m.html(), /aria-label="Unmute"/);
   const data = sampleData();
+  const real = data.get;
   data.get = (async () => { throw new Error("boom"); }) as typeof data.get;
   const m = createModel({ data, onAction: () => undefined, onOpen: () => undefined, changed: () => undefined, later: () => undefined }, { view: "plan" });
   await m.settle();
   assert.match(text(m.html()), /This could not be loaded\. Nothing was changed\./);
   assert.doesNotMatch(m.html(), /boom/);
+  assert.match(m.html(), /data-ha="reload">Try again</);
+  data.get = real;
+  await m.press("reload", {});
+  await m.settle();
+  assert.doesNotMatch(text(m.html()), /could not be loaded/);
 });
 
 test("the width sets the size of the faces, and no pill, dot or waveform class is in the markup", async () => {

@@ -17,6 +17,7 @@ const L_5585f7c65b: Leaf = { "t":["integer"] };
 const L_5f90bebb20: Leaf = { "t":["string"],"en":["\"person\"","\"role\""] };
 const L_6008f838fa: Leaf = { "t":["string"],"en":["\"send\"","\"money\"","\"keys\"","\"code\"","\"delete\"","\"other\""] };
 const L_68746ede6b: Leaf = { "t":["string"], re: new RegExp("^chn_[a-z0-9]+$") };
+const L_6a2eeac821: Leaf = { "t":["string"],"ml":43,"xl":43 };
 const L_742d74ee6f: Leaf = { "t":["string"],"en":["\"desktop\"","\"phone\"","\"email\""] };
 const L_7b09ceb759: Leaf = { "t":["null"] };
 const L_91f6e2a9e9: Leaf = { "t":["string"],"xl":60 };
@@ -1039,6 +1040,7 @@ if (!("token" in o0)) e.push(p + "/token" + ': required');
 if ("device" in o0) lf(o0["device"], p + "/device", e, L_1715e9efd2);
 if ("platform" in o0) lf(o0["platform"], p + "/platform", e, L_2c02f0d9a6);
 if ("token" in o0) lf(o0["token"], p + "/token", e, L_f1ecce1def);
+if ("key" in o0) lf(o0["key"], p + "/key", e, L_6a2eeac821);
 }
 }
 }
@@ -1053,6 +1055,30 @@ if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("registered" in o0)) e.push(p + "/registered" + ': required');
 if ("registered" in o0) lf(o0["registered"], p + "/registered", e, L_d2db619344);
+}
+}
+}
+}
+
+function c_notifications$push$server_v1_in(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+}
+}
+}
+
+function c_notifications$push$server_v1_out(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if ("url" in o0) lf(o0["url"], p + "/url", e, L_446a505861);
+if ("server" in o0) lf(o0["server"], p + "/server", e, L_446a505861);
 }
 }
 }
@@ -1611,6 +1637,7 @@ export const validators: Record<string, { in: Check; out: Check }> = {
   "notifications.mute.list@1": { in: c_notifications$mute$list_v1_in, out: c_notifications$mute$list_v1_out },
   "notifications.mute.set@1": { in: c_notifications$mute$set_v1_in, out: d_s_ff7445c64f },
   "notifications.push.register@1": { in: c_notifications$push$register_v1_in, out: c_notifications$push$register_v1_out },
+  "notifications.push.server@1": { in: c_notifications$push$server_v1_in, out: c_notifications$push$server_v1_out },
   "notifications.push.unregister@1": { in: c_notifications$push$unregister_v1_in, out: c_notifications$push$unregister_v1_out },
   "notifications.rules.get@1": { in: c_notifications$rules$get_v1_in, out: d_s_aba1e4e8d2 },
   "notifications.rules.set@1": { in: c_notifications$rules$set_v1_in, out: d_s_aba1e4e8d2 },

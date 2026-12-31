@@ -5,6 +5,7 @@
 // Paths that never pass through a capability are gated where they read: a CLI engine's disk folders (mounts.engine_folders, routed here), the agent computer's mirror (files.read as the agent,
 // routed here), git trees (git.* here), search and memory indexes (they index files.agent_view), and blob-route previews (host/src/routes/blobs.ts asks blobFor below).
 
+import { HIDE_SETTING, hideDeep, hidingSince } from "../../../lib/hide-said.ts";
 import { hideForAgent } from "../../../lib/letter-hide.ts";
 import { FILE_CONTENT, agentBound } from "../../../lib/redact.ts";
 
@@ -51,6 +52,12 @@ const MAIL = ["mail.", "inbox.", "google.gmail.", "ms.mail."];
 /** They read a letter whole on an agent's way and hand it no words of it: mail sends and files it as it is, and the Vault saves the login out of it. */
 const WHOLE_LETTER: ReadonlySet<string> = new Set(["mail", "vault-requests"]);
 const mailRead = (cap: string, effects: string): boolean => effects === "read" && MAIL.some((p) => cap.startsWith(p));
+/** Where a chat's own words come back: whatever the call did (a reaction or a pin answers with the whole message). */
+const CHAT = ["chat.", "channels.", "threads."];
+/** Reads that hand back pieces of chats: lines, snippets, previews and summaries. */
+const QUOTES = ["search.", "memory.", "engine.", "runs.", "home.", "huddles.", "goals."];
+/** With "Hide confidential info from AI" on, what these answer an agent has the passwords in it hidden (lib/hide-said.ts). */
+const quotesChat = (cap: string, effects: string): boolean => CHAT.some((p) => cap.startsWith(p)) || (effects === "read" && QUOTES.some((p) => cap.startsWith(p)));
 
 /** Writes that would take a file out of its folder's layer, or put an earlier version nobody reviewed in place of the reviewed one. */
 export const CARRY_CAPS: ReadonlySet<string> = new Set([
@@ -136,6 +143,8 @@ const unavailable = (cap: string): Refusal => ({
 /** `call` runs a module's host call (the daemon's hook runner). */
 export function createAgentGate(d: {
   call(name: string, input: unknown): Promise<unknown>;
+  /** Is "Hide confidential info from AI" on. Absent: the setting is read through `call`, and a setting that cannot be read counts as on. */
+  hiding?(): Promise<boolean>;
   /** Only a person opens a private task to a project (seams/private-filing.ts). */
   filing?(cap: string, input: unknown, seed: GateSeed): Refusal | null;
   warn?(msg: string, attrs: Record<string, unknown>): void;
@@ -146,7 +155,8 @@ export function createAgentGate(d: {
     if (isObj(r) && "output" in r) return { output: r.output };
     throw new Error("the files gate answered nothing");
   };
-  return {
+  const hiding = d.hiding ?? (async () => (await hidingSince(() => d.call("settings.get", { key: HIDE_SETTING }))) !== null);
+  const gate: AgentGate = {
     async before(cap, effects, input, seed, by) {
       const kept = by ? null : d.filing?.(cap, input, seed);
       if (kept) return kept;
@@ -210,6 +220,19 @@ export function createAgentGate(d: {
         return await ask({ phase: "after", cap, input, output, who: who(seed), ...opened });
       } catch (e) {
         d.warn?.("the read gate did not answer", { cap, error: e instanceof Error ? e.message : String(e) });
+        return { refuse: unavailable(cap) };
+      }
+    },
+  };
+  return {
+    before: gate.before,
+    async after(cap, effects, input, output, seed, by) {
+      const r = await gate.after(cap, effects, input, output, seed, by);
+      if ("refuse" in r || !behind(seed) || !quotesChat(cap, effects)) return r;
+      try {
+        return (await hiding()) ? { output: hideDeep(r.output) } : r;
+      } catch (e) {
+        d.warn?.("an answer could not be checked for passwords", { cap, error: e instanceof Error ? e.message : String(e) });
         return { refuse: unavailable(cap) };
       }
     },

@@ -1,13 +1,10 @@
-// A held act nobody answered does not wait for ever (owner, 4 Nov 2026: "Two stale approvals from earlier runs"). It expires as "Not sent": after 7 days, or when the chat it was asked in or its task has closed. The hold
-// is dropped (the call is never sent), its task closes, and the agent that asked is told through the same denial every other turned-down act gives (gate.denied, which wakes a parked turn). Nothing else is touched.
-// The job runs at start and every hour, so approvals left from earlier releases are cleared the first time it runs.
+// An ask that nothing needs any more does not wait (team/v1/think/asks.md): when the chat it was asked in or its task has closed, the hold is dropped (the call is never sent), its task closes, and the agent that asked is told
+// through the same denial every other turned-down act gives (gate.denied, which wakes a parked turn). Time alone never ends one (owner, 31 Dec 2026): an old ask stays and the screens fold it under Older.
+// The job runs at start and every hour.
 import type { GateCtx, Hold } from "../projections.ts";
 import { holdsWhere } from "../projections.ts";
 import { dropHold } from "./approve.ts";
-import { waitsWhileAway } from "./away.ts";
 
-export const STALE_MS = 7 * 24 * 3_600_000;
-export const NOTE_STALE = "Not sent, it waited 7 days";
 export const NOTE_CHAT = "Not sent, the chat it was asked in was closed";
 export const NOTE_TASK = "Not sent, its task was closed";
 
@@ -32,9 +29,6 @@ async function closedWhy(ctx: GateCtx, h: Hold): Promise<string | null> {
       /* the task cannot be read: the hold stays */
     }
   }
-  // the 7 days are counted from when its clock last started, and not at all while it is put away
-  const since = Math.max(h.createdAt, h.expiresAt - h.rule.afterHours * 3_600_000);
-  if (ctx.now() - since >= STALE_MS && !(await waitsWhileAway(ctx, h))) return NOTE_STALE;
   return null;
 }
 

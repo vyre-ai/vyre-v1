@@ -9,3 +9,11 @@ test("an item that was undone says so, and its button cannot be pressed again", 
   assert.match(html, /data-id="dg1:0" disabled>Undone</);
   assert.match(html, /data-id="dg1:1">Undo</);
 });
+
+test("stuck work comes first, and a long list shows three lines with the rest folded", () => {
+  const lines = (w: string, n: number) => Array.from({ length: n }, (_, i) => ({ id: `${w}${i}`, text: `${w} ${i}` }));
+  const html = trayHtml({ asks: [], projects: [], dark: false, away: false, catchup: { id: "dg2", asks: [], did: [], changed: lines("Changed", 5), stuck: lines("Stuck", 1) } });
+  assert.ok(html.indexOf(">Stuck<") < html.indexOf(">What changed<"));
+  assert.match(html, /<summary>2 more<\/summary>/);
+  assert.ok(html.indexOf("Changed 3") > html.indexOf("<summary>2 more"));
+});

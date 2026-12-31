@@ -1,13 +1,14 @@
 // terminal.request and the red-always-asks gate on a booted daemon (rc.8). The terminal host is an in-memory stand-in bound in this process; the chat, the engine, the Gate and the terminal module are live.
 // 1 an agent asks the person to run a command: a card appears in the chat (command, why, risk), Run types it into a session, the person's Enter runs it, and the output goes back to the agent as the answer.
-// 2 an agent's terminal_run of a destructive command is held at the Gate in Auto mode, a read-only one runs.
+// 2 an agent's terminal_run of a red command is held at the Gate in Auto mode, a plain delete goes to the silent check, a read-only one runs.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { boot, call, connect, newAgent, seededDir, waitFor } from "./memory-live-kit.ts";
+import { boot, call, connect, newAgent, seededDir, standIn, waitFor } from "./memory-live-kit.ts";
 import { bindHost } from "../modules/terminal/impl.ts";
 import type { TerminalHost } from "../modules/terminal/projections.ts";
 import { answerOf, sessionFor, typeCommand, waitForRun } from "../apps/app/src/places/chats/terminal/request.ts";
 import type { Daemon } from "../host/src/daemon/daemon.ts";
+import type { OpenSession } from "../agent/src/turn-engine/types.ts";
 
 /** A shell that holds what was typed; the test presses Enter by calling `enter`. */
 function fakeHost() {
@@ -154,10 +155,23 @@ test("terminal live: an agent asks the person to run a command, the card carries
   }
 });
 
-test("terminal live: a local tool follows the chat's mode: Ask first holds `ls`, Auto runs it, a red command and a delete outside work/ are still held, a path out of the folder is refused", async () => {
+/** The usual stand-in, but the silent check's question is answered HOLD. The question quotes the person's TOOL line, and the plain stand-in would take that for an order and wait for a tool for ever. */
+const holds: OpenSession = async (...a) => {
+  const usual = await standIn(...a);
+  return {
+    ...usual,
+    async *send(turn) {
+      if (!JSON.stringify([a, turn]).includes("GO or HOLD?")) return yield* usual.send(turn);
+      yield { type: "text", text: "HOLD" };
+      yield { type: "done" };
+    },
+  };
+};
+
+test("terminal live: a local tool follows the chat's mode: Ask first holds `ls`, Auto runs it, a red command is still held, a plain delete goes to the silent check, a path out of the folder is refused", async () => {
   const fake = fakeHost();
   bindHost(fake.host);
-  const d = await boot(seededDir());
+  const d = await boot(seededDir(), holds);
   try {
     await connect(d);
     const agent = await newAgent(d, "Keeper");
@@ -202,17 +216,18 @@ test("terminal live: a local tool follows the chat's mode: Ask first holds `ls`,
     await run("ls /work");
     assert.match(await said(/ran: ls \/work/), /TOOL RESULT ok/);
 
-    // Auto still holds a red command (the Gate) and a delete outside work/ (always asks)
-    await run("rm -rf /tmp/build");
+    // Auto still holds a red command (the Gate)
+    await run("docker volume rm data");
     await holdFor(2);
-    await run("rm /tmp/old.log");
-    await holdFor(3);
+    // a plain delete has no card: the check looks instead. The reader says HOLD, so nothing runs and the chat gets the one line
+    await run("rm -rf /tmp/build");
+    await waitFor(async () => (await d.hooks?.pump?.(), (await messages(d, threadId)).find((m) => /I did not go ahead/.test(m.body ?? ""))) ?? null);
 
     // a working folder that leaves the work folder is refused, never held
     await run("ls", { cwd: "/etc" });
     const refused = await said(/not allowed on this computer/);
     assert.match(refused, /outside the work folder/);
-    assert.equal((await holdFor(3)).length, 3, "a refused call is not a hold");
+    assert.equal((await holdFor(2)).length, 2, "a refused call is not a hold");
   } finally {
     await d.stop();
     bindHost(null);

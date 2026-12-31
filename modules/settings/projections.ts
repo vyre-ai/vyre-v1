@@ -1,5 +1,6 @@
 // Settings projections (spec 3.9, ARCH 7.9): the registry of SettingDefs (generated from every module's settings[]), which page of You a row belongs to, the value that applies to
 // one person (their own, else the Space's, else the shipped default), the owner floor, and the search index. Handlers reach the tables only through ctx.db.
+import { HIDE_SETTING } from "../../lib/hide-said.ts";
 import type { Ctx } from "../../packages/contracts/src/ctx.ts";
 import { validate } from "../../packages/contracts/src/jsonschema.ts";
 import type { JsonSchema, SettingDef } from "../../packages/contracts/src/types.ts";
@@ -133,6 +134,7 @@ export const STRICTNESS: Readonly<Record<string, readonly unknown[]>> = {
   "vault.export_expiry_max": ["1h", "1d", "7d"],
   "changesets.different_person": [true, false],
   "tasks.require_human_approver": [true, false],
+  "privacy.hide_confidential": [true, false],
 };
 /** Whole numbers where a smaller one is stricter. */
 export const LOWER_IS_STRICTER: ReadonlySet<string> = new Set(["engine.agent_hops", "gate.email_backstop_hours"]);
@@ -184,6 +186,7 @@ export interface RowOut {
   source: Source;
   floorable: boolean;
   floor?: unknown;
+  changedAt?: number;
 }
 export function rowOut(ctx: SettingsCtx, def: SettingDef, person: string): RowOut {
   const eff = effective(ctx, def, person);
@@ -199,7 +202,18 @@ export function rowOut(ctx: SettingsCtx, def: SettingDef, person: string): RowOu
     source: eff.source,
     floorable,
     ...(floor !== undefined ? { floor } : {}),
+    ...(def.key === HIDE_SETTING ? hideSince(ctx, eff.value === true, floor === true) : {}),
   };
+}
+
+/** When hiding began: the screen says a password was hidden only for a message sent after it. */
+function hideSince(ctx: SettingsCtx, on: boolean, floored: boolean): { changedAt?: number } {
+  if (!on && !floored) return {};
+  const at = ctx.db.all(
+    on ? "SELECT updated_at FROM settings_value WHERE setting = ? AND scope = 'space'" : "SELECT updated_at FROM settings_floor WHERE setting = ?",
+    HIDE_SETTING,
+  )[0] as { updated_at: number } | undefined;
+  return at ? { changedAt: at.updated_at } : {};
 }
 
 // ---------------------------------------------------------------- search

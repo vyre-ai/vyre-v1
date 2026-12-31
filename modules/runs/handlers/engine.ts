@@ -842,6 +842,14 @@ export async function waitFor(ctx: RunsCtx, input: In): Promise<unknown> {
     ...(input.label ? { label: input.label } : {}),
     ...(typeof input.note === "string" && input.note.trim() !== "" ? { note: input.note.trim().slice(0, 600) } : {}),
   });
+  // it goes on later with what this turn was asked to do, so whose word that is goes along. Without it the agent still wakes, for nobody's
+  if (wakeThread) {
+    try {
+      await ctx.call?.("host.hook.call.engine.keep_word", { input: { id: run.id } });
+    } catch (e) {
+      ctx.log?.warn("runs: whose word a wait goes on with could not be kept, so it wakes for nobody's", { runId: run.id, error: e instanceof Error ? e.message : String(e) });
+    }
+  }
   emitRun(ctx, "run.waiting", run.id, { reason: "background", on: describeOn(on) });
   // waiting for a Run that already ended is a match: the next sweep ends the wait (a capability may only emit the events it declares)
   return { runId: run.id };

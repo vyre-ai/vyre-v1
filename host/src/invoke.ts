@@ -29,6 +29,7 @@ import { heldChange, taskShared } from "./gateway/task-shared.ts";
 import { GONE_SINCE, lostSight } from "./gateway/yes-still.ts";
 import { mayBeAsked, plainPost } from "./gateway/chat-words.ts";
 import { carried } from "./gateway/carried-words.ts";
+import type { CarriedYeses } from "./gateway/carried-yes.ts";
 import { STEP_SHUT, stepWordsShut } from "./gateway/step-words.ts";
 import { goalLand, wordsLand } from "./gateway/words-land.ts";
 import type { GoalHeld } from "./gateway/words-land.ts";
@@ -71,7 +72,7 @@ import { counted, givenTo, noneFound, withoutClosed } from "./seams/answer-names
 import { MOST_ROWS, openPages, PAGED } from "./seams/open-pages.ts";
 import { stableJson } from "../../lib/stuck-rule.ts";
 import { LISTS_THREADS, LOOKS_UP_MAIL, NEWEST, hitUnseen, lookedUp, mailForAll, threadsForAll } from "./seams/shared-mail.ts";
-import { COUNT_PAGE, NOT_IN_THIS_CHAT, OWN_REPORTS, REPORT_REFUSED, asksFor, contentIn, countLeft, holdsContent, isWholeMail, namedIn, opensContent, refusalStands, reportOf, tellsOf, wholeMail } from "./seams/shared-open.ts";
+import { CHANGE_TELLS, COUNT_PAGE, NOT_IN_THIS_CHAT, OWN_REPORTS, REPORT_REFUSED, asksFor, contentIn, countLeft, holdsContent, isWholeMail, namedIn, opensContent, refusalStands, reportOf, saidIn, tellsOf, wholeMail } from "./seams/shared-open.ts";
 import type { Decision as KernelDecision, Req as AuthReq, ResourceRef, ResourceRow } from "../../kernel/src/authorize/index.ts";
 import type { EventEnvelope } from "../../packages/contracts/src/envelope.ts";
 import type { CallOpts, Ctx, Decision, EmitOpts, FieldsRef, Logger, StepRead, StepRef } from "../../packages/contracts/src/ctx.ts";
@@ -98,6 +99,7 @@ import { RUNS_AS_PERSON } from "./runs-as-person.ts";
 import { codeForReason, fail, HostError, toVyreError } from "./routes/errors.ts";
 import type { ResourceRegistrar } from "./gateway/resources.ts";
 import type { PrincipalRegistrar } from "./gateway/principals.ts";
+import { terminalRefuses } from "./terminal-refuse.ts";
 import type { SharedSeat } from "../../lib/seat.ts";
 
 export { HostError, VyreErr, fail, makeError } from "./routes/errors.ts";
@@ -161,7 +163,7 @@ export interface CtxSeed {
   outside?: string | undefined;
   /** why the engine started the turn this call is made in (message, wake, resume, interrupt, handoff); set only by the tool layer, from the engine's own record */
   turn?:
-    | { kind: string; messageId?: string | undefined; authorKind?: string | undefined; authorId?: string | undefined }
+    | { kind: string; row?: number | undefined; messageId?: string | undefined; authorKind?: string | undefined; authorId?: string | undefined }
     | undefined;
   origin?: string | undefined;
   depth?: number | undefined;
@@ -205,6 +207,8 @@ export interface CtxSeed {
   step?: StepRef | undefined;
   /** the step's mark for one act however often it is tried (StepRef.once), only on the call the step makes itself; set only by ctx.call */
   once?: string | undefined;
+  /** whose word the step is (StepRef.word), only on the call the step makes itself; set only by ctx.call */
+  stepWord?: StepRef["word"] | undefined;
   /** Ask first (chat mode): a call that changes or sends something is parked for a yes before its handler runs. Set only by the tool session of a chat in Ask first mode; it follows no nested call. */
   askFirst?: boolean | undefined;
   /** The chat's mode, set only by the tool session of a chat. In Auto a grant from the person's own message can lift a default hold (host/src/daemon/gate-hook.ts). */
@@ -285,10 +289,10 @@ export const forItself = (seed: CtxSeed): boolean =>
   (seed.depth ?? 0) === 0 &&
   !seed.forwarded &&
   [seed.actingFor, seed.forAgent, seed.thread, seed.from, seed.run, seed.step, seed.outside, seed.sessionId, seed.device, seed.callerCap, seed.approval, seed.laterYes, seed.turn].every((x) => x === undefined);
-/** The step for a call further down: its mark is for the one call the step makes itself. */
+/** The step for a call further down: its mark and whose word it is are for the one call the step makes itself. */
 const withoutOnce = (step: StepRef | undefined): StepRef | undefined => {
-  if (step?.once === undefined) return step;
-  const { once: _once, ...rest } = step;
+  if (step?.once === undefined && step?.word === undefined) return step;
+  const { once: _once, word: _word, ...rest } = step;
   return rest;
 };
 /** The agent behind a step of an automation: the one that filled it in, else the one that wrote it. The call itself runs as a person or a service. */
@@ -497,6 +501,8 @@ export interface InvokeDeps {
   meant?: (words: string) => readonly string[];
   /** what the agent of a call has read so far: a yes covers these, and a later one asks again */
   carriedReads?: (seed: CtxSeed) => string[];
+  /** where the yeses to carried words are kept */
+  carriedYeses?: CarriedYeses;
   /** After a call that worked: a file remembers what its writer had read (seams/file-reads.ts). */
   wroteFile?: (cap: string, input: unknown, answer: unknown, by: { agent: string; asker: string; places: string[] } | undefined) => void;
   /** the part of that which is there only because the agent opened this goal */
@@ -562,6 +568,8 @@ export interface InvokeDeps {
   preview?: { read(token: string, cap: string, input: unknown, trace: string): Promise<{ finish(): unknown }> };
   caps: CapIndex;
   validateInput(cap: string, v: number, input: unknown): string[];
+  /** Is this device of this person a terminal signed in with `vyre login`? Absent: no. */
+  terminalSignIn?(person: string, device: string): boolean;
   /** The call without what its action does not declare (host/src/daemon/declared-input.ts). The daemon always gives it. `own`: the server calls for itself, so the detail stays and is only told. */
   declared?(cap: CapabilityDef, input: unknown, own: boolean): unknown;
   validateEvent?(name: string, payload: unknown): string[];
@@ -569,6 +577,8 @@ export interface InvokeDeps {
   authorize(req: AuthReq): KernelDecision;
   /** The folder a person put this chat in, or a chat above it (modules/chat chat_folder_by): the chat's agent may read and save there for them (Req.lent). */
   lentFolder?(threadId: string): { folder: string; person: string } | undefined;
+  /** The keys this person named to this agent in this chat (lib/named-keys.ts). */
+  namedKeys?(threadId: string, agent: string, person: string): string[];
   /** Is this vault.fill the server opening a connected app's own key for a call that is waiting for it now? */
   opensForApp?(input: unknown): boolean;
   /** Is this principal in the group or role now (lib/seat.ts), from the same snapshot authorize reads. */
@@ -584,7 +594,7 @@ export interface InvokeDeps {
   /** May this person see these fields of this record (daemon/record-access.ts)? Without it a read that names fields is closed. */
   opensFields?(person: string, id: string, fields: readonly string[], fieldsOnly?: boolean): boolean;
   /** Was this chat always this person's alone, with agents (daemon/chat-door.ts)? */
-  aloneIn?(person: string, threadId: string): boolean;
+  aloneIn?(person: string, threadId: string, from?: string): boolean;
   /** Every active person, from the same snapshot. Throws while it is out of date. */
   everyone?(): readonly string[];
   /** Those of them who may open the company itself: everybody but its guests. */
@@ -1002,21 +1012,16 @@ export function madeForGrant(
 const LETS_IN: ReadonlySet<string> = new Set(["identity.pair_create", "identity.scan_start", "identity.scan_approve", "identity.scan_cancel"]);
 // Changing the server's version or channel: a yes on a card would update the whole company's server, so an agent or an app from outside is refused and nobody is asked.
 const UPDATE_CHANGES: ReadonlySet<string> = new Set(["updates.channel_set", "updates.apply", "updates.rollback"]);
-const SERVER_ONLY: ReadonlySet<string> = new Set(["gate.grants.take", "gate.grants.goal", "gate.judge", "mcp.session.mint", "devices.register", "devices.epoch_bump"]);
+const SERVER_ONLY: ReadonlySet<string> = new Set(["gate.grants.take", "gate.grants.goal", "gate.judge", "gate.check", "mcp.session.mint", "devices.register", "devices.epoch_bump"]);
 
 /** The capabilities of the connectors module that call a connected app with the key it was set up with. */
 const APP_CALLS = /^(connectors|connections|sync_types)\./;
 export function createInvoke(deps: InvokeDeps): Invoke {
-  // the yeses given to carried words; a restart forgets them, and then the person is asked again
-  // a yes covers one action to one place, for what had been read when the person was asked. Each open question keeps its own reads, found again by the words it asks about
+  // a yes to carried words covers one action to one place, for what had been read when the person was asked. Each open question keeps its own reads, found again by the words it asks about
   const question = (at: string, input: unknown): string =>
     `${at}\n${sha256Hex(JSON.stringify(input, (k, v: unknown) => (k === "idempotencyKey" ? undefined : v)) ?? "")}`;
-  const askedReads = new Map<string, readonly string[]>();
-  const yeses = new Map<string, readonly string[]>();
-  const keep = (map: Map<string, readonly string[]>, at: string, reads: readonly string[]): void => {
-    if (map.size >= 2000) map.delete(map.keys().next().value as string);
-    map.set(at, reads);
-  };
+  // kept in the database (gateway/carried-yes.ts), both the open questions and the yeses; only a test without one keeps them in memory
+  const yeses: CarriedYeses = deps.carriedYeses ?? new Map<string, readonly string[]>();
   const now = deps.now ?? Date.now;
   const hex = deps.randomHex ?? defaultHex;
   const log = deps.log ?? nullLogger;
@@ -1096,6 +1101,15 @@ export function createInvoke(deps: InvokeDeps): Invoke {
           message: "Calls nest too deeply.",
           details: { depth, limit: MAX_DEPTH },
         });
+
+      // A terminal sign-in is not the person being there (terminal-refuse.ts). Before the input is looked at, so nothing is told about what it names.
+      if (seed.principal.kind === "person" && seed.device && terminalRefuses(c.name, c.effects, depth) && deps.terminalSignIn?.(seed.principal.id, seed.device))
+        throw fail("permission.role_lacks_permission", traceId, {
+          message: "A terminal can not do this. Do it in the Vyre app.",
+          details: { cap: c.name, reason: "terminal" },
+        });
+      // and what it sends is never the person's own order: nothing that asks for words they typed in the app takes these
+      if (depth === 0 && seed.principal.kind === "person" && seed.device && deps.terminalSignIn?.(seed.principal.id, seed.device)) seed = { ...seed, origin: "terminal" };
 
       // 2 validate
       const problems = deps.validateInput(c.name, c.v, given);
@@ -1793,8 +1807,8 @@ export function createInvoke(deps: InvokeDeps): Invoke {
         }
         await deps.noteOwnChat?.(forPerson);
         if (said.words && approved) {
-          keep(yeses, at, [...new Set([...(yeses.get(at) ?? []), ...(askedReads.get(question(at, input)) ?? [])])]);
-          askedReads.delete(question(at, input));
+          yeses.set(at, [...new Set([...(yeses.get(at) ?? []), ...(yeses.get(question(at, input)) ?? [])])]);
+          yeses.delete(question(at, input));
         }
         const seen = yeses.get(at) ?? [];
         covered = said.words ? seen : [];
@@ -1825,8 +1839,9 @@ export function createInvoke(deps: InvokeDeps): Invoke {
             // the same words asked twice: the yes to either covers only what both had read
             // where the action checks what was read by itself, a yes to the facts covers the facts alone
             const reads = factsOnly && facts.words.length > 0 ? [] : (deps.carriedReads?.(forPerson) ?? []);
-            const [q, now] = [question(at, input), [...reads, ...facts.keys]];
-            keep(askedReads, q, askedReads.get(q)?.filter((r) => now.includes(r)) ?? now);
+            // only what no yes covers yet: a yes to this question must not renew one already given
+            const [q, now] = [question(at, input), [...reads, ...facts.keys].filter((r) => !seen.includes(r))];
+            yeses.set(q, yeses.get(q)?.filter((r) => now.includes(r)) ?? now);
           }
           if (!askable) {
             await deps.audit?.(audit("deny", "not_open_to_everyone"));
@@ -2298,6 +2313,7 @@ export function createInvoke(deps: InvokeDeps): Invoke {
     if (noteGiven) answer = await noteGiven(answer);
     noteChangedGoal(c, seed, approved ? 0 : depth, goalId, goalOpenersBefore, answer);
     noteChangedNote(c, seed, approved ? 0 : depth, input, answer);
+    noteChangedThing(c, seed, approved ? 0 : depth, input, answer);
     if (seed.run !== undefined && seed.callerModule === "steps-core" && c.effects === "read") await deps.runShown?.(seed.run, c.name, resource, answer);
     if (c.effects !== "read") deps.wroteFile?.(c.name, input, answer, agentIn(seed, approved ? 0 : depth));
     // words an agent put somewhere else take what it had read along (seams/answer-reads.ts)
@@ -2513,6 +2529,20 @@ export function createInvoke(deps: InvokeDeps): Invoke {
     for (const place of at) {
       const news = c.name === "goals.confirm" ? wroteGoals.news(place, goal) : null;
       noteReads(place, news ?? reads.flatMap((r) => (r.goal === undefined ? [] : [{ ...r, openers }])));
+    }
+  }
+
+  /** A change answers with the thing as it is now (tellsOf), so the agent has read it: one that pinned a private note holds its words as much as one that opened it. Only the thing the call named
+   *  (`{ note: { noteId } }`): what it has just made holds its own words. Read out of the answer the way a read is. */
+  function noteChangedThing(c: CapabilityDef, seed: CtxSeed, depth: number, input: unknown, answer: unknown): void {
+    const by = c.effects === "read" || !deps.typeOf || typeof answer !== "object" || answer === null ? undefined : agentIn(seed, depth);
+    if (!by) return;
+    const named = new Set(saidIn(input));
+    for (const [field, shown] of Object.entries(answer as object)) {
+      const own = (shown as Record<string, unknown> | null)?.["id"] ?? (shown as Record<string, unknown> | null)?.[`${field}Id`];
+      if (typeof own !== "string" || !named.has(own) || !CHANGE_TELLS.has(field) || deps.keptUnder?.(own) === by.agent) continue;
+      const { reads } = givenTo(c.name, { type: "space", id: seed.space }, { [field]: shown }, deps.typeOf!, openToAll, false);
+      for (const thread of by.places) noteReads({ thread, agent: by.agent, asker: by.asker }, reads);
     }
   }
 
@@ -2874,6 +2904,7 @@ export function createInvoke(deps: InvokeDeps): Invoke {
       ...(seed.step?.read?.length ? { stepRead: seed.step.read } : {}),
       trace,
       ...(seed.once !== undefined ? { once: seed.once } : {}),
+      ...(seed.stepWord !== undefined ? { stepWord: seed.stepWord } : {}),
       ...(seed.run ? { run: seed.run } : {}),
       ...(seed.thread ? { thread: seed.thread } : {}),
       ...(byHand(seed) ? { byHand: true } : {}),
@@ -2979,6 +3010,7 @@ export function createInvoke(deps: InvokeDeps): Invoke {
           appKey: (name as string) === "vault.fill" && deps.opensForApp?.(callInput) === true ? true : undefined,
           step: opts?.step ?? withoutOnce(base.step),
           once: resume ? base.once : opts?.step?.once,
+          stepWord: resume ? undefined : opts?.step?.word,
           madeFrom: opts?.madeFrom ?? base.madeFrom,
           // an agent's own read is answered into its chat, so what that read looks up on the way is checked too (another agent's skill, read out of its folder)
           into: seed.into ?? (seed.principal.kind === "agent" && c.effects === "read" ? seed.thread : undefined),
@@ -2997,6 +3029,7 @@ export function createInvoke(deps: InvokeDeps): Invoke {
           resource,
           provider: seed.provider,
           lent: lentIn(seed, c.name),
+          named: keysNamedFor(seed),
           // only the connectors module looks again at the key of the app it is about to call
           serverTakes: seed.keyTake === true || seed.appKey === true || (action.forApp === true && APP_CALLS.test(c.name)),
           now: now(),
@@ -3040,7 +3073,7 @@ export function createInvoke(deps: InvokeDeps): Invoke {
       ...(deps.members ? { members: () => deps.members!() } : {}),
       readsChat: (people: readonly string[], chat: { type: string; id: string | null }): boolean => people.every((p) => deps.readsChat?.(p, chat) === true),
       nothingMissing: (people: readonly string[], record: { type: string; id: string | null }, askers: readonly string[]): boolean => deps.nothingMissing?.(people, record, askers) === true,
-      aloneIn: (person: string, threadId: string): boolean => deps.aloneIn?.(person, threadId) === true,
+      aloneIn: (person: string, threadId: string, from?: string): boolean => deps.aloneIn?.(person, threadId, from) === true,
       goalProject: (goalId: string): string | undefined => deps.goals?.projectOf(goalId),
       goalShut: (id: string): boolean => deps.goals?.shut(id, seed) === true,
       staysPut: (id: string, to: string, lies?: string): string | null => deps.resources?.staysPut?.(id, to, seed.principal, lies) ?? null,
@@ -3129,6 +3162,13 @@ export function createInvoke(deps: InvokeDeps): Invoke {
       : undefined;
   }
 
+  /** The keys the person named to this agent in this chat (Req.named). */
+  function keysNamedFor(seed: CtxSeed): readonly string[] | undefined {
+    if (seed.thread === undefined || seed.principal.kind !== "agent" || seed.actingFor === undefined) return undefined;
+    const keys = deps.namedKeys?.(seed.thread, seed.principal.id, seed.actingFor);
+    return keys?.length ? keys : undefined;
+  }
+
   /** The folder lent to an agent in this chat, for the person it works for (Req.lent). */
   function lentIn(seed: CtxSeed, cap: string): string | undefined {
     const chat = seed.folderChat ?? seed.thread;
@@ -3139,7 +3179,7 @@ export function createInvoke(deps: InvokeDeps): Invoke {
   }
   /** The person acting with their own hand: no agent, chat, Run or yes behind the call. */
   const byHand = (seed: CtxSeed): boolean =>
-    seed.principal.kind === "person" && seed.origin !== "engine" && seed.origin !== "mcp" &&
+    seed.principal.kind === "person" && seed.origin !== "engine" && seed.origin !== "mcp" && seed.origin !== "terminal" &&
     [seed.forAgent, seed.thread, seed.run, seed.step, seed.approval, seed.setupGrant].every((x) => x === undefined);
 
   /**
@@ -3166,6 +3206,7 @@ export function createInvoke(deps: InvokeDeps): Invoke {
       resource,
       provider: seed.provider,
       lent: lentIn(seed, c.name),
+      named: keysNamedFor(seed),
       cap: c.name,
       input,
       spendMicros: deps.spend?.(seed.principal.id),

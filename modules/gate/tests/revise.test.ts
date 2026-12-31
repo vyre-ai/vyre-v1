@@ -433,3 +433,31 @@ onDraft("a mail that is being sent is not edited, and nothing is drawn again", a
   await assert.rejects(edit({ subject: "Prices" }), (e) => reasonOf(e) === "sending");
   assert.equal(h.callsTo("tasks.held_revise").length, 0);
 });
+
+test("a draft the person changed teaches the agent at the send, once, from the agent's first words to what went out", async () => {
+  bindPayloadHash(hashOf);
+  const h = harness();
+  h.callee("tasks.held_revise", () => ({ ok: true }));
+  h.callee("chat.message_person", () => ({ state: "sent" }));
+  h.callee("memory.corrections.record", () => ({ kept: true }));
+  const { p } = await parked(h);
+  for (const body of ["Hi Bob, shorter.", "Hi Bob, shorter still."]) await h.call("gate.holds.revise", { holdId: p.holdId, taskId: p.taskId, body }, person(alice));
+  assert.equal(h.callsTo("memory.corrections.record").length, 0, "nothing is learned before it is sent");
+  const token = h.sealToken({ task: p.taskId, hold: p.holdId, decision: "dec_1", hash: hashOf("chat.message_person", 1, { ...DM, body: "Hi Bob, shorter still." }, bot, alice.id), by: alice.id, forPerson: null, device: "dev_1", exp: h.now() + 600_000 });
+  await h.call("gate.release", { holdId: p.holdId, taskId: p.taskId, approvalToken: token }, person(alice));
+  const told = h.callsTo("memory.corrections.record").map((c) => c.input as Record<string, unknown>);
+  assert.equal(told.length, 1);
+  assert.deepEqual({ agentId: told[0]!["agentId"], how: told[0]!["how"], was: told[0]!["was"], now: told[0]!["now"] }, { agentId: bot.id, how: "edit", was: DM.body, now: "Hi Bob, shorter still." });
+});
+
+test("a changed draft that is turned down keeps none of the agent's first wording", async () => {
+  bindPayloadHash(hashOf);
+  const h = harness();
+  h.callee("tasks.held_revise", () => ({ ok: true }));
+  const { p } = await parked(h);
+  await h.call("gate.holds.revise", { holdId: p.holdId, taskId: p.taskId, body: "Hi Bob, shorter." }, person(alice));
+  const kept = (): unknown => (h.db.all("SELECT first_words FROM gate_holds WHERE id = ?", p.holdId) as { first_words: string | null }[])[0]?.first_words;
+  assert.equal(kept(), DM.body);
+  await h.call("gate.deny", { holdId: p.holdId, taskId: p.taskId, mode: "drop" }, person(alice));
+  assert.equal(kept(), null);
+});

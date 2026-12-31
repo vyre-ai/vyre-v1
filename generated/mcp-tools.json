@@ -23702,7 +23702,7 @@
       "blocks": [],
       "cap": "files.create",
       "deferred": false,
-      "description": "Create a file from text (content.text), base64 or an uploaded blob, in a folder; with no folder it goes in the person's own files. A name already taken becomes \"name (2)\" for an agent. A direct write holds at most 256 KB: split larger content into several files",
+      "description": "Create a file from text (content.text), base64 or an uploaded blob, in a folder; for the person's own files, give the folderId of the personal root from files.tree. A name already taken becomes \"name (2)\" for an agent. A direct write holds at most 256 KB: split larger content into several files",
       "effects": "write",
       "inputSchema": {
         "properties": {
@@ -34351,7 +34351,7 @@
       "blocks": [],
       "cap": "chat.handoff",
       "deferred": false,
-      "description": "Hand work to another agent: opens that agent thread linked from this one, counted against the hop limit",
+      "description": "Open a linked thread for another agent, or for yourself by naming none. Hop limit applies",
       "effects": "write",
       "inputSchema": {
         "properties": {
@@ -34380,7 +34380,6 @@
         },
         "required": [
           "threadId",
-          "toAgentId",
           "note"
         ],
         "type": "object"
@@ -34561,7 +34560,7 @@
       "blocks": [],
       "cap": "chat.helper.note",
       "deferred": true,
-      "description": "Note between a helper and the agent that started it: a follow-up down, or progress, a result or a question up. Set needsPerson only when no one but the person can answer",
+      "description": "A note between a helper and its starter, either way, or `to` a helper beside it. needsPerson: only the person can answer",
       "effects": "write",
       "inputSchema": {
         "properties": {
@@ -34605,6 +34604,9 @@
               "thr_a1b2c3"
             ],
             "pattern": "^thr_[a-z0-9]+$",
+            "type": "string"
+          },
+          "to": {
             "type": "string"
           }
         },
@@ -50755,7 +50757,7 @@
       "blocks": [],
       "cap": "notifications.delegate.get",
       "deferred": false,
-      "description": "My standing approvals delegate chain (delegate, next delegate, role)",
+      "description": "Who approves when I cannot, and next after them",
       "effects": "read",
       "inputSchema": {
         "properties": {},
@@ -50770,7 +50772,7 @@
       "blocks": [],
       "cap": "notifications.delegate.set",
       "deferred": false,
-      "description": "Set my standing approvals delegate chain; a delegate never gains access",
+      "description": "Set who approves when I cannot; a delegate never gains access",
       "effects": "write",
       "inputSchema": {
         "properties": {
@@ -50903,7 +50905,7 @@
       "blocks": [],
       "cap": "notifications.kinds.list",
       "deferred": false,
-      "description": "The notification kinds with level and place, for the settings page",
+      "description": "Notification kinds with level and place",
       "effects": "read",
       "inputSchema": {
         "properties": {},
@@ -51131,6 +51133,11 @@
             "pattern": "^dev_[a-z0-9]+$",
             "type": "string"
           },
+          "key": {
+            "maxLength": 43,
+            "minLength": 43,
+            "type": "string"
+          },
           "platform": {
             "enum": [
               "ios",
@@ -51203,7 +51210,7 @@
       "blocks": [],
       "cap": "notifications.rules.set",
       "deferred": false,
-      "description": "Adjust my notification settings (nothing is required)",
+      "description": "Change my notification settings",
       "effects": "write",
       "inputSchema": {
         "properties": {
@@ -72046,10 +72053,13 @@
       "blocks": [],
       "cap": "tasks.snooze",
       "deferred": false,
-      "description": "Snooze an open task until a time; null clears the snooze",
+      "description": "Snooze or set aside a task; until null ends it",
       "effects": "write",
       "inputSchema": {
         "properties": {
+          "aside": {
+            "type": "boolean"
+          },
           "taskId": {
             "examples": [
               "tsk_a1b2c3"
@@ -72074,8 +72084,7 @@
           }
         },
         "required": [
-          "taskId",
-          "until"
+          "taskId"
         ],
         "type": "object"
       },
@@ -73972,6 +73981,113 @@
       "v": 1
     },
     {
+      "blocks": [
+        "terminal"
+      ],
+      "cap": "terminal.file.get",
+      "deferred": false,
+      "description": "Bring a file from the person's computer into Files, only if they asked",
+      "effects": "write",
+      "inputSchema": {
+        "properties": {
+          "agentId": {
+            "examples": [
+              "agt_a1b2c3"
+            ],
+            "pattern": "^agt_[a-z0-9]+$",
+            "type": "string"
+          },
+          "computer": {
+            "description": "Their computer's name, if several",
+            "maxLength": 80,
+            "type": "string"
+          },
+          "folderId": {
+            "examples": [
+              "fld_a1b2c3"
+            ],
+            "pattern": "^fld_[a-z0-9]+$",
+            "type": "string"
+          },
+          "idempotencyKey": {
+            "examples": [
+              "idem_1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "path": {
+            "description": "Path there; ~ is home",
+            "maxLength": 1000,
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "idempotencyKey"
+        ],
+        "type": "object"
+      },
+      "name": "terminal_file_get",
+      "planMode": "blocked",
+      "toolset": "terminal",
+      "v": 1
+    },
+    {
+      "blocks": [
+        "terminal"
+      ],
+      "cap": "terminal.file.put",
+      "deferred": false,
+      "description": "Put a Vyre file on the person's computer as a new file (never over one), only if they asked",
+      "effects": "write",
+      "inputSchema": {
+        "properties": {
+          "agentId": {
+            "examples": [
+              "agt_a1b2c3"
+            ],
+            "pattern": "^agt_[a-z0-9]+$",
+            "type": "string"
+          },
+          "computer": {
+            "description": "Their computer's name, if several",
+            "maxLength": 80,
+            "type": "string"
+          },
+          "fileId": {
+            "examples": [
+              "fil_a1b2c3"
+            ],
+            "pattern": "^fil_[a-z0-9]+$",
+            "type": "string"
+          },
+          "idempotencyKey": {
+            "examples": [
+              "idem_1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "path": {
+            "description": "Full path with file name; ~ is home",
+            "maxLength": 1000,
+            "type": "string"
+          }
+        },
+        "required": [
+          "fileId",
+          "path",
+          "idempotencyKey"
+        ],
+        "type": "object"
+      },
+      "name": "terminal_file_put",
+      "planMode": "blocked",
+      "toolset": "terminal",
+      "v": 1
+    },
+    {
       "blocks": [],
       "cap": "terminal.get",
       "deferred": false,
@@ -74695,10 +74811,15 @@
             "type": "string"
           },
           "background": {
-            "description": "Return at once; wait_for run.node_ended with the runId",
+            "description": "Return at once; wait_for run.node_ended",
             "type": "boolean"
           },
           "command": {
+            "type": "string"
+          },
+          "computer": {
+            "description": "Their computer's name, if several",
+            "maxLength": 80,
             "type": "string"
           },
           "cwd": {
@@ -74712,6 +74833,7 @@
             "type": "object"
           },
           "host": {
+            "description": "device: the person's computer, only if they asked. agent_computer: yours",
             "enum": [
               "agent_computer",
               "device"
@@ -74726,7 +74848,7 @@
             "type": "string"
           },
           "session": {
-            "description": "Tab name, made when there is none. Left out: your own tab",
+            "description": "Tab name; made if new. Left out: yours",
             "maxLength": 80,
             "type": "string"
           },

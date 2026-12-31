@@ -6,7 +6,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { MenuEntry } from "../../../../../../ui/src/Menu/index.tsx";
 import { useOptionalAutomationsData } from "./data.tsx";
 import { Choice, TextBox, Hint } from "./fields.tsx";
-import { fieldsOfTrigger, specOf, triggerText, triggerValue, writeTriggerField } from "./form-model.ts";
+import { fieldsFor, specOf, triggerText, triggerValue, writeTriggerField, optionWords } from "./form-model.ts";
 import type { TriggerField } from "./form-model.ts";
 import { addButtonOps, buttonFieldsOf, fieldKeysOf } from "./button-field.ts";
 import { Glyph } from "./icons.tsx";
@@ -552,7 +552,7 @@ export function TriggerForm({
     setProblem(null);
     onChange(out as DefTrigger);
   };
-  const fields = fieldsOfTrigger(trigger.key);
+  const fields = fieldsFor(trigger);
   const [name, ...rest] = fields;
   const render = (field: TriggerField): ReactElement => {
     const v = triggerValue(trigger, field);
@@ -572,7 +572,7 @@ export function TriggerForm({
         <View key={field.name} style={s.group}>
           <Choice
             label={label}
-            value={current || "Any"}
+            value={optionWords(field, current) || (field.required ? "Choose" : "Any")}
             testID={id}
             onOpen={(x, y) =>
               openMenu(
@@ -581,7 +581,7 @@ export function TriggerForm({
                     ? []
                     : [{ label: "Any", checked: current === "", onSelect: () => write(field, "") }]),
                   ...(field.options ?? []).map((o) => ({
-                    label: o,
+                    label: optionWords(field, o),
                     checked: current === o,
                     onSelect: () => write(field, o),
                   })),

@@ -79,7 +79,7 @@ test("a question an automation asked, written again after a stop, opens with its
   const phone = createLiveProvider(client, phoneMaps, createTestClock());
   const card = ((await computer.get("room.thread", { thread: threadId })) as ThreadView).messages.filter((m): m is Ask => m.k === "ask");
   t.diagnostic("CARD " + JSON.stringify(card));
-  assert.deepEqual(card.map((m) => [m.task, m.yes, m.no]), [[task, "Allow", "Deny"]]);
+  assert.deepEqual(card.map((m) => [m.task, m.yes, m.no]), [[task, "Allow", "Don't allow"]]);
   assert.equal(card[0]!.by, (again.task["assigned"] as { id: string }).id, "the person whose automation it is asks, and nobody else is named");
   const small = (await phone.get("phone.thread", { id: ":" + threadId })) as { messages: { k: string; ask?: Ask }[] };
   assert.deepEqual(small.messages.flatMap((m) => (m.k === "ask" ? [m.ask?.task] : [])), [task]);

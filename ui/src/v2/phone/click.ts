@@ -18,7 +18,7 @@ import type { MailUi } from './mail.ts';
 import type { SkillsUi } from './skills.ts';
 import { makeClickMore } from './click2.ts';
 import { makeChatMenuClick } from './chatmenu.ts';
-import { archiveProject, archiveRow, listKeys } from './archive.ts';
+import { askBack, archiveProject, archiveRow, listKeys } from './archive.ts';
 import { keepNames, nameOf } from './threads.ts';
 import { pressWay } from './ways.ts';
 import { openReportProblem } from "../../States/report-event.ts";
@@ -40,6 +40,8 @@ export interface Host {
   hit(to: { kind?: unknown; id?: unknown }): void;
   /** Under Home's greeting: their own words go to their Assistant. */
   hello(): void;
+  /** "Start something new": the question above Home's box is put away */
+  newTalk(): void;
   /** One page of older messages in the open chat. */
   earlier(): void;
   /** A new chat in a project: it opens, or the screen says why not. */
@@ -101,6 +103,16 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
       if (!b || !el.contains(b)) return;
       const id = b.dataset['id'] ?? '';
       switch (b.dataset['a']) {
+        case 'tag': {
+          // the list of who can be called is the box's own @ list
+          const box = el.querySelector<HTMLTextAreaElement>('textarea[data-in=draft]');
+          if (!box) break;
+          box.value = box.value && !/\s$/.test(box.value) ? `${box.value} @` : `${box.value}@`;
+          box.focus();
+          box.setSelectionRange(box.value.length, box.value.length);
+          box.dispatchEvent(new Event('input', { bubbles: true }));
+          break;
+        }
         case 'earlier':
           h.earlier();
           break;
@@ -175,6 +187,9 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
           writeInBox(el, u, startInBox(way, u.draft), render);
           break;
         }
+        case 'hq-new':
+          h.newTalk();
+          break;
         case 'msgfile':
         case 'file-line':
           h.ctx().onOpen({ kind: 'file', id: b.dataset['id'] ?? '' });
@@ -467,6 +482,20 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
           });
           break;
         }
+        case 'askaside':
+          if (u.ask.hold) break;
+          u.ask.sent = id;
+          answer(h.ctx().data.act('phone.askAside', { ask: id }), () => {
+            u.ask.done = 'Set aside. It waits on Home.';
+          });
+          break;
+        case 'askback':
+          void askBack(h, id);
+          break;
+        case 'asidelist':
+          u.open['aside'] = !u.open['aside'];
+          render();
+          break;
         case 'asksee': {
           const chat = D.asks?.asks.find((x) => x.id === id)?.see;
           if (chat) h.ctx().onOpen({ kind: 'chat', id: chat });

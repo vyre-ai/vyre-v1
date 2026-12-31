@@ -1,4 +1,6 @@
 // The Forum as markup, ported from the approved prototype (next-biz, "forum"). Pure functions: every value from data goes through esc().
+import { shutButton } from "../layers.ts";
+import { ago } from "../ago.ts";
 import { esc } from "../esc.ts";
 import { choicesHtml } from "./choices.ts";
 import { modelName } from "../../../../lib/model-names.ts";
@@ -60,15 +62,6 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 
 export const nameOf = (w: Who, id: string): string => w.names.get(id)?.name ?? "Someone who left";
 
-export function ago(at: number, now: number): string {
-  const min = Math.floor((now - at) / 60000);
-  if (min < 1) return "now";
-  if (min < 60) return `${min} min`;
-  if (min < 24 * 60) return `${Math.floor(min / 60)} h`;
-  if (min < 7 * 24 * 60) return `${Math.floor(min / (24 * 60))} d`;
-  const d = new Date(at);
-  return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
-}
 
 const replies = (n: number): string => `${n} ${n === 1 ? "reply" : "replies"}`;
 
@@ -104,7 +97,7 @@ function card(v: View, p: Post): string {
   const where = p.place === "project" || p.place === "topic" ? ` in ${placeWord(w, p)}` : "";
   const d = new Date(p.createdAt);
   const when = `${d.getDate()} ${MONTHS[d.getMonth()]}, ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-  return `<div class="f-card" role="dialog" aria-label="Who wrote this"><p>${esc(nameOf(w, p.by.id))} wrote this${p.model ? ` with ${esc(p.model)}` : ""}${esc(where)}.</p><p class="f-when">${esc(when)}, stamped by Vyre</p><a data-a="link" data-k="${esc(p.postId)}" href="/v2/w/forum/at/${esc(encodeURIComponent(p.postId))}">Link to this post</a></div>`;
+  return `<div class="f-card" role="dialog" aria-label="Who wrote this" data-closes>${shutButton(`data-a="stamp" data-k="${esc(p.postId)}"`)}<p>${esc(nameOf(w, p.by.id))} wrote this${p.model ? ` with ${esc(p.model)}` : ""}${esc(where)}.</p><p class="f-when">${esc(when)}, stamped by Vyre</p><a data-a="link" data-k="${esc(p.postId)}" href="/v2/w/forum/at/${esc(encodeURIComponent(p.postId))}">Link to this post</a></div>`;
 }
 
 /** Who nodded at it without writing: got it, thanks, funny. Words beside the heart, never a count. */
@@ -160,7 +153,7 @@ export function one(v: View, p: Post, o: One = {}): string {
     : v.open.has(p.postId)
       ? `<p class="f-more">${words(w, p.more)}</p>`
       : `<button class="f-lk" data-a="long" data-k="${esc(p.postId)}">Read more</button>`;
-  return `<div class="f-rw${o.line ? " ln" : ""}${o.big ? " big" : ""}" data-key="p:${esc(p.postId)}" ${link}><div class="f-fc">${avatar(w, p, o.root || o.big ? 44 : 34)}</div><div class="f-bd"><div class="f-nm"><b>${name}</b>${where}${p.mark ? `<span class="f-where">${p.mark === "idea" ? "Idea" : "For fun"}</span>` : ""}<button class="f-tm" data-a="stamp" data-k="${esc(p.postId)}" aria-expanded="${v.stamp === p.postId}" title="Who wrote this">${esc(ago(p.createdAt, w.now))}</button></div>${v.stamp === p.postId ? card(v, p) : ""}<p class="f-tx">${words(w, p.body)}</p>${long}${choicesHtml(v, p)}${skill(p)}${filesHtml(p.postId, p.files)}${showTo(v, p, o)}${actions(v, p, o.answers ?? 0)}</div></div>`;
+  return `<div class="f-rw${o.line ? " ln" : ""}${o.big ? " big" : ""}" data-key="p:${esc(p.postId)}" ${link}><div class="f-fc">${avatar(w, p, o.root || o.big ? 44 : 34)}</div><div class="f-bd"><div class="f-nm"><b>${name}</b>${where}${p.mark ? `<span class="f-where">${p.mark === "idea" ? "Idea" : "For fun"}</span>` : ""}<button class="f-tm" data-a="stamp" data-k="${esc(p.postId)}" aria-expanded="${v.stamp === p.postId}" title="Who wrote this">${esc(ago(p.createdAt, w.now, { short: true }))}</button></div>${v.stamp === p.postId ? card(v, p) : ""}<p class="f-tx">${words(w, p.body)}</p>${long}${choicesHtml(v, p)}${skill(p)}${filesHtml(p.postId, p.files)}${showTo(v, p, o)}${actions(v, p, o.answers ?? 0)}</div></div>`;
 }
 
 function listed(v: View, p: Listed): string {

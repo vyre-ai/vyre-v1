@@ -6,6 +6,7 @@ import { parseArgs } from "./args.ts";
 import { chatInTerminal, isChatCommand } from "./chat.ts";
 import { callCap, NotRunning, notRunningHint, resolveTarget, showError } from "./client.ts";
 import { connectorBooleans, connectorCommand } from "./connector.ts";
+import { loginCommand, logoutCommand } from "./login.ts";
 import { EXIT, errLine, line, processIo } from "./io.ts";
 import type { CliIo } from "./io.ts";
 import { runEnv } from "./runenv.ts";
@@ -17,6 +18,8 @@ export type { CliIo } from "./io.ts";
 
 const HAND: { name: string; summary: string }[] = [
   { name: "chat [number]", summary: "read and write your chats from the terminal" },
+  { name: "login <address>", summary: "sign this computer in to your server, with a code made in the app" },
+  { name: "logout", summary: "sign this computer out" },
   { name: "server", summary: "start, stop, restart, status or logs of the daemon on this machine" },
   { name: "doctor", summary: "check this server; works with the server down (--offline forces the local check)" },
   { name: "run --env <folder> -- <cmd>", summary: "run a command with a Vault folder in its environment only" },
@@ -61,6 +64,8 @@ export async function main(
     return head === undefined && !pre.flags.has("help") ? EXIT.USAGE : EXIT.OK;
   }
   if (isChatCommand(pre.positional)) return chatInTerminal(io, pre);
+  if (head === "login") return loginCommand(io, parseArgs(args, new Set(["json"])));
+  if (head === "logout") return logoutCommand(io, parseArgs(args, new Set(["json"])));
   if (head === "server") return serverCommand(io, args.slice(args.indexOf("server") + 1));
   if (head === "doctor")
     return doctorCommand(io, parseArgs(args.slice(args.indexOf("doctor") + 1), new Set(["json", "offline", "quick"])), {

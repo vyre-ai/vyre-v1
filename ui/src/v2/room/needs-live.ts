@@ -1,6 +1,7 @@
 // A missing key as the Vault has it, and the calls that answer it. Which folder an agent can use is the access module's own answer, never a list of names.
 import type { CapMap } from "../../../../generated/types.ts";
 import type { LiveCall, LiveMap, LiveMaps } from "../provider/types.ts";
+import { askTask } from "./ask-task.ts";
 import type { KeyNeed } from "./queries.ts";
 
 const obj = (x: unknown): Record<string, unknown> => (x && typeof x === "object" ? (x as Record<string, unknown>) : {});
@@ -23,6 +24,7 @@ export const needKey: LiveMap = {
     const r = (raw as CapMap["vault.requests.get"]["out"]).request;
     const need: KeyNeed = { name: r.name, reason: r.reason ?? "", by: r.requester.id, fields: r.fields, state: r.state, own: r.askedYou === true, mine: false };
     if (r.state !== "waiting" || !call) return need;
+    Object.assign(need, await askTask(call, r.id));
     const { requests } = (await call("vault.requests.list", { mine: false, state: "waiting" })) as CapMap["vault.requests.list"]["out"];
     if (!requests.some((x) => x.id === r.id)) return need;
     // folders that cannot be read are not "none": only the person asked goes on without one, since their own Vault can keep the key

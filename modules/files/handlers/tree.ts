@@ -1281,7 +1281,7 @@ async function filesList(
   if (o["deep"] !== undefined && typeof o["deep"] !== "boolean")
     fail(ctx, "validation.bad_input", "The input is not valid.", { field: "deep" });
   if (deep && (folderId !== undefined || section === "personal" || section === "shared"))
-    fail(ctx, "validation.bad_input", "deep looks through everything: give no folder, and no section (or section space for the company's files only).", {
+    fail(ctx, "validation.bad_input", "deep looks through every folder, so it takes no folderId, and no section personal or shared. Call files_list with deep true and no folderId, or leave deep out.", {
       field: "deep",
     });
   const changed = o["changed"] === true;

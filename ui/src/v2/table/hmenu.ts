@@ -43,6 +43,7 @@ export function createMenu(h: Host, sortTo: (key: string, dir: 1 | -1) => void):
     const anchor = h.frame().head.querySelector<HTMLElement>(`.tb-hm[data-c="${ci}"]`);
     const box = el("div", "tb-menu");
     box.setAttribute("role", "menu");
+    box.setAttribute("data-closes", `.tb-hm.on[data-c="${ci}"]`);
     box.setAttribute("aria-label", `${c.title} column`);
     for (const it of itemsOf(c, ci)) {
       const b = el("button", "tb-mi", it.label);

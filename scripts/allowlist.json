@@ -305,6 +305,11 @@
       "dev": true
     },
     {
+      "name": "postcss",
+      "reason": "build step: writes the continuous corner into the stylesheets (ui/src/v2/corner.ts); Expo already brings it; MIT",
+      "dev": true
+    },
+    {
       "name": "@tiptap/*",
       "reason": "rich editor (core, pm, starter-kit, collaboration, collaboration-cursor)",
       "dev": false

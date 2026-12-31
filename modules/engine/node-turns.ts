@@ -33,6 +33,8 @@ export interface DeviceLink {
   person: string;
   name?: string;
   engines: string[];
+  /** The person's home folder there; present when the computer takes commands. */
+  home?: string;
 }
 
 /** The node id of a person's own computer (host/src/routes/compute-stream.ts deviceNode). */

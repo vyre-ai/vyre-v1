@@ -1,5 +1,6 @@
 // The Vault: one page of keys and sign-ins. It shows names, hosts, rules, limits and last use, and never a value.
 // What a person pastes (through the one composer, say) is held in this closure only until the action that stores it returns, and is never written into the page.
+import { shape } from "../shape.ts";
 import { whoName } from "../../../../lib/who.ts";
 import { mayShareKey, whoUnsaid, NOT_SHARED, type KeyWho } from "../key-who.ts";
 import type { Card, Done, Group, Holder, Page, SiteRule, VItem, Ask } from "./queries.ts";
@@ -24,6 +25,9 @@ const FAKE = {
   gemini: () => "AIza" + "SyA-example-gemini-key-" + "e".repeat(10),
 };
 
+/** The presses that create or write something. */
+const SAVES = new Set(["addenv", "addkey", "savelogin", "changesave", "rename", "fieldadd", "fieldyes", "askgive", "exportgo", "exportget"]);
+
 export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
   let ctx = first;
   let raw = "";
@@ -32,7 +36,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
   let sig = "";
   let scrollTo: string | null = null;
   let unwatch: () => void = () => {};
-  const v: View = { page: { groups: [], items: [], card: null, holders: [] } as Page, cls: null, open: {}, menu: null, mode: "use", filter: null, forId: null, added: null, may: NOT_SHARED, who: null, saved: false, envDone: false, gen: false, picked: {}, ask: null, edit: {}, can: { pick: false, copy: false }, renewed: false, siteNote: {}, provHint: false, hostOk: false, msg: null, secrets: {}, asks: { list: [], msg: {}, done: "" }, past: {}, now: 0, gone: null };
+  const v: View = { page: { groups: [], items: [], card: null, holders: [] } as Page, cls: null, open: {}, menu: null, mode: "use", filter: null, forId: null, added: null, may: NOT_SHARED, who: null, saved: false, envDone: false, gen: false, picked: {}, ask: null, edit: {}, can: { pick: false, copy: false }, renewed: false, siteNote: {}, provHint: false, hostOk: false, msg: null, unsaved: false, secrets: {}, asks: { list: [], msg: {}, done: "" }, past: {}, now: 0, gone: null, leftovers: [], wiping: false };
   let ready = false;
 
   const hidden = secretsOf({ ctx: () => ctx, secrets: v.secrets, redraw: () => draw() });
@@ -48,7 +52,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     const sc = el.scrollTop;
     v.now = ctx.now();
     v.can = { pick: !!ctx.pickFile, copy: !!ctx.copy };
-    el.innerHTML = ready ? render(v) + PHONE_BOX : ""; // standard-ok: render() puts every value through esc(), PHONE_BOX is fixed markup
+    el.innerHTML = ready ? render(v) + PHONE_BOX : shape("rows", 5); // standard-ok: render() puts every value through esc(), PHONE_BOX is fixed markup
     el.scrollTop = sc;
     const boxes = (el as unknown as { querySelectorAll?: (s: string) => Iterable<{ value: string; dataset: Record<string, string> }> }).querySelectorAll?.("input[data-af]") ?? [];
     for (const b of boxes) b.value = wanted.draft(b.dataset["ask"]!, b.dataset["af"]!); // typed words are never put into the markup
@@ -76,6 +80,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     const [it0, pr0, due0, pe0, ag0, ot0, gr0, card0, fo0] = await Promise.all([g("vault.items"), g("vault.providers"), g("vault.health"), g("vault.people", { kind: "person" }), g("vault.people", { kind: "agent" }), g("vault.others"), g("vault.groups"), g("vault.card"), g("vault.folder")]);
     // a server that cannot say who is asking shows no requests, and the rest of the page still loads
     v.asks.list = ((await g("vault.asks").catch(() => null)) as Ask[] | null) ?? [];
+    v.leftovers = ((await g("vault.leftovers").catch(() => null)) as View["leftovers"] | null) ?? [];
     v.may = await mayShareKey(ctx.data, "vault.may-share");
     const provs = (pr0 as VItem[] | null) ?? [], pids = new Set(provs.map((x) => x.id));
     const items = [...((it0 as VItem[] | null) ?? []).filter((x) => !pids.has(x.id)), ...provs];
@@ -103,7 +108,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
   /** Saved names hold no part of what was pasted, so the second of a kind is numbered. */
   const free = (base: string) => { const taken = new Set(v.page.items.map((i) => i.name)); let s = base; for (let n = 2; taken.has(s); n++) s = `${base} ${n}`; return s; };
   let demo = false;
-  const setText = (t: string, fromToken = false) => { demo = fromToken; v.who = null; v.hostOk = false; raw = t; v.cls = classify(t); v.added = null; v.saved = false; v.envDone = false; v.msg = null; };
+  const setText = (t: string, fromToken = false) => { demo = fromToken; v.who = null; v.hostOk = false; raw = t; v.cls = classify(t); v.added = null; v.saved = false; v.envDone = false; v.msg = null; v.unsaved = false; };
   const wipe = () => { raw = ""; demo = false; };
   const fromBox = () => { if (!boxed.trim()) return; setText(boxed.trim()); boxed = ""; el.scrollTop = 0; };
   const sample = () => { v.msg = "This is a sample. Paste your own to save it."; };
@@ -139,12 +144,27 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
   /** Every open item gets its own answer of what may be done with it; a closed one forgets what it showed */
   const openRows = () => Promise.all(v.page.items.filter((x) => v.open[x.id] && !x.account && !v.secrets[x.id]).map((x) => hidden.open(x.id)));
 
+  /** One save at a time: a second press while the server is answering does nothing. */
+  let saving = false;
   async function press(a: string, id: string | undefined, d: Record<string, string | undefined>): Promise<void> {
+    if (!SAVES.has(a)) return pressed(a, id, d);
+    if (saving) return;
+    saving = true;
+    try { await pressed(a, id, d); } finally { saving = false; }
+  }
+
+  async function pressed(a: string, id: string | undefined, d: Record<string, string | undefined>): Promise<void> {
     const item = id ? v.page.items.find((x) => x.id === id) : undefined;
     if (id && ((await wanted.press(a, id)) || (await hidden.press(a, id, d["k"] ?? "")) || (await editor.press(a, id, d["k"] ?? "")))) return;
     if (await exporter.press(a, id, d["k"] ?? "")) return;
     switch (a) {
       case "phonebox": fromBox(); return;
+      case "leftask": v.wiping = true; return;
+      case "leftno": v.wiping = false; return;
+      case "leftyes": {
+        if (!v.wiping) return;
+        v.wiping = false; await act("vault.leftovers.wipe", { ids: v.leftovers.map((k) => k.itemId) }); return;
+      }
       case "history": if (item && v.secrets[item.id]?.may.change) v.past[item.id] = await readHistory(ctx, item.id); return;
       case "delyes": {
         if (!item || !v.secrets[item.id]?.may.delete) return;
@@ -158,7 +178,8 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
       case "ai": case "aiopen": ctx.onOpen({ kind: "settings", id: "ai" }); return;
       case "learned": ctx.onOpen({ kind: "learn", id: id! }); return;
       case "learn": ctx.onOpen({ kind: "learn", id: "new", view: d["w"]! }); return;
-      case "clear": wipe(); discard(); v.cls = null; v.added = null; v.saved = false; v.msg = null; v.gen = false; return;
+      case "reload": await begin(); return;
+      case "clear": wipe(); discard(); v.cls = null; v.added = null; v.saved = false; v.msg = null; v.unsaved = false; v.gen = false; return;
       case "renew": { const r = await act("vault.renew", { id: id || v.page.items.find((x) => x.warn)?.id }); if (r.ok) { v.renewed = true; ctx.onAction({ type: "renew", id }); } return; }
       case "addmenu": v.menu = v.menu === id ? null : id!; return;
       case "add": case "rm": {
@@ -196,8 +217,11 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
       case "addenv": {
         if (demo) { sample(); return; }
         const n = v.cls && v.cls.t === "env" ? v.cls.items.length : 0;
-        const val = raw; wipe(); const r = await act("vault.add.env", { value: val, folderId: await mine(), name: free("Imported .env") });
-        if (r.ok) { v.envDone = true; ctx.onAction({ type: "imported", count: r.added ?? n }); } return;
+        const val = raw; v.msg = null; v.unsaved = true; // the value stays until the server has it
+        const r = await act("vault.add.env", { value: val, folderId: await mine(), name: free("Imported .env") });
+        if (!r.ok) return;
+        if (raw === val) { wipe(); v.envDone = true; }
+        ctx.onAction({ type: "imported", count: r.added ?? n }); return;
       }
       case "allowhost": v.hostOk = !v.hostOk; return;
       case "pick": v.picked[d["k"]!] = !v.picked[d["k"]!]; return;
@@ -207,16 +231,23 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
         const w = d["w"]!, local = w === "local";
         if (!local && whoUnsaid(v.may, v.who)) return;
         const to = !local && v.may.ask && v.who === "everyone" ? "vault.add.ai-everyone" : "vault.add.ai";
-        const val = raw; wipe(); v.who = null; const r = await act(to, { provider: w, ...(local ? { address: d["addr"] } : { value: val }) });
-        if (r.ok) { v.added = w; ctx.onAction({ type: "added", id: r.id }); } return;
+        const val = raw; v.msg = null; v.unsaved = true;
+        const r = await act(to, { provider: w, ...(local ? { address: d["addr"] } : { value: val }) });
+        if (!r.ok) return;
+        if (raw === val) { wipe(); v.who = null; v.added = w; }
+        ctx.onAction({ type: "added", id: r.id }); return;
       }
       case "savelogin": {
         if (demo) { sample(); return; }
         const agents = Object.keys(v.picked).filter((k) => v.picked[k]), site = d["h"]!;
-        const val = raw; wipe(); const r = await act("vault.add.login", { site, agents, folderId: await mine(), name: free("Pasted login"), value: val, generated: v.gen, ...(v.hostOk && v.cls?.t === "login" && v.cls.suggest ? { host: v.cls.suggest } : {}) });
+        const val = raw; v.msg = null; v.unsaved = true;
+        const r = await act("vault.add.login", { site, agents, folderId: await mine(), name: free("Pasted login"), value: val, generated: v.gen, ...(v.hostOk && v.cls?.t === "login" && v.cls.suggest ? { host: v.cls.suggest } : {}) });
         if (!r.ok) return;
+        const same = raw === val;
+        if (same) wipe();
         for (const holder of agents) await act("vault.grant", { id: r.id, kind: "agent", holder });
-        v.saved = true; ctx.onAction({ type: "login", site, who: agents }); return;
+        if (same) v.saved = true;
+        ctx.onAction({ type: "login", site, who: agents }); return;
       }
     }
   }
@@ -239,7 +270,8 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
   el.addEventListener("keydown", key as EventListener);
   el.addEventListener("input", typed as EventListener);
 
-  load().then(async () => { init(); await openRows(); draw(); unwatch = ctx.data.watch("vault.items", {}, () => { load().then(draw, () => undefined); }); }, () => { ready = true; v.msg = "This did not load. Try again."; draw(); });
+  const begin = (): Promise<void> => load().then(async () => { v.failed = false; init(); await openRows(); draw(); unwatch = ctx.data.watch("vault.items", {}, () => { load().then(draw, () => undefined); }); }, () => { ready = true; v.failed = true; draw(); });
+  void begin();
 
   return {
     update(next) { ctx = { ...ctx, ...next }; init(); draw(); if (ready) run(openRows()); },

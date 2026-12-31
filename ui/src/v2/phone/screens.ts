@@ -97,6 +97,7 @@ export interface Data {
   /** The agents somebody made. */
   made?: Home['made'];
   gone?: Home['gone'];
+  aside?: Home['aside'];
   hello?: Home['hello'];
   /** The signed-in person's name and their space's, "" until read. */
   me: string;
@@ -104,6 +105,8 @@ export interface Data {
   home: Home | null;
   fileLine: FileLine | null;
   ideas: string;
+  /** the strip above Home's box, ready drawn */
+  asked: string;
   /** Each part of Home draws when its own answer has come back. */
   away: Away | null;
   catchup: CatchUp | null;
@@ -135,7 +138,7 @@ export interface Data {
   spent: Spent | null;
   board: Board3 | null;
 }
-export const emptyData = (): Data => ({ me: '', space: '', home: null, fileLine: null, ideas: '', away: null, catchup: null, undone: new Set(), threads: null, thread: null, people: { me: '', names: {} }, asks: null, lock: null, account: null, settings: null, mail: null, find: null, chats: { rows: [], people: {} }, running: null, knows: null, huddle: null, ring: null, usage: null, door: null, project: null, plan: null, spent: null, board: null, unread: null });
+export const emptyData = (): Data => ({ me: '', space: '', home: null, fileLine: null, ideas: '', asked: '', away: null, catchup: null, undone: new Set(), threads: null, thread: null, people: { me: '', names: {} }, asks: null, lock: null, account: null, settings: null, mail: null, find: null, chats: { rows: [], people: {} }, running: null, knows: null, huddle: null, ring: null, usage: null, door: null, project: null, plan: null, spent: null, board: null, unread: null });
 
 /** What the person has open, per screen. */
 export interface Ui {
@@ -187,7 +190,7 @@ const askLine = (r: ThreadRow): string => (r.urgent ? 'Urgent ' : '') + (r.q || 
 
 export function bodyOf(v: string, D: Data, u: Ui, clock: () => number = () => 0): string {
   const gone = !!D.away?.away;
-  const home = D.home ? viewHome(withAsks({ ...D.home, space: D.home.space || D.space, ...(gone ? { awaySince: D.away?.since ?? '' } : {}), ...(gone && D.catchup ? { catchup: { ...D.catchup, done: D.catchup.done.map((d) => ({ ...d, undone: d.undone || D.undone.has(d.id) })) } } : {}), ...(D.made?.length ? { made: D.made } : {}), ...(D.gone?.length ? { gone: D.gone, goneOpen: !!u.open?.[listKeys('home').arch] } : {}), ...(u.swiped ? { swiped: u.swiped } : {}), ...(D.hello ? { hello: D.hello } : {}), ...(D.license ? { license: D.license } : {}), ...(D.fileLine ? { file: D.fileLine } : {}), ...(D.ideas ? { ideas: D.ideas } : {}), ...(D.unread !== null ? { messages: D.unread, chats: true as const } : {}) }, withStarts(D.asks, D.starts)), u.draft, D.me ? `<span class="vf" data-size="34" style="--s:34px">${esc(initials(D.me))}</span>` : person('jordan', 34), u.meOpen, u.navOpen, clock) + viewChatMenu(u.menu, 'home') : '';
+  const home = D.home ? viewHome(withAsks({ ...D.home, space: D.home.space || D.space, ...(gone ? { awaySince: D.away?.since ?? '' } : {}), ...(gone && D.catchup ? { catchup: { ...D.catchup, done: D.catchup.done.map((d) => ({ ...d, undone: d.undone || D.undone.has(d.id) })) } } : {}), ...(D.made?.length ? { made: D.made } : {}), ...(D.aside?.length ? { aside: D.aside, asideOpen: !!u.open?.['aside'] } : {}), ...(D.gone?.length ? { gone: D.gone, goneOpen: !!u.open?.[listKeys('home').arch] } : {}), ...(u.swiped ? { swiped: u.swiped } : {}), ...(D.hello ? { hello: D.hello } : {}), ...(D.license ? { license: D.license } : {}), ...(D.fileLine ? { file: D.fileLine } : {}), ...(D.ideas ? { ideas: D.ideas } : {}), ...(D.asked ? { asked: D.asked } : {}), ...(D.unread !== null ? { messages: D.unread, chats: true as const } : {}) }, withStarts(D.asks, D.starts)), u.draft, D.me ? `<span class="vf" data-size="34" style="--s:34px">${esc(initials(D.me))}</span>` : person('jordan', 34), u.meOpen, u.navOpen, clock) + viewChatMenu(u.menu, 'home') : '';
   if (v === 'spent') return D.spent ? viewSpent(D.spent) : '';
   if (v === 'talk') return viewTalk(u.note);
   if (v === 'project') return D.project && D.plan && D.board ? viewProject(D.project, D.plan, D.board, u.project) : '';
@@ -615,6 +618,10 @@ export async function loadScreen(v: string, env: Env): Promise<void> {
       D.gone = x as Data['gone'];
       env.render();
     });
+    watch('phone.aside', {}, (x) => {
+      D.aside = x as Data['aside'];
+      env.render();
+    });
     watch('phone.made', {}, (x) => {
       D.made = madeOf(x);
       env.render();
@@ -650,7 +657,8 @@ async function loadHome(ctx: SurfaceCtx, away: { away: boolean }, D: Data, env: 
   D.asks = asks as Asks;
   D.starts = await readStarts(ctx.data, D.home);
   env.render();
-  const [a, c, l, m, n, hi, g] = await Promise.allSettled([ctx.data.get('phone.away', away), ctx.data.get('phone.catchup', {}), ctx.data.get('phone.license', {}), ctx.data.get('phone.made', {}), ctx.data.get('phone.unread', {}), ctx.data.get('phone.hello', {}), ctx.data.get('phone.gone', {})]);
+  const [a, c, l, m, n, hi, g, as] = await Promise.allSettled([ctx.data.get('phone.away', away), ctx.data.get('phone.catchup', {}), ctx.data.get('phone.license', {}), ctx.data.get('phone.made', {}), ctx.data.get('phone.unread', {}), ctx.data.get('phone.hello', {}), ctx.data.get('phone.gone', {}), ctx.data.get('phone.aside', {})]);
+  if (as.status === 'fulfilled') D.aside = as.value as Data['aside'];
   if (g.status === 'fulfilled') D.gone = g.value as Data['gone'];
   if (hi.status === 'fulfilled') D.hello = (hi.value as Home['hello'] | null) ?? undefined;
   if (n.status === 'fulfilled') D.unread = countOf(n.value);

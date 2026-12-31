@@ -431,7 +431,7 @@ export default defineManifest({
       out: {
         item: itemMeta,
         hint: t.opt(t.str()),
-        uses: t.opt(t.arr(t.obj({ id: t.str(), name: t.str(), kind: t.enm("site", "automation") }))),
+        uses: t.opt(t.arr(t.obj({ id: t.str(), name: t.str(), kind: t.enm("site", "automation", "project") }))),
         fields: t.arr(t.obj({ key: fieldKey, secret: t.bool(), hasValue: t.bool() })),
         may: t.opt(t.obj({ reveal: t.bool(), change: t.bool(), delete: t.bool() })),
       },
@@ -941,6 +941,23 @@ export default defineManifest({
       out: { folders: t.arr(folderRow) },
       tool: "vault",
       label: "filter",
+    }),
+    read("vault.leftover_keys.list", "Keys of the caller's own removed AI accounts that are still stored and that nothing uses. A person only, never a value", {
+      ...V,
+      agent: false,
+      in: {},
+      out: { keys: t.arr(t.obj({ itemId: id.vaultItem, name: t.str(), removedAt: t.int({ minimum: 0 }) })) },
+      offline: "online",
+    }),
+    write("vault.leftover_keys.wipe", "Erase the stored keys of removed AI accounts that the person was shown and pressed for. Refused whole if any of them is in use. Never an agent", {
+      ...V,
+      agent: false,
+      in: { itemIds: t.arr(id.vaultItem) },
+      out: { wiped: t.int({ minimum: 0 }) },
+      gate: { act: "delete", when: "actor.kind != 'person'" },
+      audit: "always",
+      offline: "online",
+      errors: ["validation.precondition_failed"],
     }),
     write("vault.folders.create", "Make a vault folder (Mine, or Shared when the person may create shared items)", {
       ...V,

@@ -2,6 +2,7 @@
 // follows in two ways. Its own copy of each moved message (engine_messages) is made again from the chat, in the parent's thread and sequence, so the parent's turns read them where they now are. And
 // what it kept for the old thread is dropped: a session is a cache and the thread's own log is the memory, so nothing of the old thread is resumed (the registry in erase.ts says what that is).
 import { eraseConversation, notifyThreadReload } from "../cli-sessions.ts";
+import { ensure } from "../projections.ts";
 import type { EngineCtx } from "../projections.ts";
 
 type Call = (cap: string, input: unknown, as?: string) => Promise<unknown>;
@@ -16,6 +17,7 @@ export async function followFold(
   if (typeof old !== "string" || !Array.isArray(event.payload.fields) || !event.payload.fields.includes("foldedInto")) return [];
   let rows: Row[] = [];
   try {
+    ensure(ctx.db);
     rows = ctx.db.all("SELECT id, author_id FROM engine_messages WHERE thread_id = ? ORDER BY thread_seq", old) as Row[];
   } catch {
     rows = []; // the engine never copied this chat
@@ -38,7 +40,7 @@ export async function followFold(
         const m = got?.message;
         if (!m || typeof m.threadSeq !== "number") continue;
         ctx.db.run(
-          "UPDATE engine_messages SET thread_id = ?, thread_seq = ?, body = COALESCE(?, body) WHERE id = ?",
+          "UPDATE engine_messages SET thread_id = ?, thread_seq = ?, talk_seq = NULL, body = COALESCE(?, body) WHERE id = ?",
           typeof m.threadId === "string" ? m.threadId : into,
           m.threadSeq,
           typeof m.body === "string" ? m.body : null,

@@ -44,6 +44,9 @@ test("a long text folds with the count of what is folded, a short one does not",
   assert.equal(f.head.length + f.hidden, long.length);
   assert.ok(!f.head.includes(END) && f.hidden > 1000);
   assert.ok(fold("a\n".repeat(20)).hidden > 0);
+  // a little past the fold is shown whole: no press that opens 57 characters
+  for (const nearly of ["x".repeat(457), "a\n".repeat(10) + "a"]) assert.deepEqual(fold(nearly), { head: nearly, hidden: 0 });
+  assert.equal(fold("x".repeat(601)).hidden, 201);
   assert.equal(readable({ to: [{ name: "Noah", address: "n@x.io" }] }), "to: name: Noah\naddress: n@x.io");
 });
 

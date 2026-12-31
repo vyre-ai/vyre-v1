@@ -1,6 +1,8 @@
 // chat module entry (lane L2). The host loads the generated stubs while host/modules.json says `status: 'stub'` and this file once it says `live` (ruling 25).
 import { cosChat, cosSay } from "./handlers/agent-dm.ts";
 import { dropOthersPicks, setModelHistory } from "./handlers/others-picks.ts";
+import { setSpaceHiding } from "./handlers/hiding.ts";
+import { pressedBy } from "./call-key.ts";
 import { nameMains, renameMains } from "./handlers/agent-main.ts";
 import { freshStartChat, freshStartChatsLeft, freshStartClearChats } from "./handlers/fresh-start.ts";
 import { chatHeld } from "./handlers/holds.ts";
@@ -56,7 +58,7 @@ export function letsIn(ctx: ChatCtx, threadId: string, madeAt: () => number | nu
 export const handlers: Record<string, Handler> = table as unknown as Record<string, Handler>;
 
 /** What the host hands this module at boot. */
-export const hostSeams = { setModelHistory };
+export const hostSeams = { setModelHistory, setSpaceHiding };
 
 /** The first channel of older Spaces is put away when nobody wrote in it. */
 export const periodic = {
@@ -223,6 +225,8 @@ export const hostCalls = {
   "chat.unseat_erased": (ctx: ChatCtx, i: Parameters<typeof unseatErased>[1]) => unseatErased(ctx, i),
   /** Was this erased channel open to everybody? See handlers/purge.ts. */
   "chat.was_open": (ctx: ChatCtx, i: { channelId: string }) => wasOpen(ctx, i),
+  /** Did the asking person press a button to say this? See call-key.ts. */
+  "chat.pressed": (ctx: ChatCtx, i: { messageId: string }) => pressedBy(ctx, i),
   /** Is this chat or channel on legal hold? See handlers/holds.ts. */
   "chat.held": (ctx: ChatCtx, i: Parameters<typeof chatHeld>[1]) => chatHeld(ctx, i),
   "chat.owned_by": ownedBy,

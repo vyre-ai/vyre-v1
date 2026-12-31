@@ -8,6 +8,7 @@ import type { AddressInfo } from "node:net";
 import type { Duplex } from "node:stream";
 import { base32 } from "../seams/relay.ts";
 import { acceptPeer } from "../ws.ts";
+import { guardRequest, guardUpgrade } from "../daemon/safe-request.ts";
 import { openPeerChannel } from "./link.ts";
 import type { PeerChannel, PeerTarget } from "./link.ts";
 
@@ -123,7 +124,8 @@ export async function serveRelaySpace(
     return h;
   };
 
-  const server = http.createServer((req, res) => {
+  const failed = (where: string, e: unknown): void => o.log?.(`relay proxy ${where}: ${String((e as Error)?.message ?? e).slice(0, 120)}`);
+  const server = http.createServer(guardRequest((req, res) => {
     const ctl = new AbortController();
     res.on("close", () => {
       if (!res.writableEnded) ctl.abort();
@@ -177,8 +179,8 @@ export async function serveRelaySpace(
         }
       })();
     });
-  });
-  server.on("upgrade", (req: http.IncomingMessage, sock: Duplex, head: Buffer) => {
+  }, failed));
+  server.on("upgrade", guardUpgrade((req: http.IncomingMessage, sock: Duplex, head: Buffer) => {
     const peer = acceptPeer(req, sock, head, 1 << 20);
     if (!peer) return;
     const kept: Array<{ data: Buffer; binary: boolean }> = [];
@@ -211,7 +213,7 @@ export async function serveRelaySpace(
       },
       () => peer.close(),
     );
-  });
+  }, failed));
   const host = o.host ?? proxyHost();
   await new Promise<void>((r) => server.listen(0, host, r));
   const port = (server.address() as AddressInfo).port;

@@ -14,6 +14,7 @@ import { pastOwnChat, pastOwnProject } from "../../../lib/own-project.ts";
 import { findTask, personOn, raise, visibleTo } from "../projections.ts";
 import type { Assignee, Db, Task, TasksCtx } from "../projections.ts";
 import { titleFor } from "../request-words.ts";
+import { isTrustedService } from "../../../lib/trust.ts";
 
 type Row = Record<string, unknown>;
 type Handler = (ctx: TasksCtx, input: never) => Promise<unknown>;
@@ -310,4 +311,38 @@ export function wordsAsked<T extends Record<string, Handler>>(all: T): T {
     }
   };
   return Object.fromEntries(Object.entries(all).map(([cap, run]) => [cap, NO_WORDS.has(cap) || ASK_THEMSELVES.has(cap) ? run : front(cap, run)])) as T;
+}
+
+/** Of the actions with no words to hide, the one that still changes what a later wake reads. */
+const UNSAYS: ReadonlySet<string> = new Set(["tasks.working_notes.delete"]);
+/** Does this action leave the text of a task as it is? Every other one counts as a change of it. */
+export const leavesWords = (cap: string): boolean => NO_WORDS.has(cap) && !UNSAYS.has(cap);
+/** This task, those above it and the goal they are for: a wake for any of them may read what is written here. */
+function readWith(ctx: TasksCtx, input: Row): string[] {
+  const ids = new Set<string>();
+  const goal = (notes: unknown): void => {
+    const id = (notes as Row | undefined)?.["goal.id"];
+    if (text(id)) ids.add(id);
+  };
+  for (const start of [input.taskId, input.parentTaskId])
+    for (let id = start; text(id) && !ids.has(id); ) {
+      const t = findTask(ctx.db, id);
+      if (t === undefined || (id === start && !visibleTo(ctx, t))) break;
+      ids.add(id);
+      goal(t.workingNotes);
+      id = t.parentTaskId;
+    }
+  return [...ids];
+}
+/** In front of every action that changes what a task says: a turn nobody asked for takes the person's word off it (modules/engine/word.ts, touchWord). Told first, and it fails loud: changed text must not stay marked as theirs. */
+export function wordsTouched<T extends Record<string, Handler>>(all: T): T {
+  const front = (cap: string, run: Handler): Handler => async (ctx, given) => {
+    const input = given as Row;
+    if (!isTrustedService(ctx.principal) && (wordy(cap, input) || text(input.parentTaskId))) {
+      const ids = readWith(ctx, input);
+      if (ids.length > 0) await ctx.call?.("host.hook.call.engine.touch_word", { input: { ids } });
+    }
+    return run(ctx, given);
+  };
+  return Object.fromEntries(Object.entries(all).map(([cap, run]) => [cap, leavesWords(cap) ? run : front(cap, run)])) as T;
 }

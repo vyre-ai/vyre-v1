@@ -21,7 +21,7 @@ const ctx = { now: () => w.t, later: () => () => undefined, data: {
   act: async (name, i) => {
     w.acts.push([name, i]);
     if (name === "room.hold.edit") {
-      input = { ...input, ...(i.to ? { to: i.to.map((address) => ({ address })) } : {}), ...(i.subject !== undefined ? { subject: i.subject } : {}), ...(i.html ? { html: i.html, text: i.body } : {}) };
+      input = { ...input, ...(i.to ? { to: i.to.map((address) => ({ address })) } : {}), ...(i.cc ? { cc: i.cc.map((address) => ({ address })) } : {}), ...(i.subject !== undefined ? { subject: i.subject } : {}), ...(i.html ? { html: i.html, text: i.body } : {}) };
       digest = "d2";
     }
     return { ok: true };
@@ -90,5 +90,20 @@ test("a pasted page comes in as words only", async () => {
   }`);
   assert.match(await s.text("[data-ed] .tx"), /plain words/);
   assert.equal(await s.count("[data-ed] .tx img, [data-ed] .tx b"), 0);
+  await s.close();
+});
+
+test("a mail with nobody on Cc can be given one, and the field stays when the card is drawn again", async () => {
+  const s = await open();
+  const shown = (): Promise<boolean[]> => s.page.evaluate(`["[data-field=cc]", "[data-addcc]"].map((q) => document.querySelector(q).offsetParent !== null)`);
+  assert.deepEqual(await shown(), [false, true]);
+  await s.click("[data-addcc]");
+  await s.page.evaluate(`draw()`);
+  assert.deepEqual(await shown(), [true, false]);
+  await s.fill("[data-field=cc]", "sam@lind.example");
+  await s.click("[data-answer=yes]");
+  await s.page.evaluate(`new Promise((done) => { const look = () => acts.length === 2 ? done(1) : setTimeout(look, 20); look(); })`);
+  assert.deepEqual((await acts(s))[0]![1]["cc"], ["sam@lind.example"]);
+  assert.deepEqual(s.errors(), []);
   await s.close();
 });

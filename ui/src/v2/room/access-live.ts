@@ -2,6 +2,7 @@
 import type { CapMap } from "../../../../generated/types.ts";
 import { thingName } from "../../../../lib/thing-name.ts";
 import type { LiveCall, LiveMap, LiveMaps } from "../provider/types.ts";
+import { askTask } from "./ask-task.ts";
 import type { AccessNeed } from "./queries.ts";
 
 type List = CapMap["access.requests.list"];
@@ -55,7 +56,7 @@ export const needAccess: LiveMap = {
     if (!toDecide) return { ...need, name: plainName(r) };
     // a yes needs the name; once it is decided the line may do without
     const name = r.state === "waiting" ? await nameFor(call, r) : await nameFor(call, r).catch(() => plainName(r));
-    return { ...need, name };
+    return { ...need, name, ...(r.state === "waiting" ? await askTask(call, r.id) : {}) };
   },
 };
 

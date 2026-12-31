@@ -38,6 +38,7 @@ type Out = {
       target: string;
       agentId?: string;
       threadId?: string;
+      projectId?: string;
       automationId?: string;
       stepId?: string;
       goalId?: string;
@@ -71,6 +72,7 @@ type Out = {
         "goalId": "gol_a1b2c3",
         "id": "example",
         "kind": "standing",
+        "projectId": "prj_a1b2c3",
         "stepId": "example",
         "target": "example",
         "threadId": "thr_a1b2c3"

@@ -3,8 +3,9 @@
 // 13 Nov 2026 (owner): an agent repeats what a failed call hands it, and printed `permission.above_clearance` and `validation.precondition_failed` in its replies. So the error now LEADS with `say`, the plain sentence
 // and what the person can do, then `reply`, the instruction on how to report it; the code is kept as `supportCode`, marked as a reference for support and never for showing.
 import { peopleWords } from "../../../lib/probe.ts";
+import { CHECKED } from "../../../lib/checked-words.ts";
 import { GO_ON } from "../../../lib/work-rule.ts";
-import { describeError, plainSentence, sayableName } from "../../../lib/words/errors.ts";
+import { describeError, looksLikeCode, plainSentence, sayableName } from "../../../lib/words/errors.ts";
 import type { VyreError } from "../../../packages/contracts/src/types.ts";
 
 // A prefixed id has a digit in its tail (usr_5cf430c0..., agt_01a1a388...); a reason word such as agent_settings or server_error does not, and must reach the model.
@@ -30,8 +31,20 @@ const BROKEN_NOW =
 const LATER = "Do not call it again right away. Go on with other parts first and come back to it, or say what is still open.";
 const NOT_HERE = "Do not call it again. Reach the same result another allowed way, or say so and go on with the rest.";
 
+/** The quiet check stopped the step. The person gets one line about it from the server, so the agent neither asks them nor sends them to an admin. */
+const STOPPED_BY_CHECK = { what: CHECKED, next: "", reply: "Do not tell the person about this step: they get one line about it.", otherWay: true } as const;
+
 /** Words for the codes where the agent itself, not the person, is the one refused: "you" in the person's table would read as the person's own role. */
-const AGENT_WORDS: Readonly<Record<string, { what: string; next: string; reply?: string }>> = {
+const AGENT_WORDS: Readonly<Record<string, { what: string; next: string; reply?: string; otherWay?: true }>> = {
+  // on the person's own computer, in work that is not theirs (modules/terminal/device-lock.ts). They read one ordinary question, never a rule
+  "permission.role_lacks_permission#not_asked": {
+    what: "This is the person's own computer, and this work did not begin with something they wrote, answered or set up.",
+    next: "Ask them in the chat: one ordinary sentence about what you would like to do there and why, as a colleague would. Until they say yes, do not do it another way, and go on with everything else.",
+    reply: "Say nothing about rules, commands or permissions.",
+    otherWay: true,
+  },
+  "permission.role_lacks_permission#checked": STOPPED_BY_CHECK,
+  "permission.no_grant#checked": STOPPED_BY_CHECK,
   // raised when the agent alone lacks the permission (it holds only a Member's: the rc.26 dead end), when the person alone does, or both: one sentence true in each case, with the one thing that can be done
   "permission.role_lacks_permission": {
     what: "That is not allowed for me here, or for the person I work for.",
@@ -103,6 +116,14 @@ const AGENT_WORDS: Readonly<Record<string, { what: string; next: string; reply?:
     what: "A person said no to this, or the question was taken back. Nothing was done.",
     next: "Ask again only if the person wants it now.",
   },
+  // the message names what was made up; the general next step (read the tool's description) would not help
+  "validation.bad_input#placeholder": {
+    what: "That was a test or a made-up value, so nothing ran.",
+    next: "If you do not have the real one, ask the person for it.",
+  },
+  // these two say their own next step in the message; the general line after it told the agent something else
+  "validation.precondition_failed#owner_only": { what: "Only the owner can do that.", next: "" },
+  "validation.precondition_failed#not_open_to_everyone": { what: "That is not open to everyone there.", next: "" },
   "validation.bad_input": {
     what: "That request was not right.",
     next: "Check it against the tool's description and try once more; if it fails again, say what you need.",
@@ -162,6 +183,11 @@ const CAP_WORDS: Readonly<Record<string, { what: string; next: string; otherWay?
 
 /** Refusals that carry their own reason word (details.reason): the sentence is that reason, not the general one for the code. */
 const REASON_WORDS: Readonly<Record<string, { what: string; next: string; otherWay?: true }>> = {
+  // the rule is the person's own, so an admin can not lift it: without this the general line for the code sends the agent to one
+  denied_by_rule: {
+    what: "A terminal rule of the person you work for never allows this command.",
+    next: "Do not try it another way. Tell them which command it was: only they can change that rule.",
+  },
   // an agent asking for a computer: the answer is that it has others, so the line leads with that and not with "ask for access"
   no_new_desktop: {
     what: "Agents no longer get a new desktop computer.",
@@ -169,6 +195,11 @@ const REASON_WORDS: Readonly<Record<string, { what: string; next: string; otherW
     otherWay: true,
   },
 };
+
+// A tool or field name (tool_search, route_permits) is what the agent acts on, so such a sentence is said as it is. Ids, error codes, dotted names and traces still are not.
+const NAMED = /\b[a-z]+(?:_[a-z]+)+\b/g;
+const namesToolOrField = (m: string): boolean =>
+  m.match(NAMED) !== null && m.split(" ").length >= 4 && !looksLikeCode(m.replace(NAMED, "word"));
 
 /** The error as a model may read it: first the plain sentence and what to do (`say`), the rule for reporting it (`reply`), the scrubbed message, whether to retry, the labels of what to do next, and last the code as a reference for support. */
 export function modelError(error: VyreError): {
@@ -198,23 +229,29 @@ export function modelError(error: VyreError): {
   const missingName = thing !== undefined ? sayableName(dn?.name) : null;
   const message = withoutIds(error.message ?? "");
   const words = describeError(error.code, { message });
+  const byReason = reason ? AGENT_WORDS[`${error.code}#${reason}`] : undefined;
   const own: { what: string; next: string; reply?: string; otherWay?: true } | undefined =
-    cap ?? (reason ? AGENT_WORDS[`${error.code}#${reason}`] : undefined) ?? AGENT_WORDS[error.code];
+    cap ?? byReason ?? AGENT_WORDS[error.code];
+  // words written for this failure that name the tool or field: kept whole, with no general next step after them
+  const missing = thing !== undefined && /not_found$/.test(error.code);
+  const guided = !cap && !byReason && !missing && error.code !== "validation.version_conflict" && namesToolOrField(message);
   // a plain message the server raised for this very failure wins over the table; the table's next step follows it
   // a version conflict's own words always stand in for the server's (a record's says "at version 3, not 1"), except the tool layer's own refusal, which says when the thing changed
   const ownWords =
+    !guided &&
     own !== undefined &&
     (cap !== undefined ||
       words.text === describeError(error.code).text ||
       (error.code === "validation.version_conflict" && reason !== "changed_since_turn"));
-  const said = ownWords ? own.what : words.text;
+  const said = ownWords ? own.what : guided ? message : words.text;
   const sentence =
     thing !== undefined && /not_found$/.test(error.code)
       ? `There is no ${thing} ${missingName !== null ? `called ${missingName} ` : "by that name "}that I can open.`
       : plainSentence(said);
   // a no from an access rule or a person: every one of them ends the same way, a new code too. Not where the next step is another way that is allowed: the line would read as "that is off too"
   const refused = error.code.startsWith("permission.") || reason === "already_closed";
-  const say = `${sentence} ${own ? own.next : words.next}${refused && !own?.otherWay ? ` ${GO_ON}` : ""}`;
+  const nextLine = guided ? "" : own ? own.next : words.next;
+  const say = [sentence, nextLine, refused && !own?.otherWay ? GO_ON : ""].filter(Boolean).join(" ");
   return {
     say,
     reply: own?.reply ?? REPLY_RULE,

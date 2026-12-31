@@ -9,7 +9,7 @@ import { projectsLine } from "./projects.ts";
 import type { Free } from "./projects.ts";
 import type { Chat, Line, Model } from "./queries.ts";
 import { box, looksHtml, nameHtml } from "./self.ts";
-import { ago } from "./when.ts";
+import { ago } from "../ago.ts";
 import { workHtml } from "./work.ts";
 import type { Work } from "./work.ts";
 
@@ -53,7 +53,7 @@ function chatRow(c: Chat, now: number, everyone: Everyone, me: string): string {
   const { people } = everyone;
   const title = c.main ? "Main chat" : c.title;
   const line = c.ask ?? (c.working ? "Working" : `${wrote(c.by, everyone, me)}${c.line}`);
-  return `<button class="thr" data-a="chat" data-id="${esc(c.id)}" data-title="${esc(c.title)}"><span class="tx2"><b>${esc(title)}</b><span${c.ask ? ' class="am"' : ""}>${esc(line)}</span></span><span class="rd">${where(c, people)}</span><time>${esc(ago(c.at, now))}</time></button>`;
+  return `<button class="thr" data-a="chat" data-id="${esc(c.id)}" data-title="${esc(c.title)}"><span class="tx2"><b>${esc(title)}</b><span${c.ask ? ' class="am"' : ""}>${esc(line)}</span></span><span class="rd">${where(c, people)}</span><time>${esc(ago(c.at, now, { short: true }))}</time></button>`;
 }
 
 /** The main chat first (always there), then what is only yours, what is shared and what belongs to a project. */

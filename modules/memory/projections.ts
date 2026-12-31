@@ -258,6 +258,9 @@ export function readFact(
   if (num(r["enc"]) === 2 && sealed !== null) {
     text = owner === actorOf(ctx) ? openFactText(ctx as SealCtx, str(r["id"]), owner, sealed) : "";
   }
+  // what a deleted message took away is for people only (keptFromAgent): whatever list or lookup an agent comes through, the fact loads without its words or where they stood
+  const forgotten = ctx.principal.kind === "agent" && orNull(r["state"]) === "source_removed";
+  if (forgotten) text = "";
   return {
     id: str(r["id"]),
     layer,
@@ -274,7 +277,7 @@ export function readFact(
     closedAt: numOrNull(r["closed_at"]),
     sourceKind: str(r["source_kind"]) as SourceKind,
     sourceRef: str(r["source_ref"]),
-    sourceLink: orNull(r["source_link"]),
+    sourceLink: forgotten ? null : orNull(r["source_link"]),
     sourcePerson: str(r["source_person"]),
     proposedBy: str(r["proposed_by"]),
     status: str(r["status"]) as FactStatus,
@@ -292,7 +295,7 @@ export function readFact(
     parentKind: orNull(r["parent_kind"]),
     parentId: orNull(r["parent_id"]),
     msgId: orNull(r["msg_id"]),
-    span: orNull(r["span"]),
+    span: forgotten ? null : orNull(r["span"]),
     state: orNull(r["state"]),
   };
 }

@@ -58,7 +58,7 @@ export async function reviewerBrief(ctx: ChatCtx, thread: ThreadRec, caller: str
   const mine: string[] = [];
   let room = ASKS_MAX;
   for (const m of [...lastMessages(ctx.db, thread.id, EARLIER)].sort((a, b) => b.seq - a.seq)) {
-    if (m.author !== caller || m.kind !== "text" || m.filledBy !== undefined || m.body.trim() === "") continue;
+    if (m.author !== caller || m.kind !== "text" || m.filledBy !== undefined || m.terminal === true || m.body.trim() === "") continue;
     const line = `- ${m.body.trim()}`.slice(0, room);
     mine.unshift(line);
     room -= line.length + 1;

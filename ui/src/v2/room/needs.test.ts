@@ -127,7 +127,7 @@ test("a refused key says why, stays typed, and can be sent again", async () => {
 test("a no gives nothing, and what was typed is dropped", async () => {
   const { room, press, type, sent } = await open();
   type(SECRET);
-  await press("Deny");
+  await press("No");
   assert.deepEqual(sent("vault.requests.decline"), [{ requestId: "vrq_1" }]);
   assert.equal(sent("vault.requests.fulfil").length, 0);
   assert.match(textOf(room.tree()), /Key not given: Stripe/);
@@ -147,7 +147,7 @@ test("anyone may use it only when there is a shared folder the agent can use, an
 
 test("a manager who answers for somebody else keeps it in a shared folder, and can make one", async () => {
   const { card, press, type, sent, buttons } = await open({ request: { askedYou: undefined } });
-  assert.deepEqual(buttons(), ["Make a shared folder", "Deny"], "no Save while there is nowhere to keep it");
+  assert.deepEqual(buttons(), ["Make a shared folder", "No"], "no Save while there is nowhere to keep it");
   assert.match(textOf(card()), /Every agent in this Space can use keys kept in a shared folder/);
   await press("Make a shared folder");
   assert.deepEqual(sent("vault.folders.create"), [{ name: "Mira keys", scope: "shared", idempotencyKey: "kr-vrq_1-team" }]);

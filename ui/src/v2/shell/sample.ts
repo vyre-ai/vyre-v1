@@ -17,10 +17,10 @@ const PEOPLE = [
 ];
 
 const ASKS: Ask[] = [
-  { id: "a-calls-1", project: "calls", by: "mira", text: "Send version 3 to 120 clinics?", detail: "Sending costs about $3.", action: "Approve", waited: "40 min" },
-  { id: "a-calls-2", project: "calls", by: "mira", text: "Book Dr. Patel for Thursday 15:00?", action: "Approve", waited: "12 min" },
-  { id: "a-inv-1", project: "inv", by: "mira", text: "Send 12 invoices on Friday 09:00?", detail: "$18,420 in all.", action: "Approve", waited: "1 h" },
-  { id: "a-inv-2", project: "inv", by: "mira", text: "Write off the $140 Tidewater invoice?", action: "Approve", waited: "3 h" },
+  { id: "a-calls-1", kind: "approve", project: "calls", by: "mira", text: "Send version 3 to 120 clinics?", detail: "Sending costs about $3.", action: "Approve", waited: "40 min" },
+  { id: "a-calls-2", kind: "approve", project: "calls", by: "mira", text: "Book Dr. Patel for Thursday 15:00?", action: "Approve", waited: "12 min" },
+  { id: "a-inv-1", kind: "approve", project: "inv", by: "mira", text: "Send 12 invoices on Friday 09:00?", detail: "$18,420 in all.", action: "Approve", waited: "1 h" },
+  { id: "a-inv-2", kind: "approve", project: "inv", by: "mira", text: "Write off the $140 Tidewater invoice?", action: "Approve", waited: "3 h" },
 ];
 
 /* the facts the Home tiles draw from, around the day the sample is shown */
@@ -44,6 +44,7 @@ const PLACES: Array<[string, string, string]> = [["mail", "Mail", "envelope"], [
 
 interface State {
   asks: Ask[];
+  aside: Ask[];
   screens: Screen[];
   own: boolean;
   undone: Set<string>;
@@ -54,10 +55,16 @@ const states = new WeakMap<SampleHelpers, State>();
 const st = (h: SampleHelpers): State => {
   let s = states.get(h);
   if (!s) {
-    s = { asks: ASKS.map((a) => ({ ...a })), screens: SCREENS.map((x) => ({ name: x.name, items: x.items.slice() })), own: false, undone: new Set(), put: new Set(["ch_fair", "ch_lease"]) };
+    s = { asks: ASKS.map((a) => ({ ...a })), aside: [], screens: SCREENS.map((x) => ({ name: x.name, items: x.items.slice() })), own: false, undone: new Set(), put: new Set(["ch_fair", "ch_lease"]) };
     states.set(h, s);
   }
   return s;
+};
+
+const move = (s: State, from: "asks" | "aside", to: "asks" | "aside", i: unknown): void => {
+  const id = (i as { ask: string }).ask;
+  s[to] = [...s[from].filter((a) => a.id === id), ...s[to]];
+  s[from] = s[from].filter((a) => a.id !== id);
 };
 
 /** Three chats, a day apart, so the newest is first: one named by a person, one with a person, one named. And two older ones that start put away. */
@@ -92,6 +99,9 @@ export const sample: SampleSet = {
   "shell.projects": (_i, h) => (st(h).own ? [] : PROJECTS.map((p) => ({ ...p, projectId: p.id }))),
   "shell.screens": (_i, h) => (st(h).own ? [{ name: "Work", items: [] }] : st(h).screens),
   "shell.asks": (_i, h) => (st(h).own ? [] : st(h).asks),
+  "shell.aside": (_i, h) => (st(h).own ? [] : st(h).aside),
+  "shell.aside.put": (i, h) => move(st(h), "asks", "aside", i),
+  "shell.aside.back": (i, h) => move(st(h), "aside", "asks", i),
   "shell.count.running": (_i, h) => ({ count: st(h).own ? 0 : 21 }),
   "shell.count.needs": (_i, h) => ({ count: st(h).own ? 0 : st(h).asks.length }),
   "shell.count.messages": (_i, h) => ({ count: st(h).own ? 0 : 7 }),
@@ -138,6 +148,8 @@ export const sample: SampleSet = {
   "shell.away.state": { away: false },
   "shell.email": { email: "jordan@northwind.example" },
   "shell.lock.act": null,
+  "shell.reminders": { items: [] },
+  "shell.reminder.seen": null,
   "shell.lock": { items: [{ id: "n1", title: "Send version 3 to 120 clinics?", body: "Mira has waited 40 min", count: 1, decide: "here" }, { id: "n2", title: "Pay the $4,000 invoice?", count: 1, decide: "open", subject: { type: "task", id: "t7" } }] },
   "shell.away": null,
   "shell.away.clear": null,
@@ -170,6 +182,7 @@ export const sample: SampleSet = {
   "shell.skills": [{ name: "/handover", hint: "Write down where a job stands so someone else can take it", insert: "/handover ", group: "Skills" }, { name: "/letters", hint: "Short letters in our own voice", insert: "/letters ", group: "Skills" }, { name: "/weekly-review", hint: "What moved this week, what is stuck, what is next", insert: "/weekly-review ", group: "Skills" }],
   "shell.hello": null,
   "shell.assistant": { agentId: "mira", name: "Mira" },
+  "shell.home.question": null,
   "shell.accounts": { count: 1 },
   "shell.unread": [],
   "shell.decide": null,
@@ -177,6 +190,12 @@ export const sample: SampleSet = {
     st(h).asks = st(h).asks.filter((a) => a.id !== (i as { ask: string }).ask);
   },
   "shell.decide.reject": null,
+  "shell.snooze": (i, h) => {
+    st(h).asks = st(h).asks.filter((a) => a.id !== (i as { ask: string }).ask);
+  },
+  "shell.drop": (i, h) => {
+    st(h).asks = st(h).asks.filter((a) => a.id !== (i as { ask: string }).ask);
+  },
   /* a chat with someone other than the Assistant is named for them, so the sample conversation knows who it is with */
   "shell.chat.main": (i) => {
     const id = (i as { agentId: string }).agentId;

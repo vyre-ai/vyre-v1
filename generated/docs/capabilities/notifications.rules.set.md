@@ -1,6 +1,6 @@
 # notifications.rules.set
 
-Adjust my notification settings (nothing is required)
+Change my notification settings
 
 | | |
 |---|---|

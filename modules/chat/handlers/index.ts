@@ -4,6 +4,7 @@ import { refuseClosedWords } from "./card-check.ts";
 import { archiveHandlers } from "./archive.ts";
 import { messagePerson, mute as agentDmMute, peopleStatus } from "./agent-dm.ts";
 import { threadsMain } from "./agent-main.ts";
+import { homeQuestion } from "./home-question.ts";
 import { toAssistant } from "./to-assistant.ts";
 import { talk } from "./fresh-context.ts";
 import { ownThread } from "./own-thread.ts";
@@ -35,6 +36,7 @@ import { sidebarHandlers } from "./sidebar.ts";
 import { historySearch } from "./history.ts";
 import { g27Handlers } from "./g27.ts";
 import { followHandlers } from "./follow.ts";
+import { hidingHandlers } from "./hiding.ts";
 import { modesHandlers } from "./modes.ts";
 import { addsheetHandlers } from "./addsheet.ts";
 import { post } from "./post.ts";
@@ -63,6 +65,7 @@ const all = {
   "threads.start": startSeated,
   "threads.main": threadsMain,
   "chat.to_assistant": toAssistant,
+  "chat.home_question": homeQuestion,
   "chat.talk": talk,
   "chat.own_thread": ownThread,
   "threads.continue_from": continueSeated,
@@ -121,6 +124,7 @@ const all = {
   ...g26Handlers,
   ...g27Handlers,
   ...followHandlers,
+  ...hidingHandlers,
   ...sidebarHandlers,
 };
 

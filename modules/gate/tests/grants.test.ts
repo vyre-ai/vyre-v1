@@ -275,15 +275,16 @@ test("under an Automation's mark: a link the person gave or a page linked to is 
 });
 
 const allow = (h: Harness, who: unknown, over: Record<string, unknown> = {}) =>
-  h.call("gate.allow.set", { act: "approve", target: "files.write", threadId: "thr_chat", ...over }, who as never);
+  h.call("gate.allow.set", Object.fromEntries(Object.entries({ act: "approve", target: "files.write", threadId: "thr_chat", ...over }).filter(([, v]) => v !== undefined)), who as never);
 const allowed = (h: Harness, act = "approve", cap = "files.write", agentId = bot.id, threads = ["thr_chat"]) =>
   h.call("gate.grants.take", { act, targets: [], always: { person: alice.id, agentId, threads, cap, plain: true } }, gate);
 
-test("Always allow is a row: scoped, with an expiry, read live, and taken back at the next act", async () => {
+test("Always allow is a row: scoped, with no end unless asked, read live, and taken back at the next act", async () => {
   const h = harness();
   const { rule } = await allow(h, alice, { agentId: bot.id });
   assert.equal(rule.kind, "always");
-  assert.equal(rule.expiresAt, h.now() + 30 * 24 * HOUR);
+  assert.equal(rule.expiresAt, undefined);
+  h.advance(400 * 24 * HOUR);
   assert.equal(await granted(allowed(h)), true);
   assert.equal(await granted(allowed(h)), true, "a rule is not spent");
   assert.equal(await granted(allowed(h, "approve", "files.delete")), false, "another capability");
@@ -615,6 +616,36 @@ test("the rule of two: after outside words an Always allow counts only when it n
   await says(h, "msg_next", "go on");
   assert.equal(await granted(outside(h, ["lee@acme.test"], { always })), true, "the next turn: the rule names who is reached");
   assert.equal(await granted(outside(h, ["lee@acme.test", "eve@evil.test"], { always })), false, "all of them");
+});
+
+test("a rule for a project covers only chats of that project; a rule for everywhere covers any agent and chat", async () => {
+  const h = harness();
+  const projects: Record<string, string> = { thr_chat: "prj_north", thr_other: "prj_south" };
+  h.callee("threads.get", (i: { threadId: string }) => ({ thread: { threadId: i.threadId, projectId: projects[i.threadId] } }));
+  const { rule } = await allow(h, alice, { threadId: undefined, projectId: "prj_north" });
+  assert.equal(rule.projectId, "prj_north");
+  assert.equal(await granted(allowed(h)), true);
+  assert.equal(await granted(allowed(h, "approve", "files.write", "agt_other")), true, "any agent in the project");
+  assert.equal(await granted(allowed(h, "approve", "files.write", bot.id, ["thr_other"])), false, "another project");
+  assert.equal(await granted(allowed(h, "approve", "files.write", bot.id, ["thr_none"])), false, "a chat in no project");
+  await h.call("gate.allow.remove", { id: rule.id }, alice as never);
+  assert.equal(await granted(allowed(h)), false);
+  await allow(h, alice, { threadId: undefined, everywhere: true });
+  assert.equal(await granted(allowed(h, "approve", "files.write", "agt_other", ["thr_none"])), true);
+});
+
+test("a rule has exactly one scope said: none is refused, and everywhere with another is refused", async () => {
+  const h = harness();
+  for (const over of [{ threadId: undefined }, { everywhere: true }, { threadId: undefined, everywhere: true, projectId: "prj_north" }])
+    await assert.rejects(allow(h, alice, over), (e) => codeOf(e) === "validation.bad_input", JSON.stringify(over));
+});
+
+test("a rule for deleting asks again after outside words", async () => {
+  const h = harness({ authorize: (_w, action) => action.perm === "policy.manage" });
+  await allow(h, alice, { act: "delete", threadId: undefined, everywhere: true });
+  assert.equal(await granted(allowed(h, "delete")), true);
+  await mark(h, ["thr_chat"]);
+  assert.equal(await granted(allowed(h, "delete")), false);
 });
 
 test("ordinary work stays free of questions: a broad Always allow for a local change still counts after outside words", async () => {
@@ -1192,4 +1223,50 @@ test("under a rule that names the recipient only a plain send goes; a colleague 
   assert.equal(await take(true), true, "the person who gave the yes wrote");
   await h.call("gate.taint.mark", { threads: ["thr_chat"], source: "web.fetch" }, gate);
   assert.equal(await take(true), false, "read again since");
+});
+
+test("what ran under a rule is listed for its chat, one line with the last time, and only for the rule's person", async () => {
+  const h = harness();
+  const { rule } = (await h.call("gate.allow.set", { act: "approve", target: "files.write", agentId: bot.id }, alice as never)) as { rule: { id: string } };
+  const run = (threads: string[]) => h.call("gate.grants.take", { act: "approve", targets: [], always: { person: alice.id, agentId: bot.id, threads, cap: "files.write" } }, gate as never);
+  await run(["thr_chat"]);
+  await run(["thr_chat"]);
+  await run(["thr_other"]);
+  const used = async (who: unknown, input: Record<string, unknown> = {}) => ((await h.call("gate.allow.used", input, who as never)) as { used: { ruleId: string; threadId?: string; cap: string }[] }).used;
+  assert.deepEqual((await used(alice, { threadId: "thr_chat" })).map((u) => [u.ruleId, u.cap]), [[rule.id, "files.write"]]);
+  assert.equal((await used(alice)).length, 2);
+  assert.equal((await used(bob)).length, 0);
+  await h.call("gate.allow.remove", { id: rule.id }, alice as never);
+  await run(["thr_new"]);
+  assert.equal((await used(alice)).length, 2);
+});
+
+test("a step that did not go is taken off the list of what ran under the rule; one that went before stays, with its own time", async () => {
+  const h = harness();
+  const { rule } = (await h.call("gate.allow.set", { act: "approve", target: "files.write", agentId: bot.id }, alice as never)) as { rule: { id: string } };
+  const always = { person: alice.id, agentId: bot.id, threads: ["thr_chat"], cap: "files.write" };
+  const take = async (extra: Record<string, unknown> = {}) => (await h.call("gate.grants.take", { act: "approve", targets: [], always, ...extra }, gate as never)) as { granted: boolean; spent?: string[] };
+  const back = (ids: string[] | undefined) => h.call("gate.grants.give_back", { ids: ids ?? [] }, gate as never);
+  const used = async () => ((await h.call("gate.allow.used", {}, alice as never)) as { used: { ruleId: string }[] }).used;
+  const stopped = await take({ unmarked: true });
+  assert.equal(stopped.granted, true, "the rule covers it");
+  assert.deepEqual((await used()).map((u) => u.ruleId), [rule.id]);
+  assert.deepEqual(await back(stopped.spent), { returned: 1 });
+  assert.deepEqual(await used(), [], "it did not go");
+  await take();
+  const went = await used();
+  assert.equal(went.length, 1);
+  h.advance(5000);
+  await back((await take()).spent);
+  assert.deepEqual(await used(), went, "the one that went, with its own time");
+});
+
+test("an everywhere rule for local changes never runs a command after outside words", async () => {
+  const h = harness();
+  await allow(h, alice, { everywhere: true, threadId: undefined, target: "terminal.run" });
+  await allow(h, alice, { everywhere: true, threadId: undefined });
+  assert.equal(await granted(allowed(h, "approve", "terminal.run")), true, "before anything from outside");
+  await mark(h, ["thr_chat"]);
+  assert.equal(await granted(allowed(h, "approve", "terminal.run")), false);
+  assert.equal(await granted(allowed(h)), true, "a file change stays free");
 });

@@ -517,7 +517,8 @@ export function harness(o: HarnessOptions = {}) {
     },
     async call(cap, input, opts) {
       world.calls.push({ cap, input, opts });
-      const f = world.handlers[cap];
+      // nothing here came from outside unless a test answers otherwise
+      const f = world.handlers[cap] ?? (cap === "gate.text.outside" ? () => ({ outside: [] }) : undefined);
       if (!f)
         throw Object.assign(new Error(`${cap} is not available`), {
           error: { code: "internal.unavailable", message: `${cap} is not available` },

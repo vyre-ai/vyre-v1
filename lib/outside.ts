@@ -74,6 +74,8 @@ export const ARRIVALS: ReadonlySet<string> = new Set([
   "telephony.ingest_sms",
   "telephony.ingest_status",
   "telephony.ingest_voice",
+  // a file off a person's computer may be a download or a letter someone else wrote, like what a command there prints
+  "terminal.file.get",
   // a login out of a letter: the site and the user name are the sender's words
   "vault.letter_logins.save",
   "zoom.recordings.download",
@@ -99,7 +101,7 @@ export const bringsOutside = (cap: string, effects: string): boolean => OUTSIDE_
 
 /** The calls that make a chat, or words in a chat, out of another chat: what is made carries what was said there. Any other write that names a chat is saying where, not what from (kernel/conformance/source-sorted.json).
  * Not chat.own_thread: it copies one message the person typed, which has a label of its own if it needs one, and the main chat above the job counts for the job. */
-export const CHAT_COPIES: ReadonlySet<string> = new Set(["chat.aside", "chat.aside_keep", "chat.fork", "chat.open_as_chat", "threads.continue_from"]);
+export const CHAT_COPIES: ReadonlySet<string> = new Set(["chat.aside", "chat.aside_keep", "chat.fork", "chat.open_as_chat", "threads.continue_from", "agents.draft_from_chat"]);
 
 /** The answers that name a goal's own chat, and nothing said in it. What somebody wrote on the goal is labelled on the goal. */
 const NAMES_ITS_CHAT: ReadonlySet<string> = new Set(["goals.get", "goals.list", "goals.update"]);

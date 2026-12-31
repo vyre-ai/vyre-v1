@@ -3,7 +3,8 @@ import type { QueueItem } from "./types.ts";
 
 export const PRIORITY_INTERRUPT = 10;
 
-export type NewItem = Omit<QueueItem, "qseq" | "state">;
+/** `after`: the rows it goes on with; the store copies their word. */
+export type NewItem = Omit<QueueItem, "qseq" | "state"> & { after?: readonly number[] };
 
 export interface QueueStore {
   enqueue(item: NewItem): QueueItem;

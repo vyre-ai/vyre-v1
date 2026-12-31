@@ -257,6 +257,14 @@ test("a workspace container is refused when it asks for anything a workspace is 
   );
 });
 
+test("a workspace may be made with no network at all (the Space limits the internet), and on no other network than its own or that", async (t) => {
+  const w = await world();
+  t.after(w.close);
+  const mk = (mode: string) => w.call("POST", `/v1.47/containers/create?name=${name(A)}`, good(A, {}, { NetworkMode: mode }));
+  assert.equal((await mk("none")).status, 201);
+  for (const mode of ["bridge", "host", "default", "", `container:${name(A)}`, "vyre-sitenet-x"]) assert.equal((await mk(mode)).status, 403, mode);
+});
+
 test("a workspace's network is its own: named for its agent, a plain bridge, nothing of a site's or a computer's", async (t) => {
   const w = await world();
   t.after(w.close);

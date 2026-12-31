@@ -26,3 +26,11 @@ export function lendsTheirTask(snap: AccessSnapshot, agent: SubjectInfo, req: Re
   const level = req.action.level;
   return level === "view" || level === "use" || level === "edit";
 }
+
+/** A key the person named to this agent in this chat (lib/named-keys.ts): their own access is the ceiling, to use it and no more. */
+export function namesKey(snap: AccessSnapshot, agent: SubjectInfo, req: Req, res: ResourceRow): boolean {
+  if (req.named === undefined || res.type !== "vault_item" || !req.named.includes(res.id)) return false;
+  // a helper an agent started is lent nothing
+  if (makersOf(snap, agent.p.id)?.length !== 0) return false;
+  return req.action.level === "view" || req.action.level === "use";
+}

@@ -117,9 +117,10 @@ test("blocks: email, file and pictures in a message; a table; a held send", asyn
 test("a person's message sits on the right, the last one shows who has seen it", async () => {
   const { room } = await boot();
   assert.equal(q(room, "mine").length, 2);
-  assert.equal(q(room, "seen").length, 1, "only the last of mine");
-  assert.match(textOf(q(room, "seen")[0] as VNode), /Seen by/);
-  assert.equal(findAll(q(room, "seen")[0] as VNode, (v) => hasCls(v, "face")).length, 2);
+  const marks = q(room, "rm-ticks");
+  assert.equal(marks.length, 1, "only the last of mine");
+  assert.match(String(marks[0]!.attrs?.["aria-label"]), /^Read by \w+/);
+  assert.ok(findAll(marks[0]!, (v) => v.tag === "path").length > 0, "the ticks are drawn");
 });
 
 test("the live line shows while an agent works; the composer then offers stop beside send", async () => {

@@ -93,11 +93,11 @@ const partsOf: Record<Whole, (d: Definition) => string[]> = {
   order: ({ triggers: _triggers, nodes, ...rest }) =>
     [...waysOf({ triggers: [], nodes }), ...Object.entries(rest).map((x) => ["rest", ...x])].map((x) => canonical(x)),
 };
-const withStep = (pool: readonly Written[], n: Node): Written | undefined =>
+export const poolWithStep = (pool: readonly Written[], n: Node): Written | undefined =>
   pool.find((w) => w.definition.nodes.some((x) => x.id === n.id && allOf(x) === allOf(n)));
-const withWhole = (pool: readonly Written[], def: Definition, part: Whole): Written | undefined =>
+export const withWhole = (pool: readonly Written[], def: Definition, part: Whole): Written | undefined =>
   pool.find((w) => wholeOf[part](w.definition) === wholeOf[part](def));
-const wroteWhole = (w: Written | undefined, part: Whole): StepAuthor | undefined => w?.authors?.find((x) => x.whole === part);
+export const wroteWhole = (w: Written | undefined, part: Whole): StepAuthor | undefined => w?.authors?.find((x) => x.whole === part);
 
 export const versionWritten = (db: Db, id: string, n: number): Written[] =>
   (
@@ -170,7 +170,7 @@ export function writersBy(
     return (mark = { by: writer.by, person: press, ...(writer.told ? { told: true as const } : {}), ...(known ? { from: known } : {}) });
   };
   for (const n of def.nodes) {
-    const had = withStep(before, n);
+    const had = poolWithStep(before, n);
     const kept = had ? writerOf(had.authors, n.id) : press ? agentsStill(n, before, (past ??= older())) : undefined;
     if (kept) out.push(kept);
     else if (!had) out.push({ stepId: n.id, ...caller(), ...(press ? answerOf(n, [...before, ...past!]) : {}) });
@@ -339,7 +339,7 @@ const FROM_THE_START = new Set(["trigger", "input", "journey"]);
 
 const namesIn = (n: Node): string[] => readsIn(n).map((r) => r.root);
 
-const poolOf = (db: Db, link: RunLink): Written[] => (link.draftDefinition ? onThePage : versionWritten)(db, link.automationId, link.version);
+export const poolOf = (db: Db, link: RunLink): Written[] => (link.draftDefinition ? onThePage : versionWritten)(db, link.automationId, link.version);
 
 /**
  * The steps of a Run whose values an agent chose, and no person has said yes to:
@@ -366,7 +366,7 @@ export function agentChoices(db: Db, link: RunLink, def: Definition): { steps: R
   const started = whole("start");
   const steps: Record<string, ChosenBy> = {};
   for (const n of def.nodes) {
-    const had = withStep(pool, n);
+    const had = poolWithStep(pool, n);
     const it = behind(had, writerOf(had?.authors, n.id), n);
     const unseen = unseenIn(writerOf(had?.authors, n.id));
     if (it && (!it.pressed || worksOut(n) || it.by.reads)) steps[n.id] = it.by;
@@ -376,7 +376,7 @@ export function agentChoices(db: Db, link: RunLink, def: Definition): { steps: R
   const ordered = whole("order");
   const other = ordered ?? Object.values(steps)[0];
   if (other) for (const n of def.nodes) if (!steps[n.id] && (ordered || namesIn(n).some((r) => FROM_OTHER_STEPS.has(r)))) steps[n.id] = other;
-  const answering = new Map(def.nodes.map((n) => [n.id, answeredBy(writerOf(withStep(pool, n)?.authors, n.id), n)]));
+  const answering = new Map(def.nodes.map((n) => [n.id, answeredBy(writerOf(poolWithStep(pool, n)?.authors, n.id), n)]));
   const answers = fedBy(def, (n) => answering.get(n.id));
   for (const [stepId, by] of answers) steps[stepId] ??= by;
   // a step that takes something from another one can hold the words of every agent here, not only of the one it is put down to

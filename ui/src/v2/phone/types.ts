@@ -65,6 +65,9 @@ export interface Home {
   /** Archived projects, under the cards. */
   gone?: { id: string; title: string }[];
   goneOpen?: boolean;
+  /** Asks set aside, under the cards, and whether that line is open. */
+  aside?: { id: string; title: string }[];
+  asideOpen?: boolean;
   /** The card slid to show Archive. */
   swiped?: string;
   space: string;
@@ -80,6 +83,8 @@ export interface Home {
   file?: FileLine;
   /** the ideas card, already drawn (shell/ideas.ts) */
   ideas?: string;
+  /** the question above the box */
+  asked?: string;
   /** What Home says about the license: with a press for whoever can enter the code. */
   license?: LicenseLine;
   /** Greets a person who has made no agent yet, with their own words. */
@@ -98,6 +103,8 @@ export interface Home {
 
 /** One thread of a project, as a row. */
 export interface ThreadRow {
+  /** the Space hides confidential information from the AI and this chat was turned off */
+  hidingOff?: true;
   /** put away by this person: it is listed under "Archived" at the foot of the list */
   archived?: true | undefined;
   /** it has messages this person has not read */
@@ -149,12 +156,12 @@ export interface Threads {
 
 export type Msg =
   | { k: 'day'; t: string }
-  | { k: 'm'; id?: string; calls?: string[]; by: string; /** the person whose automation sent it, when an agent wrote the words */ sentFor?: string; at: string; t: string; /** what was sent with it */ files?: { name: string; meta: string; id?: string; src?: string }[]; /** the drafted goal it is about */ goal?: string; /** the answers in the thread under it */ replies?: Replies; /** how long it took and what it did */ work?: Worked; /** said by the Chief of Staff by itself: why, where from */ cos?: CosNote }
+  | { k: 'm'; id?: string; calls?: string[]; by: string; /** the person whose automation sent it, when an agent wrote the words */ sentFor?: string; /** the model got it with a password taken out */ passwordHidden?: boolean; modelSaw?: string; at: string; t: string; /** what was sent with it */ files?: { name: string; meta: string; id?: string; src?: string }[]; /** the drafted goal it is about */ goal?: string; /** the answers in the thread under it */ replies?: Replies; /** how long it took and what it did */ work?: Worked; /** said by the Chief of Staff by itself: why, where from */ cos?: CosNote }
   | { k: 'since'; t: string }
   /** The words of a chat from another tool, where it goes on in Vyre; `t` is all of it, as written. */
   | { k: 'old'; id: string; by: string; t: string; old: OldWords }
   | { k: 'settled'; by: string; t: string; m: string; body: string[] }
-  | { k: 'fresh'; name?: string }
+  | { k: 'fresh'; id?: string; name?: string }
   | { k: 'note'; t: string; to?: string; id?: string; wait?: { key: string; label: string }; open?: { kind: string; id: string; title?: string }; for?: string; ts?: number }
   /** A request the chat waits on: the card is the chat's own (room/card.ts). */
   | { k: 'ask'; ask: AskMessage }
@@ -220,6 +227,8 @@ export interface AskFull {
   reach: { self?: string; asked?: Array<{ who: string; t: string }>; wait?: string; cost?: string; rule?: string };
   /** An agent's own answers to its question, one key for each row of `ch`: none is picked for the person, and the picked one is the answer. */
   keys?: string[];
+  /** Several people can answer it, so one of them cannot set it aside for all. */
+  shared?: true;
   /** More than one of them can be picked. */
   multi?: boolean;
   /** Words written in the box are an answer too. */

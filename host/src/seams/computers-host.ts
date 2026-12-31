@@ -58,6 +58,8 @@ export interface ComputersHostDeps {
     computerId: string;
     files: Array<{ fileId: string; name: string; kind: string; size: number; version: number }>;
   }) => Promise<boolean | void>;
+  /** May AI reach the public internet here (engine.egress)? */
+  internetOpen?: () => boolean;
   /** How often a pass runs while a computer is awake. Default 3 s. */
   homeIntervalMs?: number;
   log?: (level: "info" | "warn", msg: string, attrs?: Record<string, unknown>) => void;
@@ -80,6 +82,7 @@ export function createComputersHost(d: ComputersHostDeps): ComputersHostSeam {
         : {}),
     startTimeoutMs: d.startTimeoutMs ?? 120_000,
     ...(d.capacity ? { capacity: d.capacity } : {}),
+    ...(d.internetOpen ? { internetOpen: d.internetOpen } : {}),
     ...(d.callAs && d.putBytes
       ? {
           home: {

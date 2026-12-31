@@ -26,6 +26,8 @@ export interface Unsent {
   mark?: string;
   /** the message this one answers */
   replyTo?: string;
+  /** from Home: the question it showed above the box, so these words answer it and no new talk starts */
+  answering?: string;
   /** the words in it that came from a pressed option: the agent's, whatever is written beside them */
   picked?: string;
   /** kept because there was no line: it sends by itself when the line is back */
@@ -138,6 +140,9 @@ export function setMainChat(v: MainChat | null): boolean {
 }
 const stopped = new Set<(e: Unsent) => void>();
 /** Told when a message did not get through, so an open chat can put the words back where they can be sent. */
+/** Told as words set off, before the server is asked, so the chat they are for can show them at once. */
+const saying = new Set<(e: Unsent) => void>();
+export const onSaying = (f: (e: Unsent) => void): (() => void) => (saying.add(f), () => void saying.delete(f));
 export const onHeld = (f: (e: Unsent) => void): (() => void) => (stopped.add(f), () => void stopped.delete(f));
 export const forget = (key: string): void => void save(all().filter((e) => e.key !== key));
 
@@ -227,6 +232,7 @@ export interface DeliverOptions {
 export async function deliver(e: Unsent, post: (e: Unsent) => Promise<boolean>, opts: DeliverOptions = {}): Promise<boolean> {
   const turn = era;
   replace(e);
+  saying.forEach((f) => f(e));
   going.add(e.key);
   const box = e.from ?? e.thread; // a new chat gets its number while it is sent; the box it was typed in does not
   try {

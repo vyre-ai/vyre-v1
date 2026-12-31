@@ -142,7 +142,7 @@ async function visit(then: (reload: Reload) => Promise<void>): Promise<void> {
   }
 }
 
-const BESIDE = ["identity.whoami", "spaces.get", "spaces.switcher", "spaces.mine", "settings.kit.get", "devices.touch", "connections.list", "access.principals.list", "access.groups.list", "runs.count", "dashboard.get", "notifications.away.get", "mcp.oauth.waiting", "engine.spend.by_space", "agents.look.get"];
+const BESIDE = ["identity.whoami", "spaces.get", "spaces.switcher", "spaces.mine", "settings.kit.get", "devices.touch", "connections.list", "access.principals.list", "access.groups.list", "runs.count", "dashboard.get", "notifications.away.get", "mcp.oauth.waiting", "engine.spend.by_space", "agents.look.get", "notifications.list"];
 
 test("a reload asks for each thing once, and Home waits only for what it shows", { skip: browser ? false : "no Chromium on this machine" }, () =>
   visit(async (reload) => {
@@ -150,7 +150,8 @@ test("a reload asks for each thing once, and Home waits only for what it shows",
     const seen = await reload([], 2500);
     const said = `${seen.length} calls: ${[...seen].sort().join(" ")}`;
     assert.deepEqual([...new Set(seen.filter((c, i) => seen.indexOf(c) !== i))], [], `asked twice, ${said}`);
-    assert.ok(seen.length <= 24, said); // 24: Home shows the last talks above the box, the ideas card and the Archived line; one call each
+    assert.ok(seen.length <= 26, said); // 26: Home shows the last talks above the box, the ideas card, the question above the box, the Archived line and the reminders that went off (notifications.list); one call each
+    assert.ok(!seen.includes("tasks.list"), "something waits, so what was set aside is not asked for");
     assert.equal(seen.filter((c) => c.startsWith("engine.spend")).length, 1, "the money of all projects is one call");
     // the projects are drawn while everything Home does not show there is still unanswered
     const drawn = await reload(BESIDE, 0);

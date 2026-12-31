@@ -390,6 +390,13 @@ test("before an outside read runs, the chat is marked; a mark that fails is said
   assert.deepEqual(asked, [
     { cap: "gate.taint.mark", input: { threads: ["thr_job", "thr_chat"], source: "google.gmail.get_message" } },
   ]);
+  // what a command fetched from another machine has a name of its own, so the check on a person's own computer counts it (check-hook.ts NOT_COMMANDS)
+  const run = { name: "terminal.run", v: 1, effects: "write" } as unknown as CapabilityDef;
+  for (const [command, source] of [["ls", "terminal.run"], ["curl fox.test", "fetched.terminal.run"]] as const) {
+    const cmd = hook();
+    await cmd.h.beforeOutside!(run, { command }, agent);
+    assert.deepEqual(cmd.asked.map((x) => (x.input as { source: string }).source), [source]);
+  }
   const quiet = hook();
   await quiet.h.beforeOutside!({ name: "records.get", v: 1, effects: "read" } as unknown as CapabilityDef, {}, agent);
   await quiet.h.beforeOutside!(gmail, {}, person);

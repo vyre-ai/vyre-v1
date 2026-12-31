@@ -3,6 +3,7 @@
 import type { Clock } from "../../../../ui/src/v2/clock.ts";
 import { createCopy } from "../../../../ui/src/v2/copy.ts";
 import { LOAD_LINE, keepLoading } from "../../../../ui/src/v2/keep-loading.ts";
+import { watchLayers } from "../../../../ui/src/v2/layers.ts";
 import { createPickFile } from "../../../../ui/src/v2/pick-file.ts";
 import type { PickFile } from "../../../../ui/src/v2/pick-file.ts";
 import { createMountSurface, startFor } from "../../../../ui/src/v2/mount-surface.ts";
@@ -25,6 +26,8 @@ export interface HostInput {
   welcome?: SurfaceCtx["welcome"];
   /** See SurfaceCtx.ownBox. */
   ownBox?: boolean;
+  /** See SurfaceCtx.askAgent. */
+  askAgent?: (text: string) => void;
   /** The shell's place (see SurfaceCtx.place). */
   place?: string;
   /** The clock the surface reads through ctx.now and ctx.later. */
@@ -132,6 +135,7 @@ export function createSurfaceHost(deps: HostDeps, first: HostInput): HostControl
     if (input.id !== undefined) ctx.id = input.id;
     if (input.draft) ctx.draft = input.draft;
     if (input.drafts) ctx.drafts = input.drafts;
+    if (input.askAgent) ctx.askAgent = input.askAgent;
     if (input.welcome) ctx.welcome = input.welcome;
     if (input.ownBox) ctx.ownBox = true;
     if (input.place !== undefined) ctx.place = input.place;
@@ -168,6 +172,8 @@ export function createSurfaceHost(deps: HostDeps, first: HostInput): HostControl
       (ms, fn) => input.clock.later(ms, fn),
       (resolved) => {
         try {
+          // one rule for Esc, press outside, Back and close buttons, for every screen (ui/src/v2/layers.ts)
+          if (target.ownerDocument) watchLayers(target.ownerDocument);
           surface = resolved.module.mount(target, ctxOf(resolved));
           set("mounted");
           // from Home the next thing is most often a chat: its code is here before it is asked for. A miss costs nothing, opening it asks again.
@@ -200,6 +206,7 @@ export function createSurfaceHost(deps: HostDeps, first: HostInput): HostControl
       if (input.id !== before.id && input.id !== undefined) patch.id = input.id;
       if (input.place !== before.place && input.place !== undefined) patch.place = input.place;
       if (input.theme !== before.theme) patch.theme = input.theme;
+      if ((input.draft ?? "") !== (before.draft ?? "")) patch.draft = input.draft ?? "";
       const asked = input.start !== before.start ? startFor(deps.allowStart, input.start) : undefined;
       if (asked !== undefined) patch.start = asked;
       if (Object.keys(patch).length) surface.update(patch);

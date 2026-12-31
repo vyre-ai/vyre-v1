@@ -13,6 +13,8 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { createDeviceShell } from "./device-shell.ts";
+import type { DeviceShell } from "./device-shell.ts";
 import { cliRelay } from "./node.ts";
 import type { NodeLauncher, NodeSocket } from "./node.ts";
 
@@ -45,6 +47,8 @@ export interface DeviceLinkDeps {
     answer(kind: string, input: unknown): Promise<unknown>;
     onEvent(f: (e: Record<string, unknown>) => void): () => void;
   };
+  /** Commands on this computer for its person (device-shell.ts). Absent (Windows): the Space is told this computer takes none. */
+  shell?: DeviceShell;
   /** Where the person's own engine homes are looked for (tests). Default: this computer's home and environment. */
   homes?: OwnHomes;
 }
@@ -289,6 +293,7 @@ export async function runDeviceLink(d: DeviceLinkDeps): Promise<"stopped"> {
     ...(d.launcher.workFolder ? { workFolder: (who: string, proc: string) => d.launcher.workFolder!(who, proc) } : {}),
   };
   const engines = cliRelay({ launcher, dataDir: d.dataDir, server, log: d.log, person: () => person });
+  const commands = d.shell ? createDeviceShell({ shell: d.shell, person: () => person }) : null;
   const base = d.retryMs ?? 2_000;
   let wait = base;
   // stopped: every engine this link started has exited and its folder is removed before the link says so (the daemon's stop waits for it)
@@ -322,6 +327,7 @@ export async function runDeviceLink(d: DeviceLinkDeps): Promise<"stopped"> {
       const end = (): void => {
         // the Space ends every process of a dropped link; this side stops them too, so nothing runs on with nobody to read it
         engines.killAll();
+        commands?.stopAll();
         person = null;
         unsub?.();
         if (hb) clearInterval(hb);
@@ -333,7 +339,7 @@ export async function runDeviceLink(d: DeviceLinkDeps): Promise<"stopped"> {
       d.signal.addEventListener("abort", stop, { once: true });
       up.onOpen(() => {
         opened = true;
-        say({ t: "hello", engines: [...d.engines], name: d.name });
+        say({ t: "hello", engines: [...d.engines], name: d.name, ...(d.shell ? { home: d.shell.home } : {}) });
         hb = setInterval(() => say({ t: "hb" }), 15_000);
         hb.unref?.();
         unsub = d.chrome?.onEvent((event) => say({ t: "chrome_event", event }));
@@ -379,6 +385,7 @@ export async function runDeviceLink(d: DeviceLinkDeps): Promise<"stopped"> {
           return;
         }
         if (typeof m["t"] === "string" && m["t"].startsWith("cli_")) engines.frame(m, say);
+        if (commands?.frame(m, say)) return;
         // the Space asks about this computer's Chrome for an agent working for this person: only the Chrome questions
         if (
           m["t"] === "ask" &&

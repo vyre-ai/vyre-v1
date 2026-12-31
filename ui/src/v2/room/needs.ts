@@ -2,6 +2,7 @@
 // What is typed is kept in `secrets` and in the box itself. It is never in the drawn tree, a message or a log, and it is dropped once it is sent, refused or no longer asked for.
 import type { SurfaceCtx } from "../surface.ts";
 import { label } from "../vault/asks.ts";
+import { withTask } from "./away.ts";
 import { createFollows } from "./follow.ts";
 import type { KeyNeed, Message } from "./queries.ts";
 import { unseenLine } from "./unseen.ts";
@@ -20,7 +21,7 @@ export function needMessage(block: { type: string; data?: unknown }, base: Base,
   const { requestId, service } = obj(block.data);
   if (block.type !== "vault_request" || typeof requestId !== "string" || !requestId) return null;
   const ask = { ...base, k: "ask" as const, id: "need:" + requestId, by, question: unseenLine(block) ?? "", what: "", task: requestId };
-  return service ? { ...ask, yes: "Connect", no: "Not now", connect: true } : { ...ask, yes: "Save", no: "Deny", need: true };
+  return service ? { ...ask, yes: "Connect", no: "No", connect: true } : { ...ask, yes: "Save", no: "No", need: true };
 }
 
 /** A request that was posted again is one card, at its newest place. */
@@ -29,6 +30,10 @@ export function newestNeeds(messages: Message[]): Message[] {
   return messages.filter((m, i) => !(m.k === "ask" && (m.need || m.connect || m.voice)) || last.get(m.id) === i);
 }
 
+const keyName = (n: KeyNeed): string => {
+  const name = n.name.replace(/_/g, " ");
+  return /\bkey$/i.test(name) ? name : name + " key";
+};
 const plainOf = (ask: Ask) => ({ question: ask.question, what: "", to: [], rows: [] });
 
 /** For somebody who may answer nothing here: each missing key, each service to connect and each ask for access is the quiet line, and the server is not asked. */
@@ -38,6 +43,8 @@ export function needLines(state: CardState, v: { messages: Message[] } | null): 
 
 export interface Needs {
   read(ask: Ask): void;
+  /** Reads it again now. */
+  load(ask: Ask): Promise<void>;
   /** Gives the key, or says no. Returns the words to show when nothing was sent. */
   answer(ask: Ask, yes: boolean): Promise<string | null>;
   /** Who may use it, or `folder` to make the shared folder it can be kept in. */
@@ -53,8 +60,10 @@ export function createNeeds(ctx: SurfaceCtx, state: CardState, agentName: (id: s
   const show = (ask: Ask, n: KeyNeed | null): void => {
     const id = ask.task ?? "";
     const plain = plainOf(ask);
-    if (n?.state === "waiting") state.holds[id] = { ...plain, need: n };
-    else {
+    if (n?.state === "waiting") {
+      state.holds[id] = withTask({ ...plain, need: n }, n, `the ${keyName(n)}`);
+      if (n.aside) forget(id);
+    } else {
       const result = !n ? ask.question : n.state === "fulfilled" ? `Key added: ${n.name}` : n.state === "declined" ? `Key not given: ${n.name}` : undefined;
       state.holds[id] = { ...plain, closed: true, ...(result ? { result } : {}) };
       forget(id);
@@ -78,6 +87,7 @@ export function createNeeds(ctx: SurfaceCtx, state: CardState, agentName: (id: s
     return null;
   };
   return {
+    load,
     read(ask) {
       const id = ask.task ?? "";
       if (follows.has(id)) return;
@@ -122,10 +132,9 @@ const AUDIENCES = [["asker", "Only the person who asked"], ["anyone", "Anyone wh
 const audienceOf = (s: CardState, a: Ask, n: KeyNeed): "asker" | "anyone" => (n.folder && s.picked?.[a.id]?.[0] === "anyone" ? "anyone" : "asker");
 
 export function needView(s: CardState, a: Ask, n: KeyNeed, who: string, face: VNode): VNode {
-  const name = n.name.replace(/_/g, " ");
-  const title = `${who} needs the ${name}${/\bkey$/i.test(name) ? "" : " key"}`;
+  const title = `${who} needs the ${keyName(n)}`;
   const button = (cls: string, act: string, data: Record<string, string>, text: string): VNode => h("button", { cls, act, data: { id: a.id, ...data }, attrs: { type: "button" } }, text);
-  const no = button("undo", "answer", { answer: "no" }, "Deny");
+  const no = button("undo", "answer", { answer: "no" }, "No");
   const nowhere = !n.own && !n.folder;
   const chosen = audienceOf(s, a, n);
   const box = (f: string): VNode =>

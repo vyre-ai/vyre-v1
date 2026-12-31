@@ -1,7 +1,11 @@
 // The room's behaviour, with no document in it: state in, trees out, presses and keys in. `mount` (index.ts) is the thin layer that draws the trees.
+import { holdOf } from "./away.ts";
 import { markChosen } from "./cos-note.ts";
 import { createFull } from "./account-full.ts";
-import { boxAnswer } from "./box-answer.ts";
+import { barInFront } from "./ask-dock.ts";
+import { GROUP_PRESSES, groupPress } from "./ask-group.ts";
+import { createRefusal } from "./ask-refusal.ts";
+import { boxAnswer, waiting } from "./box-answer.ts";
 import { SHUT } from "../provider/shut.ts";
 import { pressJob } from "./job.ts";
 import { fromHome, homeSaid } from "../home-say.ts";
@@ -38,8 +42,9 @@ import { followName } from "./renamed.ts";
 import { createKeys } from "./keys.ts";
 import { askLead, pickFirstLead } from "./unled.ts";
 import { createAbsent } from "./absent.ts";
-import { chooseLead, loadProject, mainRow, plainComposer, plainHead, threadsQuery, withMain } from "./project-data.ts";
+import { chooseLead, chooseMark, loadProject, mainRow, plainComposer, plainHead, threadsQuery, withMain } from "./project-data.ts";
 import { SIDE_AT, SIDE_PX } from "./side.ts";
+const LIST = "threads";
 import { agentMain, agentThreadsQuery, besideAgent } from "./agent-side.ts";
 import { createTidy } from "./tidy.ts";
 import { composerShowsName, groupThreads, headFit, pickInitial, rowOrder, viewSig } from "./model.ts";
@@ -63,6 +68,7 @@ import { createSpot } from "./spot.ts";
 import { factsOf, mayRename } from "../chatmenu/chatmenu.ts";
 import { brainAfterSaid, chooseBrain, chooseEffort, openAccount, openAi, readBrain } from "./brain.ts";
 import { readWrote } from "./wrote.ts";
+import { readKept, undoKept } from "./kept.ts";
 import { readMine } from "./empty.ts";
 import { goOnHere, readCameOver } from "./came-over.ts";
 import { compactNow, readFull } from "./full.ts";
@@ -73,7 +79,7 @@ import { saveFile } from "../save-file.ts";
 import { createChapters } from "./chapters.ts";
 import { createLive } from "./turns.ts";
 import { createUnder } from "./under.ts";
-import { alsoIn, CANNOT_KEEP, deliver, forget, keep, keyFor, letGo, lostFiles, onHeld, onItsWay, pending, opening, resend, said, takeOld, unsent, waitingAny } from "../outbox.ts";
+import { alsoIn, CANNOT_KEEP, deliver, forget, keep, keyFor, letGo, lostFiles, onHeld, onItsWay, onSaying, pending, opening, resend, said, takeOld, unsent, waitingAny } from "../outbox.ts";
 import type { Unsent } from "../outbox.ts";
 import { createMsgActions } from "./msg.ts";
 import { firstName, placeholderFor, roomView, nameOf } from "./view.ts";
@@ -97,6 +103,7 @@ export interface Room {
   /** whether the person just sent something from the box, once: the next paint brings them down to it */
   takeSent(): boolean;
   act(name: string, data?: Record<string, string>): Promise<void>;
+  point(ask: string | undefined): void;
   /** "Copy context": the page of the chat now showing, onto the clipboard */
   copyContext(anchor: HTMLElement): Promise<void>;
   input(which: "field" | "filter" | "find" | "seek" | "cmname" | "edit" | `own:${string}` | `secret:${string}`, value: string): boolean;
@@ -136,6 +143,8 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
   /** the imported chat whose whole old archive was already asked for, and by which chat */
   let oldFullAsked = "";
 
+  /** whether this device has the list of threads hidden */
+  const listChoice = keptWords("chat-list");
   const state: RoomState = {
     chat: null, me: "",
     sides: keptWords("work-side"), offersAway: keptWords("offer-away"), rowsOpen: new Set(),
@@ -173,22 +182,35 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     side: false,
     sideDone: false,
     threadsFolded: false,
+    listOff: listChoice.has(LIST),
     archivedOpen: false,
     justArchived: "",
+    beside: initial.beside,
   };
   /* a chat drawn before it is read: what was just said to it stands there at once. "c:new" is the chat whose number is not known yet */
   const aim = project.startsWith("c:") ? (project === "c:new" ? "" : project.slice(2)) : null;
   /** Words waiting for this chat from an earlier try, drawn once the signed-in person is known. */
   const drawFirst = (): void => {
     if (aim === null) return;
-    const words = (project === "c:new" ? opening() : pending(aim, state.me)).map((e) => e.text); // a chat not found yet does not know who is looking
+    const waiting = project === "c:new" ? opening() : pending(aim, state.me); // a chat not found yet does not know who is looking
     // words already drawn stay: an arrived message is told of once, and only a refused one is taken back (onHeld)
-    if (words.length) state.first = words;
+    if (!waiting.length) return;
+    state.first = waiting.map((e) => e.text);
+    // and they stay when the saved messages are drawn, until one of those is them
+    state.saying = [...(state.saying ?? []).filter((x) => !waiting.some((e) => e.key === x.key)), ...waiting];
   };
   drawFirst();
+  // words sent to the open chat from outside it (the bar, Home) are drawn before the server has them: the list already draws what is on its way, it only has to be told
+  const unsaying = onSaying((e) => {
+    if (!alive || e.me !== state.me || e.thread !== state.view?.thread.id) return;
+    if (e.had === undefined) keep({ ...e, had: (e.had = said(state.view, e.me, e.text)) });
+    state.saying = [...(state.saying ?? []).filter((x) => x.key !== e.key), e];
+    repaint();
+  });
   const unheld = onHeld((e) => {
     if (!alive || e.thread !== (state.view?.thread.id ?? aim)) return;
     state.first = [];
+    if (state.saying) state.saying = state.saying.filter((x) => x.key !== e.key); // refused: they are back in the box
     if (state.view) catchUp(state.view.thread.id);
     repaint();
   });
@@ -203,6 +225,9 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
       delete state.ai;
     }
     box.keep();
+    // once the message is read back its stand-in is dropped for good, so deleting the message later does not bring the words back
+    const here = state.view;
+    if (here && state.saying) state.saying = state.saying.filter((e) => e.thread !== here.thread.id || said(here, e.me, e.text) <= (e.had ?? 0));
     acct.sync();
     if (alive) paint();
   };
@@ -212,7 +237,8 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
 
   /** Does the list stand beside the chat: a project, or chats of one, in a wide enough window. */
   function fitSide(): void {
-    state.side = width >= SIDE_AT && (!project.startsWith("c:") || !!state.mate);
+    state.sideFits = width >= SIDE_AT && (!project.startsWith("c:") || !!state.mate);
+    state.side = state.sideFits && !state.listOff;
     state.compName = composerShowsName(state.side ? width - SIDE_PX : width);
   }
   const listQuery = () => (state.mate ? agentThreadsQuery(state.mate, state.people.get(state.mate)?.name ?? "", ctx.now()) : threadsQuery(state.project, project, ctx.now()));
@@ -277,7 +303,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     live.saved(v?.messages ?? []);
     void queued.fill();
     opened(v, state.me);
-    if (v) void readWrote(ctx.data, state, repaint);
+    if (v) void (readWrote(ctx.data, state, repaint), readKept(ctx.data, state, repaint));
     // a guest answers no request and starts no goal, so neither is asked for; a missing key is only its line
     if (state.guest) return needLines(state, v);
     asks.read(v);
@@ -542,6 +568,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     talk.stop();
     read.stop();
     msg.leave();
+    refusal.flush();
     const id = state.view?.thread.id;
     // where nothing keeps a read marker yet the action is refused: nothing to do
     if (id) leaving = ctx.data.act("room.seen", { thread: id }).catch(() => null);
@@ -869,6 +896,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
   }
 
   async function act1(name: string, data: Record<string, string>): Promise<void> {
+  if (GROUP_PRESSES.has(name) && state.view) return groupPress(name, data, state, waiting(state), asks, state.view.thread.id, repaint).then((sent) => (sent && state.view ? reread(state.view.thread.id) : undefined));
   switch (name) {
     case "chromeopen":
       // the menu is already closed here, so the button carries whose Chrome it is
@@ -922,6 +950,18 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
       } else focus = "thread";
       return repaint();
     }
+    case "beside": {
+      const id = data["id"];
+      const main = state.threads.some((t) => t.main && t.id === state.view?.thread.id);
+      const other = state.threads.find((t) => t.id === id && !t.main);
+      if (id && main && other && ctx.canBeside?.()) {
+        // pressed in the drop-down: it closes, the chat under it stays
+        state.menu.open = false;
+        repaint();
+        return void ctx.onOpen({ kind: "chat", id, title: other.name, beside: true });
+      }
+      return room.act("thread", data);
+    }
     case "thread":
       // a chat that is not one of this list's has its own address: the app goes there
       if (data["id"] && !state.threads.some((t) => t.id === data["id"])) return void ctx.onOpen({ kind: "chat", id: data["id"] });
@@ -952,9 +992,16 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     case "note":
       if (data["id"]) state.openNotes[data["id"]] = !state.openNotes[data["id"]];
       return repaint();
+    case "unkeep":
+      await undoKept(ctx.data, state, data["id"] ?? "");
+      return repaint();
     case "askopen":
       state.openAsk = data["id"] ?? "";
       return repaint();
+    case "askno":
+      return refusal.start(data["id"] ?? "");
+    case "askundo":
+      return refusal.undo();
     case "unfold":
       if (data["id"]) (state.unfolded ??= {})[data["id"]] = true;
       return repaint();
@@ -1196,7 +1243,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
       return chooseEffort(ctx.data, state, data["effort"] ?? "", repaint);
     case "pop": {
       const k = data["kind"];
-      if (k === "ai" || k === "lead" || k === "first-lead") state.pop = state.pop === k ? null : k;
+      if (k === "ai" || k === "lead" || k === "first-lead" || k === "mark") state.pop = state.pop === k ? null : k;
       if (state.pop !== "ai") return repaint();
       focus = "picker";
       const asked = openAi(ctx.data, state, repaint);
@@ -1212,6 +1259,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
       if (data["kind"] === "first-lead" && data["id"]) await pickFirstLead(ctx.data, state, data["id"]);
       if (data["kind"] === "ask-lead") await askLead(ctx.data, state);
       if (data["kind"] === "add-absent") await absent.add();
+      if (data["kind"] === "mark" && data["id"]) await chooseMark(ctx.data, state, data["id"]);
       if (data["kind"] === "ai" && data["id"]) await chooseBrain(ctx.data, state, data["id"], data["account"] ?? "", others, repaint);
       if (data["kind"] === "lead" || data["kind"] === "first-lead") await Promise.all([readBrain(ctx.data, state, repaint), readFull(ctx.data, state, repaint)]);
       focus = "field";
@@ -1260,6 +1308,14 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     case "thread-archive":
     case "thread-back":
       return threadArchive({ state, act: (a, i) => ctx.data.act(a, i), repaint }, name, data["id"] ?? "");
+    case "list-toggle":
+      if (!state.sideFits) return;
+      state.listOff = !state.listOff;
+      if (state.listOff) listChoice.set(LIST, "off");
+      else listChoice.delete(LIST);
+      fitSide();
+      state.fit = headFit(state.side ? width - SIDE_PX : width);
+      return repaint();
     case "side-done":
       state.sideDone = !state.sideDone;
       return repaint();
@@ -1315,6 +1371,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     data: () => ctx.data,
     copy: () => ctx.copy,
     repaint,
+    makeAgent: (id) => ctx.onOpen({ kind: "team", id: "new", view: `chat:${id}` }),
     export: (title, wanted) => exportChat({ state, data: () => ctx.data, repaint }, title, wanted, ctx.save ?? ((name, blob) => saveFile(document.body, name, blob, ctx.later)), ctx.now),
     reload: async () => {
       state.threads = await readThreads();
@@ -1339,13 +1396,29 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
   const msg = createMsgActions({ state, ctx: () => ctx, repaint, focus: (f) => void (focus = f), key: () => globalThis.crypto.randomUUID(), takeBack: (id) => void room.act("queued-edit", { id }) });
   // a window that closes does not wait out the Undo; a request it cuts off is still written down and goes at the next open
   const page = globalThis as { addEventListener?: (n: string, f: () => void) => void; removeEventListener?: (n: string, f: () => void) => void };
-  const closing = (): void => msg.flush();
+  const refusal = createRefusal({
+    state,
+    now: () => ctx.now(),
+    later: (ms, fn) => ctx.later(ms, fn),
+    repaint: () => repaint(),
+    send: async (thread, ask) => {
+      const held = await asks.answer(thread, ask, false);
+      if (held) state.notice = held;
+      await reread(thread);
+    },
+  });
+  const closing = (): void => (msg.flush(), refusal.flush());
   page.addEventListener?.("pagehide", closing);
   // back from Files the chat was never taken down, and a note may be gone
   const returned = (): void => void readFolderNotes(ctx.data, state, repaint);
   page.addEventListener?.("popstate", returned);
   const early = createEarly({ state, keep: () => box.keep(), send: (words, rest) => void send(words, rest), act: (name, data) => room.act(name, data), repaint: () => repaint() });
-  const roomKeys = createKeys({ state, rows, repaint, send: (t) => void send(t), stop: () => void room.act("stop"), open: (id) => void open(id), focus: (f) => void (focus = f) });
+  /** Escape on the bar in front, as its cross does: only the person it waits for can. */
+  const putFrontAway = (): void => {
+    const ask = waiting(state).find((a) => a.id === barInFront(state, waiting(state)));
+    if (ask && state.holds[holdOf(ask) ?? ""]?.mine) void room.act("qaway", { id: ask.id });
+  };
+  const roomKeys = createKeys({ state, rows, repaint, send: (t) => void send(t), stop: () => void room.act("stop"), asked: () => !!barInFront(state, waiting(state)), away: putFrontAway, open: (id) => void open(id), focus: (f) => void (focus = f) });
 
   /** What "/" offers in the box, by what fits now. */
   const actions = (): SlashAction[] => {
@@ -1545,6 +1618,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
         });
       }
     },
+    point: (ask) => asks.point(ask),
     destroy() {
       read.stop();
       page.removeEventListener?.("pagehide", closing);
@@ -1557,6 +1631,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
       asks.stop();
       goals.stop();
       unheld();
+      unsaying();
       unwatchPeople?.();
       aside.stop();
       for (const u of unwatch) u();

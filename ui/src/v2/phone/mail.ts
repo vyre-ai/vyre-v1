@@ -63,7 +63,7 @@ const ansRow = (a: MailAnswered, u: MailUi, A: string): string =>
 export function viewMail(d: Mail, u: MailUi): string {
   const np = d.needs.filter((n) => !done(n, u)).length;
   const handled = d.needs.length - np;
-  const num = (k: 'needs' | 'answered' | 'filed', n: number): string => `<button class="mnum${u.filter === k ? ' on' : ''}" data-a="mfilter" data-k="${k}">${n}</button>`;
+  const num = (k: 'needs' | 'answered' | 'filed', n: number): string => `<button class="mnum${u.filter === k ? ' on' : ''}" data-a="mfilter" data-k="${k}" aria-pressed="${u.filter === k}">${n}</button>`;
   const lead = d.lead || 'Your agent';
   const partial = d.partial === true;
   const waiting = np ? num('needs', np) + (np === 1 ? ' needs' : ' need') + ' you.' : 'Nothing needs you.';
@@ -73,7 +73,7 @@ export function viewMail(d: Mail, u: MailUi): string {
   const showA = !partial && (!u.filter || u.filter === 'answered');
   const showF = !partial && (!u.filter || u.filter === 'filed');
   const ans = u.filter === 'answered' || u.more ? d.answers : d.answers.slice(0, 3);
-  const tabs = `<div class="tabs mt"><button class="${d.channel === 'mail' ? 'on' : ''}" data-a="mtab" data-k="mail">Mail</button><button class="${d.channel === 'texts' ? 'on' : ''}" data-a="mtab" data-k="texts">Texts</button></div>`;
+  const tabs = `<div class="tabs mt" role="tablist"><button class="${d.channel === 'mail' ? 'on' : ''}" role="tab" aria-selected="${d.channel === 'mail'}" data-a="mtab" data-k="mail">Mail</button><button class="${d.channel === 'texts' ? 'on' : ''}" role="tab" aria-selected="${d.channel === 'texts'}" data-a="mtab" data-k="texts">Texts</button></div>`;
   const top = `<div class="at-top"><button class="rbtn vg vg-btn" data-a="back" aria-label="Back" title="Back">${I.back}</button><span class="cap">Mail</span><button class="rbtn vg vg-btn" data-a="search" aria-label="Search" title="Search">${I.search}</button></div>`;
   return `<div class="sc"><div class="edge"></div><div class="at pg">${tabs}${d.account ? `<p class="mlive">Live. ${E(d.account)}</p>` : ''}<h1 class="mh1">${head}</h1>${u.filter ? `<p class="grey sm"><button class="w" data-a="mfilter" data-k="">Show everything</button></p>` : ''}
     ${newCard(u.write)}

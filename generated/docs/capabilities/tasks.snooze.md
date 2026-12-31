@@ -1,6 +1,6 @@
 # tasks.snooze
 
-Snooze an open task until a time; null clears the snooze
+Snooze or set aside a task; until null ends it
 
 | | |
 |---|---|
@@ -26,7 +26,8 @@ Snooze an open task until a time; null clears the snooze
 ```ts
 type In = {
   taskId: string;
-  until: number | null;
+  until?: number | null;
+  aside?: boolean;
 };
 ```
 
@@ -83,6 +84,7 @@ type Out = {
     threadId?: string;
     reviewLoops: number;
     snoozedUntil?: number;
+    setAside?: boolean;
     expiresAt?: number;
     relevantUntil?: number;
     createdBy: string;
@@ -127,6 +129,7 @@ type Out = {
 {
   "name": "example",
   "input": {
+    "aside": true,
     "taskId": "tsk_a1b2c3",
     "until": 1760000000000
   },
@@ -201,6 +204,7 @@ type Out = {
         "id": "usr_a1b2c3",
         "kind": "person"
       },
+      "setAside": true,
       "snoozedUntil": 1760000000000,
       "source": {
         "id": "run_a1b2c3",

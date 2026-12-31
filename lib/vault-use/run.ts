@@ -33,6 +33,7 @@ export type Lookup =
         | "team_agent"
         | "team_shared"
         | "team_unknown_agent"
+        | "person_cannot_see"
         | "needs_approval";
       /** The Gate task that decides a use held for approval (reason needs_approval). */
       taskId?: string;
@@ -125,6 +126,8 @@ export function deniedLine(handle: string, reason: string): string {
     return `${handle} is your own item, and this is a team agent: everyone who can ask it shares its computer. Share the item with the agent, or ask your own agent.`;
   if (reason === "team_shared")
     return `This agent cannot use ${handle} while somebody who can ask it, such as a guest, has no access to the item. Share the item with the agent directly, then it works, for everyone who can ask the agent.`;
+  if (reason === "person_cannot_see")
+    return `${handle} may be used but not seen by the person, and on their own computer they could read it. Run this on your own computer, or ask someone who may see it.`;
   if (reason === "team_unknown_agent")
     return `Vault values are not handed to this agent: Vyre cannot tell who shares its computer, so ${handle} stays out of it.`;
   if (reason === "needs_approval")

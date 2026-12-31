@@ -381,7 +381,7 @@ export async function thread(
   input: { conversationId?: string; contactId?: string; before?: number; cursor?: string; limit?: number; idsOnly?: boolean },
 ): Promise<{ conversation: ConversationRow; items: TimelineItem[]; next?: string; total?: number }> {
   ensure(ctx);
-  if (!input.conversationId && !input.contactId) bad(ctx, "Name a conversation or a contact.");
+  if (!input.conversationId && !input.contactId) bad(ctx, "Name a conversation or a contact: give conversationId or contactId.");
   const limit = input.limit ?? DEFAULT_LIMIT;
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) bad(ctx, "The limit is 1 to 500.");
   if (input.before !== undefined && (!Number.isSafeInteger(input.before) || input.before < 0))
@@ -621,7 +621,7 @@ export async function sendOptions(
   input: { conversationId?: string; contactId?: string },
 ): Promise<{ channels: ("email" | "sms")[]; inboxes: Option[] }> {
   ensure(ctx);
-  if (!input.conversationId && !input.contactId) bad(ctx, "Name a conversation or a contact.");
+  if (!input.conversationId && !input.contactId) bad(ctx, "Name a conversation or a contact: give conversationId or contactId.");
   const conv = input.conversationId
     ? (getConversation(ctx, input.conversationId) ?? missing(ctx, "There is no such conversation."))
     : first(
@@ -787,7 +787,7 @@ export async function threads(
   input: { conversationId?: string; contactId?: string; images?: boolean; cursor?: string; limit?: number },
 ): Promise<{ conversation: ConversationRow; threads: ContactThread[]; next?: string; total?: number }> {
   ensure(ctx);
-  if (!input.conversationId && !input.contactId) bad(ctx, "Name a conversation or a contact.");
+  if (!input.conversationId && !input.contactId) bad(ctx, "Name a conversation or a contact: give conversationId or contactId.");
   if (input.images !== undefined && typeof input.images !== "boolean") bad(ctx, "Images is true or false.");
   const w = windowOf(ctx, { ...input, limit: input.limit ?? THREADS_LIMIT });
   const conv = input.conversationId

@@ -1,5 +1,5 @@
 {
-  "code": 7492,
+  "code": 7501,
   "measuredOn": "2026-12-29",
   "history": [
     { "code": 6307, "reason": "baseline measured on v2 at 08de8e6709, before the kernel gains the door" },
@@ -66,6 +66,8 @@
     { "code": 7473, "reason": "ticket 730: a chat's folder is lent to its agent (authorize/lent.ts): the rule that decides it must be in authorize, beside the mailbox stand-in it replaces part of" },
     { "code": 7462, "reason": "an agent uses only the Vault keys it was given (authorize/index.ts onlyGivenKeys, givenKey): its grant on the Space, a role and a share with Everyone no longer open a key to it; the server opening a key for an app or the AI account, and a person's own Assistant, stay" },
     { "code": 7463, "reason": "the same rule covers a key in a person's Mine: one line in authorize/index.ts, so their private folder no longer opens a key to an agent that was not given it" },
-    { "code": 7492, "reason": "an agent may still ask to share a key it was not given, so a person can be asked: authorize/index.ts SHARE_ASKS and types.ts asksToShare" }
+    { "code": 7492, "reason": "an agent may still ask to share a key it was not given, so a person can be asked: authorize/index.ts SHARE_ASKS and types.ts asksToShare" },
+    { "code": 7499, "reason": "a key a person names in a chat is lent to their agent there, to use and no more, never to a helper an agent made (authorize/lent.ts namesKey, index.ts, types.ts Req.named)" },
+    {"code": 7501, "reason": "the two hiding actions on a chat need a rule for guests (authorize/guest-caps.ts): a guest may see whether hiding is off and never turn it off"}
   ]
 }

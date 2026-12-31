@@ -78,8 +78,8 @@ export function makePeople(c: Dyn) {
   }
 
   const menu = (key: string, shown: string, items: [string, string][], cur: string, go: string, attrs = ""): string => {
-    const pop = menuOpen(key) ? `<div class="vg-pop" role="menu">${items.map(([v, t]) => `<button role="menuitem" data-a="${go}" data-v="${E(v)}" ${attrs}><span class="tk">${v === cur ? "✓" : ""}</span>${E(t)}</button>`).join("")}</div>` : "";
-    return `<span class="vg-mw"><button class="vs-w" data-a="menu" data-m="${E(key)}" aria-haspopup="menu">${E(shown)}</button>${pop}</span>`;
+    const pop = menuOpen(key) ? `<div data-closes='[data-a="menu"][data-m="${E(key)}"]' class="vg-pop" role="menu">${items.map(([v, t]) => `<button role="menuitemradio" aria-checked="${v === cur}" data-a="${go}" data-v="${E(v)}" ${attrs}><span class="tk">${v === cur ? "✓" : ""}</span>${E(t)}</button>`).join("")}</div>` : "";
+    return `<span class="vg-mw"><button class="vs-w" data-a="menu" data-m="${E(key)}" aria-haspopup="menu" aria-expanded="${menuOpen(key)}">${E(shown)}</button>${pop}</span>`;
   };
 
   function removing(p: Person): string {

@@ -28,6 +28,8 @@ export interface Thing {
   can: Array<"add" | "change" | "remove">;
 }
 export interface PageAnswer {
+  /** Connected apps this person has already been asked about. */
+  answered?: string[];
   page?: Page;
   mine: boolean;
   draftAt?: number;
@@ -64,6 +66,7 @@ export interface Queries {
   "dashboard.page": { in: Record<string, never>; out: PageAnswer };
   "dashboard.numbers": { in: Record<string, never>; out: NumberInfo[] };
   "dashboard.things": { in: Record<string, never>; out: Thing[] };
+  "dashboard.fields": { in: Record<string, never>; out: Array<{ key: string; fields: string[] }> };
   "dashboard.count": { in: { type: string }; out: { count: number; partial?: boolean } };
   "dashboard.value": { in: { name: string; from: string; to: string; mine?: boolean }; out: Value };
 }

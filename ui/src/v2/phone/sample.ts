@@ -146,7 +146,9 @@ let space = 'northwind';
 const resolved = new Set<string>();
 const undone = new Set<string>();
 const settled: string[] = [];
-const waiting = (): AskFull[] => ASKS.filter((a) => !resolved.has(a.id));
+/** Asks set aside on this screen, the last one first. */
+const asideIds: string[] = [];
+const waiting = (): AskFull[] => ASKS.filter((a) => !resolved.has(a.id) && !asideIds.includes(a.id)).map((a) => ({ kind: 'approve', ...a }));
 const WHERE: Record<string, string> = { 'g-v3': 'Demo calls, Version 3 copy', 'x-key': 'December invoices', 'x-priya': 'Pricing test' };
 /** Urgent first: a send window closing, a key expiring today, a person mentioning you. */
 function urgentList(): Urgent[] {
@@ -202,7 +204,7 @@ export const sample: SampleSet = {
     // a card that needs the person comes first
     const cards = home.cards.map((c) => ({ ...c, projectId: c.projectId ?? c.id })).filter((c) => !goneIds.has(c.projectId)).sort((a, b) => Number(!!b.ask) - Number(!!a.ask));
     void input;
-    return { ...home, cards };
+    return { ...home, needs: waiting().length, cards };
   },
   'phone.gone': () => [...goneIds].map((id) => ({ id, title: nameOf(id) })),
   'chatmenu.archiveProject': (input, h) => {
@@ -404,6 +406,7 @@ export const sample: SampleSet = {
   'phone.skills': [{ name: '/handover', hint: 'Write down where a job stands so someone else can take it', insert: '/handover ', group: 'Skills' }, { name: '/letters', hint: 'Short letters in our own voice', insert: '/letters ', group: 'Skills' }, { name: '/weekly-review', hint: 'What moved this week, what is stuck, what is next', insert: '/weekly-review ', group: 'Skills' }],
   'phone.answering': 'mira',
   'phone.assistant': { agentId: 'mira' },
+  'phone.homeQuestion': null,
   'phone.chatStart': () => ({ threadId: 'v3' }),
   'phone.chatMain': () => ({ threadId: 'v3' }),
   'phone.license': () => null,
@@ -415,8 +418,12 @@ export const sample: SampleSet = {
   'shell.look.set': () => null, 'shell.look.mark': () => null, 'shell.look.missed': () => null, 'shell.look.run': () => null,
   'phone.hello': () => null,
   'phone.made': () => ({ count: 0, made: [] }),
-  'phone.asks': () => ({ asks: waiting(), total: ASKS.length }),
+  'phone.asks': () => ({ asks: waiting(), total: ASKS.length - asideIds.length }),
+  'phone.aside': () => asideIds.map((id) => ({ id, title: ASKS.find((a) => a.id === id)?.q ?? '' })),
+  'phone.askAside': (input) => void asideIds.unshift((input as { ask: string }).ask),
+  'phone.askBack': (input) => void asideIds.splice(asideIds.indexOf((input as { ask: string }).ask), 1),
   'phone.waiting': () => ({ listening: true, asks: [] }),
+  'phone.reminders': () => ({ items: [] }),
   'phone.lock': (input) => {
     const away = awayOn || !!(input as { away?: boolean } | undefined)?.away;
     const w = waiting();

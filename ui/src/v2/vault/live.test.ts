@@ -208,3 +208,34 @@ test("an opened key shows its ending and where it is used, and pressing one open
   el.pressData({ a: "useopen", id: "vit_1", u: "sit_1" }); await flush();
   assert.deepEqual(opened, [{ kind: "loop", id: "aut_1" }, { kind: "site", id: "sit_1" }]);
 });
+
+test("an AI account whose saved address carried a key asks for the address and key again, and no other account does", async () => {
+  const account = (n: number, keyInAddress?: true) => ({ id: `prv_${n}`, name: `Model ${n}`, connection: "local_model", via: "On this computer", scope: "mine", itemId: `vit_ai${n}`, agentsUsing: [], usage: { costCents: 0 }, state: "ok", ...(keyInAddress ? { keyInAddress } : {}) });
+  const client: LiveClient = { async call(cap) { return cap === "providers.list" ? { providers: [account(1, true), account(2)] } : cap === "vault.items.list" ? { items: [] } : {}; } };
+  const el = new FakeEl();
+  mount(el as unknown as HTMLElement, { ...ctxOf(createLiveProvider(client, maps, createTestClock())), view: "vault" });
+  await flush();
+  const row = (id: string) => el.innerHTML.split('data-row="').find((part) => part.startsWith(`${id}"`))!;
+  assert.match(row("vit_ai1"), /enter the address and key again/);
+  assert.doesNotMatch(row("vit_ai2"), /address and key/);
+});
+
+test("keys left by removed AI accounts are shown, and wiped only after the second press, with the ids that were shown", async () => {
+  const calls: { cap: string; input: unknown }[] = [];
+  const client: LiveClient = {
+    async call(cap, input) {
+      calls.push({ cap, input });
+      return cap === "vault.leftover_keys.list" ? { keys: [{ itemId: "vit_old1", name: "Old Claude", removedAt: 1 }] } : cap === "vault.items.list" ? { items: [] } : {};
+    },
+  };
+  const el = new FakeEl();
+  mount(el as unknown as HTMLElement, { ...ctxOf(createLiveProvider(client, maps, createTestClock())), view: "vault" });
+  await flush();
+  const wipes = () => calls.filter((c) => c.cap === "vault.leftover_keys.wipe").map((c) => c.input);
+  assert.match(el.text, /Old Claude/);
+  el.pressData({ a: "leftyes" }); await flush();
+  el.pressData({ a: "leftask" }); await flush();
+  assert.deepEqual(wipes(), []);
+  el.pressData({ a: "leftyes" }); await flush();
+  assert.deepEqual(wipes().map((i) => (i as { itemIds: string[] }).itemIds), [["vit_old1"]]);
+});

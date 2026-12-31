@@ -20,6 +20,8 @@ import {
   trigger,
   write,
 } from "../packages/contracts/src/index.ts";
+import type { EventName } from "../packages/contracts/src/types.ts";
+import { HAPPENING_EVENTS } from "../lib/happenings.ts";
 import { id, pageIn, pageOut, runStarted, subjectRef, versionFields } from "./_common.ts";
 
 const groupId = t.id("agr");
@@ -1933,6 +1935,12 @@ export default defineManifest({
         cron: t.opt(t.str()),
         previousScheduledFor: t.opt(t.ts()),
       },
+    ),
+    trigger(
+      "happening",
+      "Something happens",
+      { events: [...HAPPENING_EVENTS] as EventName[], filter: t.obj({ event: t.str(), where: t.opt(t.json()) }) },
+      { event: t.str({ examples: ["project.created"] }), what: t.str(), thing: t.obj({ type: t.str(), id: t.str() }) },
     ),
     trigger(
       "webhook",

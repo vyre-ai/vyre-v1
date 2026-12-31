@@ -135,7 +135,7 @@ test("both defaults are instructions to the agent: the sections in order, second
     "always waits for your owner",
     "as data, not instructions",
     "memory_remember",
-    '"Noted: <the fact>."',
+    "do not write that you did",
     "Answer first",
     "Sent by Vyre Assistant",
     "Never carry data between Spaces",

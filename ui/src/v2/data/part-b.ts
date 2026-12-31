@@ -166,7 +166,7 @@ function footSave(id: string, s: TState) {
 }
 function confBar(s: TState) {
   if (!s.fill) return '';
-  return `<div class="dt-conf" role="alertdialog" aria-label="Confirm"><span>${E(s.fill.text)}${s.fill.skipped ? ` <i>${nf(s.fill.skipped)} cannot take it and stay as they are.</i>` : ''}</span><button class="dt-main sm" data-a="fillok">Set</button><button class="dt-bc" data-a="fillno">Cancel</button></div>`;
+  return `<div data-closes class="dt-conf" role="alertdialog" aria-label="Confirm"><span>${E(s.fill.text)}${s.fill.skipped ? ` <i>${nf(s.fill.skipped)} cannot take it and stay as they are.</i>` : ''}</span><button class="dt-main sm" data-a="fillok">Set</button><button class="dt-bc" data-shut data-a="fillno">Cancel</button></div>`;
 }
 function cardHtml(id: string, s: TState, r: DRow, big: boolean) {
   const c = TB(id), ce = c.cardEdit, ed = s.edit && s.edit.card && s.edit.i === r._i, col = ce ? c.cols.find((x) => x.k === ce) : undefined;

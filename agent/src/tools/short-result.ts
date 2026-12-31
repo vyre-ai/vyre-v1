@@ -1,5 +1,6 @@
 // What a model reads of a tool result. A long one keeps its start and its end, with plain words saying it was cut and how to get the rest. This is only the model's copy: code reads the whole result.
 
+import { SET_ASIDE_CODE } from "../../../lib/set-aside.ts";
 import { GO_ON } from "../../../lib/work-rule.ts";
 import { cutHidden } from "../../../lib/visible-text.ts";
 
@@ -22,7 +23,8 @@ const whole = (text: string, at: number): number => {
 /** The answer to a call that waited for a person, as the agent is told it: on one line and without hidden words, so nothing in it reads as said by somebody else. */
 export function answeredCall(r: { toolName: string; approved: boolean; result: { ok: boolean; content?: unknown } }): string {
   const body = cutHidden(JSON.stringify(r.result.content ?? null)).replace(/\n/g, " ");
-  return `(tool ${r.toolName} ${r.approved ? "was approved" : "was declined"}; ${r.result.ok ? "result" : "error"}: ${shortResult(r.toolName, body)}${r.approved ? "" : `. ${GO_ON}`})`;
+  const aside = (r.result.content as { code?: unknown } | null | undefined)?.code === SET_ASIDE_CODE;
+  return `(tool ${r.toolName} ${r.approved ? "was approved" : aside ? "was set aside" : "was declined"}; ${r.result.ok ? "result" : "error"}: ${shortResult(r.toolName, body)}${r.approved || aside ? "" : `. ${GO_ON}`})`;
 }
 
 export function shortResult(tool: string, text: string): string {

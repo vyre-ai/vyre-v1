@@ -17,10 +17,13 @@ import { inQuotes, startOf } from "../../../lib/in-quotes.ts";
 import { cutHidden } from "../../../lib/visible-text.ts";
 import { quote } from "../../../agent/src/transcript/rollover.ts";
 import { alarmHome } from "./alarm-chat.ts";
+import type { Word } from "../word.ts";
 
 type Obj = Record<string, unknown>;
 export interface RoutineRunEvent {
   payload: { agentId: string; routineId: string; runId: string; ownerId: string; requestedBy?: string };
+  /** an agent asked for this run (Run Now) */
+  byAgent?: unknown;
 }
 export interface RoutineHost {
   call(cap: string, input: unknown, as?: string): Promise<unknown>;
@@ -31,6 +34,10 @@ const TABLE =
   'CREATE TABLE IF NOT EXISTS "engine_routine_runs" ("run_id" TEXT PRIMARY KEY, "routine_id" TEXT NOT NULL, "thread_id" TEXT, "at" INTEGER NOT NULL)';
 const TURNS =
   'CREATE TABLE IF NOT EXISTS "engine_routine_turns" ("run_id" TEXT PRIMARY KEY, "thread_id" TEXT NOT NULL, "agent_id" TEXT NOT NULL, "qseq" INTEGER NOT NULL, "owner" TEXT NOT NULL, "state" TEXT NOT NULL)';
+/** The chats an agent set going by itself: a routine it saved came due there, or it ran one now. Nobody asked for what follows, so it starts no "Something happens" routine (host/src/daemon/work-behind.ts). Kept
+ *  apart from the routine, which the agent may delete right after. A watcher is not in here: it answers in the chat of the message that woke it, and that chat is followed already. */
+const OWN =
+  'CREATE TABLE IF NOT EXISTS "engine_routine_own" ("thread_id" TEXT PRIMARY KEY, "at" INTEGER NOT NULL)';
 const CHATS =
   'CREATE TABLE IF NOT EXISTS "engine_routine_chats" ("routine_id" TEXT PRIMARY KEY, "thread_id" TEXT NOT NULL)';
 /** The runs whose agent could not do what it asked for, because another turn waits for the answer to the same card: such a run did not succeed, also when its turn ended well. */
@@ -156,6 +163,20 @@ async function triggerOf(
   return { threadId: t.threadId, body: m?.body ?? "", who, where };
 }
 
+/**
+ * Is this routine its owner's own word: they set it up or asked for it, and nobody changed it since (modules/agents/routine-handed.ts wordOf)? Not when it was written in a chat that had read outside words and its owner did
+ * not save it by hand. One that something from outside starts is theirs too, and its steps are looked at first.
+ */
+export async function routineWordOf(call: (cap: string, input: Record<string, unknown>) => Promise<unknown>, routineId: string, owner: string): Promise<Word | undefined> {
+  try {
+    const { word, event } = (await call("host.hook.call.agents.routine_word", { input: { routineId } })) as { word?: "hand" | "asked"; event?: boolean };
+    if (word === undefined || (word === "asked" && ((await call("gate.text.outside", { ids: [routineId] })) as { outside: string[] }).outside.length > 0)) return undefined;
+    return { person: owner, root: routineId, ...(event ? { look: true as const } : {}) };
+  } catch {
+    return undefined;
+  }
+}
+
 export async function onRoutineRun(
   ctx: EngineCtx,
   host: RoutineHost,
@@ -167,9 +188,10 @@ export async function onRoutineRun(
   if (!p.runId || !p.ownerId?.startsWith("usr_")) return [];
   ctx.db.run(TABLE);
   ctx.db.run(TURNS);
+  ctx.db.run(OWN);
   if (ctx.db.all("SELECT 1 AS x FROM engine_routine_runs WHERE run_id = ?", p.runId).length > 0) return [];
   const list = (await host.call("agents.routines.list", { agentId: p.agentId }, p.ownerId)) as {
-    routines?: Array<{ routineId: string; agentId: string; title: string; prompt: string; channelId?: string }>;
+    routines?: Array<{ routineId: string; agentId: string; title: string; prompt: string; channelId?: string; setBy?: { kind?: string } }>;
   };
   const r = (list.routines ?? []).find((x) => x.routineId === p.routineId);
   if (!r) {
@@ -198,10 +220,12 @@ export async function onRoutineRun(
   await open(threadId, p.ownerId);
   // a watcher's agent need not be in the channel it watches: it answers there for the person who set the watcher
   engine.engage(threadId, { id: r.agentId, mode: "listen" });
+  const word = await routineWordOf((cap, input) => ctx.call(cap, input), r.routineId, p.ownerId);
   // one save: a server that stops in between has started nothing, and the event is read again
   return together(ctx.db, () => {
     if (ctx.db.all("SELECT 1 AS x FROM engine_routine_runs WHERE run_id = ?", p.runId).length > 0) return [];
-    const qseq = engine.wake(threadId, r.agentId, { about: `run:${p.runId}`, routine: true, from: p.ownerId });
+    if (!watcher && (r.setBy?.kind === "agent" || e.byAgent !== undefined)) ctx.db.run("INSERT OR REPLACE INTO engine_routine_own (thread_id, at) VALUES (?, ?)", threadId, ctx.now());
+    const qseq = engine.wake(threadId, r.agentId, { about: `run:${p.runId}`, routine: true, from: p.ownerId, word });
     queueHeldNote(threadId, r.agentId, note);
     ctx.db.run(
       "INSERT INTO engine_routine_runs (run_id, routine_id, thread_id, at) VALUES (?, ?, ?, ?)",

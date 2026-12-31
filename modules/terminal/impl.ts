@@ -2,6 +2,7 @@ import path from "node:path";
 import { readPage } from "./page-files.ts";
 import { EdgeUnavailable } from "./edge.ts";
 import type { EdgeProvider, EdgeRun } from "./edge.ts";
+import type { ShellRun } from "../../lib/shell-run.ts";
 import { browserDoorTicket } from "../../lib/browser-door-port.ts";
 import { eraseCmdLogsOfAgent, eraseCmdLogsOfPerson, expireCmdLogs } from "./cmdlog.ts";
 import { tryAll, tryRun } from "../../lib/erase-agent.ts";
@@ -58,14 +59,14 @@ import {
   spellingsFor,
 } from "./projections.ts";
 import { unixSocketHttp } from "../../sandbox/src/docker.ts";
-import { buildWorkspaceManager, createWorkspaceTerminalHost } from "./workspace.ts";
+import { buildWorkspaceManager, createWorkspaceTerminalHost, ensureRunning } from "./workspace.ts";
 import { runApproved } from "./yes-run.ts";
 import type { WorkspaceManager, WorkspaceOptions, WorkspaceTerminalHost } from "./workspace.ts";
 import { createWorkspaceFleet, remoteDockerHttp } from "./fleet.ts";
 import { closeTerminal, terminalBusy } from "./handlers/sessions.ts";
 import { jobEnded, jobResumed, tidyTabs } from "./tab-tidy.ts";
 import { workspaceList } from "./open-list.ts";
-import { forgetUse, newUseClock, syncUseClock } from "./use-clock.ts";
+import { forgetServer, forgetUse, holdServer, newUseClock, syncUseClock } from "./use-clock.ts";
 import type { WorkspaceFleet } from "./fleet.ts";
 import type { AdoptArgs, Db, OwnsDevice, PlaceOf, Target, TermCtx, TermState, TerminalHost, ValueSource } from "./projections.ts";
 import { networkRoom, networkRoomFinding, siteRoom } from "./netroom.ts";
@@ -88,6 +89,7 @@ export function filesChangeOf(p: Record<string, unknown>): { folderIds: string[]
 }
 
 import { STOPPED_LINE } from "./stop-line.ts";
+import { bindLook, noteStep, type LookAt } from "./device-lock.ts";
 import { createRunLineFilter } from "./stream-log.ts";
 export { STOPPED_LINE };
 
@@ -95,7 +97,10 @@ export { STOPPED_LINE };
 const STOP_REASONS = new Set(["stop", "interrupt", "limit", "left", "moved"]);
 
 export const handlers: Record<string, Handler> = {
-  ...(table as unknown as Record<string, Handler>),
+  // the lock on a person's own computer may have to look at the call itself (device-lock.ts)
+  ...Object.fromEntries(
+    Object.entries(table as unknown as Record<string, Handler>).map(([cap, h]): [string, Handler] => [cap, (ctx, input) => (noteStep(ctx as unknown as TermCtx, cap, input), h(ctx, input))]),
+  ),
   "terminal.workspace_list": ((ctx: TermCtx, input: { agentId?: string; projectId?: string }) => workspaceList(ctx, input, watchedNow)) as unknown as Handler,
 };
 export { isDangerCall, outwardOf } from "./handlers/index.ts";
@@ -1147,16 +1152,7 @@ export function partialSpellingAt(text: string, spellings: readonly string[]): n
 
 // ---- a computer without tmux -------------------------------------------------------------------------------------------------------------------------------
 
-/** Run one command line in a shell on this machine. `onData` gets what it prints (both streams) as it prints it; aborting `signal` stops it (Ctrl-C). */
-export type ShellRun = (a: {
-  command: string;
-  cwd: string;
-  env: Readonly<Record<string, string>>;
-  /** Read no start-up file of the shell. */
-  clean?: boolean;
-  onData(text: string): void;
-  signal: AbortSignal;
-}) => Promise<{ exitCode: number | null }>;
+export type { ShellRun };
 
 export interface ShellOptions {
   run: ShellRun;
@@ -1418,9 +1414,15 @@ export interface TerminalHostSeam {
   mark?: string;
   /** A session for this target lives on this machine. Anything else is another machine, which this one cannot reach. */
   runsHere(target: Target): boolean;
+  /** The person's own computer linked to this Space (a server): how a command runs there, and its home folder. Null when that computer takes no commands from here. */
+  remote?(deviceId: string, person: string): { run: ShellRun; home: string } | null;
+  /** Bytes into an upload slot of this Space (files.upload_url): how a file too big to send inline is filed. */
+  putBytes?(url: string, bytes: Uint8Array): Promise<void>;
   place?: PlaceOf;
   /** Is this computer that person's own (device-lock.ts)? Omitted: no agent works on it. */
   ownsDevice?: OwnsDevice;
+  /** Looks at one step there first, when words from outside may have had a hand in the work. Omitted: such a step does not run. */
+  look?: LookAt;
   /** The Space's Vault, for a #Handle.field in a command: the vault.use check as the agent for the person, then the value (host/src/seams/engine-session.ts). Omitted: a handle stays text. */
   values?: ValueSource;
   /** Agent workspaces on this machine (the Space server): where Docker is and which image, and the Files and project folders to mount. Omitted: this host has none. */
@@ -1443,6 +1445,7 @@ export interface WorkspaceConfig
     | "owner"
     | "ownsAgent"
     | "inTurn"
+    | "internetOpen"
     | "folders"
   > {
   /** Is this agent in Trash now (agents_agent.deletedAt)? Read before Trash volumes go and when agent.deleted is consumed, so a restored agent never loses them (third look T2). */
@@ -1455,6 +1458,7 @@ export interface WorkspaceConfig
   nodes?: {
     ask(nodeId: string, kind: string, input: unknown, timeoutMs?: number): Promise<unknown>;
     place(agentId: string): Promise<string | null>;
+    /** The servers connected now. */ joined?(): string[];
     /** Is this server's link to the Space private? Absent: no server's is, so none gets a Vault value. */ secure?(
       nodeId: string,
     ): boolean;
@@ -1465,14 +1469,14 @@ export interface WorkspaceConfig
 const useClock = newUseClock();
 
 /** The manager of one machine's Docker engine, not yet used: the first terminal command or attach makes the workspace. */
-export function buildWorkspaces(c: WorkspaceConfig): WorkspaceManager {
+export function buildWorkspaces(c: WorkspaceConfig, clock = useClock): WorkspaceManager {
   const http = c.runner
     ? unixSocketHttp(c.runner.socket, undefined, () => ({ authorization: `Bearer ${c.runner!.token()}` }))
     : unixSocketHttp(c.socketPath);
   const { socketPath: _s, runner, nodes: _n, ...rest } = c;
   return buildWorkspaceManager({
     ...rest,
-    uses: useClock,
+    uses: clock,
     http,
     // The DevTools ticket for this machine's Space browser: a browserd on another machine (a runner) gets none, so that fails closed.
     ...(runner ? { runner: true } : { browserCdp: browserDoorTicket }),
@@ -1480,20 +1484,27 @@ export function buildWorkspaces(c: WorkspaceConfig): WorkspaceManager {
 }
 
 /** The managers of every machine an agent's workspace may live on, as the one the terminal sees: the Space's own runtime and each server that joined. */
-export function buildWorkspaceFleet(c: WorkspaceConfig): WorkspaceFleet {
+export function buildWorkspaceFleet(c: WorkspaceConfig, clock = useClock): WorkspaceFleet {
   const hasRuntime = c.socketPath !== undefined || c.runner !== undefined;
   const nodes = c.nodes;
   const { nodes: _n, ...own } = c;
   return createWorkspaceFleet({
-    space: hasRuntime ? buildWorkspaces(own) : null,
+    space: hasRuntime ? buildWorkspaces(own, clock) : null,
+    held: clock.servers,
+    ...(nodes?.joined ? { joined: () => nodes.joined!() } : {}),
     node: (nodeId) => {
       if (!nodes) throw new Error("This Space has no servers to run workspaces on.");
       // the key helper is this machine's own: a server that joined has none here, and its keys are not held at its network
       const { socketPath: _s, runner: _r, nodes: _x, keyHelper: _k, capacity, ...rest } = c;
-      const http = remoteDockerHttp((input, timeoutMs) => nodes.ask(nodeId, "docker", input, timeoutMs));
+      const link = remoteDockerHttp((input, timeoutMs) => nodes.ask(nodeId, "docker", input, timeoutMs));
+      const http: typeof link = async (req) => {
+        const r = await link(req);
+        if (r.status >= 200 && r.status < 300) holdServer(clock, nodeId);
+        return r;
+      };
       return buildWorkspaceManager({
         ...rest,
-        uses: useClock,
+        uses: clock,
         valuesAllowed: () => nodes.secure?.(nodeId) === true,
         ...(capacity
           ? {
@@ -1550,6 +1561,19 @@ export function createLocalHost(
       .catch(() => undefined);
   }, 400).unref();
   const owner = new Map<string, TerminalHost>();
+  /** One plain shell for each linked computer: its sessions live here, its commands run there. */
+  const linked = new Map<string, TerminalHost>();
+  const far = (t: Target, person: string | undefined): TerminalHost | null => {
+    if (t.host !== "device" || t.deviceId === undefined || person === undefined) return null;
+    const key = `${t.deviceId}\n${person}`;
+    let h = linked.get(key);
+    if (!h) {
+      const r = o.remote?.(t.deviceId, person);
+      if (!r) return null;
+      linked.set(key, (h = createShellHost({ run: r.run, home: r.home })));
+    }
+    return h;
+  };
   /** Sessions whose row this process has been told about (adopt), so a session is looked for and made again at most once per process. */
   const adopted = new Set<string>();
   /** Sessions opened before a restart are tmux ones when tmux is here: they outlive the daemon. */
@@ -1578,6 +1602,15 @@ export function createLocalHost(
   const of = async (id: string): Promise<TerminalHost> =>
     owner.get(id) ?? (ws && (await ws.has(id)) ? ws : (await hasTmux()) ? tmux : plain);
   return {
+    machine: (t: Target, person: string) => {
+      if (t.host !== "device") return null;
+      if (t.deviceId !== undefined) {
+        const r = o.remote?.(t.deviceId, person);
+        if (r) return r;
+      }
+      return o.runsHere(t) ? { run: o.shell, home: o.home } : null;
+    },
+    ...(o.putBytes ? { putBytes: (url: string, bytes: Uint8Array) => o.putBytes!(url, bytes) } : {}),
     async open(a) {
       // an agent's workspace is a container on this machine, whatever machine the person is on
       if (a.target.host === "agent_computer" && ws) {
@@ -1586,8 +1619,9 @@ export function createLocalHost(
         adopted.add(a.terminalId);
         return r;
       }
-      if (!o.runsHere(a.target)) throw new Error("that computer is not this one, and this one cannot reach it");
-      const h = (await hasTmux()) ? tmux : plain;
+      const away = o.runsHere(a.target) ? null : far(a.target, a.person);
+      if (!o.runsHere(a.target) && !away) throw new Error("that computer is not this one, and this one cannot reach it");
+      const h = away ?? ((await hasTmux()) ? tmux : plain);
       const r = await h.open(a);
       owner.set(a.terminalId, h);
       adopted.add(a.terminalId);
@@ -1657,7 +1691,14 @@ export function createLocalHost(
         adopted.add(a.terminalId);
         return;
       }
-      if (!o.runsHere(a.target)) return;
+      if (!o.runsHere(a.target)) {
+        const away = far(a.target, a.person);
+        if (!away) return;
+        away.adopt?.(a);
+        owner.set(a.terminalId, away);
+        adopted.add(a.terminalId);
+        return;
+      }
       const viaTmux = await hasTmux();
       // a tmux session is made again only when something is done in it (a command, keys, an attach), never by a status read: one the person ended with exit reads as exited until then
       if (viaTmux) revive.set(a.terminalId, a);
@@ -1685,6 +1726,7 @@ export function setTerminalHost(seam: TerminalHostSeam | null): void {
   bindMachineHost(seam === null ? null : createLocalHost(seam, workspaceManager ?? undefined));
   bindMachinePlace(seam?.place ?? null);
   bindDeviceOwner(seam?.ownsDevice ?? null);
+  bindLook(seam?.look ?? null);
   bindMachineValues(seam?.values ?? null);
   // agent commands go to a workspace when there is a machine for this agent's one right now; with none (no runtime, no server) they go where the turn runs, as before
   bindWorkspaces(fleet ? (agentId) => fleet.available(agentId) : false);
@@ -1889,12 +1931,14 @@ export const periodic = {
   /** Hourly: the home and Files volumes of an agent in Trash longer than the Space's Trash retention are removed (12 Nov, the Space browser's rule for its profiles). */
   "terminal.trash_volumes": {
     everyMs: 60 * 60_000,
-    run: (ctx: TermCtx): Promise<string[]> =>
-      forgetExpiredWorkspaces(
+    run: (ctx: TermCtx): Promise<string[]> => {
+      syncUseClock(ctx.db, useClock);
+      return forgetExpiredWorkspaces(
         ctx,
         workspaceManager ? (agentId) => (workspaceManager as WorkspaceManager).remove(agentId) : null,
         inTrashCheck,
-      ),
+      );
+    },
   },
   /** Hourly: the folders of people who left the Space more than the Trash time ago are removed from the workspaces that are awake. */
   "terminal.leavers_folders": {
@@ -1954,6 +1998,7 @@ export const hostCalls = {
     // the manager is not bound yet (the daemon is still starting): the container and its volumes are still to be removed, so this step fails and the job tries again, never skips
     if (!workspaceManager && !hostBound)
       throw new Error("The workspace manager is not ready yet, so the computer is kept for the next try.");
+    syncUseClock(ctx.db, useClock);
     if (workspaceManager) await (workspaceManager as WorkspaceManager).remove(i.agentId);
     forgetAgentSecrets(i.agentId);
     for (const id of ids) {
@@ -2047,6 +2092,25 @@ function lineWatchJobs() {
 
 /** What the module reads from the event log (host/src/daemon/consumers.ts runs each after commit, at least once). */
 export const consumers = {
+  /** The Space's internet setting was saved: a running workspace is made again for it now, not at its next command. */
+  "terminal.internet_limit": {
+    on: ["settings.changed"],
+    run: async (_ctx: TermCtx, event: { payload: { key?: unknown } }): Promise<number> => {
+      const fleet = boundWorkspaces();
+      if (event.payload.key !== "engine.egress" || !fleet) return 0;
+      return ensureRunning(fleet);
+    },
+  },
+  /** An admin removed a server from the Space: it is not asked again, so deleting an agent no longer waits for it. */
+  "terminal.server_removed": {
+    on: ["network.server_removed"],
+    run: (ctx: TermCtx, event: { payload: { serverId?: unknown } }): void => {
+      const id = event.payload.serverId;
+      if (typeof id !== "string") return;
+      forgetServer(ctx.db, useClock, id);
+      (boundWorkspaces() as WorkspaceFleet | null)?.forget(id);
+    },
+  },
   /** A chat was closed: the tabs its agent opened there close in 5 minutes. */
   "terminal.tab_thread_closed": {
     on: ["thread.closed"],

@@ -2,6 +2,7 @@
 // The audit found a record_change filter written with `field` that matched every record (the engine reads `fields`), a form filter on `recordType` that never matched (the payload says `type`), and
 // `{{trigger.record.x}}` on a trigger that carried no record, each of which ran and sent an empty value. Pure: it reads the trigger and step catalogue.
 // DECISION: a name under a record, a body, a header list or a step that returns free-form data is not checked past the part the catalogue names; a record's field names belong to its type, which this does not see.
+import { HAPPENING_EVENTS, NEVER_STARTS, happeningOf } from "../../lib/happenings.ts";
 import { registry } from "../../generated/registry.ts";
 import {
   ROOTS,
@@ -19,6 +20,8 @@ import type { Definition, Node } from "./projections.ts";
 export interface ReadIssue {
   nodeId?: string;
   message: string;
+  /** a choice still to make, not a mistake: a draft that is off may be saved with it, turning it on is refused */
+  unfinished?: true;
 }
 
 const TRIGGERS = new Map(registry.triggers.map((t) => [t.key, t] as const));
@@ -37,6 +40,7 @@ const propsOf = (schema: unknown): string[] => {
 export function filterKeys(key: string): string[] | undefined {
   const def = TRIGGERS.get(key);
   if (!def) return undefined;
+  if (key === "happening") return ["event", "where"];
   const src = def.source as { event?: string; events?: string[]; filter?: unknown };
   const names = src.events ?? (src.event ? [src.event] : []);
   if (names.length === 0) return undefined; // schedule, webhook, manual and button start without an event: there is nothing to filter
@@ -47,10 +51,31 @@ export function filterKeys(key: string): string[] | undefined {
   return [...have];
 }
 
+/** "Something happens" must name the news it waits for, one that may start a routine, and look only at parts that news has. */
+function newsIssues(filter: unknown): ReadIssue[] {
+  if (filter !== undefined && filter !== null && !isRec(filter)) return []; // said below
+  const event = isRec(filter) ? filter["event"] : undefined;
+  if (typeof event !== "string" || event === "")
+    return [{ message: "Choose what has to happen.", unfinished: true }];
+  const h = happeningOf(filter);
+  if (!h) {
+    const why = Object.hasOwn(NEVER_STARTS, event) ? NEVER_STARTS[event] : undefined;
+    const near = why ? undefined : nearest(event, [...HAPPENING_EVENTS]);
+    return [{ message: `"${event}" can not start a routine${why ? `: ${why}` : ""}.${near ? ` Did you mean "${near}"?` : ""}` }];
+  }
+  const where = isRec(filter) ? filter["where"] : undefined;
+  if (where === undefined || where === null) return [];
+  if (!isRec(where)) return [{ message: 'The "where" of "Something happens" must be a set of key and value pairs.' }];
+  return Object.keys(where)
+    .filter((k) => !h.is.carries.includes(k))
+    .map((k) => ({ message: `"${h.is.words}" does not carry "${k}". It can look at: ${h.is.carries.join(", ")}.` }));
+}
+
 /** One sentence per filter that cannot work: not an object, or a key the trigger does not have (with the nearest key that it does). */
 export function filterIssues(def: Definition): ReadIssue[] {
   const out: ReadIssue[] = [];
   for (const t of def.triggers) {
+    if (t.key === "happening") out.push(...newsIssues(t.filter));
     if (t.filter === undefined || t.filter === null) continue;
     const title = TRIGGERS.get(t.key)?.title ?? t.key;
     if (!isRec(t.filter)) {
@@ -82,6 +107,15 @@ const eventsOf = (key: string): string[] => {
   return src?.events ?? (src?.event ? [src.event] : []);
 };
 
+/** The parts of the named news a Run is given. */
+function newsShape(filter: unknown): unknown {
+  const h = happeningOf(filter);
+  if (!h) return undefined;
+  const raw = EVENTS.get(h.event)?.payload as { $ref?: string; properties?: Record<string, unknown> } | undefined;
+  const full = raw?.$ref ? (DEFS as Record<string, typeof raw>)[raw.$ref.split("/").at(-1)!] : raw;
+  return { type: "object", properties: Object.fromEntries(h.is.carries.map((k) => [k, full?.properties?.[k] ?? {}])) };
+}
+
 /** What the Run's `trigger` holds across this definition's triggers: every part any of them carries, from the trigger's payload and the events that start it. */
 export function triggerShape(def: Definition): Shape | undefined {
   const props: Record<string, Shape> = {};
@@ -92,7 +126,7 @@ export function triggerShape(def: Definition): Shape | undefined {
     any = true;
     const shape = triggerShapeOf(
       d.payload,
-      eventsOf(t.key).map((n) => EVENTS.get(n)?.payload),
+      t.key === "happening" ? [newsShape(t.filter)] : eventsOf(t.key).map((n) => EVENTS.get(n)?.payload),
       DEFS,
     );
     for (const [k, v] of Object.entries(shape.props ?? {})) props[k] = props[k] ?? v;

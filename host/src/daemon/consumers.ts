@@ -84,6 +84,8 @@ export const MODULE_PATH_CALL: Readonly<Record<string, readonly string[]>> = {
   "chat.unseat_erased": ["host.hook.periodic.agents.erase_job"],
   // was a chat that is gone open to everybody: only for the project that gets a new one in its place
   "chat.was_open": ["host.hook.consumer.projects.new_chat", "host.hook.call.projects.new_chats"],
+  // was a yes to a stopped step a pressed button: only for the check before a serious step
+  "chat.pressed": ["gate.check"],
   "projects.new_chats": ["host.hook.periodic.agents.erase_job"],
   "tasks.chats_gone": ["host.hook.periodic.agents.erase_job"],
   // an agent that is gone leads nothing: asked before the last lead of a project steps down or is taken off
@@ -101,6 +103,8 @@ export const MODULE_PATH_CALL: Readonly<Record<string, readonly string[]>> = {
   "gate.card_for": ["tasks.assign", "tasks.delegate", "tasks.escalate"],
   // which saved key a skill would send where, for the words on an approval card
   "skills.key_sends": ["gate.park", "gate.card_for"],
+  // the saved words of an automation's message step: only for the check before a serious step
+  "automations.step_words": ["host.hook.call.engine.words_of"],
   "terminal.workspace_revoke": ["projects.members.remove", "projects.teammates.remove"],
   // whoever is taken out of a project manages it no more, also when they made it
   "access.project_taken_out": ["projects.members.remove", "host.hook.consumer.projects.follow_chat"],
@@ -224,8 +228,14 @@ export interface HookEvent {
   device?: string;
   /** the person who caused it has no standing in the Space (a guest): decided by the kernel's snapshot when the event is handed over, never by a call the consumer makes */
   outsider?: boolean;
+  /** a program on the server made it, in answer to something else (a journey that moved a record on, a sync), or a session that works in a person's name: who or what was behind that is not known here */
+  byServer?: true;
   /** the agent that made the change (none is named for an app from outside that acts as its person), whom it works for and in which chat; no chat when that is not known any more */
   byAgent?: { agentId?: string; person?: string; threadId?: string };
+  /** for automations.triggers: what that agent works for (HookRunnerDeps.workOf) */
+  workOf?: string[];
+  /** An agent made the change in a chat that an automation's Run began: that automation. */
+  agentFor?: string;
   /** For such a change: may a file it named in a record open with that record (record-file-lock.ts)? Not there: no. */
   mayOpen?: (fileId: string, folderId?: string) => Promise<boolean>;
   /** True once the server is stopping: a long consumer looks at it between its slices and throws the kept error (routes/errors.ts keptForRestart), so the stop does not wait for the whole job and the next start hands it the same event again. */
@@ -352,6 +362,9 @@ export function toHookEvent(e: StoredEvent): HookEvent {
   };
 }
 
+/** A person's own call from the app is "user", an app from outside that acts for them "mcp" (named by agentBehind). Any other origin is a program: the server's own work, a sync, or a session that works in a person's name. */
+const CALLED: ReadonlySet<string> = new Set(["user", "mcp"]);
+
 /** Who chose what a change holds, when that was an agent. An automation the change starts is then held to what that agent may do. */
 function agentBehind(e: StoredEvent, chatOf?: (eventId: string) => string | undefined): HookEvent["byAgent"] {
   const agent = e.actor.startsWith("agt_");
@@ -385,6 +398,10 @@ export interface HookRunnerDeps {
   outsiderOf?(actor: string): boolean;
   /** the chat an agent made this change in (event-chats.ts). Omitted, or not known: no chat is named. */
   chatOfEvent?(eventId: string): string | undefined;
+  /** the automation whose Run began this chat, or one it was opened from */
+  chatBegunBy?(threadId: string): string | undefined;
+  /** What an agent in this chat works for: the chat, each one its work was given out from, and their tasks and goals, as "type/id". */
+  workOf?(threadId: string): string[];
   /** may the file this change of an agent named in a record open with it (record-file-lock.ts)? Omitted: no. */
   mayOpenFile?(eventId: string, fileId: string, folderId?: string): Promise<boolean>;
   /** a line that is not a problem (an event kept for the next start); omitted, it is not logged */
@@ -425,7 +442,7 @@ export interface HookRunner {
 }
 
 /** What the door asks of everybody who calls, a guest too (invoke.ts): may they know of this chat, run or task? A guest has no view on the Space, so asked for that they would be shut out of the one chat they were let into. */
-const ASKED_OF_ALL = new Set(["agents.gone", "agents.others_own", "gate.card_for", "files.held", "records.held", "governance.on_hold", "chat.held", "telephony.held", "telephony.sms_held", "inbox.held", "mail.held", "memory.held", "chat.agent_beside_me", "chat.channel_sight", "chat.lead_refusal", "chat.may_seat", "chat.sight", "chat.visible_to_me", "forum.readers", "forum.wider", "runs.sight", "runs.shut_to_me", "tasks.sight", "tasks.words_along", "tasks.words_shut", "tasks.would_refuse"]);
+const ASKED_OF_ALL = new Set(["engine.set_word", "engine.touch_word", "agents.gone", "agents.others_own", "gate.card_for", "files.held", "records.held", "governance.on_hold", "chat.held", "telephony.held", "telephony.sms_held", "inbox.held", "mail.held", "memory.held", "chat.agent_beside_me", "chat.channel_sight", "chat.lead_refusal", "chat.may_seat", "chat.sight", "chat.visible_to_me", "forum.readers", "forum.wider", "runs.sight", "runs.shut_to_me", "tasks.sight", "tasks.words_along", "tasks.words_shut", "tasks.would_refuse"]);
 const capName = (kind: "consumer" | "periodic" | "call", name: string): string => `host.hook.${kind}.${name}`;
 
 export function createHookRunner(d: HookRunnerDeps): HookRunner {
@@ -597,8 +614,12 @@ export function createHookRunner(d: HookRunnerDeps): HookRunner {
     const ev = toHookEvent(e);
     if (d.outsiderOf?.(e.actor) === true) ev.outsider = true;
     const byAgent = agentBehind(e, d.chatOfEvent);
+    if (!byAgent && !CALLED.has(e.origin ?? "user")) ev.byServer = true;
     if (byAgent) {
       ev.byAgent = byAgent;
+      const agentFor = byAgent.threadId ? d.chatBegunBy?.(byAgent.threadId) : undefined;
+      if (agentFor) ev.agentFor = agentFor;
+      if (c.name === "automations.triggers" && byAgent.threadId && d.workOf) ev.workOf = d.workOf(byAgent.threadId);
       const { mayOpenFile } = d;
       if (mayOpenFile) ev.mayOpen = (fileId, folderId) => mayOpenFile(e.id, fileId, folderId);
     }

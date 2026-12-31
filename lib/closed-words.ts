@@ -8,7 +8,7 @@ export interface ClosedCtx {
   readsChat?: ClosedDeps["readsChat"];
   nothingMissing?: ClosedDeps["nothingMissing"];
   /** Was this chat always this person's alone, with agents: nobody else ever in it or writing there? */
-  aloneIn?(person: string, threadId: string): boolean;
+  aloneIn?(person: string, threadId: string, from?: string): boolean;
   everyone?(): readonly string[];
   /** Those of them who may open the company itself: everybody but its guests. */
   members?(): readonly string[];

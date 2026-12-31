@@ -7,7 +7,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { linkFolder } from "../../../sandbox/src/link-folder.ts";
-import { openMcpBridge, restrictSocket, SHIM_SOURCE } from "../mcp-bridge.ts";
+import { mcpConnection, openMcpBridge, restrictSocket, SHIM_SOURCE } from "../mcp-bridge.ts";
 
 const scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "vyre-mcpb-")));
 
@@ -188,4 +188,16 @@ test("a link an agent left where Vyre writes its check is replaced, never follow
   assert.equal(fs.readFileSync(path.join(victim, "mcp-shim.mjs"), "utf8"), "mine");
   assert.equal(fs.readFileSync(path.join(linkFolder(o.scratch), "mcp-shim.mjs"), "utf8"), SHIM_SOURCE);
   fs.rmSync(s, { recursive: true, force: true });
+});
+
+test("a line with no end is cut off instead of being kept", () => {
+  let destroyed = 0;
+  const conn = mcpConnection({ url: "http://127.0.0.1:1/mcp", token: "tok" }, fetch, {
+    write: () => undefined,
+    end: () => undefined,
+    destroy: () => destroyed++,
+  });
+  const piece = "x".repeat(1024 * 1024);
+  for (let i = 0; i < 40 && destroyed === 0; i++) conn.data(piece);
+  assert.equal(destroyed, 1);
 });

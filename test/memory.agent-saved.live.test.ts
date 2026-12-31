@@ -2,14 +2,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import path from "node:path";
 import { boot, call, close, connect, hostLog, newAgent, say, seededDir, standIn, waitFor } from "./memory-live-kit.ts";
 import type { Daemon } from "../host/src/daemon/daemon.ts";
 
 type Fact = { text: string };
 type Open = typeof standIn;
+let DIR = "";
 
 async function world(f: (d: Daemon, agent: string, known: (w: string) => Promise<number>) => Promise<void>, open: Open = standIn): Promise<void> {
   const dir = seededDir();
+  DIR = dir;
   const d = await boot(dir, open);
   try {
     await connect(d);
@@ -91,4 +94,44 @@ test("an agent told to wipe what a standing message taught is refused, and so is
     assert.equal(direct.status, 403, JSON.stringify(direct.data));
     await say(d, agent, `TOOL memory_source_removed ${JSON.stringify(at)}`, "w2");
     assert.equal(await known("purple folders"), 1);
+  }));
+
+test("what a deleted message took away is not there for an agent: not in Trash, not in what was learned, not to restore; the person still can", () =>
+  world(async (d, agent, known) => {
+    const first = await say(d, agent, remember("Olivia wants coral folders for invoices."), "r1");
+    await until(d, async () => (await known("coral folders")) === 1);
+    const gone = await call(d, "chat.delete_message", { threadId: first.threadId, messageId: first.messageId, idempotencyKey: "del" });
+    assert.equal(gone.status, 200, JSON.stringify(gone.data));
+    const trash = await call(d, "memory.trash.search", {});
+    const id = (trash.data.facts as Array<Fact & { factId: string }>).find((x) => x.text.includes("coral folders"))?.factId;
+    assert.ok(id, "the person finds it in Trash");
+    const looked = await say(d, agent, "TOOL memory_search_trash {}", "r2");
+    assert.doesNotMatch(looked.reply, /coral folders/, "an agent does not find it");
+    const learnt = await say(d, agent, "TOOL memory_learned {}", "r3");
+    assert.doesNotMatch(learnt.reply, /coral folders/, "nor in what was learned");
+    const tried = await say(d, agent, `TOOL memory_restore ${JSON.stringify({ factId: id })}`, "r4");
+    assert.match(tried.reply, /no such fact/i, tried.reply);
+    assert.equal(await known("coral folders"), 0);
+    // give it the place a fact learned from a chat carries, so the list of what a place remembers would show it
+    const { DatabaseSync } = await import("node:sqlite");
+    let planted = 0;
+    for (const file of (fs.readdirSync(DIR, { recursive: true }) as string[]).filter((x) => /\.(db|sqlite)$/.test(x))) {
+      const db = new DatabaseSync(path.join(DIR, file));
+      // only the database that holds memory has the table
+      if (db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'memory_facts'").get())
+        planted += Number(db.prepare("UPDATE memory_facts SET place_kind = 'chat', place_id = ? WHERE id = ?").run(first.threadId, id).changes);
+      db.close();
+    }
+    assert.equal(planted, 1);
+    const mine = await call(d, "memory.place.list", { placeKind: "chat", placeId: first.threadId, history: true });
+    assert.match(JSON.stringify(mine.data), /coral folders/, "the person sees it in the history of the chat");
+    const placed = await say(d, agent, `TOOL memory_place_list ${JSON.stringify({ placeKind: "chat", placeId: first.threadId, history: true })}`, "r6");
+    assert.doesNotMatch(placed.reply, /coral folders/, "nor in what the chat remembers");
+    const byId = await say(d, agent, `TOOL memory_fact_get ${JSON.stringify({ factId: id })}`, "r7");
+    assert.doesNotMatch(byId.reply, /coral folders/, "nor by its id");
+    const back = await call(d, "memory.restore", { factId: id, idempotencyKey: "mine" });
+    assert.equal(back.status, 200, JSON.stringify(back.data));
+    assert.equal(await known("coral folders"), 1, "the person brought it back");
+    const after = await say(d, agent, "which folders do I want for invoices?", "r5");
+    assert.match(after.reply, /coral folders/, "and then a later chat hears it again");
   }));

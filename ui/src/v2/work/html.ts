@@ -98,7 +98,7 @@ const tabHtml = (vw: Vw, t: Item, own?: RealTab): string => {
 const menuHtml = (vw: Vw): string => {
   const { state, ui } = vw;
   if (!ui.menu || !state) return "";
-  return `<div class="w-menu" role="menu"><button class="w-mi" role="menuitem" data-a="wnew">${I.tab}<span>New tab</span></button><button class="w-mi" role="menuitem" data-a="wnewterm">${I.prompt}<span>New terminal</span></button></div>`;
+  return `<div data-closes='[data-a="wplus"]' class="w-menu" role="menu"><button class="w-mi" role="menuitem" data-a="wnew">${I.tab}<span>New tab</span></button><button class="w-mi" role="menuitem" data-a="wnewterm">${I.prompt}<span>New terminal</span></button></div>`;
 };
 /** A browser in the strip: its own tabs, or one tab for all of it while they are not known or it sleeps. */
 const webTabs = (vw: Vw, t: TabInfo): string => {

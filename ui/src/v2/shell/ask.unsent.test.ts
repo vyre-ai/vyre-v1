@@ -12,7 +12,7 @@ test("after a reload the sentence goes out as a new question, with the key it ha
   const made: unknown[] = [];
   const answers: Record<string, unknown> = { "session.me": { id: "usr_a", name: "Ada" }, "shell.assistant": { agentId: "agt_a", name: "Mira" } };
   const act = async (a: string, i: unknown): Promise<unknown> => (made.push([a, i]), { sent: true, reason: "", agentId: "agt_a", name: "Mira", threadId: "th_1" });
-  const app = { ctx: { now: () => 2000, data: { act } }, get: async (q: string) => answers[q] ?? null, field: {} } as unknown as App;
+  const app = { asked: { shown: () => null }, ctx: { now: () => 2000, data: { act } }, get: async (q: string) => answers[q] ?? null, field: {} } as unknown as App;
   installAsk(app);
   for (let i = 0; i < 50; i++) await Promise.resolve();
   assert.deepEqual(made, [
@@ -31,7 +31,7 @@ test("a browser that cannot keep it leaves the sentence in the Home bar until it
   const notes: string[] = [];
   const sg = { querySelector: () => null, insertAdjacentHTML: (_w: string, html: string) => void notes.push(html) };
   const answers: Record<string, unknown> = { "session.me": { id: "usr_a" }, "shell.assistant": { agentId: "agt_a", name: "Mira" }, "shell.accounts": { count: 1 } };
-  const app = { ctx: { now: () => 2000, data: { act } }, get: async (q: string) => answers[q] ?? null, field, sg, S: { stage: { panes: [], focus: null } }, nav: newNav(), go: () => undefined } as unknown as App;
+  const app = { asked: { shown: () => null }, ctx: { now: () => 2000, data: { act } }, get: async (q: string) => answers[q] ?? null, field, sg, S: { stage: { panes: [], focus: null } }, nav: newNav(), go: () => undefined } as unknown as App;
   installAsk(app);
   const going = app.ask("Draft the Friday email");
   for (let i = 0; i < 50; i++) await Promise.resolve();
@@ -50,7 +50,7 @@ test('a sentence written with no line is still in the Home bar after a reload', 
   const get = async (q: string): Promise<unknown> => { if (q === 'session.me') return { id: 'usr_a' }; if (!line) throw new Error('offline'); return null; };
   const sg = { querySelector: () => null, insertAdjacentHTML: () => undefined };
   const boot = (field: { value: string }): App => {
-    const app = { ctx: { now: () => 2000, data: { act: async () => assert.fail('nothing can be sent') } }, get, field, sg, S: { stage: { panes: [], focus: null } }, nav: newNav(), go: () => undefined } as unknown as App;
+    const app = { asked: { shown: () => null }, ctx: { now: () => 2000, data: { act: async () => assert.fail('nothing can be sent') } }, get, field, sg, S: { stage: { panes: [], focus: null } }, nav: newNav(), go: () => undefined } as unknown as App;
     installAsk(app);
     return app;
   };
@@ -73,7 +73,7 @@ test("a first sentence goes with no question asked before it, and a refusal keep
   const act = async (a: string): Promise<unknown> => (asked.push(a), { sent: false, reason: "no_account", agentId: "agt_a", name: "Mira", threadId: "th_1" });
   const field = { value: "" };
   const sg = { querySelector: () => null, insertAdjacentHTML: () => undefined };
-  const app = { ctx: { now: () => 2000, data: { act } }, get, field, sg, S: { stage: { panes: [], focus: null } }, nav: newNav(), go: () => undefined, renderStage: () => undefined } as unknown as App;
+  const app = { asked: { shown: () => null }, ctx: { now: () => 2000, data: { act } }, get, field, sg, S: { stage: { panes: [], focus: null } }, nav: newNav(), go: () => undefined, renderStage: () => undefined } as unknown as App;
   installAsk(app);
   await app.ask("Draft the Friday email");
   assert.deepEqual(asked.filter((q) => q !== "session.me"), ["shell.home.say"]);

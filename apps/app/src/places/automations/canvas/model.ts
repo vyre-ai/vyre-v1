@@ -97,6 +97,7 @@ export const STEP_PALETTE: readonly { key: string; title: string; group: string;
 
 export const TRIGGER_PALETTE: readonly { key: string; title: string; icon: IconKey }[] = [
   { key: "record_change", title: "A record changes", icon: "bolt" },
+  { key: "happening", title: "Something happens", icon: "bolt" },
   { key: "schedule", title: "On a schedule", icon: "clock" },
   { key: "webhook", title: "A web request arrives", icon: "hook" },
   { key: "form_submit", title: "A form is submitted", icon: "inbox" },

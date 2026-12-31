@@ -48,6 +48,8 @@ export function webRead(q: string): unknown {
       return { recordId: "rec_web", limited: false, mayLimit: true };
     case "room.channel":
       return { thread: MAIN, lead: "mira" };
+    case "room.managers":
+      return ["jordan"];
     case "room.team":
       return ["mira", "otto", "sage", "rook"];
     case "room.filecount":

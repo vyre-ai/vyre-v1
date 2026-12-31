@@ -1,10 +1,12 @@
 // Every piece of data the shell reads and every action it takes, as typed names (surface contract, queries.ts).
 // The Space and the person are the runtime's own reads, session.space and session.me (never mapped in live.ts).
+import type { HomeQuestion } from "../home-question.ts";
 import type { ChromeRow } from "./chrome.ts";
 import type { AgentThreads } from "./path-rows.ts";
 import type { SlashAction } from "../at-list.ts";
 import type { HomeSaid, HomeSayIn } from "../home-say.ts";
 import type { ChatRow, OldChat } from "./chat-list.ts";
+import type { Reminder } from "./reminders.ts";
 import type { PauseState } from "../pause.ts";
 import type { Account, Ask, Checklist, CatchUp, Hit, LockItem, Project, Screen, SpaceRef, FileState } from "./types.ts";
 import type { Hello, Made } from "../begin.ts";
@@ -24,6 +26,8 @@ export type Queries = {
   "shell.screens": { in: void; out: Screen[] | null };
   /** Every question waiting on the person, oldest and most costly first. */
   "shell.asks": { in: void; out: Ask[] };
+  /** The asks this person set aside: they wait without counting, until they are brought back. */
+  "shell.aside": { in: void; out: Ask[] };
   /** Apps asking to join since this person asked for the line. While listening, the shell looks again every few seconds. */
   "shell.waiting": { in: void; out: { listening: boolean; asks: Ask[] } };
   /** The top line's numbers, one read each, so each can come from its own capability. Nothing at zero is shown. */
@@ -72,6 +76,8 @@ export type Queries = {
   "shell.email": { in: void; out: { email?: string } | null };
   /** The urgent things, grouped, for the phone's lock screen (L58). */
   "shell.lock": { in: void; out: { items: LockItem[] } | null };
+  /** Reminders that went off and have not been seen. */
+  "shell.reminders": { in: void; out: { items: Reminder[] } | null };
   /** What each project has really cost this month, from the spend log: only the projects this person may read, and none that spent nothing. Null: the log cannot say, so the goals' own figures stay. */
   "shell.spend": { in: void; out: { byProject: Record<string, number> } | null };
   /** The first-run checklist a new owner sees on home. Null: none (nothing is drawn). */
@@ -107,6 +113,7 @@ export type Actions = {
   "shell.chat.ask_license": { in: { thread: string }; out: { ok: true } };
   /** Words typed on Home: to your own Assistant, as a new question. `sent: false` says why nobody can answer. */
   "shell.home.say": { in: HomeSayIn; out: HomeSaid };
+  "shell.home.question": { in: void; out: HomeQuestion | null };
   /** Say something in a chat the person is in. */
   "shell.chat.post": { in: { threadId: string; text: string; key: string }; out: { ok: boolean } };
   /** Approve a held act or request (tasks.act). */
@@ -120,8 +127,13 @@ export type Actions = {
   "shell.decide": { in: { ask: string }; out: void };
   /** Say no to a held act or request (tasks.act). The server asks for a reason with a no. */
   "shell.reject": { in: { ask: string; key?: string; note?: string }; out: void };
+  "shell.snooze": { in: { ask: string; until: number }; out: void };
+  "shell.drop": { in: { ask: string }; out: void };
   /** Say no to a work hand-in (tasks.decide), with the reason it needs. */
   "shell.decide.reject": { in: { ask: string; note: string }; out: void };
+  /** Sets an ask aside: neither a yes nor a no. */
+  "shell.aside.put": { in: { ask: string }; out: void };
+  "shell.aside.back": { in: { ask: string }; out: void };
   "shell.screens.save": { in: Screen[]; out: void };
   /** Away on or off, so the server holds non-urgent things (L58). */
   "shell.away": { in: { on: boolean }; out: void };
@@ -140,6 +152,8 @@ export type Actions = {
   "shell.catchup.seen": { in: { id: string }; out: void };
   /** Answer a notification on the lock screen with the word on its button ("Allow" or "Deny"). */
   "shell.lock.act": { in: { id: string; action: string }; out: void };
+  /** A reminder was closed, or what it is about was opened. */
+  "shell.reminder.seen": { in: { id: string }; out: void };
   /** Make another Space the current one. The shell reads everything again. */
   "shell.space.switch": { in: { id: string }; out: void };
   "shell.signout": { in: void; out: void };

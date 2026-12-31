@@ -57,10 +57,18 @@ export interface StepRef {
   wrote?: { agentId?: string; person?: string; threadId?: string };
   /** the agent that wrote this step, also after a person said yes to it: only for whose words a message holds. The Gate never gets it (gate-hook.ts) */
   typedBy?: string;
+  /** the person whose own word this message step is, and the saved step it goes back to (automations/step-word.ts). Only for the call the step makes itself (Ctx.stepWord); the Gate never gets it */
+  word?: StepWord;
   /** what the agents behind this step had read when they chose its words. For the server alone: the Gate, the log and a card never get it (gate-hook.ts) */
   read?: readonly StepRead[];
   /** the same for every try of this step: what reaches several people one by one skips who has it already. Only for the call the step makes itself (Ctx.once) */
   once?: string;
+}
+/** `look`: something from outside may have had a hand in it, so each serious step is looked at first. */
+export interface StepWord {
+  person: string;
+  root: string;
+  look?: true;
 }
 /** What an agent had read in a chat, working for this person, when it filled in or wrote a step. `fields`: the fields of a record that were read, "*" for all of them. `unseen`: the fields this person did not see then. */
 export interface StepRead {
@@ -154,6 +162,8 @@ export interface Ctx {
   byAgent?: string;
   /** The agent that wrote that step, also after a person said yes to it, when byAgent is no longer set: whose words these are, never a reason to allow or refuse. Set by the pipeline; no caller can. */
   typedBy?: string;
+  /** Whose word a message step is. Set on the call the step makes itself, never on the calls that makes in turn, and no caller can set it. */
+  stepWord?: StepWord;
   /** What the agents behind that step had read when they chose its words, and no person has said yes to since. Set by the pipeline from the step itself; no caller can. */
   stepRead?: readonly StepRead[];
   /** Set on the call an automation's step makes itself, and on that call when it runs after a yes: the same for every try of the step (StepRef.once). The calls it makes in turn do not get it, and no caller can set it. */
@@ -169,8 +179,10 @@ export interface Ctx {
   byHand?: boolean;
   /** why the engine started the turn an agent's call is made in: message, wake (the engine woke the agent: the baton, a Routine, a nudge), resume (a held call was answered), interrupt, handoff. Absent when unknown. */
   /** `messageId` and its author: the message that started a "message" or "interrupt" turn, from the engine's own record (never from a caller). */
+  /** `row`: the turn's own number in its chat's queue: a call of a turn that ended does not count for the next one. */
   turn?: {
     kind: string;
+    row?: number | undefined;
     messageId?: string | undefined;
     authorKind?: string | undefined;
     authorId?: string | undefined;
@@ -204,8 +216,8 @@ export interface Ctx {
   readsChat?(people: readonly string[], chat: ResourceRef): boolean;
   /** Does nobody of these people open this record with a field missing that one of `askers` sees (host/src/daemon/record-access.ts)? Absent: no record counts as whole. */
   nothingMissing?(people: readonly string[], record: ResourceRef, askers: readonly string[]): boolean;
-  /** Was this chat always this person's alone, with agents? Nobody else ever a member or an author there, or in a chat it came from. Present on a booted daemon; a hand-built test ctx may omit it. */
-  aloneIn?(person: string, threadId: string): boolean;
+  /** Was this chat always this person's alone, with agents? Nobody else ever a member or an author there, or in a chat it came from. With `from`: and did it come from that chat? Present on a booted daemon; a hand-built test ctx may omit it. */
+  aloneIn?(person: string, threadId: string, from?: string): boolean;
   /** The project a goal is in, for who may read the goal's chats. */
   goalProject?(goalId: string): string | undefined;
   /** Is this task, chat, folder or file part of a goal of a project the asker may not open? Lists and search leave it out. */

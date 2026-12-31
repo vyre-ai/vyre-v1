@@ -31,6 +31,7 @@ const NOT_POLICY: readonly string[] = [
   "auth.json",
   "chats/channels.json",
   "compute-jobs.json",
+  "computer-access.json", // on the person's own computer: which Spaces they said may run commands there (host/src/compute/computer-access.ts); the host keeps it, no agent loader reads it
   "compute-key.json",
   "compute-state.json",
   "config.json",
@@ -47,6 +48,7 @@ const NOT_POLICY: readonly string[] = [
   "join.json",
   "kit.json",
   "license.json", // the Space's own license state (host/src/license-kv.ts): a license file Vyre signed, sealed boxes and counters; nothing in it names a tool, key, limit, approval or account an agent runs with
+  "login.json", // the session `vyre login` got for a terminal (host/src/cli/login.ts): read only by the CLI to sign its own calls, and the server refuses it every yes, no and widening (host/src/terminal-refuse.ts)
   "logins.json",
   "manifest.json",
   "mcp.json",

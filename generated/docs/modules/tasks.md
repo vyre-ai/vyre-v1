@@ -41,7 +41,7 @@ Requires: nothing.
 - [tasks.restore](../capabilities/tasks.restore.md): Bring a deleted task back
 - [tasks.rev](../capabilities/tasks.rev.md): A mark that changes when any task changes, for a screen with a long list
 - [tasks.review](../capabilities/tasks.review.md): Review submitted work: approve, or send back with numbered fixes (after the loop limit a person decides)
-- [tasks.snooze](../capabilities/tasks.snooze.md): Snooze an open task until a time; null clears the snooze
+- [tasks.snooze](../capabilities/tasks.snooze.md): Snooze or set aside a task; until null ends it
 - [tasks.still_answer](../capabilities/tasks.still_answer.md): Answer the card for one or several tasks: keep (not asked again for 90 days) or archive (put away, Put back undoes it)
 - [tasks.still_needed](../capabilities/tasks.still_needed.md): The card Still need these?: tasks the Space cannot tell about (a guessed moment passed), each with why it is asked; at most seven, oldest first
 - [tasks.submit](../capabilities/tasks.submit.md): Hand in your part with outputs and a one-line summary; it goes to the Reviewer, else Approver, else Done
@@ -77,7 +77,7 @@ Requires: nothing.
 - [task.requested](../events/task.requested.md): A request (Approve, Review, Answer or Unblock) is waiting on someone, or the baton of a work task reached its next holder
 - [task.restored](../events/task.restored.md): A deleted task came back
 - [task.sent_back](../events/task.sent_back.md): A reviewer or approver sent work back with a note
-- [task.snoozed](../events/task.snoozed.md): A request was snoozed until a time
+- [task.snoozed](../events/task.snoozed.md): A request was snoozed until a time, or set aside
 - [task.taken](../events/task.taken.md): A person took a group or role task; it is locked to them
 - [task.transitioned](../events/task.transitioned.md): A task changed status
 - [task.unarchived](../events/task.unarchived.md): An archived task was put back

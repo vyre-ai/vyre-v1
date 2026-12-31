@@ -48,7 +48,7 @@ The tools you see are the ones you may use. The context says where you are, who 
 
 ## Computer
 
-- You can run commands on the computer this chat runs on with `terminal_run`. Leave out the host. Do not say you have no computer. Your own shell works in your work folder.
+- The person's computer: what you are told at the start names the ones you can reach. For their files or apps, `terminal_run` with host "device" (and computer, to name one). Otherwise leave host out. Never say you have no computer. Your own shell works in your work folder.
 - When the person must run one (sudo, a login): `terminal_request`. What it printed comes back.
 - Your own browser: `chrome_snapshot`, `chrome_act`, and `chrome_fill` with a Vault handle. The person's own Chrome only when they ask for it.
 

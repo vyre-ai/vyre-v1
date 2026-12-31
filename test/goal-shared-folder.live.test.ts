@@ -116,3 +116,30 @@ test("two owners: when the one whose goal made the folder has left, the other's 
   const text = JSON.stringify((await call("tasks.get", { taskId: (await card(w, call)).id })).task);
   assert.match(text, /can still open the old folder: [^.]*Noah/);
 }));
+
+test("a goal with a stranger's words: its card and its new folder carry the warning, and those of an ordinary goal do not", { timeout: 300_000 }, () => world(async (w) => {
+  const call = by(w, w.owner.token);
+  const warned = (id: string): boolean => w.d.db!.all("SELECT 1 FROM gate_text_source WHERE id = ?", id).length > 0;
+  const chatWarned = (id: string): boolean => w.d.db!.all("SELECT 1 FROM gate_taint WHERE thread_id = ? AND cleared_at IS NULL", id).length > 0;
+  const reads = async (tool: string, args: Record<string, unknown>): Promise<boolean> => {
+    const threadId = await chat(w);
+    await turn(w, threadId, [tool, args]);
+    return chatWarned(threadId);
+  };
+  for (const strange of [false, true]) {
+    const name = strange ? "Pay the new account" : "Offers";
+    const [first, second] = [await goal(call, w, `${name} first`), await goal(call, w, name)];
+    const old = await folderOf(call, first);
+    put(w, old, first, second);
+    // an agent that had read a stranger wrote the title
+    if (strange) w.d.db!.run("INSERT INTO gate_text_source (id, source, thread_id, at) VALUES (?, 'mail.message.get', NULL, ?)", second, Date.now());
+    const asked = await card(w, call);
+    assert.match(asked.title, new RegExp(name), "the premise: the card repeats the title");
+    assert.equal(warned(asked.id), strange, `the card of "${name}"`);
+    await call("tasks.act", { taskId: asked.id, action: "resolved" });
+    const own = await moved(w, call, second, old);
+    assert.equal(warned(own), strange, `the folder of "${name}"`);
+    assert.equal(warned(old), false, "the folder that was there keeps its own name");
+    assert.equal(await reads("files_list", { folder: own }), strange, `a chat that opened the folder of "${name}"`);
+  }
+}));

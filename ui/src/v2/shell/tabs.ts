@@ -110,6 +110,7 @@ export function fitTabs(head: HTMLElement): void {
   strip.appendChild(more);
   const menu = doc.createElement("div");
   menu.className = "x7-tabmenu";
+  menu.setAttribute("data-closes", '.x7-tabmore[aria-expanded="true"]');
   menu.hidden = true;
   for (const t of gone) menu.appendChild((t.querySelector('[data-act="tab"]') as HTMLElement).cloneNode(true));
   head.appendChild(menu);

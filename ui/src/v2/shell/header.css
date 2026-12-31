@@ -4,3 +4,4 @@
 .v2-shell *,.v2-shell *::before,.v2-shell *::after{box-sizing:border-box}
 .v2-shell .vfp{display:inline-grid;place-items:center;width:var(--s);height:var(--s);border-radius:50%;background:var(--c);color:white;font:600 calc(var(--s)*.38)/1 var(--font);flex:none;text-transform:uppercase}
 .v2-shell [hidden]{display:none!important} /* standard-ok: the hidden attribute must win over every display rule of the ported frame */
+.v2-shell .x7-div:focus-visible:not(:where(.v2-sf *))::after{opacity:1}

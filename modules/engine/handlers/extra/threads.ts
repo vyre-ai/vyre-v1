@@ -8,8 +8,9 @@ import { actorOf, ensure, raise, sqlLeases } from "../../projections.ts";
 import type { EngineCtx } from "../../projections.ts";
 import { ensureExtra } from "./schema.ts";
 import { goalWakeOf } from "../goal-line.ts";
-import { routineRunOf } from "../routine-run.ts";
+import { routineRunOf, routineWordOf } from "../routine-run.ts";
 import { num, optStr, rows, str } from "./util.ts";
+import { madeInRow, wordOfRow, type Word } from "../../word.ts";
 
 // ---- lease
 
@@ -94,35 +95,25 @@ export function queuePeek(ctx: EngineCtx, input: { threadId: string }): { messag
   return { messages: r.map((x) => str(x["message_id"])) };
 }
 
-/** This message is that person's own: typed, or an answer they pressed. `own`: only an answer that counts as their word, pressed where nothing from outside had come in. */
-const answered = (ctx: EngineCtx, id: string | undefined, person: string, own = false): boolean =>
+/** This message is that person's own: typed, or an answer they pressed. */
+const answered = (ctx: EngineCtx, id: string | undefined, person: string): boolean =>
   id !== undefined &&
   rows(
     ctx,
     `SELECT 1 AS x FROM engine_messages WHERE id = ? AND thread_id = ? AND author_kind = 'person' AND author_id = ?
-     AND (id IN (SELECT message_id FROM engine_typed_message) OR id IN (SELECT message_id FROM engine_pressed_message${own ? " WHERE own = 1" : ""}))`,
+     AND (id IN (SELECT message_id FROM engine_typed_message) OR id IN (SELECT message_id FROM engine_pressed_message))`,
     id,
     ctx.thread,
     person,
   ).length > 0;
 
-/**
- * The person whose own word the routine is that started this turn: they set it up or asked for it, and nobody changed it since (modules/agents/routine-handed.ts wordOf). Nobody, when anything else was read into the turn
- * with it, or when the routine was written in a chat that had read outside words and its owner did not save it by hand.
- */
-async function routineWord(ctx: EngineCtx, thread: string, qseq: number): Promise<string | undefined> {
+/** The person whose own word the routine is that started this turn, as it stands now (routineWordOf). Nobody, when anything else was read into the turn with it. */
+async function routineWord(ctx: EngineCtx, thread: string, qseq: number): Promise<Word | undefined> {
   const runId = routineRunOf(ctx, thread, qseq);
   if (runId === undefined || rows(ctx, "SELECT 1 AS x FROM engine_thread_queue WHERE thread_id = ? AND folded_into = ? AND state = 'consumed' LIMIT 1", thread, qseq).length > 0) return undefined;
   const run = rows(ctx, "SELECT t.owner, r.routine_id FROM engine_routine_turns t JOIN engine_routine_runs r ON r.run_id = t.run_id WHERE t.run_id = ?", runId)[0];
   if (!run || str(run["owner"]) !== ctx.actingFor) return undefined;
-  const routineId = str(run["routine_id"]);
-  try {
-    const { word } = (await ctx.call("host.hook.call.agents.routine_word", { input: { routineId } })) as { word?: "hand" | "asked" };
-    if (word === "asked" && ((await ctx.call("gate.text.outside", { ids: [routineId] })) as { outside: string[] }).outside.length > 0) return undefined;
-    return word === undefined ? undefined : ctx.actingFor;
-  } catch {
-    return undefined;
-  }
+  return await routineWordOf((cap, input) => ctx.call(cap, input), str(run["routine_id"]), ctx.actingFor);
 }
 
 /**
@@ -139,8 +130,10 @@ const madeIn = (turn: EngineCtx["turn"], person: string): boolean =>
  * watcher's turn never count. No running turn for this agent in this chat answers "none": nobody asked.
  * `goalWake`: the goal wake-up (`<wakeId>:<attempt>`) the agent had last begun in this chat, "" when none.
  * `routineBy`: a routine's turn, and that routine is this person's own word as it stands (routineWord below).
+ * `beganBy`: whoever began the work this turn belongs to, however many hops ago: they typed it, or pressed it where nothing from outside had come in, or it goes on with work of theirs (a helper's report, a long command that ended, a step they answered, a try
+ * after a stop; word.ts). Nobody when anything read in this turn goes back to somebody else, or to nobody. It says whose work this is, never that they asked for a particular act.
  * `answeredBy`: nobody asked, but the turn is a person's own answer (an option they pressed). That alone is not their order; it only says that a question may be put in front of that person.
- * `beganBy`: as answeredBy, and nothing from outside had come into the chat when they pressed: on their own computer that is their word (lib/owner-asked.ts ownWord).
+ * `lookBy`: like `beganBy` and `routineBy`, but words from outside may have had a hand in it: a bare yes or a pressed answer after them, or a routine that something from outside starts. Each serious step is looked at first.
  */
 export async function turnAskedBy(
   ctx: EngineCtx,
@@ -150,8 +143,9 @@ export async function turnAskedBy(
   routine: boolean;
   askedBy?: { person: string; messageIds: string[]; at: number };
   answeredBy?: string;
-  beganBy?: string;
   routineBy?: string;
+  beganBy?: string;
+  lookBy?: string;
   goalWake?: string;
 }> {
   ensure(ctx.db);
@@ -170,11 +164,13 @@ export async function turnAskedBy(
   const goalWake = goalWakeOf(ctx.db, ctx.thread, ctx.principal.id) ?? "";
   const kind = str(run["kind"]) as "message" | "interrupt" | "wake" | "handoff",
     routine = Number(run["routine"]) === 1;
+  const began = routine || !madeInRow(run, ctx.turn) ? undefined : wordOfRow(ctx.db, ctx.thread, num(run["qseq"]));
+  const beganBy = began === undefined || began.person !== ctx.actingFor ? {} : began.look ? { lookBy: began.person } : { beganBy: began.person };
   if (routine) {
     const by = await routineWord(ctx, ctx.thread, num(run["qseq"]));
-    return { kind, routine, goalWake, ...(by !== undefined ? { routineBy: by } : {}) };
+    return { kind, routine, goalWake, ...(by === undefined ? {} : by.look ? { lookBy: by.person } : { routineBy: by.person }) };
   }
-  if (kind !== "message" && kind !== "interrupt") return { kind, routine, goalWake };
+  if (kind !== "message" && kind !== "interrupt") return { kind, routine, goalWake, ...beganBy };
   // the row that started the turn, then the person's steering messages that were taken into it afterwards
   const together = rows(
     ctx,
@@ -218,15 +214,71 @@ export async function turnAskedBy(
   // one that the person did not type themselves is read in this turn too: then the turn as a whole is not what they asked for
   if (!first || person === undefined || !madeIn(ctx.turn, person) || str(run["from_principal"]) !== person || together.some((id) => !mine.some((m) => m.id === id))) {
     const by = str(run["from_principal"]);
-    return { kind, routine, goalWake, ...([ids[0], ...together].every((id) => answered(ctx, id, by)) ? { answeredBy: by } : {}),
-      ...(madeIn(ctx.turn, by) && [ids[0], ...together].every((id) => answered(ctx, id, by, true)) ? { beganBy: by } : {}) };
+    return { kind, routine, goalWake, ...beganBy, ...([ids[0], ...together].every((id) => answered(ctx, id, by)) ? { answeredBy: by } : {}) };
   }
   return {
     kind,
     routine,
     goalWake,
+    ...beganBy,
     askedBy: { person, messageIds: mine.map((m) => m.id), at: Math.max(...mine.map((m) => m.at)) },
   };
+}
+
+/** What the person said that this agent's running turn goes back to: their message and the two before it, or the goal, task or routine they set up. For the check before a serious step (gate.check), as that person. */
+export async function turnRootWords(ctx: EngineCtx, i: { threadId: string; agentId: string }): Promise<{ words: { id: string; body: string }[] }> {
+  ensure(ctx.db);
+  const run = rows(
+    ctx,
+    "SELECT qseq, routine FROM engine_thread_queue WHERE thread_id = ? AND agent_id = ? AND state IN ('running', 'stopping') ORDER BY qseq DESC LIMIT 1",
+    i.threadId,
+    i.agentId,
+  )[0];
+  const person = ctx.principal.kind === "person" ? ctx.principal.id : undefined;
+  if (!run || person === undefined) return { words: [] };
+  const qseq = num(run["qseq"]);
+  const root = Number(run["routine"]) === 1 ? routineOf(ctx, i.threadId, qseq) : wordOfRow(ctx.db, i.threadId, qseq);
+  if (root?.person !== person) return { words: [] };
+  const said = rows(
+    ctx,
+    `SELECT m.id, m.body FROM engine_messages m JOIN engine_messages r ON r.id = ? AND r.thread_id = m.thread_id AND r.author_id = ? AND m.thread_seq <= r.thread_seq
+     WHERE m.author_kind = 'person' AND m.author_id = r.author_id AND (m.id = r.id OR m.id IN (SELECT message_id FROM engine_typed_message)) ORDER BY m.thread_seq DESC LIMIT 3`,
+    root.root,
+    person,
+  );
+  if (said.length > 0) return { words: said.reverse().map((m) => ({ id: str(m["id"]), body: str(m["body"]) })) };
+  const setUp = await setUpWords(ctx, root.root, i.agentId);
+  return { words: setUp === undefined ? [] : [{ id: root.root, body: setUp }] };
+}
+/** The same, and which of these messages the asking person typed or pressed themselves: a job can post in their name too, with a stranger's words in it. */
+export async function rootAndTyped(ctx: EngineCtx, i: { threadId: string; agentId: string; messageIds?: string[] }): Promise<{ words: { id: string; body: string }[]; typed: string[] }> {
+  const { words } = await turnRootWords(ctx, i);
+  const typed = rows(
+    ctx,
+    `SELECT id FROM engine_messages WHERE id IN (SELECT value FROM json_each(?)) AND author_kind = 'person' AND author_id = ?
+     AND (id IN (SELECT message_id FROM engine_typed_message) OR id IN (SELECT message_id FROM engine_pressed_message))`,
+    JSON.stringify(i.messageIds ?? []),
+    ctx.principal.id,
+  );
+  return { words, typed: typed.map((m) => str(m["id"])) };
+}
+function routineOf(ctx: EngineCtx, thread: string, qseq: number): Word | undefined {
+  const runId = routineRunOf(ctx, thread, qseq);
+  const run = runId === undefined ? undefined : rows(ctx, "SELECT t.owner, r.routine_id FROM engine_routine_turns t JOIN engine_routine_runs r ON r.run_id = t.run_id WHERE t.run_id = ?", runId)[0];
+  return run && { person: str(run["owner"]), root: str(run["routine_id"]) };
+}
+async function setUpWords(ctx: EngineCtx, id: string, agentId: string): Promise<string | undefined> {
+  type Told = Record<string, unknown>;
+  const told = (o: Told | undefined, keys: readonly string[]): string | undefined => o && keys.flatMap((k) => (typeof o[k] === "string" && o[k] !== "" ? [o[k] as string] : Array.isArray(o[k]) ? [JSON.stringify(o[k])] : [])).join("\n");
+  if (id.startsWith("gol_")) {
+    const g = ((await ctx.call("goals.get", { goalId: id })) as { goal?: Told }).goal;
+    return told(g && { ...g, finish: (g["finish"] as { line?: string } | undefined)?.line }, ["title", "outcome", "finish", "plan"]);
+  }
+  if (id.startsWith("tsk_")) return told(((await ctx.call("tasks.get", { taskId: id })) as { task?: Told }).task, ["title", "summary", "why", "doneWhen"]);
+  if (id.startsWith("run_")) return ((await ctx.call("host.hook.call.automations.step_words" as never, { input: { root: id } } as never)) as { text?: string }).text;
+  if (id.startsWith("rtn_"))
+    return told(((await ctx.call("agents.routines.list", { agentId })) as { routines?: Told[] }).routines?.find((r) => r["routineId"] === id), ["title", "prompt"]);
+  return undefined;
 }
 
 // ---- route preview

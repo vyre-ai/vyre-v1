@@ -3,7 +3,8 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { registerMessage, reportMessage, sha256hex, utf8 } from "../src/crypto.ts";
@@ -149,4 +150,25 @@ test("process: settings that are missing stop it with a sentence", async () => {
   const dir = await mkdtemp(join(tmpdir(), "vyre-reports-"));
   await assert.rejects(start({ ...envFor(dir), GITHUB_TOKEN: "" }), /GITHUB_TOKEN is not set/);
   await assert.rejects(start({ PORT: "0" }), /REPORTS_PUBLIC_URL is not set/);
+});
+
+test("process: a request whose address is none gets 400 and the service goes on", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "vyre-reports-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const running = await start(envFor(dir), { outbound: outbound().fn, retryMs: 3_600_000 });
+  try {
+    for (const line of ["GET //", "POST //["]) {
+      const first = await new Promise<string>((resolve, reject) => {
+        const s = connect(running.port, "127.0.0.1", () => s.write(`${line} HTTP/1.1\r\nhost: reports\r\nconnection: close\r\n\r\n`));
+        let got = "";
+        s.on("data", (d) => (got += String(d)));
+        s.on("error", reject);
+        s.on("close", () => resolve(got.split("\r\n")[0] ?? ""));
+      });
+      assert.match(first, / 400 /, line);
+    }
+    assert.equal((await get(`http://127.0.0.1:${running.port}/healthz`)).status, 200);
+  } finally {
+    await running.close();
+  }
 });

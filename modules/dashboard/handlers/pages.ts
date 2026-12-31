@@ -32,9 +32,11 @@ export async function get(ctx: DashboardCtx) {
   const person = (await draftReader(ctx));
   const draft = person === undefined ? undefined : draftOf(ctx.db, person);
   const page = draft?.page ?? pageOf(ctx.db.all("SELECT page FROM dashboard_shared ORDER BY version DESC LIMIT 1")[0]);
+  const heard = person === undefined ? [] : ctx.db.all("SELECT connection FROM dashboard_heard WHERE person = ?", person).map((r) => String((r as { connection: unknown }).connection));
   return {
     ...(page ? { page: await seen(ctx, page) } : {}),
     mine: draft !== undefined,
+    ...(heard.length ? { answered: heard } : {}),
     ...(draft ? { draftAt: draft.at } : {}),
     canPublish: managesSpace(ctx),
     zone: await companyZone(ctx),
@@ -64,6 +66,15 @@ export async function discard(ctx: DashboardCtx) {
   requireMember(ctx);
   const person = await requireAsker(ctx, "Only you can drop your draft of the Dashboard.");
   ctx.db.run("DELETE FROM dashboard_draft WHERE person = ?", person);
+  return { ok: true };
+}
+
+/** "Ask my agent" or "Not this one" about a connected app: either way it is not asked again. */
+export async function answer(ctx: DashboardCtx, input: { connectionId: string }) {
+  ensure(ctx.db);
+  requireMember(ctx);
+  const person = await requireAsker(ctx, "Only you can answer about your connected apps.");
+  ctx.db.run("INSERT OR IGNORE INTO dashboard_heard (person, connection) VALUES (?, ?)", person, input.connectionId);
   return { ok: true };
 }
 

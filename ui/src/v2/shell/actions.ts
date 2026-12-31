@@ -9,7 +9,7 @@ import { openOld } from "../older.ts";
 import type { OlderId } from "../older.ts";
 import { editedHere, newPlace } from "../more.ts";
 import { openPath, pathChat, pathHome, pathPick } from "./path-open.ts";
-import { speaksTo, staying } from "./box.ts";
+import { drawAsked, speaksTo, staying } from "./box.ts";
 import { recentFolders } from "../files/folder-memory.ts";
 import type { App } from "./app.ts";
 import { allPanes, closePane, closeTab, fill, focusPane, openPane, paneFor, shelvePane, toggleWall, unshelve } from "./stage.ts";
@@ -25,6 +25,8 @@ import { findProject, known, NOT_HERE, unlisted, remember } from "./find-project
 import { CHECK_STEPS } from "./home.ts";
 import { noOldWork } from "./old-work.ts";
 import { missedPresses } from "./missed.ts";
+import { reminderPresses } from "./reminders.ts";
+import { trayPresses } from "./tray-acts.ts";
 import { oldWorkPresses, continueOld } from "./old-work-do.ts";
 import { personOf } from "./util.ts";
 import { NO_AGENT_LINE } from "../../../../lib/agent-kind.ts";
@@ -160,12 +162,11 @@ export function installActions(app: App): Actions {
     }
     const since = S.awayOn;
     S.awayOn = null;
-    /* back: the server lets what waited through and writes the catch-up (shell.away.clear); then one catch-up is read, which goes when it is read */
+    /* back: the server lets what waited through and writes the catch-up (shell.away.clear). It waits under the count at the top: nothing opens over what the person is doing */
     void said("shell.away.clear").then(async (ok) => {
       if (!ok) return void ((S.awayOn = since), app.renderTop());
       const c = await app.get("shell.catchup");
-      S.catchup = { id: c?.id, asks: c && c.asks.length ? c.asks : S.asks, did: c?.did ?? [], changed: c?.changed ?? [] };
-      S.tray = true;
+      S.catchup = c ?? null;
       app.renderTop();
       app.renderLayers();
     });
@@ -529,6 +530,8 @@ export function installActions(app: App): Actions {
     ...archive.table,
     ...projectArchive(app),
     ...missedPresses(app),
+    ...trayPresses(app),
+    ...reminderPresses(app),
     ...oldWorkPresses(app),
     /* the first-run checklist: a step opens where it is done; "Hide this" dismisses it for good */
     "ck-step": (b) => {
@@ -649,13 +652,32 @@ export function installActions(app: App): Actions {
     reject: (b) => {
       const id = b.dataset["ask"];
       if (!id) return;
-      /* "Not now" says no to a held act with tasks.act (reject); only a work hand-in is rejected with tasks.decide. The server may refuse: its sentence shows. */
+      /* "No" says no to a held act with tasks.act (reject); only a work hand-in is rejected with tasks.decide. The server may refuse: its sentence shows. */
       const ask = S.asks.find((x) => x.id === id) ?? S.projects.find((p) => p.ask?.id === id)?.ask;
       // a no to a held act goes without a note: the agent would learn the word on the button as the person's reason
       const bare = ask?.kind !== "work" && (ask?.no?.key ?? "reject") === "reject";
-      void app.tell(ask?.kind === "work" ? "shell.decide.reject" : "shell.reject", { ask: id, ...(bare ? {} : { note: ask?.no?.label ?? "Not now" }), ...(ask?.no ? { key: ask.no.key } : {}) }).then((sentence) => {
+      void app.tell(ask?.kind === "work" ? "shell.decide.reject" : "shell.reject", { ask: id, ...(bare ? {} : { note: ask?.no?.label ?? "No" }), ...(ask?.no ? { key: ask.no.key } : {}) }).then((sentence) => {
         if (sentence) notice(app, sentence);
       });
+    },
+    "ask-aside": (b) => {
+      const id = b.dataset["ask"];
+      if (!id) return;
+      void said("shell.aside.put", { ask: id }).then((ok) => {
+        if (!ok || !S.catchup) return;
+        /* the catch-up holds a list of its own */
+        S.catchup = { ...S.catchup, asks: S.catchup.asks.filter((a) => a.id !== id) };
+        app.renderLayers();
+      });
+    },
+    "ask-back": (b) => {
+      const id = b.dataset["ask"];
+      if (id) void said("shell.aside.back", { ask: id });
+    },
+    "aside-fold": () => {
+      S.asideOpen = !S.asideOpen;
+      app.renderLayers();
+      app.root.querySelector<HTMLElement>('.sg-tray [data-act="aside-fold"]')?.focus();
     },
     "open-tool": (b) => {
       if (b.dataset["k"] === "chats") return void openPalette(true);
@@ -969,6 +991,7 @@ export function installActions(app: App): Actions {
       n?.retry?.();
     },
     "askn-x": () => clearAskNotice(app),
+    "hq-new": () => (app.asked.away(), drawAsked(app), app.field.focus()),
     "next-press": (b) => {
       clearAskNotice(app);
       if (b.dataset["k"] === "report") return openReportProblem();

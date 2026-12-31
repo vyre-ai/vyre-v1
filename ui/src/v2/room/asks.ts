@@ -3,6 +3,7 @@ import { createCommands } from "./command.ts";
 import { changes, versionOf } from "./mail-edit.ts";
 import { wordsOf } from "../../../../lib/clean-mail.ts";
 import { createPlanHolds, holdOf, withAway } from "./away.ts";
+import { markChanged } from "./changed.ts";
 import { loadHold, yoursOf } from "./hold.ts";
 import type { HoldView, HoldWords } from "./hold.ts";
 import type { RawHold, ThreadView } from "./queries.ts";
@@ -24,9 +25,9 @@ export interface Asks {
   answer(thread: string, ask: Extract<Message, { k: "ask" }>, yes: boolean): Promise<string | null>;
   /** A press on a choice of a question (`key`), or on its Answer button. Returns like `answer`. */
   question(thread: string, ask: Extract<Message, { k: "ask" }>, key?: string): Promise<string | null>;
-  /** The cross on a card: it closes unanswered, and nobody is woken. */
+  /** The cross on a card: it is set aside unanswered. */
   putAway(thread: string, ask: Extract<Message, { k: "ask" }>): Promise<string | null>;
-  /** Shows a card that was put away again. */
+  /** Shows a card that was set aside again. */
   bringBack(ask: Extract<Message, { k: "ask" }>): Promise<string | null>;
   /** Words from the message box: an answer of one's own, or what to change in a plan. Returns like `answer`. */
   say(thread: string, ask: Extract<Message, { k: "ask" }>, text: string): Promise<string | null>;
@@ -34,6 +35,8 @@ export interface Asks {
   signin(thread: string, ask: Extract<Message, { k: "ask" }>, ended: () => void): void;
   /** Opens the live browser a line shows. */
   watch(thread: string, agentId: string): void;
+  /** Which card the mouse is on. A card that ended under it leaves once it has moved away. */
+  point(ask: string | undefined): void;
   stop(): void;
 }
 
@@ -44,6 +47,23 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
   const load = new Map<string, () => Promise<void>>();
   const latest = new Map<string, number>();
   const busy = new Set<string>();
+  /** requests whose words the person is changing themselves: nothing to tell them */
+  const editing = new Set<string>();
+  /** what a changed card said before, for as long as it waits */
+  const marks = new Map<string, { before: HoldView; count: number }>();
+  /** the card under the mouse, and the card each request is shown on */
+  let pointed: string | undefined;
+  const cardOfTask = new Map<string, string>();
+  /** The request is over and nobody had to answer it: one quiet line with why. Under the mouse the card stays, dead, so nothing else moves under a press. */
+  const gone = (task: string, m: Extract<Message, { k: "ask" }>, why: string): HoldView => {
+    const shown = state.holds[task];
+    if (shown && !shown.closed && (pointed === m.id || (!!shown.group && pointed === "grp:" + shown.group))) {
+      const dead: HoldView = { ...shown, gone: why };
+      delete dead.mine;
+      return dead;
+    }
+    return { ...notHere(m), result: why };
+  };
   const plans = createPlanHolds(ctx, state, repaint, alive);
   const commands = createCommands(ctx, state, repaint, alive);
   const installs = createInstalls(ctx, state, repaint, alive);
@@ -77,13 +97,15 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
     await load.get(task)?.();
     return state.holds[task]?.closed === true;
   };
-  /** Puts a request away, or takes it out again, and draws the card from what the server then says. */
+  /** Sets a request aside, or brings it back, and draws the card from what the server then says. */
   const snooze = (ask: Extract<Message, { k: "ask" }>, until: boolean): Promise<string | null> => {
-    const task = holdOf(ask);
-    if (!task || !state.holds[task]?.mine) return Promise.resolve(null);
+    const id = holdOf(ask);
+    const hold = id ? state.holds[id] : undefined;
+    if (!id || !hold?.mine) return Promise.resolve(null);
     return once(ask.id, async () => {
-      await ctx.data.act(until ? "room.hold.put_away" : "room.hold.bring_back", { task });
-      await (load.get(task) ?? plans.load(task))?.();
+      await ctx.data.act(until ? "room.hold.put_away" : "room.hold.bring_back", { task: hold.asked ?? id });
+      const own = ask.need ? needs : ask.connect ? connects : ask.access ? access : null;
+      await (own ? own.load(ask) : (load.get(id) ?? plans.load(id))?.());
       return null;
     });
   };
@@ -92,7 +114,8 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
       for (const m of v?.messages ?? []) {
         if (m.k === "ask" || m.k === "line") signins.read(m);
         if (m.k === "ask") commands.read(m);
-        if (m.k === "ask" && m.plan?.task && !m.answered) plans.follow(m, m.plan.task);
+        const opened = m.k === "ask" && !m.answered ? (m.plan?.task ?? m.q?.task) : undefined;
+        if (m.k === "ask" && opened) plans.follow(m, opened);
         if (m.k === "ask" && m.install) installs.read(m);
         if (m.k === "ask" && m.chrome) chrome.read(m);
         if (m.k !== "ask" || !m.task || m.install || m.chrome || following.has(m.task)) continue;
@@ -101,6 +124,7 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
           continue;
         }
         const task = m.task;
+        cardOfTask.set(task, m.id);
         state.checking[task] = true;
         const words: HoldWords = { agent: agentName(m.by), nameOf: (id) => state.people.get(id)?.name, yours: yoursOf(() => ctx.now()), now: () => ctx.now() };
         load.set(task, () => {
@@ -108,10 +132,26 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
           latest.set(task, turn);
           return loadHold(ctx.data, task, words, (hv, raw) => {
             if (!alive() || latest.get(task) !== turn) return;
+            const differs = !editing.has(task) && changed(drawn.get(task), raw);
             drawn.set(task, raw);
+            const why = notNeeded(raw);
+            if (why) {
+              state.holds[task] = gone(task, m, why);
+              delete state.checking[task];
+              return repaint();
+            }
             const said = !m.turnOn ? hv : raw.assigned === state.me ? { ...hv, question: raw.title, what: turnOnWords(raw), ...resultOf(m, raw) } : notHere(m);
             const was = state.holds[task];
-            state.holds[task] = was?.closed && was.again !== "away" ? { ...said, closed: true } : withAway(said, raw, m, state.me, ctx.now());
+            const now = was?.closed && was.again !== "away" ? { ...said, closed: true } : withAway(said, raw, m, state.me, ctx.now());
+            if (differs && was && !was.closed) {
+              marks.set(task, { before: was, count: (was.changed ?? 0) + 1 });
+            }
+            // every read of the same words is held against what stood before the last change
+            const mark = now.closed ? undefined : marks.get(task);
+            // a file edit's lines are read after the request itself: until then there is nothing to compare them with
+            const before = mark && { ...mark.before };
+            if (before && now.needsFile && !now.diff) delete before.diff;
+            state.holds[task] = mark && before ? { ...markChanged(before, now), changed: mark.count } : now;
             delete state.checking[task];
             repaint();
           }).then((got) => {
@@ -127,7 +167,12 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
           const next = raw as RawHold | null;
           if (!alive() || !next) return;
           const shown = state.holds[task];
-          if (next.closed) {
+          const why = notNeeded(next);
+          if (why) {
+            if (shown?.closed && shown.again !== "away") return;
+            state.holds[task] = gone(task, m, why);
+            repaint();
+          } else if (next.closed) {
             const away = shown?.again === "away";
             if (shown?.closed && !away) return;
             state.holds[task] = m.turnOn && next.assigned !== state.me ? notHere(m) : { ...(away ? notHere(m) : (shown ?? notHere(m))), closed: true, ...resultOf(m, next) };
@@ -174,7 +219,7 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
     },
     async putAway(thread, ask) {
       const q = ask.q;
-      if (!q) return snooze(ask, true);
+      if (!q || q.task) return snooze(ask, true);
       return once(ask.id, async () => (await ctx.data.act("room.question.put_away", { thread: ask.in ?? thread, block: q.block }), null));
     },
     bringBack: (ask) => snooze(ask, false),
@@ -192,6 +237,9 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
       if (ask.install) return once(id, () => installs.press(ask, yes));
       if (ask.chrome) return once(id, () => chrome.press(thread, ask, yes));
       if (ask.need || ask.connect || ask.access) return once(id, () => (ask.need ? needs : ask.connect ? connects : access).answer(ask, yes));
+      // too late: nothing is sent, and it says why
+      const late = task ? state.holds[task]?.gone : undefined;
+      if (late) return late;
       // one answer at a time: a second press while the first is away does nothing
       if (busy.has(id)) return null;
       busy.add(id);
@@ -228,9 +276,16 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
         const held = yes && task ? state.holds[task]?.mail : undefined;
         const edited = held && task ? changes(held, state.edits?.[task]) : null;
         if (held && task && edited) {
-          await ctx.data.act("room.hold.edit", { task, holdId: held.holdId, body: wordsOf(edited.html ?? held.html), ...edited });
-          const now = (await ctx.data.get("room.hold", { task }).catch(() => null)) as RawHold | null;
-          await load.get(task)?.();
+          // the change is the person's own: the card says nothing about it
+          editing.add(task);
+          let now: RawHold | null;
+          try {
+            await ctx.data.act("room.hold.edit", { task, holdId: held.holdId, body: wordsOf(edited.html ?? held.html), ...edited });
+            now = (await ctx.data.get("room.hold", { task }).catch(() => null)) as RawHold | null;
+            await load.get(task)?.();
+          } finally {
+            editing.delete(task);
+          }
           const saved = state.holds[task]?.mail;
           if (!now || !saved || changes(saved, { ...held, ...edited, of: versionOf(saved) })) return "Your changes are saved. Read it again, then send it.";
           drawn.set(task, now);
@@ -251,6 +306,18 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
         busy.delete(id);
       }
     },
+    point(ask) {
+      if (ask === pointed) return;
+      pointed = ask;
+      let left = false;
+      for (const [task, id] of cardOfTask) {
+        const v = state.holds[task];
+        if (!v?.gone || id === ask || (!!v.group && ask === "grp:" + v.group)) continue;
+        state.holds[task] = { question: v.question, what: "", to: [], rows: [], closed: true, result: v.gone };
+        left = true;
+      }
+      if (left) repaint();
+    },
     stop() {
       for (const u of following.values()) u();
       following.clear();
@@ -264,6 +331,7 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
   };
 }
 
+
 const UNREAD = "This could not be read. Try again in a moment.";
 
 /** What the tools question says, without its last line about the Done button of another screen. */
@@ -274,6 +342,13 @@ const notHere = (m: Extract<Message, { k: "ask" }>): HoldView => ({ question: m.
 
 /** The line that stays once the tools question is answered. */
 const resultOf = (m: Extract<Message, { k: "ask" }>, raw: RawHold): { result?: string } => (m.turnOn && raw.closed ? { result: raw.done ? "Tools turned on" : "Tools left off" } : {});
+
+/** Why nobody has to answer any more, as the one line that stays. */
+const notNeeded = (raw: RawHold): string | null => {
+  if (raw.ended !== "not_needed") return null;
+  const why = (raw.endedWhy ?? "nobody answered in time").replace(/^Dropped: /, "").replace(/\.$/, "");
+  return /^Not /.test(why) ? why : "Not needed: " + why;
+};
 
 /** Whether the request says something else than what was drawn. */
 const changed = (was: RawHold | undefined, now: RawHold): boolean => !!was && !now.closed && JSON.stringify([was.title, was.summary, was.blocks, was.digest]) !== JSON.stringify([now.title, now.summary, now.blocks, now.digest]);

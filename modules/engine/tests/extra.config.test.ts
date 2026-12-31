@@ -408,7 +408,7 @@ test("route.preview says who will reply with the same route() the server uses", 
 });
 
 test("review: sampled turns wait for a person; fine closes them, flagged opens an incident once", async () => {
-  const h = harness();
+  const h = harness({ threads: [{ threadId: "thr_r", agents: [] }] });
   const ctx = withRoutes(h, { "settings.get": () => ({ row: { value: { percent: 100, labels: [] } } }) });
   for (const [q, msg] of [
     [1, "msg_a"],
@@ -432,14 +432,14 @@ test("review: sampled turns wait for a person; fine closes them, flagged opens a
     h.advance(1000);
     await H["engine.turn.finish"](asServer(ctx), { turnId: turn.turnId, outcome: "completed" });
   }
-  const waiting = H["engine.review.list"](ctx, { state: "waiting" });
+  const waiting = await H["engine.review.list"](ctx, { state: "waiting" });
   assert.deepEqual(contractErrors("engine.review.list", "out", waiting), []);
   assert.equal(waiting.items.length, 2);
   const [first, second] = waiting.items;
   assert.ok(first && second);
 
-  assert.deepEqual(H["engine.review.mark"](ctx, { turnId: first.turnId, verdict: "ok" }), {});
-  const flagged = H["engine.review.mark"](ctx, {
+  assert.deepEqual(await H["engine.review.mark"](ctx, { turnId: first.turnId, verdict: "ok" }), {});
+  const flagged = await H["engine.review.mark"](ctx, {
     turnId: second.turnId,
     verdict: "flagged",
     note: "Quoted a fee it should not have.",
@@ -447,7 +447,7 @@ test("review: sampled turns wait for a person; fine closes them, flagged opens a
   assert.ok(flagged.incidentId);
   assert.deepEqual(contractErrors("engine.review.mark", "out", flagged), []);
   assert.deepEqual(
-    H["engine.review.mark"](ctx, { turnId: second.turnId, verdict: "flagged" }),
+    await H["engine.review.mark"](ctx, { turnId: second.turnId, verdict: "flagged" }),
     flagged,
     "marking again returns the same incident",
   );
@@ -458,14 +458,14 @@ test("review: sampled turns wait for a person; fine closes them, flagged opens a
   );
   assert.equal(h.named("review.marked").length, 2);
   assert.deepEqual(
-    H["engine.review.list"](ctx, {})
+    (await H["engine.review.list"](ctx, {}))
       .items.map((i) => i.state)
       .sort(),
     ["flagged", "ok"],
   );
-  assert.equal(H["engine.review.list"](ctx, { state: "waiting" }).items.length, 0);
-  assert.throws(
-    () => H["engine.review.mark"](ctx, { turnId: "trn_nope", verdict: "ok" }),
+  assert.equal((await H["engine.review.list"](ctx, { state: "waiting" })).items.length, 0);
+  await assert.rejects(
+    async () => H["engine.review.mark"](ctx, { turnId: "trn_nope", verdict: "ok" }),
     (e) => codeOf(e) === "validation.not_found",
   );
   assert.deepEqual(assertEventsConform(h), []);

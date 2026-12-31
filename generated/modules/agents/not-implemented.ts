@@ -16,6 +16,7 @@ export const handlers: Handlers<HandlerCtx> = {
   "agents.delete_for_good": async (ctx) => { throw new VyreErr(notImplemented("agents.delete_for_good", ctx.trace)); },
   "agents.delete_preview": async (ctx) => { throw new VyreErr(notImplemented("agents.delete_preview", ctx.trace)); },
   "agents.draft": async (ctx) => { throw new VyreErr(notImplemented("agents.draft", ctx.trace)); },
+  "agents.draft_from_chat": async (ctx) => { throw new VyreErr(notImplemented("agents.draft_from_chat", ctx.trace)); },
   "agents.erased": async (ctx) => { throw new VyreErr(notImplemented("agents.erased", ctx.trace)); },
   "agents.exists": async (ctx) => { throw new VyreErr(notImplemented("agents.exists", ctx.trace)); },
   "agents.fresh_start.move_files": async (ctx) => { throw new VyreErr(notImplemented("agents.fresh_start.move_files", ctx.trace)); },

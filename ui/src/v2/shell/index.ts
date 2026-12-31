@@ -2,6 +2,7 @@
 // resource right), the notch with Vyre's mark, the one composer, the account menu, the need-you panel, search, back and forward, and Away.
 // Ported from the prototype's host (next-b). All state is in one App made inside mount; a window's body is another surface, mounted by name through
 // ctx.mountSurface, and the shell never imports those modules.
+import { drawAsked } from "./box.ts";
 import { bringBack } from "./box.ts";
 import { readStarts } from "./drafts.ts";
 import { installActions } from "./actions.ts";
@@ -10,6 +11,8 @@ import { installAsk } from "./ask.ts";
 import { createAttach } from "./attach.ts";
 import { attach } from "./events.ts";
 import { installHistory } from "./history.ts";
+import { drawReminder, settleReminders } from "./reminders.ts";
+import type { Reminder } from "./reminders.ts";
 import { installRender } from "./render.ts";
 import { installStage } from "./stage-dom.ts";
 import type { Archived, Ask, Checklist, Counts, Project, ShellCtx, Surface } from "./types.ts";
@@ -86,7 +89,23 @@ export function mount(el: HTMLElement, ctx: ShellCtx): Surface {
     }
     app.notch.fit();
   };
+  /* what was set aside costs a call, so opening Home does not ask for it while something else waits */
+  let unwatchAside: () => void = () => undefined;
+  let asideRead = false;
+  app.readAside = () => {
+    if (closed || asideRead || !(S.tray || (S.read.needs && S.counts.needs === 0))) return;
+    asideRead = true;
+    unwatchAside = ctx.data.watch("shell.aside", undefined, (v) => {
+      S.aside = (v as Ask[] | null) ?? [];
+      app.renderWall();
+      app.renderLayers();
+    });
+  };
   const off = [
+    ctx.data.watch("shell.home.question", undefined, (v) => {
+      app.asked.set(v);
+      drawAsked(app);
+    }),
     ctx.data.watch("shell.projects.archived", undefined, (v) => {
       S.archived = (v as Archived[] | null) ?? [];
       app.renderWall();
@@ -115,13 +134,22 @@ export function mount(el: HTMLElement, ctx: ShellCtx): Surface {
       S.checklist = c && c.visible && c.items.some((i) => !i.done) ? c : null;
       app.renderWall();
     }),
+    ctx.data.watch("shell.reminders", undefined, (v) => {
+      if (v == null) return;
+      S.reminders.list = (v as { items: Reminder[] }).items;
+      settleReminders(app);
+      drawReminder(app);
+    }),
     ctx.data.watch("shell.asks", undefined, (v) => {
       S.taskAsks = (v as Ask[] | null) ?? [];
+      if (v != null) settleReminders(app);
       app.merge();
       app.join();
+      app.renderTop();
       app.renderWall();
       app.renderLayers();
     }),
+    () => unwatchAside(),
     () => app.chrome.stop(),
     ctx.data.watch("shell.count.running", undefined, count("running")),
     ctx.data.watch("shell.count.needs", undefined, count("needs")),

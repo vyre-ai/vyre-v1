@@ -7,6 +7,7 @@ const L_0a9f6c79c1: Leaf = { "t":["string"],"xl":100 };
 const L_0d12abe0f1: Leaf = { "t":["string"],"en":["\"healthy\"","\"degraded\"","\"down\""] };
 const L_0ed06057b6: Leaf = { "t":["string"], re: new RegExp("^cmt_[a-z0-9]+$") };
 const L_11fbdc66d3: Leaf = { "t":["string"],"en":["\"terminal\"","\"job\"","\"server\"","\"tab\""] };
+const L_11fcebbcb9: Leaf = { "t":["string"],"xl":2000 };
 const L_1715e9efd2: Leaf = { "t":["string"], re: new RegExp("^dev_[a-z0-9]+$") };
 const L_1ea14dd4e5: Leaf = { "t":["integer"],"mn":1,"mx":400 };
 const L_25fb6559cc: Leaf = { "t":["string"],"en":["\"running\"","\"idle\"","\"exited\""] };
@@ -24,10 +25,13 @@ const L_7a2209e13f: Leaf = { "t":["string"], re: new RegExp("^usr_[a-z0-9]+$") }
 const L_7b09ceb759: Leaf = { "t":["null"] };
 const L_8a04390db3: Leaf = { "t":["string"],"xl":200 };
 const L_941f74a340: Leaf = { "t":["object"] };
+const L_a22ff9b6bc: Leaf = { "t":["string"],"xl":1000 };
 const L_a427de644f: Leaf = { "t":["integer"],"mn":1,"mx":5000 };
 const L_a77a4856ac: Leaf = { "t":["integer"],"mn":5,"mx":200 };
 const L_a981d7a9c4: Leaf = { "t":["integer"],"mn":0,"mx":5 };
+const L_ad86febf23: Leaf = { "t":["string"], re: new RegExp("^fil_[a-z0-9]+$") };
 const L_af6a3acc3a: Leaf = { "t":["string"], re: new RegExp("^agt_[a-z0-9]+$") };
+const L_b344dbe0ba: Leaf = { "t":["string"],"en":["\"get\"","\"put\""] };
 const L_b358976762: Leaf = { "t":["integer"],"mn":1 };
 const L_b55959359e: Leaf = { "t":["string"],"xl":80 };
 const L_c6cedb210d: Leaf = { "t":["integer"],"mn":1,"mx":3600 };
@@ -474,6 +478,111 @@ if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("ok" in o0)) e.push(p + "/ok" + ': required');
 if ("ok" in o0) lf(o0["ok"], p + "/ok", e, L_d2db619344);
+}
+}
+}
+}
+
+function c_terminal$file$allow_v1_in(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("direction" in o0)) e.push(p + "/direction" + ': required');
+if (!("path" in o0)) e.push(p + "/path" + ': required');
+if ("direction" in o0) lf(o0["direction"], p + "/direction", e, L_b344dbe0ba);
+if ("path" in o0) lf(o0["path"], p + "/path", e, L_11fcebbcb9);
+if ("computer" in o0) lf(o0["computer"], p + "/computer", e, L_b55959359e);
+if ("fileId" in o0) lf(o0["fileId"], p + "/fileId", e, L_ad86febf23);
+}
+}
+}
+}
+
+function c_terminal$file$allow_v1_out(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("next" in o0)) e.push(p + "/next" + ': required');
+if ("next" in o0) lf(o0["next"], p + "/next", e, L_446a505861);
+}
+}
+}
+}
+
+function c_terminal$file$get_v1_in(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("path" in o0)) e.push(p + "/path" + ': required');
+if (!("idempotencyKey" in o0)) e.push(p + "/idempotencyKey" + ': required');
+if ("path" in o0) lf(o0["path"], p + "/path", e, L_a22ff9b6bc);
+if ("computer" in o0) lf(o0["computer"], p + "/computer", e, L_b55959359e);
+if ("folderId" in o0) lf(o0["folderId"], p + "/folderId", e, L_6c66a6f3fa);
+if ("agentId" in o0) lf(o0["agentId"], p + "/agentId", e, L_af6a3acc3a);
+if ("idempotencyKey" in o0) lf(o0["idempotencyKey"], p + "/idempotencyKey", e, L_f1ecce1def);
+}
+}
+}
+}
+
+function c_terminal$file$get_v1_out(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("fileId" in o0)) e.push(p + "/fileId" + ': required');
+if (!("name" in o0)) e.push(p + "/name" + ': required');
+if (!("size" in o0)) e.push(p + "/size" + ': required');
+if ("fileId" in o0) lf(o0["fileId"], p + "/fileId", e, L_ad86febf23);
+if ("name" in o0) lf(o0["name"], p + "/name", e, L_446a505861);
+if ("size" in o0) lf(o0["size"], p + "/size", e, L_5585f7c65b);
+}
+}
+}
+}
+
+function c_terminal$file$put_v1_in(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("fileId" in o0)) e.push(p + "/fileId" + ': required');
+if (!("path" in o0)) e.push(p + "/path" + ': required');
+if (!("idempotencyKey" in o0)) e.push(p + "/idempotencyKey" + ': required');
+if ("fileId" in o0) lf(o0["fileId"], p + "/fileId", e, L_ad86febf23);
+if ("path" in o0) lf(o0["path"], p + "/path", e, L_a22ff9b6bc);
+if ("computer" in o0) lf(o0["computer"], p + "/computer", e, L_b55959359e);
+if ("agentId" in o0) lf(o0["agentId"], p + "/agentId", e, L_af6a3acc3a);
+if ("idempotencyKey" in o0) lf(o0["idempotencyKey"], p + "/idempotencyKey", e, L_f1ecce1def);
+}
+}
+}
+}
+
+function c_terminal$file$put_v1_out(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("path" in o0)) e.push(p + "/path" + ': required');
+if (!("size" in o0)) e.push(p + "/size" + ': required');
+if ("path" in o0) lf(o0["path"], p + "/path", e, L_446a505861);
+if ("size" in o0) lf(o0["size"], p + "/size", e, L_5585f7c65b);
 }
 }
 }
@@ -1241,6 +1350,7 @@ if ("command" in o0) lf(o0["command"], p + "/command", e, L_446a505861);
 if ("terminalId" in o0) lf(o0["terminalId"], p + "/terminalId", e, L_f2bf265eda);
 if ("session" in o0) lf(o0["session"], p + "/session", e, L_b55959359e);
 if ("host" in o0) lf(o0["host"], p + "/host", e, L_e96e392a25);
+if ("computer" in o0) lf(o0["computer"], p + "/computer", e, L_b55959359e);
 if ("agentId" in o0) lf(o0["agentId"], p + "/agentId", e, L_af6a3acc3a);
 if ("cwd" in o0) lf(o0["cwd"], p + "/cwd", e, L_446a505861);
 if ("timeoutSec" in o0) lf(o0["timeoutSec"], p + "/timeoutSec", e, L_c6cedb210d);
@@ -1683,6 +1793,9 @@ export const validators: Record<string, { in: Check; out: Check }> = {
   "terminal.close@1": { in: c_terminal$close_v1_in, out: c_terminal$close_v1_out },
   "terminal.command.allow@1": { in: c_terminal$command$allow_v1_in, out: c_terminal$command$allow_v1_out },
   "terminal.command.check@1": { in: c_terminal$command$check_v1_in, out: c_terminal$command$check_v1_out },
+  "terminal.file.allow@1": { in: c_terminal$file$allow_v1_in, out: c_terminal$file$allow_v1_out },
+  "terminal.file.get@1": { in: c_terminal$file$get_v1_in, out: c_terminal$file$get_v1_out },
+  "terminal.file.put@1": { in: c_terminal$file$put_v1_in, out: c_terminal$file$put_v1_out },
   "terminal.get@1": { in: c_terminal$get_v1_in, out: d_s_02d2135d40 },
   "terminal.give_back@1": { in: c_terminal$give_back_v1_in, out: d_s_02d2135d40 },
   "terminal.health@1": { in: c_terminal$health_v1_in, out: c_terminal$health_v1_out },

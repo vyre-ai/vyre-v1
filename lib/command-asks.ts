@@ -355,6 +355,25 @@ function asksAt(command: string, at: At): CommandAsk | null {
   return first(list, (c) => one(c, { ...at, many: names }));
 }
 
+/**
+ * Is the only thing this command would be asked about a plain delete of files (rm -rf and its like, written out, not inside another shell or on another computer)? What else a line does keeps its own card.
+ */
+export function onlyDeletes(command: string): boolean {
+  const list = commandsOf(command);
+  if (list === null) return false;
+  const at = start();
+  const many = new Set(at.many);
+  for (const c of list) loops(c.words, many);
+  let found = false;
+  for (const c of list) {
+    const got = one(c, { ...at, many });
+    if (got === null) continue;
+    if (got.kind !== "delete" || !/^(rm|srm|grm|unlink|shred|find)$/.test(nameOf(core(c.words)[0])) || (nameOf(core(c.words)[0]) === "find" && c.words.some((w) => /^-(exec|execdir|ok|okdir)$/.test(w)))) return false;
+    found = true;
+  }
+  return found;
+}
+
 /** What this command would do that a person is asked about first, or null when it may simply run. */
 export const commandAsks = (command: string): CommandAsk | null => asksAt(command, start());
 

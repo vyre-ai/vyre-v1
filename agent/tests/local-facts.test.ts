@@ -13,6 +13,42 @@ test("deletes outside the work folder and paths that leave it are read from the 
   assert.deepEqual(localFacts(terminal, { command: "rm /tmp/old.log" }), { deletesOutsideWork: true });
   assert.deepEqual(localFacts(terminal, { command: "rm -rf ~/Documents" }), { deletesOutsideWork: true });
   assert.deepEqual(localFacts(terminal, { command: "ls && rm ../other/x" }), { deletesOutsideWork: true });
+  for (const command of [
+    'rm -rf "/home/dana/Docs"',
+    "rm -rf '/home/dana/Docs'",
+    'rm -rf "$HOME/Docs"',
+    "rm -rf ${HOME}/Docs",
+    'cd "/home/dana" && rm -rf Docs',
+    'rm -rf ".."',
+    "D=/home/dana; rm -rf $D",
+  ])
+    assert.deepEqual(localFacts(terminal, { command }), { deletesOutsideWork: true }, command);
+  for (const command of [
+    "cd; rm -rf Docs",
+    "cd && rm -rf Docs",
+    "rm -rf ./..",
+    "rm -rf $PWD/..",
+    "git -C /home/dana/p clean -fdx",
+    "rm -rf {/home/dana/a,b}",
+    "rm -rf \\/home/dana",
+    "rsync -a --delete empty/ /home/dana/Docs/",
+    "python3 -c \"import shutil; shutil.rmtree('/home/dana/Docs')\"",
+    "node -e \"fs.rmSync('/home/dana/Docs',{recursive:true})\"",
+  ])
+    assert.deepEqual(localFacts(terminal, { command }), { deletesOutsideWork: true }, command);
+  for (const cwd of ["/home/dana", "~", "~/Docs", "$HOME"])
+    assert.deepEqual(localFacts(terminal, { command: "rm -rf old", cwd }), { deletesOutsideWork: true }, cwd);
+  for (const command of [
+    'rm -rf "old dir"',
+    "rm -rf node_modules ./dist",
+    "cd build && rm -rf out",
+    "rm a..b",
+    "git clean -fdx",
+    "rm -f a.log 2>/dev/null",
+  ])
+    assert.deepEqual(localFacts(terminal, { command }), {}, `inside the work folder is fine: ${command}`);
+  assert.deepEqual(localFacts(terminal, { command: "rm -rf old", cwd: "work/build" }), {});
+  assert.deepEqual(localFacts(terminal, { command: "ls", cwd: "/home/dana" }), {}, "only a delete");
   assert.deepEqual(localFacts(terminal, { command: "find /var -name x -delete" }), { deletesOutsideWork: true });
   assert.deepEqual(localFacts(terminal, { command: "ls", cwd: "/etc" }), { outsideLockedFolder: true });
   assert.deepEqual(localFacts(terminal, { command: "ls", cwd: "work/../../x" }), { outsideLockedFolder: true });
@@ -23,6 +59,14 @@ test("deletes outside the work folder and paths that leave it are read from the 
     {},
     "only the terminal reads these",
   );
+});
+
+test("a very long command is read at once", () => {
+  const t0 = performance.now();
+  for (const long of [",".repeat(200_000), "\n".repeat(200_000), " ".repeat(200_000), "/a".repeat(100_000)])
+    localFacts(terminal, { command: `rm x ${long}!` });
+  for (const word of ["git ", "find ", "rsync "]) localFacts(terminal, { command: word.repeat(5_000) });
+  assert.ok(performance.now() - t0 < 2_000);
 });
 
 test("the facts feed decideLocal: Auto still asks for a delete and refuses a path out", () => {

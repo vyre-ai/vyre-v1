@@ -255,7 +255,7 @@ test("a 401 points at the token; an unreachable server exits 5 with how to start
   try {
     const a = mkIo(target(s.url, dir));
     assert.equal(await main(["tasks", "needs-you"], a.io), 1);
-    assert.match(a.err(), /Check the token/);
+    assert.match(a.err(), /Sign in again with: vyre login/);
     const b = mkIo(target("http://127.0.0.1:1", dir));
     assert.equal(await main(["tasks", "needs-you"], b.io), 5);
     assert.match(b.err(), /vyre server start/);

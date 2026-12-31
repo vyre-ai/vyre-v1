@@ -16,6 +16,7 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "agents.delete_for_good": Handler<"agents.delete_for_good", X>;
   "agents.delete_preview": Handler<"agents.delete_preview", X>;
   "agents.draft": Handler<"agents.draft", X>;
+  "agents.draft_from_chat": Handler<"agents.draft_from_chat", X>;
   "agents.erased": Handler<"agents.erased", X>;
   "agents.exists": Handler<"agents.exists", X>;
   "agents.fresh_start.move_files": Handler<"agents.fresh_start.move_files", X>;

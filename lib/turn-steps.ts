@@ -19,6 +19,8 @@ export interface TurnStep {
   by?: { name: string };
   /** a running command of our own terminal: the only kind that can move to the background. Said here because a screen is not told the tool's own name. */
   cmd?: true;
+  /** the file, task, chat or other thing of ours the step touched, so a press opens it. The asker only. */
+  ref?: string;
 }
 
 const OUR_COMMAND = /^(mcp__vyre__|vyre\.)?terminal_run$/;
@@ -26,7 +28,7 @@ const FILE_TOOLS = /^(mcp__vyre__|vyre\.)?(Read|Edit|Write|MultiEdit|NotebookEdi
 
 /** One step. `touched` is the live line's detail (or the kept file name), `ran` the counts of a test run. */
 export function turnStep(
-  s: { id: string; name: string; state: StepState; at?: number; ms?: number; touched?: string; ran?: string },
+  s: { id: string; name: string; state: StepState; at?: number; ms?: number; touched?: string; ran?: string; ref?: string },
   mayDetail: boolean,
 ): TurnStep {
   const touched = mayDetail ? (s.touched ?? "") : "";
@@ -44,6 +46,7 @@ export function turnStep(
     ...(isHelperTool(s.name) ? { by: { name: "Helper" } } : {}),
     ...(s.state === "running" && OUR_COMMAND.test(s.name) ? { cmd: true as const } : {}),
     ...(touched !== "" && touched !== file ? { more: touched.slice(0, 200) } : {}),
+    ...(mayDetail && s.ref ? { ref: s.ref } : {}),
   };
 }
 
@@ -59,6 +62,12 @@ export function savedSteps(blocks: ReadonlyArray<Record<string, unknown>>, mayDe
   const open: StepState = blocks.some((b) => b["type"] === "turn_status" && rec(b["data"])["state"] === "waiting") ? "waiting" : "stopped";
   const out: TurnStep[] = [];
   for (const b of blocks) {
+    // a long reply keeps its calls in one block (bridge.ts fitBlocks): they are steps all the same
+    if (b["type"] === "tool_steps") {
+      const list = rec(b["data"])["list"];
+      for (const x of Array.isArray(list) ? list.map(rec) : []) out.push(...savedSteps([{ type: "tool_call", data: x }, ...(x["ended"] === true ? [{ type: "tool_result", data: x }] : []), ...blocks.filter((o) => o["type"] === "turn_status")], mayDetail));
+      continue;
+    }
     if (b["type"] !== "tool_call") continue;
     const call = rec(b["data"]);
     const id = str(call["id"]);
@@ -79,6 +88,7 @@ export function savedSteps(blocks: ReadonlyArray<Record<string, unknown>>, mayDe
           ...(ms !== undefined ? { ms } : {}),
           ...(touched !== "" ? { touched } : {}),
           ...(ran !== "" ? { ran } : {}),
+          ...(str(call["ref"]) !== "" ? { ref: str(call["ref"]) } : {}),
         },
         mayDetail,
       ),

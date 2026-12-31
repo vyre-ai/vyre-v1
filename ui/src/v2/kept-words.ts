@@ -63,3 +63,19 @@ export function keptWords(box: string): Map<string, string> {
   };
   return words;
 }
+
+/** One half-made thing of a box (a form, a draft), kept the same way. null forgets it. Never one that holds a secret. */
+export function keptThing<T extends object>(box: string): { get(): T | null; set(thing: T | null): void } {
+  const words = keptWords(box);
+  return {
+    get() {
+      try {
+        const kept: unknown = JSON.parse(words.get("it") ?? "null");
+        return kept !== null && typeof kept === "object" ? (kept as T) : null;
+      } catch {
+        return null; // unreadable: nothing was kept
+      }
+    },
+    set: (thing) => void words.set("it", thing ? JSON.stringify(thing) : ""),
+  };
+}

@@ -115,6 +115,16 @@ test('a request a role-mate already answered is not one that needs you', async (
   assert.deepEqual([d.total, d.asks.map((a) => a.id)], [1, ['t1']]);
 });
 
+test('an ask that several people can answer is marked, so the phone offers no Set aside', async () => {
+  const w = world({ 'tasks.needs_you': () => ({ items: [{ task: { id: 't1', kind: 'approve', state: 'awaiting_approval', title: 'Send it?', approver: { kind: 'role', id: 'admin' } } }], total: 1 }) });
+  const d = (await w.p.get('phone.asks', {})) as Asks;
+  assert.equal(d.asks[0]!.shared, true);
+  const screen = (asks: Asks): string => viewAsk(asks, open());
+  assert.ok(!screen(d).includes('askaside'));
+  assert.ok(screen(d).includes('data-a="approve"'), 'it can still be answered');
+  assert.ok(screen({ ...d, asks: d.asks.map(({ shared: _, ...a }) => a) }).includes('askaside'));
+});
+
 test('an ask keeps its task kind so the click can choose', async () => {
   const w = world({ 'tasks.needs_you': () => ({ items: [{ task: { id: 't1', kind: 'approve', title: 'Send it?' } }, { task: { id: 't2', kind: 'work', title: 'Version 3 is ready' } }], total: 2 }) });
   const a = (await w.p.get('phone.asks', {})) as Asks;

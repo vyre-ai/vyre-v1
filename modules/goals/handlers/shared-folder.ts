@@ -196,7 +196,7 @@ async function ask(ctx: GoalsCtx, folderId: string, owner: string, movers: reado
       { key: "resolved", label: movers.length === 1 ? "Separate it" : "Separate them", note: "optional" },
       { key: "cannot", label: "Keep sharing", note: "optional" },
     ],
-  });
+  }, allGoals(ctx.db, "folder_id = ?", folderId).map((g) => g.id));
   ctx.db.run("UPDATE goals_folder_ask SET task_id = ? WHERE ask_id = ? AND state = 'ask'", taskId, askId);
   // closed before its number was saved: nobody can say any more who closed it, so it is asked again
   const state = (await call<{ task?: { state?: string } }>(ctx, "tasks.get", { taskId })).task?.state;

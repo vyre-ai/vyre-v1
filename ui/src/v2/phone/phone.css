@@ -29,6 +29,7 @@
 .v2-phone .at.thr:has(~ .cm-dock > .sh-name):has(~ .pca.pin){padding-bottom:290px}
 .v2-phone .gdl{display:flex;align-items:center;gap:12px;min-height:44px;padding:8px 8px 8px 16px;border-radius:26px;font-size:15px;background:var(--vg-fill);box-shadow:var(--vg-shadow);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px)} .v2-phone .gdl>span{flex:1;min-width:0;overflow-wrap:anywhere} .v2-phone .ms-go .go-al{flex:1 1 100%;font-size:14px;color:var(--ink2);overflow-wrap:anywhere} .v2-phone .pca-start small{display:block;margin-top:4px;font-size:14px;font-weight:400;color:var(--ink2);overflow-wrap:anywhere} .v2-phone .ak-allows{margin:18px 0 0;font-size:16px;color:var(--ink);overflow-wrap:anywhere} .v2-phone .gdl.in{position:static;margin:0 0 14px} .v2-phone .chat.has-dr{padding-bottom:72px}
 .v2-phone .cap small{display:block;font-size:12px;font-weight:500;color:var(--ink3);line-height:1.1}
+.v2-phone .at-top .cap.cap-proj{padding:0 8px} .v2-phone .cap.cap-proj small{display:flex;justify-content:center;align-items:center;gap:3px} .v2-phone .cap-proj small b{min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:inherit} .v2-phone .cap-proj small .ic{flex:none;width:11px;height:11px;transform:rotate(90deg)}
 .v2-phone .at{overflow-y:auto;-webkit-overflow-scrolling:touch}
 .v2-phone .bs-body{overflow-y:auto}
 .v2-phone .sc>.hb{position:absolute;left:12px;right:12px;top:calc(var(--top) + 66px);z-index:6}
@@ -53,12 +54,12 @@
 .lis:is(.v2-phone *) span{margin-left:6px} @keyframes phlv{0%,100%{transform:scaleY(.3)}50%{transform:scaleY(1)}} html[data-vf-still] .lis:is(.v2-phone *) i{animation:none;transform:scaleY(.7)} .rm-top:is(.v2-phone *){position:absolute;left:12px;right:12px;top:calc(var(--top) + 2px);display:flex;gap:8px;align-items:center;z-index:9}
 .rm-cap:is(.v2-phone *) .ic{width:12px;height:12px} .ms:is(.v2-phone *){display:flex;gap:10px;align-items:flex-start} .ms:is(.v2-phone *) .vf,.ms:is(.v2-phone *) .vfp{margin-top:2px} .ms-b:is(.v2-phone *){min-width:0;flex:1}
 .ms-m:is(.v2-phone *){font-size:13px;color:var(--ink3);line-height:1.3;margin-bottom:2px} .ms-m:is(.v2-phone *) b{font-weight:600;color:var(--ink2);margin-right:6px} .ms-t:is(.v2-phone *){font-size:17px;line-height:1.38;letter-spacing:-.008em} .ms-t.cl:is(.v2-phone *){display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-.ms-more:is(.v2-phone *){display:block;margin-top:3px;font-size:15px;color:var(--ink3);height:30px;line-height:30px} .ms.me:is(.v2-phone *){justify-content:flex-end;flex-direction:column;align-items:flex-end;gap:3px} .ms.me:is(.v2-phone *) .ms-t{background:var(--main);padding:10px 15px;border-radius:20px;border-bottom-right-radius:6px;max-width:84%;box-shadow:var(--card-sh)} .ms.me:is(.v2-phone *) .ms-m{margin:0 4px 0 0}
+.ms-more:is(.v2-phone *){display:block;margin-top:3px;font-size:15px;color:var(--ink3);height:30px;line-height:30px} .ms.me:is(.v2-phone *){justify-content:flex-end;flex-direction:column;align-items:flex-end;gap:3px} .ms.me:is(.v2-phone *) .ms-t{background:var(--main);padding:10px 15px;border-radius:20px;max-width:84%;box-shadow:var(--card-sh)} .ms.me:is(.v2-phone *) .ms-m{margin:0 4px 0 0}
 .ms.ask:is(.v2-phone *){display:block} .ms-ask:is(.v2-phone *){display:flex;align-items:center;justify-content:space-between;width:100%;margin-top:4px;padding:0 16px;height:52px;border-radius:16px;background:var(--main);box-shadow:var(--card-sh);font-size:16px;font-weight:600} .ms-ask:is(.v2-phone *) span{display:flex;align-items:center;gap:8px} .ms-ask:is(.v2-phone *) i{width:7px;height:7px;border-radius:50%;background:var(--amber);display:block}
 .ms-ask:is(.v2-phone *) .ic{color:var(--ink4);width:16px;height:16px} .sh-ch:is(.v2-phone *) .ln{fill:none;stroke:var(--ink);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round} .at:is(.v2-phone *) h4{margin:24px 0 2px;font-size:13px;font-weight:600;color:var(--ink3);letter-spacing:.01em} .sh-yt:is(.v2-phone *) .ic{width:16px;height:16px;color:var(--ink4)}
 .ak:is(.v2-phone *){position:absolute;inset:0;background:var(--main);display:flex;flex-direction:column} .ak-top:is(.v2-phone *){padding:calc(var(--top) + 2px) 12px 0;display:flex;align-items:center;justify-content:space-between;height:calc(var(--top) + 50px);flex:none} .ak-top:is(.v2-phone *) .rbtn{background:var(--hover)} .ak-top:is(.v2-phone *) span.rbtn{background:none}
 .ak-cnt:is(.v2-phone *){font-size:15px;color:var(--ink3)} .ak-body:is(.v2-phone *){flex:1;min-height:0;overflow-y:auto;padding:10px 24px 24px;touch-action:pan-y;position:relative} .ak-by:is(.v2-phone *){display:flex;align-items:center;gap:10px;font-size:15px;color:var(--ink2)} .ak-by:is(.v2-phone *) b{font-weight:600;color:var(--ink)}
-.ak-see:is(.v2-phone *){font:inherit;letter-spacing:inherit;color:inherit;text-align:left;white-space:normal;padding:0} .ak-q:is(.v2-phone *){margin:14px 0 0;font-size:27px;line-height:1.17;font-weight:600;letter-spacing:-.025em;text-wrap:balance} .ak-cost:is(.v2-phone *){margin-top:10px;font-size:15px;font-weight:500;color:var(--amber);display:flex;align-items:center;gap:7px} .ak-cost:is(.v2-phone *) i{width:7px;height:7px;border-radius:50%;background:var(--amber);display:block} .ak-ev:is(.v2-phone *){display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;margin-top:22px;padding:0 16px;min-height:54px;border-radius:16px;background:var(--field);font-size:16px}
+.ak-see:is(.v2-phone *){font:inherit;letter-spacing:inherit;color:inherit;text-align:left;white-space:normal;padding:0} .ak-q:is(.v2-phone *){margin:14px 0 0;font-size:27px;line-height:1.17;font-weight:600;letter-spacing:-.025em;text-wrap:balance} .ak-cost:is(.v2-phone *){margin-top:10px;font-size:15px;font-weight:500;color:var(--amber);display:flex;align-items:center;gap:7px} .ak-cost:is(.v2-phone *) i{width:7px;height:7px;border-radius:50%;background:var(--amber);display:block} .ak-ev:is(.v2-phone *){display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;margin-top:22px;padding:8px 16px;min-height:54px;border-radius:16px;background:var(--field);font-size:16px}
 .ak-ev:is(.v2-phone *) b{font-weight:600} .ak-ev:is(.v2-phone *) small{display:block;font-size:14px;color:var(--ink3);font-weight:400} .ak-ev:is(.v2-phone *) .ic{width:16px;height:16px;color:var(--ink3);transition:transform .2s} .ak-ev.on:is(.v2-phone *) .ic{transform:rotate(180deg)}
 .ak-mail:is(.v2-phone *){margin:8px 0 0;padding:14px 16px;border-radius:16px;background:var(--field);font-size:15px;line-height:1.45;white-space:pre-wrap;color:var(--ink2)} .ak-mail:is(.v2-phone *) b{display:block;color:var(--ink);font-weight:600;margin-bottom:6px} .ak-ch:is(.v2-phone *){margin-top:14px;display:flex;flex-direction:column} .ck:is(.v2-phone *){display:flex;gap:14px;align-items:flex-start;width:100%;padding:13px 14px;border-radius:16px}
 .ck.on:is(.v2-phone *){background:var(--field)} .ck:is(.v2-phone *) .rd{width:22px;height:22px;border-radius:50%;border:1.5px solid var(--ink4);flex:none;margin-top:1px;position:relative} .ck.on:is(.v2-phone *) .rd{border-color:var(--act);background:var(--act)} .ck.on:is(.v2-phone *) .rd::after{content:"";position:absolute;inset:6px;border-radius:50%;background:var(--act-ink)}
@@ -264,6 +265,7 @@ html[data-vf-still] .ak-gone:is(.v2-phone *){animation:none} .at:is(.v2-phone *)
 .at.fd>.dim:first-child:is(.v2-phone *){margin-top:40px}
 .cm-note:is(.v2-phone *){position:absolute;left:12px;right:12px;bottom:calc(100% + 26px);margin:0;font-size:14px;line-height:1.4;color:var(--amber);text-align:center;z-index:9}
 .ak-say:is(.v2-phone *)+.ak-go{margin-top:8px}
+.ak-two:is(.v2-phone *){display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .ak-go:disabled:is(.v2-phone *),.snd:disabled:is(.v2-phone *){opacity:.4}
 /* a refused press that has no line of its own: readable over whatever is under it */
 .v2-phone .no-ai{margin:0 12px 10px;padding:14px 16px;background:var(--raised);box-shadow:var(--shadow2);border-radius:16px;text-align:center}
@@ -377,6 +379,7 @@ button.bs-g:is(.v2-phone *){border:0;background:none;padding:0}
 .sw-foot:is(.v2-phone *){display:block;width:100%;min-height:48px;border-top:1px solid var(--line);text-align:left;font-size:15px;color:var(--ink3)}
 .sw-was:is(.v2-phone *){display:flex;align-items:center;gap:12px;border-top:1px solid var(--line)}
 .sw-was:is(.v2-phone *)>.row2{flex:1;min-width:0;border-top:0}
+.sw-ask:is(.v2-phone *)>span{flex:1;min-width:0;padding:12px 0;font-size:15px;line-height:1.38}
 .sw-back:is(.v2-phone *){flex:none;min-height:44px;padding:0 4px;font-size:15px;font-weight:600;color:var(--ink)}
 .th-h.th-h:is(.v2-phone *){margin:0}
 .th-h:is(.v2-phone *)>button{display:block;width:100%;min-height:44px;text-align:left;font:inherit;color:inherit;letter-spacing:inherit}
@@ -384,6 +387,11 @@ button.bs-g:is(.v2-phone *){border:0;background:none;padding:0}
 .v2-phone .cm-follows{margin:0;padding:0 6px;font-size:12px;line-height:1.6;color:var(--ink3);white-space:nowrap;overflow-x:auto;scrollbar-width:none;touch-action:pan-x} .v2-phone .cm-follows button{display:inline-block;width:auto;min-height:0;padding:6px 0;border:0;background:none;font:inherit;color:inherit;white-space:nowrap;vertical-align:baseline}
 .v2-phone .pca.pin:has(+ .cm-dock > .cm-follows){bottom:192px} .v2-phone .at.thr:has(~ .cm-dock > .cm-follows){padding-bottom:240px} .v2-phone .at.thr:has(~ .cm-dock > .cm-follows):has(~ .pca.pin){padding-bottom:286px}
 .v2-phone .ms-earlier{display:block;margin:0 auto 14px;height:44px;padding:0 18px;border-radius:22px;font-size:15px;font-weight:600;color:var(--ink2)}
+/* a reminder that went off stands under the top of whatever page is open */
+.v2-phone .remind{position:absolute;left:12px;right:12px;top:calc(var(--top) + 66px);z-index:10;display:flex;align-items:center;gap:8px;padding:8px 8px 8px 16px;border-radius:14px;background:var(--raised);box-shadow:var(--shadow2);font-size:14px;color:var(--ink)}
+.v2-phone .remind span{flex:1;min-width:0;overflow-wrap:anywhere}
+.v2-phone .remind button{flex:none;min-height:44px;min-width:44px;border:0;background:none;font:inherit;color:var(--ink);cursor:pointer}
+.v2-phone .remind .remind-go{font-weight:600}
 /* no room for it beside the words: its own row under them, which opens only when the command goes on for a few seconds */
 .v2-phone .wk-line:has(>.wk-move){flex-wrap:wrap}
 .v2-phone .wk-line:has(>.wk-move)>.wk-open{flex-basis:0}
@@ -394,10 +402,40 @@ button.bs-g:is(.v2-phone *){border:0;background:none;padding:0}
 .v2-phone .cos-foot{margin-top:6px}
 .v2-phone .cos-foot .cos-row{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;font-size:var(--fs-13)}
 .v2-phone .cos-foot .cos-marks{display:flex;flex-wrap:wrap;gap:4px 14px;margin-left:auto}
-.v2-phone .cos-foot [aria-pressed="true"]{color:var(--ink);font-weight:500}
+.v2-phone .cos-foot .cos-marks [aria-pressed="true"]{color:var(--ink);font-weight:700;text-decoration:underline;text-underline-offset:4px}
 .v2-phone .cos-foot .cos-why{margin:6px 0 0;font-size:var(--fs-13);color:var(--ink2);text-wrap:pretty}
 .v2-phone .cos-foot .cos-b{min-height:32px;padding:4px 0;color:var(--ink2)}
 /* voice stands where Send stands while the box is empty; with words, a file or a working agent it gives way */
 .v2-phone .cm.v-box .vm{display:none;width:44px;height:44px;border-radius:50%;place-items:center;flex:none}
 .v2-phone .cm.v-box:not(.has):not(.working) .vm{display:grid;background:var(--act);color:var(--act-ink)}
 .v2-phone .cm.v-box:not(.has):not(.working) .vm~.snd{display:none}
+.ms-unhid:is(.v2-phone *){font-size:13px;color:var(--ink3);margin:0 8px 6px}
+.ms-hid:is(.v2-phone *){font-size:13px;color:var(--ink3);margin:0 4px 0 0;text-align:right;max-width:84%} .ms-hid:is(.v2-phone *) summary{list-style:none;min-height:30px;line-height:30px;cursor:pointer} .ms-hid:is(.v2-phone *) summary::-webkit-details-marker{display:none} .ms-hid:is(.v2-phone *) div{color:var(--ink2);white-space:pre-wrap;overflow-wrap:anywhere}
+/* your own messages: several in a row stand together and only the last says when; ticks as on a computer, blue once read */
+.v2-phone .ms.me:has(+ .ms.me) { margin-bottom: 4px; }
+.v2-phone .ms.me + .ms.me { margin-top: 0; }
+.v2-phone .ms.me:has(+ .ms.me) .ms-m:not([role="status"]) { display: none; }
+.v2-phone .rm-ticks { display: inline-grid; margin-left: 5px; vertical-align: -3px; color: var(--ink3); }
+.v2-phone .rm-ticks svg { width: 16px; height: 16px; }
+.v2-phone .rm-ticks.read { color: var(--read); }
+/* an empty message box is one line, as in the prototype: plus, the words, camera, voice. Typing gives the words their own line */
+.v2-phone .cm.v-box:not(.has):not(:has(.v-chips)){flex-direction:row;align-items:center;gap:4px;padding:6px 8px}
+.v2-phone .cm.v-box:not(.has):not(:has(.v-chips)) .cx-tools{display:contents}
+.v2-phone .cm.v-box:not(.has):not(:has(.v-chips)) .cx-gap{display:none}
+.v2-phone .cm.v-box:not(.has):not(:has(.v-chips)) .cm-p{order:-1}
+.v2-phone .cm.v-box:not(.has):not(:has(.v-chips)) .cm-f{order:-2}
+.v2-phone .cm.v-box:not(.has):not(:has(.v-chips)) .cx-words{flex:1;order:0}
+/* grow-field.ts leaves an empty box to the style, so this height holds */
+.v2-phone .cm.v-box:not(.has):not(:has(.v-chips)) .field{height:24px;white-space:nowrap;overflow:hidden}
+.v2-phone .cm.v-box:not(.has):not(:has(.v-chips)) .cm-pic{order:1}
+.v2-phone .cm.v-box:not(.has):not(:has(.v-chips)) .cx-tools>button:not(.cm-p):not(.cm-pic):not(.cm-f){order:2}
+.v2-phone .cm.v-box:not(.has):not(:has(.v-chips)) .cx-words{align-items:center}
+/* room between the action lines and what is said after them */
+.v2-phone .se + .ms{margin-top:14px}
+/* with the box at one line, a waiting request and the last words come down to meet it */
+.v2-phone .pca.pin:has(+ .cm-dock > .cm.v-box:only-child:not(.has)){bottom:100px}
+.v2-phone .at.thr:has(~ .pca.pin):has(~ .cm-dock > .cm.v-box:only-child:not(.has)){padding-bottom:192px}
+.v2-phone .pca.pin:has(+ .cm-dock .v-chips){bottom:154px}
+.v2-phone .at.thr:has(~ .pca.pin):has(~ .cm-dock .v-chips){padding-bottom:246px}
+/* the waiting question says that it opens: Details at its right, as the drawing has it */
+.v2-phone .pca.pin{padding-right:88px} .v2-phone .pca.pin>.pca-d{position:absolute;right:16px;top:50%;transform:translateY(-50%);font-size:15px;font-weight:600;color:var(--ink2)}

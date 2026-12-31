@@ -3,6 +3,15 @@
 .v2-room .wr button { font: inherit; color: inherit; cursor: pointer; }
 .v2-room .wr-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 0 14px; border: 0; background: none; text-align: left; }
 .v2-room .wr-line > .wr-top > .wr-row { min-height: 40px; padding: 0; }
+.v2-room .wr-line > .wr-top > .wr-row .wr-face { width: 32px; }
+/* while it works the line is quiet: small grey words that end in dots when there is no room */
+.v2-room .wr-line.working > .wr-top > .wr-row { min-height: 32px; font-size: 13px; }
+.v2-room .wr-line.working .wr-said { font-weight: 400; color: var(--ink3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v2-room .wr-line.working .wr-said b { font-weight: 400; }
+.v2-room .wr-line.working > .wr-top > .wr-row:hover .wr-said { color: var(--ink); }
+.v2-room .wr-said .dots { margin-left: 8px; }
+/* it comes in from just below, like an answer does */
+@media (prefers-reduced-motion: no-preference) { .v2-room .wr-line { animation: rm-come .3s cubic-bezier(.3, .7, .2, 1) both; } }
 .v2-room .wr-face { display: grid; place-items: center; flex: none; width: 24px; }
 .v2-room .wr-face svg.i { width: 18px; height: 18px; color: var(--ink2); }
 .v2-room .wr-said { flex: 1; min-width: 0; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
@@ -48,13 +57,6 @@
 /* in the air a row carries its own ground, so the words under it do not run through its words */
 .v2-room.wr-flight .wr-item, .v2-room.wr-flight .wr-line { background: var(--main); border-radius: var(--r-10); box-shadow: 0 0 0 1px var(--line); }
 /* The line that says what is being done now: the agent's colour, a light passing over the words. Both rest under reduced motion. */
-.v2-room .wr-sign { flex: none; width: 17px; height: 17px; margin-right: -6px; color: color-mix(in srgb, var(--walk, var(--ink2)) 68%, var(--ink)); }
-.v2-room .wr-sign path { stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; transform-origin: 9px 9px; animation: wr-ray 1.8s ease-in-out infinite; }
-.v2-room .wr-sign path:nth-child(2) { animation-delay: -.6s; }
-.v2-room .wr-sign path:nth-child(3) { animation-delay: -1.2s; }
-@keyframes wr-ray { 0%, 100% { transform: scale(.66); opacity: .6; } 50% { transform: none; opacity: 1; } }
-.v2-room .wr-shine { --c1: color-mix(in srgb, var(--walk, var(--ink2)) 68%, var(--ink)); background: linear-gradient(100deg, var(--c1) 40%, color-mix(in srgb, var(--c1) 42%, var(--main)) 50%, var(--c1) 60%) 100% 0 / 280% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: wr-shine 2.8s linear infinite; }
-@keyframes wr-shine { to { background-position: -40% 0; } }
 /* the side: the one who leads is the heading, and there is more room on a wide screen */
 /* part of the same card as the chat: its ground shows through, one line parts the two */
 .v2-room .wr-side { background: transparent; }
@@ -92,8 +94,8 @@
 .v2-room.wr-leave { position: fixed; z-index: 59; overflow: hidden; pointer-events: none; background: none; }
 @media (prefers-reduced-motion: reduce) {
   .v2-room .rm > .wr-side { animation: none; }
-  .v2-room .wr-sign path, .v2-room .wr-shine { animation: none; }
 }
 /* in a window of the app the side covers the chat head and has no ground of its own, so the head's buttons would show through
    its title; elsewhere it stands under the head, and the button that opens it stays */
 .v2-room:is(.x7-roomv *) .rm.has-work .rm-head :is(.rm-right, .rm-mid) { visibility: hidden; }
+.v2-room .wr-line.under { padding-left: 44px; }

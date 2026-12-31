@@ -3,7 +3,7 @@
 import { ANY_TARGET } from "../../../lib/grants.ts";
 import { actOf, allRules, effectiveRule, raise } from "../projections.ts";
 import type { ActKey, GateCtx, RuleRow } from "../projections.ts";
-import { allowRemove, allowSet, isAdmin } from "./grants.ts";
+import { allowRemove, allowSet, isAdmin, NO_END } from "./grants.ts";
 import { rulesSet } from "./hold.ts";
 
 const ADMIN_ONLY = "An admin allows this.";
@@ -29,13 +29,14 @@ interface Grant {
   target: string;
   agent_id: string | null;
   thread_id: string | null;
+  project_id: string | null;
   expires_at: number;
 }
 
 /** Everything of this person's that could let this agent do this act without asking, read as widely as the Gate reads it (alwaysCovered in grants.ts). */
 const grantsOf = (ctx: GateCtx, agentId: string, act: string): Grant[] =>
   ctx.db.all(
-    "SELECT id, kind, target, agent_id, thread_id, expires_at FROM gate_grants WHERE kind IN ('always', 'goal') AND person = ? AND act = ? AND (agent_id IS NULL OR agent_id = ?) AND expires_at > ? ORDER BY expires_at DESC",
+    "SELECT id, kind, target, agent_id, thread_id, project_id, expires_at FROM gate_grants WHERE kind IN ('always', 'goal') AND person = ? AND act = ? AND (agent_id IS NULL OR agent_id = ?) AND expires_at > ? ORDER BY expires_at DESC",
     ctx.actingFor ?? ctx.principal.id,
     act,
     agentId,
@@ -48,6 +49,8 @@ const ownOf = (grants: Grant[], agentId: string): Grant[] => grants.filter((g) =
 function stillOf(grants: Grant[]): string | undefined {
   const said = grants.map((g) => {
     if (g.kind === "goal") return "in a running goal you allowed it for";
+    if (g.project_id !== null) return "in a project you allowed it for";
+    if (g.agent_id === null && g.thread_id === null) return "everywhere you allowed it";
     if (g.agent_id === null) return "in a chat where you allowed every agent";
     if (g.target !== ANY_TARGET) return `to ${g.target}`;
     return "in a chat where you allowed it";
@@ -78,8 +81,8 @@ function lineOf(ctx: GateCtx, agentId: string, act: ActKey): Line {
   if (own?.mode === "hold") return { ...base, asks: true, locked: "A rule for this agent asks first." };
   if (!asks) return { ...base, asks: false };
   const grants = grantsOf(ctx, agentId, act);
-  const all = grants.find((g) => g.kind === "always" && g.agent_id === agentId && g.thread_id === null && g.target === ANY_TARGET);
-  if (all) return { ...base, asks: false, until: all.expires_at };
+  const all = grants.find((g) => g.kind === "always" && g.agent_id === agentId && g.thread_id === null && g.project_id === null && g.target === ANY_TARGET);
+  if (all) return { ...base, asks: false, ...(all.expires_at === NO_END ? {} : { until: all.expires_at }) };
   const still = stillOf(grants);
   if (still !== undefined) return { ...base, asks: true, still };
   // letting an act through for everything it is aimed at needs an admin (allowSet), so anyone else is not offered the press
@@ -106,7 +109,7 @@ export async function linesSet(ctx: GateCtx, input: { agentId: string; act: ActK
   if (before.asks !== input.asks) {
     // the rule is reached only by someone who may set the Gate rules: lineOf locks this line for everyone else
     if (spaceAllows) await rulesSet(ctx, { act: input.act, scope: "agent", agentId: input.agentId, mode: input.asks ? "hold" : "allow" });
-    else if (!input.asks) await allowSet(ctx, { act: input.act, agentId: input.agentId, target: ANY_TARGET, days: 30 });
+    else if (!input.asks) await allowSet(ctx, { act: input.act, agentId: input.agentId, target: ANY_TARGET });
   }
   return { line: lineOf(ctx, input.agentId, input.act) };
 }

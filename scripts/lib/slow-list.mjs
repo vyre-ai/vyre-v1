@@ -60,6 +60,8 @@ export const LONG = new Set([
   // 85 s on the build box, stopped at 120 s there when the box was twice as busy as it has cores (27 Dec 2026)
   "test/shared-open.team.live.test.ts",
   "test/spend-answer-gone.live.test.ts",
+  // two whole set-ups in real containers (with a team and without): 59 to 115 s on the build box, stopped at 120 s there (31 Dec 2026)
+  "test/terminal.workspace.live.test.ts",
 ]);
 
 /** What a file is told in VYRE_TEST_CAP_TIMES, so a test with a limit of its own (month.live) stretches it as well. @param {number} capMs */

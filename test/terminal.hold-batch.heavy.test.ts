@@ -260,11 +260,11 @@ async function setUp(t: { after: (f: () => Promise<void>) => void }, tag: string
 }
 
 const rmA = (key: string) => ({
-  command: "ls ~/a.txt; echo a >> ~/runs-a.log; rm -rf ~/a.txt; echo removed-a",
+  command: "ls ~/a.txt; echo a >> ~/runs-a.log; docker volume rm kept-a; rm -rf ~/a.txt; echo removed-a",
   idempotencyKey: key,
 });
 const rmB = (key: string) => ({
-  command: "ls ~/b.txt; echo b >> ~/runs-b.log; rm -rf ~/b.txt; echo removed-b",
+  command: "ls ~/b.txt; echo b >> ~/runs-b.log; docker volume rm kept-b; rm -rf ~/b.txt; echo removed-b",
   idempotencyKey: key,
 });
 

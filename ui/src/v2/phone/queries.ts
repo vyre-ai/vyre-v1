@@ -1,7 +1,9 @@
 // Every read and action of the phone. The desktop surfaces answer the same data in other layouts; the phone adds only what is its own.
 import type { SlashAction } from "../at-list.ts";
 import type { HomeSaid, HomeSayIn } from '../home-say.ts';
+import type { HomeQuestion } from '../home-question.ts';
 import type { Hello, Made } from '../begin.ts';
+import type { Reminder } from '../reminder-list.ts';
 import type { PauseState } from '../pause.ts';
 import type { OldChat } from '../shell/chat-list.ts';
 import type { OldArchiveMessage } from '../room/old-words.ts';
@@ -34,6 +36,8 @@ export interface Queries {
   'phone.made': { in: Record<string, never>; out: { made?: Omit<Made, 'face'>[] } };
   /** Everything waiting for the person, in full. */
   'phone.asks': { in: Record<string, never>; out: Asks };
+  /** The asks this person set aside. */
+  'phone.aside': { in: Record<string, never>; out: { id: string; title: string }[] };
   /** Apps asking to join, while this person is waiting for one. */
   'phone.waiting': { in: Record<string, never>; out: { listening: boolean; asks: Asks['asks'] } };
   /** Mail, or texts with `channel: 'texts'`: what needs the person, what was answered, what was filed. */
@@ -77,6 +81,8 @@ export interface Queries {
   'phone.account': { in: Record<string, never>; out: Account };
   /** The lock screen. While away, one grouped notification. */
   'phone.lock': { in: { away?: boolean }; out: Lock };
+  /** Reminders that went off and have not been seen. */
+  'phone.reminders': { in: void; out: { items: Reminder[] } | null };
   /** A project as its list of threads: needs you first, then active; done ones are folded. */
   'phone.threads': { in: { id: string }; out: Threads };
   /** One thread: its messages and, when it needs the person, the pinned question. `id` is `project:thread`. */
@@ -89,6 +95,7 @@ export interface Queries {
 export interface Actions {
   /** Said in the composer on Home: start something, or ask anyone. */
   'phone.homeSay': { in: HomeSayIn; out: HomeSaid };
+  'phone.homeQuestion': { in: Record<string, never>; out: HomeQuestion | null };
   'phone.skills': { in: { agentId: string }; out: SlashAction[] };
   'phone.agentRow': { in: { id: string }; out: unknown };
   'phone.role': { in: Record<string, never>; out: string };
@@ -161,6 +168,8 @@ export interface Actions {
   'phone.clearAway': { in: Record<string, never>; out: { ok: true } };
   /** Undo something done while away. */
   'phone.undoDone': { in: { id: string }; out: { ok: true } };
+  /** A reminder was closed, or what it is about was opened. */
+  'phone.reminder.seen': { in: { id: string }; out: void };
   /** Start a new thread in a project. */
   'phone.agentThreads': { in: { agentId: string; tzOffsetMin: number }; out: Threads };
   'phone.agentChat': { in: { agentId: string; key: string }; out: { threadId: string } };

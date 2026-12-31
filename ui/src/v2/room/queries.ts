@@ -1,4 +1,5 @@
 // Every piece of data the room reads and every action it takes. Text in these shapes comes from outside: the view sets it as text only.
+import type { AskTask } from "./ask-task.ts";
 import type { FollowedFile } from "./folder-notes.ts";
 import type { FilesOpen } from "../files-open.ts";
 import type { CapMap } from "../../../../generated/types.ts";
@@ -37,6 +38,8 @@ export interface Person {
 }
 
 export interface Thread {
+  /** the Space hides confidential information from the AI and this chat was turned off */
+  hidingOff?: true;
   id: string;
   name: string;
   status: ThreadStatus;
@@ -81,6 +84,10 @@ export interface ProjectInfo {
   lead: string;
   /** the agents on it */
   team: string[];
+  /** its icon (lib/project-marks.ts); the folder when unset */
+  mark?: string;
+  /** who leads it, people and agents */
+  managers?: string[];
   /** how many files are in its folder; null when not known */
   files: number | null;
   /** the folder its files are in, when it is known: what Files opens */
@@ -123,7 +130,7 @@ export interface Item {
 }
 
 export type Message =
-  | (Item & { k: "m"; work?: Worked; by: string; /** the person whose automation sent it, when an agent wrote the words */ sentFor?: string; text: string; blocks?: Block[]; /** the Chief of Staff said this by itself (./cos-note.ts) */ cos?: import("./cos-note.ts").CosNote; /** the drafted goal this message is about: it opens it, where Start is */ goal?: string; seenBy?: string[]; /** the answers in the thread under it */ replies?: Replies; /** the agents this message calls by name */ calls?: string[]; /** it reached somebody by name (the server names the writer's own Assistant on it when nobody leads), or is a copy from a thread */ taken?: boolean; /** who gave it a heart */ hearts?: string[]; pinned?: boolean; edited?: boolean; /** the message it answers */ replyTo?: string; /** its place in the chat, once the server has it: Read aloud asks by it */ seq?: number })
+  | (Item & { k: "m"; work?: Worked; /** when its agent saved something to memory (./kept.ts) */ saved?: { from: number; to: number }; by: string; /** the person whose automation sent it, when an agent wrote the words */ sentFor?: string; text: string; blocks?: Block[]; /** the Chief of Staff said this by itself (./cos-note.ts) */ cos?: import("./cos-note.ts").CosNote; /** the drafted goal this message is about: it opens it, where Start is */ goal?: string; seenBy?: string[]; /** the answers in the thread under it */ replies?: Replies; /** the agents this message calls by name */ calls?: string[]; /** it reached somebody by name (the server names the writer's own Assistant on it when nobody leads), or is a copy from a thread */ taken?: boolean; /** who gave it a heart */ hearts?: string[]; pinned?: boolean; edited?: boolean; /** the message it answers */ replyTo?: string; /** the model got it with a password taken out */ passwordHidden?: boolean; modelSaw?: string; /** its place in the chat, once the server has it: Read aloud asks by it */ seq?: number })
   | (Item & { k: "note"; by?: string; /** the line of a fresh start (../fresh.ts) */ fresh?: true; text: string; facts: { why: string; used: string; allowedBy: string; checked: string } })
   | (Item & { k: "ask"; by: string; question: string; what: string; yes: string; no: string; price?: string; task?: string; answered?: "yes" | "no"; /** the question that turns an agent's tools on: its yes is `room.turnon` */ turnOn?: true; /** a key the agent is missing; `task` is the Vault's request */ need?: true; /** a service an agent wants to use; `task` is the Vault's request */ connect?: true; /** an app or skill to install; `task` is the plan */ install?: true; /** somebody asks for access; `task` is the server's request */ access?: true; /** held in the person own Chrome; `task` names the held item */ chrome?: import("./chrome-card.ts").Held; /** Talk has no voice key */ voice?: { provider: string; scope: "mine" | "space" }; q?: Question; /** a plan waiting for a yes: its steps */ plan?: { id: string; steps: string[]; /** the request the plan opened */ task?: string }; /** asked in this thread, under the chat that shows the card */ in?: string })
   | (Item & { k: "ref"; text: string; thread: string })
@@ -188,8 +195,11 @@ export interface Crew {
 /** A finished reply's work: how long it took, and each step with what it did. */
 export interface Worked {
   secs: number;
-  steps: { title: string; did: string; /** who wrote it, when it is what a person wrote while it worked */ from?: string; /** how many steps this one line stands for, when more than one */ n?: number; /** it did not work */ failed?: true }[];
+  steps: { title: string; did: string; /** who wrote it, when it is what a person wrote while it worked */ from?: string; /** how many steps this one line stands for, when more than one */ n?: number; /** it did not work */ failed?: true; /** what it touched, when that is a thing a press opens */ ref?: string }[];
 }
+
+/** One thing an agent saved to memory about the person reading. */
+export interface KeptFact { id: string; text: string; at: number; /** the chat it was saved in, when it says so */ thread?: string; /** taken back here */ gone?: true }
 
 export interface ThreadView {
   thread: Thread;
@@ -232,7 +242,7 @@ export interface Queries {
   "room.goalcount": { in: { projectId: string }; out: number | null };
   "room.goalstates": { in: { projectId: string }; out: { status: string }[] | null };
   "room.goal": { in: { id: string }; out: { projectId?: string; lead?: string } | null };
-  "room.record": { in: { projectId: string }; out: { name: string; recordId?: string; channelId?: string; folderId?: string; lead?: string } | null };
+  "room.record": { in: { projectId: string }; out: { name: string; recordId?: string; channelId?: string; folderId?: string; lead?: string; mark?: string } | null };
   "room.files_open": { in: { recordId: string; folderId: string }; out: FilesOpen | null };
   "room.talk": { in: undefined; out: boolean };
   /** is there a voice that speaks: Read aloud is offered only then */
@@ -248,6 +258,8 @@ export interface Queries {
   /** the chats filed in this project that came over from another tool and nobody has gone on with yet */
   "room.old_chats": { in: { projectId: string }; out: OldChat[] };
   "room.team": { in: { projectId: string }; out: string[] | null };
+  /** who leads the project, people and agents: they may change its icon */
+  "room.managers": { in: { projectId: string }; out: string[] | null };
   "room.filecount": { in: { folderId: string }; out: number | null };
   "room.agent.threads": { in: { agentId: string; name: string; tzOffsetMin: number }; out: Thread[] };
   "room.project.threads": { in: { projectId: string; tzOffsetMin: number }; out: Thread[] };
@@ -266,6 +278,7 @@ export interface Queries {
   "room.answering": { in: { thread: string; agent: string }; out: string };
   "room.brain": { in: { thread: string; agent: string }; out: Brain | null };
   /** which model really wrote one reply (engine.turn.of_message); null when no turn is recorded */
+  "room.kept": { in: Record<string, never>; out: KeptFact[] };
   "room.wrote": { in: { thread: string; messageId: string }; out: Wrote | null };
   "room.ai.models": { in: { thread: string; account: string }; out: Composer["models"] };
   /** how much of an account's limit is used, when its provider says */
@@ -320,6 +333,7 @@ export interface Running { id: string; /** the agent, "" when the viewer is not 
 export interface Moved { how: "moved" | "cut_in" | "nothing"; moved: number }
 
 export interface Actions {
+  "room.unkeep": { in: { id: string }; out: { ok: boolean } };
   "room.goal.start": { in: { id: string }; out: { ok: boolean } };
   "room.pause": { in: { project: string }; out: { ok: boolean } };
   "room.resume": { in: { project: string }; out: { ok: boolean } };
@@ -377,6 +391,8 @@ export interface Actions {
   /** only the people added to the project may open it and its files */
   "room.files_limit": { in: { recordId: string }; out: { ok: boolean } };
   "room.project.lead": { in: { project: string; agent: string }; out: { ok: boolean } };
+  /** the project's icon, one of lib/project-marks.ts */
+  "room.mark": { in: { project: string; mark: string }; out: { ok: boolean } };
   /** the agent joins the project: its chat, its files and its page */
   "room.project.agent.add": { in: { project: string; agent: string }; out: { ok: boolean } };
   /** asks an agent, by name, to answer one message */
@@ -410,19 +426,25 @@ export interface RawHold {
   done?: boolean;
   /** the one it is asked of. Others in the chat may read it too */
   assigned?: string;
+  /** Several people can answer it, so none of them sets it aside. */
+  shared?: true;
   /** put away until this moment */
   snoozedUntil?: number;
   summary?: string;
   blocks: { type: string; data: unknown }[];
   /** the mark of the words as read now; sent back with Allow, so the server refuses anything else */
   digest?: string;
+  /** as the Gate has the hold: the word of the asks that may show as one card, and how it ended and why */
+  group?: string;
+  ended?: "yes" | "no" | "not_needed";
+  endedWhy?: string;
 }
 
 /** A key an agent asked for, as the Vault has it. Never a value. */
 /** Whether Talk has a key that hears this person. */
 export interface VoiceNeed { source: string; spaceOn: boolean; mayManage: boolean }
 
-export interface AccessNeed {
+export interface AccessNeed extends AskTask {
   /** who would get it: an agent or a person */
   by: string;
   /** what sort of thing it is, in a word: folder, file, chat */
@@ -436,7 +458,7 @@ export interface AccessNeed {
   mine: boolean;
 }
 
-export interface KeyNeed {
+export interface KeyNeed extends AskTask {
   name: string;
   reason: string;
   /** the agent that asked */
@@ -453,7 +475,7 @@ export interface KeyNeed {
 }
 
 /** A service an agent wants to use, and what a person fills in to connect it. */
-export interface ConnectNeed {
+export interface ConnectNeed extends AskTask {
   state: "ask" | "have" | "admin" | "asked" | "connected" | "wrong" | "offline" | "later" | "gone";
   title: string;
   /** which version of the service the card shows, and every host the key is sent to: both go back with the key */
@@ -512,7 +534,7 @@ export interface KeyBind {
 }
 
 /** An agent's question in a chat: its choices, and whether words of one's own are taken. */
-export interface Question { command?: import("./command.ts").Command; block: string; mode: "single" | "multi" | "free"; options: { key: string; label: string; detail?: string }[]; other: boolean; signin?: Signin }
+export interface Question { command?: import("./command.ts").Command; block: string; mode: "single" | "multi" | "free"; options: { key: string; label: string; detail?: string }[]; other: boolean; signin?: Signin; /** the task it opened, by which it is set aside */ task?: string }
 
 /** An agent waits for a person to sign in, in its browser or in one of its terminals. */
 export interface Signin { surface: "terminal" | "browser"; agentId: string; terminalId?: string; site?: string; signer?: string; /** not a sign-in: a look at the live browser, so Done answers nothing */ look?: true }

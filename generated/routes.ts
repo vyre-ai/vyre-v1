@@ -1787,6 +1787,24 @@ const routes0: Route[] = [
   },
   {
     "method": "POST",
+    "path": "/v1/agents/draft_from_chat",
+    "cap": "agents.draft_from_chat",
+    "v": 1,
+    "module": "agents",
+    "effects": "write",
+    "permission": "agents.create",
+    "level": "edit",
+    "resource": {
+      "type": "space"
+    },
+    "idempotency": "none",
+    "risk": "medium",
+    "offline": null,
+    "teamOnly": false,
+    "gate": null
+  },
+  {
+    "method": "POST",
     "path": "/v1/agents/erased",
     "cap": "agents.erased",
     "v": 1,
@@ -5501,7 +5519,10 @@ const routes0: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": null
-  },
+  }
+];
+
+const routes1: Route[] = [
   {
     "method": "POST",
     "path": "/v1/changesets/list",
@@ -5519,10 +5540,7 @@ const routes0: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": null
-  }
-];
-
-const routes1: Route[] = [
+  },
   {
     "method": "POST",
     "path": "/v1/changesets/request_changes",
@@ -6467,6 +6485,24 @@ const routes1: Route[] = [
     "module": "chat",
     "effects": "read",
     "permission": null,
+    "level": "view",
+    "resource": {
+      "type": "space"
+    },
+    "idempotency": "natural",
+    "risk": "low",
+    "offline": null,
+    "teamOnly": false,
+    "gate": null
+  },
+  {
+    "method": "POST",
+    "path": "/v1/chat/home_question",
+    "cap": "chat.home_question",
+    "v": 1,
+    "module": "chat",
+    "effects": "read",
+    "permission": "chats.private",
     "level": "view",
     "resource": {
       "type": "space"
@@ -10879,6 +10915,24 @@ const routes1: Route[] = [
   },
   {
     "method": "POST",
+    "path": "/v1/dashboard/answer",
+    "cap": "dashboard.answer",
+    "v": 1,
+    "module": "dashboard",
+    "effects": "write",
+    "permission": null,
+    "level": "member",
+    "resource": {
+      "type": "space"
+    },
+    "idempotency": "natural",
+    "risk": "medium",
+    "offline": null,
+    "teamOnly": false,
+    "gate": "authority"
+  },
+  {
+    "method": "POST",
     "path": "/v1/dashboard/discard",
     "cap": "dashboard.discard",
     "v": 1,
@@ -11074,7 +11128,10 @@ const routes1: Route[] = [
     "offline": "online",
     "teamOnly": false,
     "gate": null
-  },
+  }
+];
+
+const routes2: Route[] = [
   {
     "method": "POST",
     "path": "/v1/devices/register",
@@ -11128,10 +11185,7 @@ const routes1: Route[] = [
     "offline": "online",
     "teamOnly": false,
     "gate": "authority"
-  }
-];
-
-const routes2: Route[] = [
+  },
   {
     "method": "POST",
     "path": "/v1/devices/revoke_others",
@@ -12300,6 +12354,24 @@ const routes2: Route[] = [
     "method": "POST",
     "path": "/v1/engine/accounts/list",
     "cap": "engine.accounts.list",
+    "v": 1,
+    "module": "engine",
+    "effects": "read",
+    "permission": null,
+    "level": "view",
+    "resource": {
+      "type": "space"
+    },
+    "idempotency": "natural",
+    "risk": "low",
+    "offline": null,
+    "teamOnly": false,
+    "gate": null
+  },
+  {
+    "method": "POST",
+    "path": "/v1/engine/chats/size",
+    "cap": "engine.chats.size",
     "v": 1,
     "module": "engine",
     "effects": "read",
@@ -16601,7 +16673,10 @@ const routes2: Route[] = [
     "offline": "queue",
     "teamOnly": false,
     "gate": null
-  },
+  }
+];
+
+const routes3: Route[] = [
   {
     "method": "POST",
     "path": "/v1/forum/react",
@@ -16673,10 +16748,7 @@ const routes2: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": null
-  }
-];
-
-const routes3: Route[] = [
+  },
   {
     "method": "POST",
     "path": "/v1/forum/take_skill",
@@ -16823,6 +16895,42 @@ const routes3: Route[] = [
   },
   {
     "method": "POST",
+    "path": "/v1/gate/allow/used",
+    "cap": "gate.allow.used",
+    "v": 1,
+    "module": "gate",
+    "effects": "read",
+    "permission": null,
+    "level": "view",
+    "resource": {
+      "type": "space"
+    },
+    "idempotency": "natural",
+    "risk": "low",
+    "offline": null,
+    "teamOnly": false,
+    "gate": null
+  },
+  {
+    "method": "POST",
+    "path": "/v1/gate/check",
+    "cap": "gate.check",
+    "v": 1,
+    "module": "gate",
+    "effects": "write",
+    "permission": null,
+    "level": "view",
+    "resource": {
+      "type": "space"
+    },
+    "idempotency": "none",
+    "risk": "medium",
+    "offline": null,
+    "teamOnly": false,
+    "gate": null
+  },
+  {
+    "method": "POST",
     "path": "/v1/gate/deny",
     "cap": "gate.deny",
     "v": 1,
@@ -16952,6 +17060,42 @@ const routes3: Route[] = [
     "method": "POST",
     "path": "/v1/gate/grants/take",
     "cap": "gate.grants.take",
+    "v": 1,
+    "module": "gate",
+    "effects": "write",
+    "permission": null,
+    "level": "view",
+    "resource": {
+      "type": "space"
+    },
+    "idempotency": "natural",
+    "risk": "medium",
+    "offline": null,
+    "teamOnly": false,
+    "gate": "authority"
+  },
+  {
+    "method": "POST",
+    "path": "/v1/gate/hold_time/list",
+    "cap": "gate.hold_time.list",
+    "v": 1,
+    "module": "gate",
+    "effects": "read",
+    "permission": null,
+    "level": "view",
+    "resource": {
+      "type": "space"
+    },
+    "idempotency": "natural",
+    "risk": "low",
+    "offline": null,
+    "teamOnly": false,
+    "gate": null
+  },
+  {
+    "method": "POST",
+    "path": "/v1/gate/hold_time/set",
+    "cap": "gate.hold_time.set",
     "v": 1,
     "module": "gate",
     "effects": "write",
@@ -22011,7 +22155,10 @@ const routes3: Route[] = [
     "offline": "online",
     "teamOnly": false,
     "gate": null
-  },
+  }
+];
+
+const routes4: Route[] = [
   {
     "method": "POST",
     "path": "/v1/huddles/relay_secret",
@@ -22156,10 +22303,7 @@ const routes3: Route[] = [
     "offline": "online",
     "teamOnly": false,
     "gate": "signin_change"
-  }
-];
-
-const routes4: Route[] = [
+  },
   {
     "method": "POST",
     "path": "/v1/identity/github_sign_in",
@@ -27492,7 +27636,10 @@ const routes4: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": null
-  },
+  }
+];
+
+const routes5: Route[] = [
   {
     "method": "POST",
     "path": "/v1/memory/counts",
@@ -27636,10 +27783,7 @@ const routes4: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": null
-  }
-];
-
-const routes5: Route[] = [
+  },
   {
     "method": "POST",
     "path": "/v1/memory/facts/remove",
@@ -31899,6 +32043,24 @@ const routes5: Route[] = [
   },
   {
     "method": "POST",
+    "path": "/v1/notifications/push/server",
+    "cap": "notifications.push.server",
+    "v": 1,
+    "module": "notifications",
+    "effects": "read",
+    "permission": null,
+    "level": "view",
+    "resource": {
+      "type": "space"
+    },
+    "idempotency": "natural",
+    "risk": "low",
+    "offline": null,
+    "teamOnly": false,
+    "gate": null
+  },
+  {
+    "method": "POST",
     "path": "/v1/notifications/push/unregister",
     "cap": "notifications.push.unregister",
     "v": 1,
@@ -32949,7 +33111,10 @@ const routes5: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": null
-  },
+  }
+];
+
+const routes6: Route[] = [
   {
     "method": "POST",
     "path": "/v1/previews/render",
@@ -33119,10 +33284,7 @@ const routes5: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": null
-  }
-];
-
-const routes6: Route[] = [
+  },
   {
     "method": "POST",
     "path": "/v1/projects/create",
@@ -34954,7 +35116,7 @@ const routes6: Route[] = [
     "risk": "medium",
     "offline": null,
     "teamOnly": false,
-    "gate": null
+    "gate": "authority"
   },
   {
     "method": "POST",
@@ -38506,7 +38668,10 @@ const routes6: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": null
-  },
+  }
+];
+
+const routes7: Route[] = [
   {
     "method": "POST",
     "path": "/v1/sites/delete",
@@ -38677,10 +38842,7 @@ const routes6: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": null
-  }
-];
-
-const routes7: Route[] = [
+  },
   {
     "method": "POST",
     "path": "/v1/sites/env_set",
@@ -44020,7 +44182,10 @@ const routes7: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": "approve"
-  },
+  }
+];
+
+const routes8: Route[] = [
   {
     "method": "POST",
     "path": "/v1/terminal/command/check",
@@ -44038,6 +44203,60 @@ const routes7: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": null
+  },
+  {
+    "method": "POST",
+    "path": "/v1/terminal/file/allow",
+    "cap": "terminal.file.allow",
+    "v": 1,
+    "module": "terminal",
+    "effects": "write",
+    "permission": "terminal.use",
+    "level": "use",
+    "resource": {
+      "type": "space"
+    },
+    "idempotency": "natural",
+    "risk": "high",
+    "offline": null,
+    "teamOnly": false,
+    "gate": "approve"
+  },
+  {
+    "method": "POST",
+    "path": "/v1/terminal/file/get",
+    "cap": "terminal.file.get",
+    "v": 1,
+    "module": "terminal",
+    "effects": "write",
+    "permission": "terminal.use",
+    "level": "use",
+    "resource": {
+      "type": "space"
+    },
+    "idempotency": "key",
+    "risk": "high",
+    "offline": "online",
+    "teamOnly": false,
+    "gate": "approve"
+  },
+  {
+    "method": "POST",
+    "path": "/v1/terminal/file/put",
+    "cap": "terminal.file.put",
+    "v": 1,
+    "module": "terminal",
+    "effects": "write",
+    "permission": "terminal.use",
+    "level": "use",
+    "resource": {
+      "type": "space"
+    },
+    "idempotency": "key",
+    "risk": "high",
+    "offline": "online",
+    "teamOnly": false,
+    "gate": "approve"
   },
   {
     "method": "POST",
@@ -44186,10 +44405,7 @@ const routes7: Route[] = [
     "offline": "online",
     "teamOnly": false,
     "gate": null
-  }
-];
-
-const routes8: Route[] = [
+  },
   {
     "method": "POST",
     "path": "/v1/terminal/key/allow",
@@ -44835,6 +45051,44 @@ const routes8: Route[] = [
     },
     "idempotency": "natural",
     "risk": "low",
+    "offline": null,
+    "teamOnly": false,
+    "gate": null
+  },
+  {
+    "method": "POST",
+    "path": "/v1/threads/hiding",
+    "cap": "threads.hiding",
+    "v": 1,
+    "module": "chat",
+    "effects": "read",
+    "permission": null,
+    "level": "view",
+    "resource": {
+      "type": "thread",
+      "id": "/threadId"
+    },
+    "idempotency": "natural",
+    "risk": "low",
+    "offline": null,
+    "teamOnly": false,
+    "gate": null
+  },
+  {
+    "method": "POST",
+    "path": "/v1/threads/hiding_set",
+    "cap": "threads.hiding_set",
+    "v": 1,
+    "module": "chat",
+    "effects": "write",
+    "permission": null,
+    "level": "view",
+    "resource": {
+      "type": "thread",
+      "id": "/threadId"
+    },
+    "idempotency": "natural",
+    "risk": "medium",
     "offline": null,
     "teamOnly": false,
     "gate": null
@@ -46845,6 +47099,42 @@ const routes8: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": null
+  },
+  {
+    "method": "POST",
+    "path": "/v1/vault/leftover_keys/list",
+    "cap": "vault.leftover_keys.list",
+    "v": 1,
+    "module": "vault",
+    "effects": "read",
+    "permission": null,
+    "level": "view",
+    "resource": {
+      "type": "space"
+    },
+    "idempotency": "natural",
+    "risk": "low",
+    "offline": "online",
+    "teamOnly": false,
+    "gate": null
+  },
+  {
+    "method": "POST",
+    "path": "/v1/vault/leftover_keys/wipe",
+    "cap": "vault.leftover_keys.wipe",
+    "v": 1,
+    "module": "vault",
+    "effects": "write",
+    "permission": null,
+    "level": "view",
+    "resource": {
+      "type": "space"
+    },
+    "idempotency": "natural",
+    "risk": "medium",
+    "offline": "online",
+    "teamOnly": false,
+    "gate": "delete"
   },
   {
     "method": "POST",

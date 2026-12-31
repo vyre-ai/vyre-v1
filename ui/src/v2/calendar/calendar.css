@@ -69,6 +69,7 @@
 .v2-calendar .cl-w span{color:var(--ink3);font-size:13.5px;overflow-wrap:anywhere}
 .v2-calendar .cl-back{position:absolute;inset:0;z-index:8}
 .v2-calendar .cl-pop{position:absolute;z-index:9;width:372px;max-width:calc(100% - 24px);max-height:calc(100% - 24px);overflow-y:auto;padding:18px;border-radius:14px;background:var(--raised);box-shadow:var(--pop);outline:none}
+.v2-calendar .cl-pop.cl-x h2{padding-right:32px}
 .v2-calendar .cl-pop h2{margin:0 0 6px;font-size:16px;line-height:1.3;font-weight:600;overflow-wrap:anywhere}
 .v2-calendar .cl-pop p{margin:0 0 4px;color:var(--ink2);font-size:14px;overflow-wrap:anywhere}
 .v2-calendar .cl-pop .cl-cal{position:relative;padding-left:11px}

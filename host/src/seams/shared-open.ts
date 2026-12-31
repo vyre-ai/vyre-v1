@@ -17,6 +17,8 @@ const PLACES: ReadonlySet<string> = new Set(["thread", "channel", "folder", "cal
 export const OWN_REPORTS: ReadonlySet<string> = new Set(["tasks.submit", "tasks.ask", "tasks.block", "tasks.working_notes.set"]);
 /** Does this action tell what is in the thing it is about? A read does, and so does a change: it answers with the thing as it is now. */
 export const tellsOf = (c: { name: string; effects: string }, type: string): boolean => c.effects === "read" || !PLACES.has(type);
+/** The fields a change answers with that hold people's words (noteChangedThing). */
+export const CHANGE_TELLS: ReadonlySet<string> = new Set(["note", "task", "record", "file", "project"]);
 /** Of the answer to such a report: which task, how far it is, and what came of it. Never its words. */
 export function reportOf(answer: unknown): unknown {
   if (typeof answer !== "object" || answer === null) return {};
@@ -92,7 +94,7 @@ const kindOf = (id: string): Kind | undefined => {
   return at !== undefined && Object.hasOwn(OPENED_BY, at) ? OPENED_BY[at] : undefined;
 };
 /** Every text a call gives alone, in a list, or in one thing it is about ("subject": {type, id}). Not deeper: the steps of an automation somebody writes name things without opening them. */
-function saidIn(input: unknown, depth = 2): string[] {
+export function saidIn(input: unknown, depth = 2): string[] {
   if (typeof input === "string") return [input];
   if (Array.isArray(input)) return input.flatMap((v) => saidIn(v, depth));
   return typeof input === "object" && input !== null && depth > 0 ? Object.values(input).flatMap((v) => saidIn(v, depth - 1)) : [];

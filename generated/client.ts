@@ -129,6 +129,7 @@ export function createClient(transport: Transport) {
       delete_for_good: call("agents.delete_for_good", 1),
       delete_preview: call("agents.delete_preview", 1),
       draft: call("agents.draft", 1),
+      draft_from_chat: call("agents.draft_from_chat", 1),
       erased: call("agents.erased", 1),
       exists: call("agents.exists", 1),
       fresh_start: {
@@ -494,6 +495,7 @@ export function createClient(transport: Transport) {
         page: call("chat.history.page", 1),
         search: call("chat.history.search", 1),
       },
+      home_question: call("chat.home_question", 1),
       hook_line: call("chat.hook_line", 1),
       hook_resolve: call("chat.hook_resolve", 1),
       make_task: call("chat.make_task", 1),
@@ -809,6 +811,7 @@ export function createClient(transport: Transport) {
       },
     },
     dashboard: {
+      answer: call("dashboard.answer", 1),
       discard: call("dashboard.discard", 1),
       get: call("dashboard.get", 1),
       publish: call("dashboard.publish", 1),
@@ -923,6 +926,9 @@ export function createClient(transport: Transport) {
       },
       accounts: {
         list: call("engine.accounts.list", 1),
+      },
+      chats: {
+        size: call("engine.chats.size", 1),
       },
       checkpoint: {
         get: call("engine.checkpoint.get", 1),
@@ -1271,7 +1277,9 @@ export function createClient(transport: Transport) {
         list: call("gate.allow.list", 1),
         remove: call("gate.allow.remove", 1),
         set: call("gate.allow.set", 1),
+        used: call("gate.allow.used", 1),
       },
+      check: call("gate.check", 1),
       deny: call("gate.deny", 1),
       effective_rule: call("gate.effective_rule", 1),
       expire: call("gate.expire", 1),
@@ -1281,6 +1289,10 @@ export function createClient(transport: Transport) {
         goal: call("gate.grants.goal", 1),
         set: call("gate.grants.set", 1),
         take: call("gate.grants.take", 1),
+      },
+      hold_time: {
+        list: call("gate.hold_time.list", 1),
+        set: call("gate.hold_time.set", 1),
       },
       holds: {
         chat: call("gate.holds.chat", 1),
@@ -2403,6 +2415,7 @@ export function createClient(transport: Transport) {
       },
       push: {
         register: call("notifications.push.register", 1),
+        server: call("notifications.push.server", 1),
         unregister: call("notifications.push.unregister", 1),
       },
       rules: {
@@ -3314,6 +3327,11 @@ export function createClient(transport: Transport) {
         allow: call("terminal.command.allow", 1),
         check: call("terminal.command.check", 1),
       },
+      file: {
+        allow: call("terminal.file.allow", 1),
+        get: call("terminal.file.get", 1),
+        put: call("terminal.file.put", 1),
+      },
       get: call("terminal.get", 1),
       give_back: call("terminal.give_back", 1),
       health: call("terminal.health", 1),
@@ -3371,6 +3389,8 @@ export function createClient(transport: Transport) {
       follow: call("threads.follow", 1),
       get: call("threads.get", 1),
       given_to: call("threads.given_to", 1),
+      hiding: call("threads.hiding", 1),
+      hiding_set: call("threads.hiding_set", 1),
       invite_guest: call("threads.invite_guest", 1),
       leave: call("threads.leave", 1),
       list: call("threads.list", 1),
@@ -3518,6 +3538,10 @@ export function createClient(transport: Transport) {
         sweep: call("vault.key_expiry.sweep", 1),
       },
       key_used: call("vault.key_used", 1),
+      leftover_keys: {
+        list: call("vault.leftover_keys.list", 1),
+        wipe: call("vault.leftover_keys.wipe", 1),
+      },
       letter_logins: {
         save: call("vault.letter_logins.save", 1),
       },

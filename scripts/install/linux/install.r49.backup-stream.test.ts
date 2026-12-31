@@ -64,7 +64,7 @@ test("a database a writer keeps busy is still taken whole: the archive holds the
       [
         "--no-warnings",
         "-e",
-        `const {DatabaseSync}=require("node:sqlite");const d=new DatabaseSync(process.argv[1]);d.exec("PRAGMA busy_timeout=5000");d.exec("CREATE TABLE IF NOT EXISTS w(n INTEGER)");for(let i=0;i<3000;i++)d.prepare("INSERT INTO w VALUES(?)").run(i);`,
+        `const {DatabaseSync}=require("node:sqlite");const d=new DatabaseSync(process.argv[1]);d.exec("PRAGMA busy_timeout=5000");d.exec("CREATE TABLE IF NOT EXISTS w(n INTEGER)");d.exec("BEGIN");const ins=d.prepare("INSERT INTO w VALUES(?)");for(let i=0;i<3000;i++)ins.run(i);d.exec("COMMIT");`,
         events,
       ],
       { encoding: "utf8" },

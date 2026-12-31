@@ -17,6 +17,7 @@ const L_2d3a2996ca: Leaf = { "t":["integer"],"mn":3,"mx":10 };
 const L_33dd7c5694: Leaf = { "t":["string"],"en":["\"1h\"","\"1d\"","\"7d\""] };
 const L_361be9a009: Leaf = { "t":["string"],"en":["\"ok\"","\"failing\""] };
 const L_42b3a1ad62: Leaf = { "t":["string"],"ml":1,"xl":1024 };
+const L_43a704d5d1: Leaf = { "t":["string"],"en":["\"site\"","\"automation\"","\"project\""] };
 const L_446a505861: Leaf = { "t":["string"] };
 const L_4d2a952f89: Leaf = { "t":["integer"],"mn":0,"mx":3 };
 const L_5585f7c65b: Leaf = { "t":["integer"] };
@@ -24,7 +25,6 @@ const L_58060b2429: Leaf = { "t":["string"], re: new RegExp("^vfd_[a-z0-9]+$") }
 const L_5c26ce0241: Leaf = { "t":["string"],"xl":512 };
 const L_656074ec0a: Leaf = { "t":["string"],"en":["\"add\"","\"done\"","\"list\"","\"rules\""] };
 const L_6879baa73d: Leaf = { "t":["string"], re: new RegExp("^[A-Za-z][A-Za-z0-9_]*$") };
-const L_6b08572173: Leaf = { "t":["string"],"en":["\"site\"","\"automation\""] };
 const L_6b432d20ac: Leaf = { "t":["string"],"en":["\"fair\"","\"good\"","\"strong\""] };
 const L_6e6842587a: Leaf = { "t":["string"],"en":["\"login\"","\"api_key\"","\"env\"","\"card\"","\"note\"","\"totp\"","\"ssh_key\"","\"ai_subscription\"","\"other\""] };
 const L_7576e5b368: Leaf = { "t":["string"],"en":["\"personal\"","\"shared\"","\"space\"","\"starred\"","\"following\""] };
@@ -1966,7 +1966,7 @@ if (!("name" in o2)) e.push(p + "/uses" + '/' + i1 + "/name" + ': required');
 if (!("kind" in o2)) e.push(p + "/uses" + '/' + i1 + "/kind" + ': required');
 if ("id" in o2) lf(o2["id"], p + "/uses" + '/' + i1 + "/id", e, L_446a505861);
 if ("name" in o2) lf(o2["name"], p + "/uses" + '/' + i1 + "/name", e, L_446a505861);
-if ("kind" in o2) lf(o2["kind"], p + "/uses" + '/' + i1 + "/kind", e, L_6b08572173);
+if ("kind" in o2) lf(o2["kind"], p + "/uses" + '/' + i1 + "/kind", e, L_43a704d5d1);
 }
 }
 }
@@ -2644,6 +2644,98 @@ if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("ok" in o0)) e.push(p + "/ok" + ': required');
 if ("ok" in o0) lf(o0["ok"], p + "/ok", e, L_d2db619344);
+}
+}
+}
+}
+
+function c_vault$leftover_keys$list_v1_in(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+}
+}
+}
+
+function c_vault$leftover_keys$list_v1_out(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("keys" in o0)) e.push(p + "/keys" + ': required');
+if ("keys" in o0) {
+{
+const x1 = o0["keys"];
+const g1 = typeOf(x1);
+const b1: string[] = []; lf(x1, p + "/keys", b1, L_ede80168e0); if (b1.length) e.push(...b1);
+if (g1 === "array") {
+if (g1 === 'array') { const a1 = x1 as unknown[];
+for (let i1 = 0; i1 < a1.length; i1++) {
+{
+const x2 = a1[i1];
+const g2 = typeOf(x2);
+const b2: string[] = []; lf(x2, p + "/keys" + '/' + i1, b2, L_941f74a340); if (b2.length) e.push(...b2);
+if (g2 === "object") {
+if (g2 === 'object') { const o2 = x2 as Record<string, unknown>;
+if (!("itemId" in o2)) e.push(p + "/keys" + '/' + i1 + "/itemId" + ': required');
+if (!("name" in o2)) e.push(p + "/keys" + '/' + i1 + "/name" + ': required');
+if (!("removedAt" in o2)) e.push(p + "/keys" + '/' + i1 + "/removedAt" + ': required');
+if ("itemId" in o2) lf(o2["itemId"], p + "/keys" + '/' + i1 + "/itemId", e, L_93b7c18d21);
+if ("name" in o2) lf(o2["name"], p + "/keys" + '/' + i1 + "/name", e, L_446a505861);
+if ("removedAt" in o2) lf(o2["removedAt"], p + "/keys" + '/' + i1 + "/removedAt", e, L_ded8065fe9);
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+
+function c_vault$leftover_keys$wipe_v1_in(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("itemIds" in o0)) e.push(p + "/itemIds" + ': required');
+if ("itemIds" in o0) {
+{
+const x1 = o0["itemIds"];
+const g1 = typeOf(x1);
+const b1: string[] = []; lf(x1, p + "/itemIds", b1, L_ede80168e0); if (b1.length) e.push(...b1);
+if (g1 === "array") {
+if (g1 === 'array') { const a1 = x1 as unknown[];
+for (let i1 = 0; i1 < a1.length; i1++) {
+lf(a1[i1], p + "/itemIds" + '/' + i1, e, L_93b7c18d21);
+}
+}
+}
+}
+}
+}
+}
+}
+}
+
+function c_vault$leftover_keys$wipe_v1_out(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("wiped" in o0)) e.push(p + "/wiped" + ': required');
+if ("wiped" in o0) lf(o0["wiped"], p + "/wiped", e, L_ded8065fe9);
 }
 }
 }
@@ -3575,6 +3667,8 @@ export const validators: Record<string, { in: Check; out: Check }> = {
   "vault.items.match@1": { in: c_vault$items$match_v1_in, out: c_vault$items$match_v1_out },
   "vault.key_expiry.sweep@1": { in: c_vault$key_expiry$sweep_v1_in, out: c_vault$key_expiry$sweep_v1_out },
   "vault.key_used@1": { in: c_vault$key_used_v1_in, out: c_vault$key_used_v1_out },
+  "vault.leftover_keys.list@1": { in: c_vault$leftover_keys$list_v1_in, out: c_vault$leftover_keys$list_v1_out },
+  "vault.leftover_keys.wipe@1": { in: c_vault$leftover_keys$wipe_v1_in, out: c_vault$leftover_keys$wipe_v1_out },
   "vault.login.check@1": { in: c_vault$login$check_v1_in, out: c_vault$login$check_v1_out },
   "vault.policy.get@1": { in: c_vault$policy$get_v1_in, out: d_s_58a8632683 },
   "vault.policy.set@1": { in: d_s_58a8632683, out: d_s_58a8632683 },

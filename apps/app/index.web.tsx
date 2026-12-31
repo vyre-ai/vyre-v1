@@ -12,6 +12,7 @@ import { webUiStateStore } from "./src/startup/persisted.ts";
 import { resolveLastPlace } from "./src/startup/places.ts";
 import { frontAddress } from "./src/v2/front.ts";
 import { settleNewLook } from "./src/v2/NewLook.tsx";
+import { keepWindowFocus } from "../../ui/src/v2/window-focus.ts";
 import { guardFileDrops } from "../../ui/src/FileDrop/index.tsx";
 // Mermaid diagrams and KaTeX math in chat replies: each library is loaded the first time a reply holds one (ui/src/stream/enable-diagrams.ts, enable-math.ts)
 import "../../ui/src/stream/enable-diagrams.ts";
@@ -19,6 +20,8 @@ import "../../ui/src/stream/enable-math.ts";
 
 // Files dropped where no field takes them do nothing, rather than the window opening the file in place of the app (the Mac app's web view does that too).
 guardFileDrops();
+// A window in front of everything keeps the keyboard while it is open and gives it back when it closes, in the old screens and the new.
+keepWindowFocus();
 
 // Vyre 2.0 is the front (src/v2/front.ts). The root draws the same frame for every address, so the address is settled before the first render.
 const loc = (globalThis as { location?: { pathname: string; search: string; hash: string } }).location;

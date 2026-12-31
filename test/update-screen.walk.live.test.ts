@@ -50,6 +50,15 @@ async function standIn(page: import("playwright-core").Page): Promise<void> {
   });
 }
 
+/** The screen is up before the app listens for the shell's progress, so an event sent at once can be lost. The app asks to install only after it listens: wait for that ask. */
+async function listening(page: import("playwright-core").Page): Promise<void> {
+  await page.waitForFunction(
+    () => (window as unknown as { __shell: { asked: string[] } }).__shell.asked.includes("install_desktop_update"),
+    undefined,
+    { timeout: 40_000 },
+  );
+}
+
 test(
   "the update screen names the reply it waits on, counts down, and stops it on request",
   { timeout: 200_000 },
@@ -65,6 +74,7 @@ test(
       await standIn(me.page);
       await me.page.goto(`${s.web.origin}/chat`, { waitUntil: "load" });
       await me.page.getByTestId("updating-screen").waitFor({ timeout: 40_000 });
+      await listening(me.page);
       const emit = (p: unknown): Promise<void> =>
         me.page.evaluate((x) => (window as unknown as { __shell: { emit(p: unknown): void } }).__shell.emit(x), p);
       const text = async (id: string): Promise<string> =>
@@ -146,6 +156,7 @@ test("Later closes the screen with the replies running, and the app opens", { ti
     await standIn(me.page);
     await me.page.goto(`${s.web.origin}/chat`, { waitUntil: "load" });
     await me.page.getByTestId("updating-screen").waitFor({ timeout: 40_000 });
+    await listening(me.page);
     await me.page.evaluate(() =>
       (window as unknown as { __shell: { emit(p: unknown): void } }).__shell.emit({
         phase: "waiting",

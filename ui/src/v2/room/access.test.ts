@@ -94,7 +94,7 @@ test("the card says what the server has, never what the message says", async () 
   assert.equal(s.cards(), 1);
   assert.match(s.text(), /Mira asks to change the folder Zanzibar papers.*To file the papers/s);
   assert.doesNotMatch(s.text(), /Otto|Holiday photos|Written by the message|asks to see/);
-  assert.deepEqual(s.buttons().map(textOf), ["Allow", "Deny"]);
+  assert.deepEqual(s.buttons().map(textOf), ["Allow", "Don't allow"]);
 });
 
 test("Allow gives what the card says, once, and one line stays", async () => {
@@ -105,9 +105,9 @@ test("Allow gives what the card says, once, and one line stays", async () => {
   assert.match(s.text(), /Access given: Zanzibar papers/);
 });
 
-test("Deny gives nothing, and one line stays", async () => {
+test("Don't allow gives nothing, and one line stays", async () => {
   const s = await open();
-  await s.press("Deny");
+  await s.press("Don't allow");
   assert.deepEqual(s.sent("access.requests.decline"), [{ requestId: "arq_1" }]);
   assert.equal(s.sent("access.requests.approve").length, 0);
   assert.equal(s.cards(), 0);
@@ -165,7 +165,7 @@ test("a request behind many others is still found", async () => {
   assert.equal(s.cards(), 1);
 });
 
-for (const label of ["Allow", "Deny"])
+for (const label of ["Allow", "Don't allow"])
   test(`the line drops during ${label}: the card stays, and can be answered when the line is back`, async () => {
     const s = await open();
     s.has.down = true;

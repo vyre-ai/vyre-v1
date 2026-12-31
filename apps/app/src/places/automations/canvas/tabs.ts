@@ -9,6 +9,7 @@ export const MAX_TABS = 4;
 
 const TRIGGER_SHORT: Record<string, string> = {
   record_change: "Record changes",
+  happening: "Something happens",
   schedule: "On a schedule",
   webhook: "Web request",
   form_submit: "Form submitted",

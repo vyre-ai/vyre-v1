@@ -37,7 +37,8 @@ export function pastOwnChat<R extends { type: string; id: string | null }>(ctx: 
   if (home === undefined || asker === undefined || readers === null || !ctx.readsChat) return reads;
   const [all, members] = [everyoneIn(ctx), membersIn(ctx)];
   if (all === null || members === null || readers.some((p) => !members.includes(p))) return reads;
-  const inChat = all.filter((p) => ctx.readsChat!([p], { type: "thread", id: home }) === true);
-  if (inChat.length !== 1 || inChat[0] !== asker || ctx.aloneIn?.(asker, home) !== true) return reads;
-  return reads.filter((r) => !(r.type === "thread" && r.id === home));
+  // the chat itself, and one it was copied from or carried on from: its words stand here too. Any other chat stays in
+  const own = (id: string): boolean => ctx.aloneIn?.(asker, home, id) === true && all.every((p) => (ctx.readsChat!([p], { type: "thread", id }) === true) === (p === asker));
+  if (!own(home)) return reads;
+  return reads.filter((r) => !(r.type === "thread" && r.id !== null && own(r.id)));
 }

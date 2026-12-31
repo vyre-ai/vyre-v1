@@ -3441,7 +3441,7 @@
     {
       "deferred": false,
       "name": "files_create",
-      "summary": "Create a file from text (content.text), base64 or an uploaded blob, in a folder; with no folder it goes in the person's own files. A name already taken becomes \"name (2)\" for an agent. A direct write holds at most 256 KB: split larger content into several files",
+      "summary": "Create a file from text (content.text), base64 or an uploaded blob, in a folder; for the person's own files, give the folderId of the personal root from files.tree. A name already taken becomes \"name (2)\" for an agent. A direct write holds at most 256 KB: split larger content into several files",
       "toolset": "files"
     },
     {
@@ -4785,7 +4785,7 @@
     {
       "deferred": false,
       "name": "handoff",
-      "summary": "Hand work to another agent: opens that agent thread linked from this one, counted against the hop limit",
+      "summary": "Open a linked thread for another agent, or for yourself by naming none. Hop limit applies",
       "toolset": "chats"
     },
     {
@@ -4839,7 +4839,7 @@
     {
       "deferred": true,
       "name": "helper_note",
-      "summary": "Note between a helper and the agent that started it: a follow-up down, or progress, a result or a question up. Set needsPerson only when no one but the person can answer",
+      "summary": "A note between a helper and its starter, either way, or `to` a helper beside it. needsPerson: only the person can answer",
       "toolset": "chats"
     },
     {
@@ -7323,13 +7323,13 @@
     {
       "deferred": false,
       "name": "notifications_delegate_get",
-      "summary": "My standing approvals delegate chain (delegate, next delegate, role)",
+      "summary": "Who approves when I cannot, and next after them",
       "toolset": "meta"
     },
     {
       "deferred": false,
       "name": "notifications_delegate_set",
-      "summary": "Set my standing approvals delegate chain; a delegate never gains access",
+      "summary": "Set who approves when I cannot; a delegate never gains access",
       "toolset": "meta"
     },
     {
@@ -7341,7 +7341,7 @@
     {
       "deferred": false,
       "name": "notifications_kinds_list",
-      "summary": "The notification kinds with level and place, for the settings page",
+      "summary": "Notification kinds with level and place",
       "toolset": "meta"
     },
     {
@@ -7395,7 +7395,7 @@
     {
       "deferred": false,
       "name": "notifications_rules_set",
-      "summary": "Adjust my notification settings (nothing is required)",
+      "summary": "Change my notification settings",
       "toolset": "meta"
     },
     {
@@ -10197,7 +10197,7 @@
     {
       "deferred": false,
       "name": "tasks_snooze",
-      "summary": "Snooze an open task until a time; null clears the snooze",
+      "summary": "Snooze or set aside a task; until null ends it",
       "toolset": "tasks"
     },
     {
@@ -10462,6 +10462,18 @@
       "deferred": false,
       "name": "terminal_close",
       "summary": "Close a session and kill its tmux session",
+      "toolset": "terminal"
+    },
+    {
+      "deferred": false,
+      "name": "terminal_file_get",
+      "summary": "Bring a file from the person's computer into Files, only if they asked",
+      "toolset": "terminal"
+    },
+    {
+      "deferred": false,
+      "name": "terminal_file_put",
+      "summary": "Put a Vyre file on the person's computer as a new file (never over one), only if they asked",
       "toolset": "terminal"
     },
     {

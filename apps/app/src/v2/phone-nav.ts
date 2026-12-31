@@ -74,7 +74,8 @@ export function phoneTarget(t: SurfaceTarget & { at?: string | undefined }): Pho
   if (kind === "skills") return { surface: "learn", view: "know", id: "" };
   // no phone screen of their own, and the desktop's fit a narrow window: they open over it too
   if (kind === "autos") return { surface: kind, view: "", id: "" };
-  if (kind === "team") return { surface: kind, view: id && t.view === "work" ? "work" : "", id };
+  // an agent made from a chat keeps naming that chat, or the form opens empty
+  if (kind === "team") return { surface: kind, view: id && (t.view === "work" || (id === "new" && t.view?.startsWith("chat:"))) ? (t.view as string) : "", id };
   if (kind === "apps") return { surface: "app", view: "", id: "" };
   // a huddle is the desktops own screen, which fits a narrow window: it starts the call and holds the microphone, the phones page can only read one
   if (kind === "huddle" && id && id !== "calls") return { surface: "huddle", view: "huddle", id };

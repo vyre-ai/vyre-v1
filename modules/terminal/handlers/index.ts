@@ -1,4 +1,4 @@
-// Handler table of the terminal module: all 21 capabilities of manifests/terminal.ts.
+// Handler table of the terminal module: all 23 capabilities of manifests/terminal.ts.
 import {
   attach,
   capture,
@@ -33,6 +33,7 @@ import {
   workspace,
 } from "./sessions.ts";
 import { commandAllow, commandCheck } from "../command-allow.ts";
+import { fileGet, filePut, fileAllow } from "./files.ts";
 
 export const handlers = {
   "terminal.list": list,
@@ -54,6 +55,9 @@ export const handlers = {
   "terminal.read": read,
   "terminal.attach": attach,
   "terminal.run": run,
+  "terminal.file.get": fileGet,
+  "terminal.file.put": filePut,
+  "terminal.file.allow": fileAllow,
   "terminal.key.allow": keyAllow,
   "terminal.command.check": commandCheck,
   "terminal.command.allow": commandAllow,

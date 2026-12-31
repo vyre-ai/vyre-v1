@@ -9,6 +9,7 @@ import type { TurnEngine } from "../../../agent/src/turn-engine/engine.ts";
 import type { EngineCtx } from "../projections.ts";
 import { onTaskEvent, openThread } from "./task-baton.ts";
 import type { BatonHost } from "./task-baton.ts";
+import { keptWord } from "../word.ts";
 import { aboutWake, leaveLine, neverBegan } from "./goal-line.ts";
 
 type Obj = Record<string, unknown>;
@@ -80,7 +81,7 @@ export async function onGoalEvent(
   // an earlier try of the same wake-up that never got its turn is replaced by this one
   leaveLine(ctx.db, threadId, str(p["wakeId"]));
   // a goal asks its agent again by its own clock, so this wake does not wait for a full AI plan as well. Each try is a new thing: the goal spaces its tries and ends them by telling the owner, and the brake on repeats must not hold them a second time
-  engine.wake(threadId, agentId, { about: aboutWake(str(p["wakeId"]), Number(p["attempt"] ?? 1)), ownClock: true, from: owner });
+  engine.wake(threadId, agentId, { about: aboutWake(str(p["wakeId"]), Number(p["attempt"] ?? 1)), ownClock: true, from: owner, word: keptWord(ctx.db, goalId) });
   return [agentId];
 }
 

@@ -5,6 +5,7 @@ import { agentDisplay } from "../../agent-names.ts";
 import { rows, str } from "./util.ts";
 import type { ErrShape } from "./util.ts";
 import type { EngineCtx } from "../../projections.ts";
+import { rowOfTurn } from "../../word.ts";
 
 /** Failures that mean the agent cannot go on until a person signs in again. */
 export const SIGN_IN_CODES: ReadonlySet<string> = new Set([
@@ -70,12 +71,13 @@ export async function raiseStuck(ctx: EngineCtx, t: Stuck, error: ErrShape): Pro
     const taskId = out.task?.id;
     if (taskId)
       ctx.db.run(
-        "INSERT OR REPLACE INTO engine_unblock (task_id, thread_id, agent_id, asker, at) VALUES (?, ?, ?, ?, ?)",
+        "INSERT OR REPLACE INTO engine_unblock (task_id, thread_id, agent_id, asker, at, row_qseq) VALUES (?, ?, ?, ?, ?, ?)",
         taskId,
         t.threadId,
         t.agentId,
         t.asker,
         ctx.now(),
+        rowOfTurn(ctx.db, t.threadId, t.turnId) ?? null,
       );
     return taskId;
   } catch (e) {

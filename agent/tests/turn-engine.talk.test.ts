@@ -141,3 +141,75 @@ test("a chat that cannot be read never holds the turn up, and cuts nothing", asy
   assert.deepEqual(bodies(w.p.sessions[1]?.inputs[0]), ["the lease of Pat", "re the lease of Pat", "and the rent?"]);
   assert.equal(w.p.specs[1]?.talkFrom, undefined, "a talk that is not known resets nothing");
 });
+
+const oneCard = (i: TurnInput): DriverEvent[] =>
+  i.resumed
+    ? [{ type: "text", text: "sent both" }, { type: "done" }]
+    : i.trigger?.body === "send both"
+      ? [{ type: "tool_call", id: "c1", name: "mail_send", input: {} }, { type: "done" }]
+      : answer(i);
+
+test("what a late yes brings is read in the talk its work began in, and not in the new one", async () => {
+  const w = world(oneCard);
+  w.say("send both");
+  await w.engine.idle("T");
+  w.say("a birthday card", true);
+  await w.engine.idle("T");
+  assert.notEqual(w.engine.resume("tsk_1", { approved: true }), null);
+  await w.engine.idle("T");
+  assert.equal(w.engine.messages("T").at(-1)?.body, "sent both", "the answer itself is there");
+  w.say("make it blue");
+  await w.engine.idle("T");
+  assert.deepEqual(bodies(w.p.sessions.at(-1)?.inputs[0]), ["a birthday card", "re a birthday card", "make it blue"]);
+});
+
+test("a further yes in the older talk reads what the first late yes brought", async () => {
+  let cards = 0;
+  const w = world(
+    (i) => {
+      const card = (): DriverEvent[] => [{ type: "tool_call", id: `c${++cards}`, name: "mail_send", input: {} }, { type: "done" }];
+      if (i.resumed) return [{ type: "text", text: `sent ${i.resumed.taskId}` }, { type: "done" }];
+      return i.trigger?.body.startsWith("send") ? card() : answer(i);
+    },
+    undefined,
+    () => `tsk_${cards}`,
+  );
+  for (const body of ["send one", "send two"]) {
+    w.say(body);
+    await w.engine.idle("T");
+  }
+  w.say("a birthday card", true);
+  await w.engine.idle("T");
+  for (const card of ["tsk_1", "tsk_2"]) {
+    assert.notEqual(w.engine.resume(card, { approved: true }), null);
+    await w.engine.idle("T");
+  }
+  assert.deepEqual(bodies(w.p.sessions.at(-1)?.inputs[0]), ["send one", "send two", "sent tsk_1"]);
+});
+
+test("an agent called by a late answer goes on in the older talk as well, and so does what it says", async () => {
+  const w = world((i) =>
+    i.agent.id === "bo"
+      ? [{ type: "text", text: "checked" }, { type: "done" }]
+      : i.resumed
+        ? [{ type: "text", text: "sent both, @bo please check" }, { type: "done", mentions: [{ kind: "agent", id: "bo" }] }]
+        : oneCard(i),
+  );
+  w.engine.engage("T", { id: "bo", mode: "listen" });
+  w.say("send both");
+  await w.engine.idle("T");
+  w.say("a birthday card", true);
+  await w.engine.idle("T");
+  assert.notEqual(w.engine.resume("tsk_1", { approved: true }), null);
+  await w.engine.idle("T");
+  assert.deepEqual(
+    w.p.specs.slice(-2).map((s) => [s.agent.id, s.talkFrom]),
+    [["bo", ""], ["ada", ""]],
+    "bo is called, and ada hears what bo found",
+  );
+  assert.deepEqual(bodies(w.p.sessions.at(-2)?.inputs[0]), ["send both", "sent both, @bo please check"]);
+  assert.deepEqual(bodies(w.p.sessions.at(-1)?.inputs[0]), ["send both", "sent both, @bo please check", "checked"]);
+  w.say("make it blue");
+  await w.engine.idle("T");
+  assert.deepEqual(bodies(w.p.sessions.at(-1)?.inputs[0]), ["a birthday card", "re a birthday card", "make it blue"]);
+});

@@ -1,16 +1,18 @@
 // @reads /modules/chat/call-key.ts
 // "Say this to my Assistant" as one question (DESIGN-FAST-CHAT-2026-12-25.md, A2). The app used to ask four in a row before a sentence typed on Home was saved, and far from the server each one is a wait.
-// The main chat is one continuing talk, so what is said from Home goes into it like anything else, unless the words ask for a clean start (fresh-context.ts). For the rest it decides nothing itself: the main chat comes from threads.main and the words go through chat.post, so both are judged at the door exactly as when the app asked for them one by one.
+// What is said from Home starts a new talk in that chat, unless it answers the agent's open question (home-question.ts). For the rest it decides nothing itself: the main chat comes from threads.main and the words go through chat.post, so both are judged at the door exactly as when the app asked for them one by one.
 import { askerOf, ensure, raise, together } from "../projections.ts";
 import type { ChatCtx } from "../projections.ts";
 import { callKey } from "../call-key.ts";
-import { asksFresh, startFresh } from "./fresh-context.ts";
+import { newTalkFromHome } from "./home-question.ts";
 
 interface Input {
   body: string;
   attachments?: string[];
   mentions?: Array<{ kind: "person" | "agent"; id: string }>;
   idempotencyKey?: string;
+  /** the question Home showed above its box when this was sent */
+  answering?: string;
 }
 type Posted = { message: { messageId: string } & Record<string, unknown> };
 
@@ -56,7 +58,7 @@ export async function toAssistant(ctx: ChatCtx, input: Input) {
     // the line and the choice of the chat are one step: asked again after a stop, there is no second line
     together(ctx, () => {
       if (once.made()) return;
-      if (asksFresh(input.body)) startFresh(ctx, chosen.threadId, person, chosen.name);
+      newTalkFromHome(ctx, chosen.threadId, person, chosen.name, input.body, input.answering);
       once.keep(chosen);
     });
   }

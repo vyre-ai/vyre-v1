@@ -52,7 +52,7 @@ export function createCards(root: HTMLElement, ctx: () => SurfaceCtx, awayChange
   };
   /** The request in view where several wait together. */
   let openAsk = "";
-  const gate = readGate(root, () => ctx().now());
+  const gate = readGate(root, () => ctx().now(), (ms, fn) => ctx().later(ms, fn));
   const unedit = bindEditor(root, state);
   const faces = (el: HTMLElement, d: Exclude<Draw, Own>): void => {
     if (d.kind === "face") drawFace(el, d.id, d.size, { ...(d.name ? { name: d.name } : {}), ...(d.state ? { state: d.state } : {}) });

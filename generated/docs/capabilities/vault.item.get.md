@@ -62,7 +62,7 @@ type Out = {
   uses?: Array<{
       id: string;
       name: string;
-      kind: "site" | "automation";
+      kind: "site" | "automation" | "project";
     }>;
   fields: Array<{
       key: string;

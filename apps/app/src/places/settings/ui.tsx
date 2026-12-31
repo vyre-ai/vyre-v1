@@ -62,6 +62,7 @@ export const PATHS: Readonly<Record<string, readonly string[]>> = {
   ],
   keyboard: ["M2.5 4.5h11v7h-11z", "M5 7h.01M8 7h.01M11 7h.01M5.500 9.500h5"],
   laptop: ["M3.500 4.500h9v6h-9z", "M2 12.500h12"],
+  terminal: ["M2.500 3.500h11v9h-11z", "M5 6.500l2 1.500-2 1.500M8.500 10h2.500"],
   grid: ["M3 3h4.500v4.500H3zM8.500 3H13v4.500H8.500zM3 8.500h4.500V13H3zM8.500 8.500H13V13H8.500z"],
   search: ["M7 11.5a4.5 4.5 0 100-9 4.5 4.5 0 000 9z", "M10.4 10.4L13.500 13.500"],
   chevD: ["M3.500 6L8 10.500 12.500 6"],

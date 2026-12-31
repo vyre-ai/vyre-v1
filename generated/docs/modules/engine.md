@@ -4,10 +4,11 @@ Lane L2. Kind module. Version 0.1.0.
 
 Requires: nothing.
 
-## Capabilities (118)
+## Capabilities (119)
 
 - [engine.account.resolve](../capabilities/engine.account.resolve.md): Resolve the account that pays for a turn: a pin (the chat's account, the agent's key, the step's key), the person's own, the Space AI accounts whose uses cover the turn (cheapest that fits, not capped), the backups, else an Unblock
 - [engine.accounts.list](../capabilities/engine.accounts.list.md): Accounts the caller can run on: API keys by handle and subscription sign-ins (Mine), with status. With a place (chat, automation, agent, space) each says if it can run there and why not
+- [engine.chats.size](../capabilities/engine.chats.size.md): What the AI programs' copies of resting chats take on the server now, and how much making them small has freed
 - [engine.checkpoint.get](../capabilities/engine.checkpoint.get.md): The ceiling on one turn that applies to a chat: its project's rule, else the Space's, else the default of 200 steps or 2,000,000 tokens. At it the turn stops and asks the person whether to go on
 - [engine.checkpoint.set](../capabilities/engine.checkpoint.set.md): A person sets how long one turn may run before it stops to ask, for the Space or one project, or removes the ceiling. Never an agent's: its call is held for a person
 - [engine.compact](../capabilities/engine.compact.md): Compact a chat: free the context of the agent's engine, keeping what the person names, and say so in one line with the context left. With always, the words are kept for every compaction of this chat

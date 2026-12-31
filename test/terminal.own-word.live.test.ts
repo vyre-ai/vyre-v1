@@ -77,7 +77,7 @@ test("a routine the person set up runs on their computer while they are away; ch
     assert.ok(file, "the routine is on disk");
     const second = await runs(2);
     assert.match(second, /TOOL RESULT failed/, second);
-    assert.match(second, /only when they asked for it themselves/, second);
+    assert.match(second, /did not begin with something they wrote/, second);
     const open = (await ok(d, token, "terminal.list", { section: "personal" })).terminals as Array<{
       terminalId: string;
     }>;

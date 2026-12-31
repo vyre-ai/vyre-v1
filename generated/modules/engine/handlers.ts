@@ -7,6 +7,7 @@ export type Handler<C extends keyof CapMap, X extends HandlerCtx = HandlerCtx> =
 export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "engine.account.resolve": Handler<"engine.account.resolve", X>;
   "engine.accounts.list": Handler<"engine.accounts.list", X>;
+  "engine.chats.size": Handler<"engine.chats.size", X>;
   "engine.checkpoint.get": Handler<"engine.checkpoint.get", X>;
   "engine.checkpoint.set": Handler<"engine.checkpoint.set", X>;
   "engine.compact": Handler<"engine.compact", X>;

@@ -60,9 +60,11 @@ import { limitsOf } from "./spend-scopes.ts";
 import { timeConvert } from "./time-convert.ts";
 import { workView } from "./work-view.ts";
 import { hello } from "./hello.ts";
+import { chatsSize } from "./chat-size.ts";
 
 export const handlers = {
   "engine.hello": hello,
+  "engine.chats.size": chatsSize,
   "engine.accounts.list": accountsList,
   "engine.complete": complete,
   "engine.step_turn": stepTurn as never,

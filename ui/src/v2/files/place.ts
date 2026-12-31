@@ -147,6 +147,19 @@ export async function loadFind(data: SurfaceData, text: string): Promise<Node[]>
   ];
 }
 
+/** The next page put after what is shown. What the folder said of itself on the first page stays. */
+export function addPage(shown: Inside, more: Inside): Inside {
+  const { next: _, ...first } = shown;
+  return { ...first, nodes: [...shown.nodes, ...more.nodes], ...(more.next ? { next: more.next } : {}) };
+}
+
+/** A folder read again, at least as far as `had` things, so that nothing More brought in drops off the screen. */
+export async function readAgain(data: SurfaceData, id: string, had: number): Promise<Inside> {
+  let at = await loadInside(data, id);
+  while (at.next && at.nodes.length < had) at = addPage(at, await loadInside(data, id, at.next));
+  return at;
+}
+
 /** Open a folder, a drive or Company. Company is the lists first, then what is in shared knowledge. */
 export async function loadInside(data: SurfaceData, id: string, cursor?: string): Promise<Inside> {
   if (isDatabase(id)) {

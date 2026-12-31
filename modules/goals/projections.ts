@@ -156,7 +156,7 @@ export interface GoalsCtx {
   emit(name: string, subject: string, payload: unknown, opts?: { idempotencyKey?: string }): { id: string } | unknown;
   /** each of these people may do this, on their own grants */
   mayAll?(people: string[], action: { perm: string | null; level: "view" | "use" | "manage" }, resource: { type: string; id: string }): boolean;
-  call?(cap: string, input: unknown, opts?: { idempotencyKey?: string }): Promise<unknown>;
+  call?(cap: string, input: unknown, opts?: { idempotencyKey?: string; madeFrom?: readonly string[] }): Promise<unknown>;
   authorize?(
     action: { perm: string | null; level: string },
     resource: { type: string; id: string | null },
@@ -735,7 +735,7 @@ export function emit(ctx: GoalsCtx, g: Goal, name: string, payload: Record<strin
     key ? { idempotencyKey: key } : undefined,
   );
 }
-export function setStatus(ctx: GoalsCtx, g: Goal, to: Status, reason?: string): boolean {
+export function setStatus(ctx: GoalsCtx, g: Goal, to: Status, reason?: string, quiet?: boolean): boolean {
   const from = g.status;
   const changed = from !== to || (reason !== undefined && reason !== g.statusReason);
   g.status = to;
@@ -748,7 +748,7 @@ export function setStatus(ctx: GoalsCtx, g: Goal, to: Status, reason?: string): 
   else if (from !== to) delete g.statusReason;
   if (from !== to) {
     const why = reason?.replace(/\.$/, "");
-    emit(ctx, g, "goal.status_changed", clean({ from, to, reason }));
+    emit(ctx, g, "goal.status_changed", clean({ from, to, reason, quiet }));
     note(ctx, g.id, "status", `Moved from ${label(from)} to ${label(to)}${why && why !== label(to) ? `: ${why}` : ""}.`);
   }
   return changed;

@@ -15,6 +15,7 @@ function world(o: Parameters<typeof harness>[0] = {}) {
   h.callee("settings.public_of", () => ({ timezone: "Asia/Bangkok" }));
   h.callee("access.principals.get", () => ({ principal: { owner: alice.id, name: "Dex" } }));
   h.callee("tasks.held_revise", () => ({ ok: true }));
+  h.callee("tasks.get", () => ({ task: {} }));
   let nth = 0;
   const ask = (summary: string, over: Record<string, unknown> = {}, input: Record<string, unknown> = {}): Promise<Parked> => {
     nth += 1;

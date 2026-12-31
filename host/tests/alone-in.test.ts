@@ -53,3 +53,9 @@ test("a chat remembers the closed project it was taken out of, and so does its c
   }
 });
 test("it is nobody else's own", () => assert.equal(alone("usr_mia", "own"), false));
+test("a chat came from its source, through as many copies as there are, and from no other", () => {
+  chat("copy-of-copy", null, [["usr_ann", null]]);
+  db.exec("INSERT INTO chat_fork VALUES ('copy-of-copy', 'copy', 0, 1)");
+  for (const from of ["copy-of-copy", "copy", "own"]) assert.equal(alone("usr_ann", "copy-of-copy", from), true, from);
+  for (const [id, from] of [["copy-of-copy", "own-side"], ["own", "copy"], ["copy-shared", "taken-out"]] as const) assert.equal(alone("usr_ann", id, from), false, `${id} from ${from}`);
+});

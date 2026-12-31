@@ -180,6 +180,17 @@ test("register: replaces the token of a device, a device belongs to whoever sign
   });
 });
 
+test("register: a phone key of the wrong shape is refused and nothing is stored", async () => {
+  const h = harness();
+  const bad = ["short", "a".repeat(44), `${"a".repeat(42)}=`, `${"a".repeat(42)}+`];
+  for (const key of bad)
+    await assert.rejects(
+      h.call("notifications.push.register", { device: "dev_1", platform: "ios", token: "tok", key }, { ...me, device: "dev_1" }),
+      /key/,
+    );
+  assert.equal(h.sqlite.prepare("SELECT device FROM notifications_push").all().length, 0);
+});
+
 test("without a seal the token is still stored and delivered", async () => {
   const h = harness({ noSeal: true, computerIdleMs: 10 * MIN });
   await register(h, "dev_1", "ios", "plain-token");

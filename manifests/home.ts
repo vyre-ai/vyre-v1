@@ -15,6 +15,7 @@ const digestItem = t.obj({
   subject: t.opt(resourceRef),
   at: t.opt(t.ts()),
   undo: t.opt(t.obj({ cap: t.str({ examples: ["runs.undo"] }), input: t.json() })),
+  stuck: t.opt(t.bool()),
 });
 const digestId = t.id("dgs");
 const digestRow = t.obj({

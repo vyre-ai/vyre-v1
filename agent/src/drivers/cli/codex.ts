@@ -17,7 +17,7 @@ import { calledTool } from "../../../../lib/tool-said.ts";
 import { testLines } from "./test-lines.ts";
 import { num, obj, parseLine, str } from "./json.ts";
 import { canonical, shortHash } from "../../tools/fill.ts";
-import { codexEffort, codexLean, codexSandbox } from "./codex-args.ts";
+import { codexDirectTools, codexEffort, codexLean, codexSandbox } from "./codex-args.ts";
 import { codexHooks, NO_INPUT } from "./hooks-config.ts";
 import type { Json } from "./json.ts";
 import { classifyCli, plainCli } from "./errors.ts";
@@ -382,6 +382,7 @@ export const codex: CliAdapter = {
           ...(m.envVars.length ? ["-c", `mcp_servers.plugin_${n}.env_vars=[${m.envVars.map(toml).join(", ")}]`] : []),
         ];
       }),
+      ...codexDirectTools([...(o.noTools === true ? [] : ["vyre"]), ...Object.entries(o.plugins?.mcpServers ?? {}).flatMap(([n, m]) => (codexServer(m) ? [`plugin_${n}`] : []))]),
       ...(o.model !== null ? ["-m", o.model] : []),
       ...(o.resume !== null ? ["resume", o.resume] : []),
       // The prompt comes on stdin.

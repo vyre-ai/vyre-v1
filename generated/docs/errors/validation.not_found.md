@@ -20,6 +20,7 @@ HTTP 404. Retryable: no.
 - agents.delete
 - agents.delete_for_good
 - agents.delete_preview
+- agents.draft_from_chat
 - agents.get
 - agents.instruction.append
 - agents.instruction.list
@@ -30,4 +31,3 @@ HTTP 404. Retryable: no.
 - agents.pause
 - agents.restore
 - agents.restore_version
-- agents.resume

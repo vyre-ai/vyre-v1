@@ -1,6 +1,7 @@
 // A service to connect as the Vault has it, and the calls that answer it. Where the key goes and which version of the service it is for go back as the card showed them, so the Vault can refuse when they changed.
 import type { CapMap } from "../../../../generated/types.ts";
 import type { LiveMap, LiveMaps } from "../provider/types.ts";
+import { askTask } from "./ask-task.ts";
 import type { ConnectNeed, ConnectTold } from "./queries.ts";
 
 type Card = CapMap["vault.connect_card.get"]["out"]["card"];
@@ -41,7 +42,9 @@ export const needConnect: LiveMap = {
   out: async (raw, i, _also, call): Promise<ConnectNeed> => {
     // without the reason the card still says what it is and where the key goes
     const got = call ? ((await call("vault.requests.get", requestId(i)).catch(() => null)) as CapMap["vault.requests.get"]["out"] | null) : null;
-    return needOf((raw as CapMap["vault.connect_card.get"]["out"]).card, got?.request ?? null);
+    const need = needOf((raw as CapMap["vault.connect_card.get"]["out"]).card, got?.request ?? null);
+    const over = need.state === "connected" || need.state === "later" || need.state === "gone";
+    return call && !over ? { ...need, ...(await askTask(call, requestId(i).requestId)) } : need;
   },
 };
 

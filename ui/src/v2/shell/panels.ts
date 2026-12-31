@@ -5,8 +5,9 @@ import { archiveButton } from "./chat-archive.ts";
 import { missedHtml } from "./missed.ts";
 import type { MissedState } from "./missed.ts";
 import { stoppedSaid } from "./stopped.ts";
+import { groupsOf, late as isLate, notDone, short } from "./tray-list.ts";
 import type { Agent, Ask, CatchUp, Hit, Person, Project, SpaceRef } from "./types.ts";
-import { ago } from "../forum/render.ts";
+import { ago } from "../ago.ts";
 import { knownName } from "../faces/shapes.ts";
 import { LOOK_SIGNS } from "../look.ts";
 import type { LookSign } from "../look.ts";
@@ -51,7 +52,8 @@ export const wasDue = (due: number, now: number, zone: string = deviceZone()): s
   const day = dayWord(due, now, zone);
   return `Was due ${/^(Today|Yesterday)$/.test(day) ? day.toLowerCase() : day} ${clockIn(due, zone)}`;
 };
-const waitedFor = (since: number, now: number): string => (now - since < 7 * 86_400_000 ? ago(since, now) : `${Math.floor((now - since) / 86_400_000)} d`);
+const SHOWN = 3;
+const waitedFor = (since: number, now: number): string => (now - since < 7 * 86_400_000 ? ago(since, now, { short: true }) : `${Math.floor((now - since) / 86_400_000)} d`);
 
 export interface TrayOpts {
   asks: Ask[];
@@ -70,7 +72,21 @@ export interface TrayOpts {
   typed?: Record<string, string> | undefined;
   /** The answer being given to a goal that missed its date. */
   missed?: MissedState;
+  /** What this person set aside, and whether that line is open. */
+  aside?: Ask[] | undefined;
+  asideOpen?: boolean | undefined;
 }
+
+/** The asks set aside, folded under one quiet line. */
+function asideHtml(asks: Ask[], open: boolean): string {
+  if (!asks.length) return "";
+  const row = (a: Ask): string => {
+    const name = a.chat ? `<button class="x7-see" data-act="see-chat" data-id="${esc(a.chat)}" title="Open the chat">${esc(a.text)}</button>` : esc(a.text);
+    return `<div class="x7-catch-r"><span>${name}</span><button class="x7-catch-u" data-act="ask-back" data-ask="${esc(a.id)}">Bring back</button></div>`;
+  };
+  return `<button class="x7-asidef" data-act="aside-fold" aria-expanded="${open}">Set aside, ${asks.length}${CHEV}</button>${open ? asks.map(row).join("") : ""}`;
+}
+
 /** The need-you panel: one card per question, in one form: a face, the question, the project it belongs to, what waiting costs, then Approve and the project. */
 export function trayHtml(o: TrayOpts): string {
   const agentOf = (a: Ask): Agent | undefined => {
@@ -78,8 +94,7 @@ export function trayHtml(o: TrayOpts): string {
     const name = knownName(a.by) ?? o.projects.flatMap((p) => p.team).find((x) => x.id === a.by && x.name !== x.id)?.name;
     return name ? { id: a.by, name } : undefined;
   };
-  const cards = o.asks
-    .map((a, i) => {
+  const card = (a: Ask, pos: string): string => {
       const p = o.projects.find((x) => x.id === a.project);
       const ag = agentOf(a);
       const face = ag ? faceHtml({ ...ag, state: "needs" }, 32) : "";
@@ -94,9 +109,13 @@ export function trayHtml(o: TrayOpts): string {
       const stopped = a.stoppedAt !== undefined && o.now !== undefined ? stoppedSaid(a.stoppedAt, o.now, deviceZone()) : "";
       /* a plan's steps stand on their own lines, so who waits is said below them, with no word in front that would read as one more step */
       const steps = a.steps && extra ? `<p class="x7-steps${face ? " f" : ""}">${esc(extra)}</p>` : "";
-      const under = steps ? "" : extra;
-      const long = late ? late : stopped ? stopped : ag && waited ? `${steps ? "" : "Blocking "}${esc(ag.name)}, ${esc(waited)}` : waited ? `Waiting ${esc(waited)}` : "";
+      /* work nobody did says only that; a warning or a piece of work says one line, and its whole text is where it opens. What is said yes to is shown whole. */
+      const undone = notDone(a) && isLate(a, o.now);
+      const brief = a.kind === "work" || a.kind === "unblock" || !!a.opens;
+      const under = steps || undone ? "" : brief ? short(extra) : extra;
+      const long = late ? (undone ? `${late}, not done` : late) : stopped ? stopped : ag && waited ? `${steps ? "" : "Blocking "}${esc(ag.name)}, ${esc(waited)}` : waited ? `Waiting ${esc(waited)}` : "";
       const wait = [a.urgent ? "Urgent" : "", long].filter(Boolean).join(" &middot; ");
+      const said = brief ? short(a.text, 140) : a.text;
       const g = a.goes;
       const goes = g ? `<details class="x7-goes" data-act="peek"><summary>${esc(g.line)}</summary><div>${g.to ? `<p class="dim">To ${esc(g.to)}</p>` : ""}${g.subject ? `<p><b>${esc(g.subject)}</b></p>` : ""}<p class="x7-goes-b">${esc(g.body)}</p></div></details>` : "";
       /* the choices are picked, then approved: nothing is picked for the person, since nothing says which the agent would take */
@@ -108,22 +127,44 @@ export function trayHtml(o: TrayOpts): string {
       const box = a.words ? `<input class="x7-own" type="text" data-ask="${esc(a.id)}" data-stop="1" value="${esc(written)}" placeholder="${hint}" aria-label="${hint}" autocomplete="off">` : "";
       const picks = list + box;
       const yes = answers ? `data-pick="${esc(picked.join(" "))}"${picked.length || written.trim() ? "" : " disabled"}` : "";
-      const main = `<button class="btn wkp big2" data-act="approve" data-ask="${esc(a.id)}" ${yes}>${esc(answers ? "Answer" : a.action)}</button>`;
-      return `<div class="dcard n" data-id="${esc(a.id)}"${p ? ` data-act="open-card" data-open="${esc(p.id)}"` : ""}><div class="dc-h">${face}<div class="dc-t"><b>${a.see ? `<button class="x7-see" data-act="see-chat" data-id="${esc(a.see)}" title="Open the chat">${esc(a.text)}</button>` : esc(a.text)}</b>${showWhere && p ? `<button class="dc-j" data-act="open-project" data-id="${esc(p.id)}">${where}${CHEV}</button>` : ""}</div>${o.asks.length > 1 ? `<span class="dn-pos">${i + 1} of ${o.asks.length}</span>` : ""}</div>${steps}${under || wait ? `<span class="cost n${face ? " f" : ""}"><i></i>${[under ? esc(under) : "", wait].filter(Boolean).join(" ")}</span>` : ""}${goes}${picks}${a.missed ? missedHtml("tray", a.missed, o.missed, o.now ?? 0) : `<div class="nacts">${main}${a.link || a.start || (a.yes && !a.no) || (a.kind === "work" && a.readIn) ? "" : `<button class="btn q line big2" data-act="reject" data-ask="${esc(a.id)}">${esc(a.no?.label ?? "Not now")}</button>`}</div>`}</div>`;
-    })
-    .join("");
-  const row = (t: { id: string; text: string; project?: string | undefined }, undo: boolean): string => {
+      const press = (act: string, cls: string, label: string, more = ""): string => `<button class="btn ${cls} big2" data-act="${act}" data-ask="${esc(a.id)}" ${more}>${esc(label)}</button>`;
+      const main = press("approve", "wkp", answers ? "Answer" : a.action, yes);
+      const no = a.link || a.start || (a.yes && !a.no) || (a.kind === "work" && a.readIn) ? "" : press("reject", "q line", a.no?.label ?? "No");
+      /* "Done" would claim what nobody did: the person's own is put off or dropped, an agent's is looked at or dropped. Only the person a task waits on may put it off. */
+      const buttons = !undone ? main + no : `${a.yes ? press("snooze", "wkp", "Snooze a day") : main}${press("drop", "q line", "Drop")}`;
+      const opens = p && !undone ? ` data-act="open-card" data-open="${esc(p.id)}"` : a.kind && !a.start && !a.link ? ` data-act="open-task" data-id="${esc(a.id)}"` : "";
+      return `<div class="dcard n" data-id="${esc(a.id)}"${opens}><div class="dc-h">${face}<div class="dc-t"><b>${a.see ? `<button class="x7-see" data-act="see-chat" data-id="${esc(a.see)}" title="Open the chat">${esc(said)}</button>` : esc(said)}</b>${showWhere && p ? `<button class="dc-j" data-act="open-project" data-id="${esc(p.id)}">${where}${CHEV}</button>` : ""}</div>${pos}${a.kind && !a.start && !a.missed && !a.shared && !undone ? `<button class="ib" data-act="ask-aside" data-ask="${esc(a.id)}" aria-label="Set aside" title="Set aside">${ic("close")}</button>` : ""}</div>${steps}${under || wait ? `<span class="cost n${face ? " f" : ""}"><i></i>${[under ? esc(under) : "", wait].filter(Boolean).join(" ")}</span>` : ""}${goes}${picks}${a.missed ? missedHtml("tray", a.missed, o.missed, o.now ?? 0) : `<div class="nacts">${buttons}</div>`}</div>`;
+  };
+  const fold = (key: string, line: string, inside: string): string => `<details class="x7-fold" data-fold="${esc(key)}"><summary>${esc(line)}</summary><div class="nlist">${inside}</div></details>`;
+  /* one cause, one card: the first stands, the others are one press under it */
+  const group = (g: Ask[], pos: string): string => {
+    const [first, ...rest] = g as [Ask, ...Ask[]];
+    const who = agentOf(first)?.name;
+    return card(first, pos) + (rest.length ? fold(`c:${first.cause}`, `${rest.length} more ${who ? `from ${who}` : "like this"}`, rest.map((a) => card(a, "")).join("")) : "");
+  };
+  const { fresh, aside } = groupsOf(o.asks, o.now);
+  const sat = aside.reduce((n, g) => n + g.length, 0);
+  const cards = fresh.map((g, i) => group(g, fresh.length > 1 ? `<span class="dn-pos">${i + 1} of ${fresh.length}</span>` : "")).join("") + (sat ? fold("aside", `${sat} waiting for days`, aside.map((g) => group(g, "")).join("")) : "");
+  const row = (t: CatchUp["did"][number], undo: boolean): string => {
     const p = o.projects.find((x) => x.id === t.project);
     const gone = undo && !!o.undone?.has(t.id);
-    return `<div class="x7-catch-r"><span>${esc(t.text)}${p ? `<span class="dim"> ${esc(p.short)}</span>` : ""}</span>${undo ? `<button class="x7-catch-u" data-act="undo" data-id="${esc(t.id)}"${gone ? " disabled>Undone" : ">Undo"}</button>` : ""}</div>`;
+    const words = `${esc(short(t.text))}${p ? `<span class="dim"> ${esc(p.short)}</span>` : ""}`;
+    const line = t.open ? `<button class="x7-catch-o" data-act="open-line" data-k="${esc(t.open.kind)}" data-id="${esc(t.open.id ?? "")}">${words}</button>` : `<span>${words}</span>`;
+    return `<div class="x7-catch-r">${line}${undo ? `<button class="x7-catch-u" data-act="undo" data-id="${esc(t.id)}"${gone ? " disabled>Undone" : ">Undo"}</button>` : ""}</div>`;
   };
   const c = o.catchup;
-  const more = c
-    ? (c.did.length ? `<h5 class="x7-catch-h">Done without asking</h5>${c.did.map((t) => row(t, true)).join("")}` : "") +
-      (c.changed.length ? `<h5 class="x7-catch-h">What changed</h5>${c.changed.map((t) => row(t, false)).join("")}` : "")
-    : "";
-  const body = o.asks.length || more ? `${o.asks.length ? `<div class="nlist">${cards}</div>` : ""}${more}` : '<p class="x7-scre">Nothing is waiting for you.</p>';
-  return `<div class="sg-trayscrim" data-act="tray"></div><aside class="sg-tray vg" role="dialog" aria-label="${esc(trayHead(o.asks.length, !!o.catchup))}"><div class="sg-trh"><b>${esc(trayHead(o.asks.length, !!o.catchup))}</b><span class="sp"></span><button class="ib" data-act="tray" aria-label="Close" title="Close">${ic("close")}</button></div><div class="sg-trb"><div class="wkhost vwk${o.dark ? " dark" : ""}" data-theme="${o.dark ? "dark" : "light"}">${body}</div></div></aside>`;
+  /* one short note: what is stuck, then what finished; three lines each, the rest one press away */
+  const part = (key: string, head: string, lines: CatchUp["did"], undo: boolean): string => {
+    if (!lines.length) return "";
+    const rows = (l: CatchUp["did"]): string => l.map((t) => row(t, undo)).join("");
+    /* a fold for one line would take the place the line needs */
+    const cut = lines.length > SHOWN + 1 ? SHOWN : lines.length;
+    return `<h5 class="x7-catch-h">${head}</h5>${rows(lines.slice(0, cut))}${cut < lines.length ? fold(`u:${key}`, `${lines.length - cut} more`, rows(lines.slice(cut))) : ""}`;
+  };
+  const more = c ? part("stuck", "Stuck", c.stuck ?? [], false) + part("did", "Done without asking", c.did, true) + part("changed", "What changed", c.changed, false) : "";
+  const waiting = o.asks.length || more ? `${o.asks.length ? `<div class="nlist">${cards}</div>` : ""}${more}` : '<p class="x7-scre">Nothing is waiting for you.</p>';
+  const body = waiting + asideHtml(o.aside ?? [], !!o.asideOpen);
+  return `<div class="sg-trayscrim" data-act="tray"></div><aside class="sg-tray vg" role="dialog" data-closes aria-modal="true" aria-label="${esc(trayHead(o.asks.length, !!o.catchup))}"><div class="sg-trh"><b>${esc(trayHead(o.asks.length, !!o.catchup))}</b><span class="sp"></span><button class="ib" data-act="tray" data-shut aria-label="Close" title="Close">${ic("close")}</button></div><div class="sg-trb"><div class="wkhost vwk${o.dark ? " dark" : ""}" data-theme="${o.dark ? "dark" : "light"}">${body}</div></div></aside>`;
 }
 
 export interface PaletteOpts { only?: boolean | undefined; failed?: boolean | undefined; oldFailed?: boolean | undefined;
@@ -151,7 +192,7 @@ export function paletteHtml(o: PaletteOpts): string {
   const none = !o.only || found || (onlyPut && !o.failed) ? "" : `<p class="pal-none dim">${o.failed ? "Your chats could not be read. Close this and try again." : o.q.trim() ? "No chat is called that." : "No chats yet."}</p>`;
   const lost = o.only && o.oldFailed ? `<p class="pal-none dim">Imported chats could not be read.</p>` : "";
   const ask = o.q.trim() && !o.only ? `<button class="pal-r ask" data-act="pal-ask">${ic("up")}<b>Ask: ${esc(o.q)}</b></button>` : "";
-  return `<div class="scrim" data-act="pal-close" data-testid="pal-veil"></div><div class="pal" role="dialog" aria-label="${o.only ? "Chats" : "Search"}"><label class="pal-f">${ic("search")}<input class="x7-palq" placeholder="${o.only ? "Search chats" : "Ask anyone, or go anywhere"}" value="${esc(o.q)}" autocomplete="off" aria-label="${o.only ? "Search chats" : "Search"}"></label><div class="pal-l" role="listbox">${o.reading ? `<p class="pal-none dim" role="status">${esc(stillReading(o.reading))}</p>` : ""}${none}${rows}${lost}${ask}</div></div>`;
+  return `<div class="scrim" data-act="pal-close" data-testid="pal-veil"></div><div class="pal" role="dialog" data-closes='[data-act="pal-close"]' aria-modal="true" aria-label="${o.only ? "Chats" : "Search"}"><label class="pal-f">${ic("search")}<input class="x7-palq" placeholder="${o.only ? "Search chats" : "Ask anyone, or go anywhere"}" value="${esc(o.q)}" autocomplete="off" aria-label="${o.only ? "Search chats" : "Search"}"></label><div class="pal-l" role="listbox">${o.reading ? `<p class="pal-none dim" role="status">${esc(stillReading(o.reading))}</p>` : ""}${none}${rows}${lost}${ask}</div></div>`;
 }
 
 /** The last places looked at, under the back or forward arrow. */

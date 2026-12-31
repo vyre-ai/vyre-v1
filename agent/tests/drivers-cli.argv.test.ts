@@ -84,6 +84,7 @@ test("codex: exec --json, its own sandbox read-only unless a work folder was gra
     'mcp_servers.vyre.url="http://127.0.0.1:4100/mcp"',
     `mcp_servers.vyre.bearer_token_env_var="${TOKEN_ENV}"`,
     'mcp_servers.vyre.default_tools_approval_mode="approve"',
+    'features.code_mode.direct_only_tool_namespaces=["mcp__vyre"]',
   ]);
   assert.equal(argv.includes("resume"), false);
   const folder = CLI_ADAPTERS.codex
@@ -125,6 +126,15 @@ test("grok: headless streaming-json, resume by id, and the person's other MCP co
   assert.equal(after(argv, "-m"), "grok-4");
   assert.deepEqual(CLI_ADAPTERS.grok.env(), { GROK_CLAUDE_MCPS_ENABLED: "0", GROK_CURSOR_MCPS_ENABLED: "0" });
   assert.ok(argv.includes("--no-auto-update"));
+});
+
+// Promise: finding tools is one search, Vyre's. A CLI that hides MCP tools behind a search of its own keeps tool_search and the rest out of the model's sight.
+test("no CLI hides Vyre's or a plugin's tools behind a search of its own", () => {
+  assert.equal(CLI_ADAPTERS.claude_code.env().ENABLE_TOOL_SEARCH, "false");
+  const plugins = { mcpServers: { "my-crm": { command: "node", args: ["s.js"], env: {} } }, dirs: [] };
+  const direct = (o: object) => CLI_ADAPTERS.codex.command({ ...BASE, ...o }).filter((a) => a.startsWith("features.code_mode."));
+  assert.deepEqual(direct({ plugins }), ['features.code_mode.direct_only_tool_namespaces=["mcp__vyre","mcp__plugin_my_crm"]']);
+  assert.deepEqual(direct({ noTools: true }), []);
 });
 
 test("no command line of any CLI can carry a token: the options have no field for one", () => {

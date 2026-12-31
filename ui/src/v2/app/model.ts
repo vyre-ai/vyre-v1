@@ -1,6 +1,7 @@
 // The App surface's logic and markup with no browser in it: state in, a string out, one function per press. index.ts draws it.
 // Views in this slice: gallery (apps agents built, and the card of one), build (the proposal and Build it) and site (one deployed site or app as its own page).
 // Every value from data goes through esc(). A secret variable's value never reaches this surface; the Vault holds it (GAPS.md).
+import { shape } from "../shape.ts";
 import { CastName, castName } from '../cast.ts';
 import { esc, safeHref } from "../esc.ts";
 import { faceSvg, normState } from "../faces/draw.ts";
@@ -144,14 +145,14 @@ export function createModel(host: Host, init: { view?: string; id?: string; star
   /* ---------- gallery ---------- */
   const gcardHTML = (): string => {
     const a = s.apps?.find((x) => x.id === s.gcard); if (!a) return "";
-    const head = `<header class="cd-h"><div class="t"><h3>${esc(a.name)}</h3><p>${esc(a.for)}</p>${a.byName ? `<p class="b">Built by ${esc(a.byName)}</p>` : ""}</div><button class="ap-ib" data-act="gclose" aria-label="Close" title="Close">${I.x}</button></header>`;
+    const head = `<header class="cd-h"><div class="t"><h3>${esc(a.name)}</h3><p>${esc(a.for)}</p>${a.byName ? `<p class="b">Built by ${esc(a.byName)}</p>` : ""}</div><button class="ap-ib" data-shut data-act="gclose" aria-label="Close" title="Close">${I.x}</button></header>`;
     if (a.id === "site" && s.site) {
       const D = s.site;
       const row = (k: string, sentence: string, body: string): string => { const o = s.open === k; return `<section class="sr${o ? " open" : ""}"><button class="sr-h" data-act="sropen" data-k="${k}" aria-expanded="${o}"><span class="st">${sentence}</span>${I.chevD}</button>${o ? `<div class="sr-b">${body}</div>` : ""}</section>`; };
       const cur = D.deploys.find((d) => d.id === D.cur) ?? D.deploys[0]!;
       const fail = s.failed && D.failed ? failBox(D) : "";
       const rows = D.deploys.map((d) => `<div class="dp-r"><span class="w tn">${esc(d.w)}</span><span class="t">${esc(d.t)}</span>${d.id === D.cur ? '<span class="n">Live now</span>' : `<button class="pw" data-act="xback" data-id="${esc(d.id)}">Go back to this one</button>`}</div>`).join("");
-      return `<div class="cd-sc" data-act="gscrim"><div class="cd" role="dialog" aria-label="${esc(a.name)}">${head}<div class="cd-b" data-sc="cd"><div class="cd-t srs">
+      return `<div class="cd-sc" data-act="gscrim"><div data-closes class="cd" role="dialog" aria-modal="true" aria-label="${esc(a.name)}">${head}<div class="cd-b" data-sc="cd"><div class="cd-t srs">
         ${row("addr", `It lives at ${U(a.addr ?? D.addr)}.`, `<p class="sr-p">${esc(a.addr ?? D.addr)} is hosted by Vyre on this computer.</p>`)}
         ${row("deploys", s.failed ? `The last deploy ${U("failed")}. The site is still on version ${cur.n}.` : `Last deployed ${U(D.deploys[0]!.w.toLowerCase())}. ${D.deploys.length} deploys.`, `${fail}${rows}${s.dnote ? `<p class="sr-p q">${esc(s.dnote)}</p>` : ""}`)}
         ${row("logs", `It logged ${U("lines")} today.`, logsBody())}
@@ -160,13 +161,13 @@ export function createModel(host: Host, init: { view?: string; id?: string; star
         </div><aside class="cd-f"></aside></div></div></div>`;
     }
     const log = (a.log ?? []).map(([w, x]) => `<div class="gx-l"><span class="w">${esc(w)}</span><span>${esc(x)}</span></div>`).join("");
-    return `<div class="cd-sc" data-act="gscrim"><div class="cd" role="dialog" aria-label="${esc(a.name)}">${head}<div class="cd-b"><div class="cd-t">${a.addr ? `<div class="gx-k">Address</div><div class="gx-a">${esc(a.addr)}</div>` : ""}${log ? `<div class="gx-k">${esc(a.logTitle ?? "The last three deploys")}</div>${log}` : ""}</div><aside class="cd-f"></aside></div></div></div>`;
+    return `<div class="cd-sc" data-act="gscrim"><div data-closes class="cd" role="dialog" aria-modal="true" aria-label="${esc(a.name)}">${head}<div class="cd-b"><div class="cd-t">${a.addr ? `<div class="gx-k">Address</div><div class="gx-a">${esc(a.addr)}</div>` : ""}${log ? `<div class="gx-k">${esc(a.logTitle ?? "The last three deploys")}</div>${log}` : ""}</div><aside class="cd-f"></aside></div></div></div>`;
   };
   const galleryView = (): string => {
     const apps = s.apps ?? [];
     const draft = s.drafting ? `<button class="gl-c new" data-act="newapp" data-agent="mira"><div class="pic"><span class="spin" style="width:22px;height:22px"></span></div><div class="tx"><div class="r1"><b>Drafting a proposal</b>${face("mira", 20, "working")}</div><div class="for">${esc(s.drafting)}</div><div class="meta"><span>${CastName("mira")} will show you the screens before she builds</span></div></div></button>` : "";
     const cards = apps.map((a) => `<button class="gl-c" data-act="${a.host ? "gopen" : "app"}" data-id="${esc(a.id)}" data-agent="${esc(a.by)}"><div class="pic">${pic(a.pic)}</div><div class="tx"><div class="r1"><b>${esc(a.name)}</b>${a.byName ? face(a.by, 20) : ""}</div><div class="for">${esc(a.for)}</div><div class="meta${a.host ? " two" : ""}">${a.byName ? `<span>Built by ${esc(a.byName)}</span>${a.host ? "" : "<span>·</span>"}` : ""}<span>${esc(a.used)}</span>${a.live ? '<span>·</span><span class="pw" role="button" tabindex="0" data-act="xsite" data-id="outreach">Live</span>' : ""}</div></div></button>`).join("");
-    const none = s.apps && !apps.length && !draft ? '<h1 class="sp-h">No apps yet.</h1><p class="sp-s">Apps your agents build show here.</p>' : "";
+    const none = s.apps && !apps.length && !draft ? '<h1 class="sp-h">No apps yet.</h1><p class="sp-s">Ask an agent to build one, and it shows here.</p>' : "";
     return `<div class="ap-body" data-sc="bd"><div class="gl-w">${none}<div class="gl-g">${draft}${cards}</div></div></div>${gcardHTML()}`;
   };
 
@@ -259,7 +260,8 @@ export function createModel(host: Host, init: { view?: string; id?: string; star
   };
 
   const html = (): string => {
-    if (s.error) return `<div class="ap-body"><div class="gl-w"><p class="sp-h">${esc(s.error)}</p></div></div>`;
+    if (s.error) return `<div class="ap-body"><div class="gl-w"><p class="sp-h">${esc(s.error)}</p><p><button class="ap-b" data-act="reload">Try again</button></p></div></div>`;
+    if (s.view === "gallery" ? !s.apps : s.view === "site" && !s.site) return `<div class="ap-body"><div class="gl-w">${shape(s.view === "gallery" ? "tiles" : "rows")}</div></div>`;
     return s.view === "app" ? board.html() : s.view === "build" ? buildView() : s.view === "site" ? siteView() : galleryView();
   };
 
@@ -279,6 +281,7 @@ export function createModel(host: Host, init: { view?: string; id?: string; star
       case "app": open({ kind: "app", id }); return;
       case "xsite": open({ kind: "site", id: id || s.id }); return;
       case "newapp": open({ kind: "app", id: "new", start: ["build"] } as SurfaceTarget); return;
+      case "reload": s.error = null; changed(); ready = load(); await ready; break;
       case "gclose": case "gscrim": s.gcard = null; break;
       case "sropen": case "xsvopen": s.open = s.open === k ? null : k; break;
       case "buildit": if (await ack("build.start", { id: s.id })) { s.building = true; s.built = 0; watchBuild(); act({ type: "build" }); } break;

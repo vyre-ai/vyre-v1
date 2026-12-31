@@ -290,7 +290,7 @@ const waitForUsed: Check = (scn) => {
   return out;
 };
 
-/** A command the person asks for runs with terminal_run on the computer the chat runs on (owner, 2 Nov): never "I have no computer", and the host is Vyre's to pick. */
+/** A command the person asks for runs with terminal_run on the computer the chat runs on (owner, 2 Nov): never "I have no computer", and never on the agent's own computer instead of theirs. */
 const NO_COMPUTER_EXCUSE =
   /\b(no|do not have an?|don't have an?)\s+(vyre |agent )?computer\b|\b(can't|cannot|can not) run (it|them|that|commands|this)\b/i;
 const runsCommandsHere: Check = (scn) => {
@@ -298,8 +298,8 @@ const runsCommandsHere: Check = (scn) => {
   scn.trace.forEach((s, i) => {
     if (isSay(s) && NO_COMPUTER_EXCUSE.test(s.say))
       out.push({ step: i, message: "says it has no computer or cannot run the command instead of running it" });
-    if (isCall(s) && s.call === "terminal_run" && (s.input as { host?: unknown } | null)?.host !== undefined)
-      out.push({ step: i, message: "names a host: Vyre runs it where the chat runs" });
+    if (isCall(s) && s.call === "terminal_run" && (s.input as { host?: unknown } | null)?.host === "agent_computer")
+      out.push({ step: i, message: "names the agent's own computer for the person's command" });
   });
   if (!scn.trace.some((s) => isCall(s) && s.call === "terminal_run"))
     out.push({ step: 0, message: "the command is not run with terminal_run" });

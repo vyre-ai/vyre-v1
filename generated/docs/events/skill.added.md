@@ -18,6 +18,7 @@ A skill was added to the Space library or to one agent
 
 ```ts
 type Payload = {
+  skillId: string;
   name: string;
   tier: "space" | "agent";
   agentId?: string;

@@ -9,7 +9,7 @@ import type { EventEnvelope } from "../../../packages/contracts/src/envelope.ts"
 import type { CtxSeed } from "../invoke.ts";
 import { pointer } from "../routes/resource.ts";
 import { mintId } from "../../../lib/ids.ts";
-import { alwaysOutside, fromOutside, madeAt, outsideChats } from "../../../lib/text-from.ts";
+import { alwaysOutside, fromCommand, fromOutside, madeAt, outsideChats, worst } from "../../../lib/text-from.ts";
 import { holding, writtenBehind } from "../../../lib/page-files.ts";
 import { ARRIVALS, CHAT_COPIES, onlyLooksAtProgress, onlyLooksIfOpen, onlyUses, withoutGoalChat } from "../../../lib/outside.ts";
 import { GUEST_CAPS } from "../../../kernel/src/authorize/guest-caps.ts";
@@ -125,9 +125,11 @@ export function createTextSource(d: TextSourceDeps): TextSource {
     const ids = [...(COPIES_FILE.has(cap.name) ? idAt("/fileId", input) : madeFrom), ...stored(input)];
     // only an agent can pass on content it found in a file; looking for the files that hold it takes a walk through all of them, too slow for each file a person uploads
     if (byAgent) ids.push(...holding(d.db, ids));
-    return ids.length === 0 ? null : (fromOutside(d.db, ids).values().next().value ?? cameIn(ids));
+    if (ids.length === 0) return null;
+    const label = worst(fromOutside(d.db, ids).values());
+    return label !== null && !fromCommand(label) ? label : (cameIn(ids) ?? label);
   };
-  const outsideIn = (threads: readonly string[]): string | null => outsideChats(d.db, threads).values().next().value ?? null;
+  const outsideIn = (threads: readonly string[]): string | null => worst(outsideChats(d.db, threads).values());
 
   /** The guest as a person is not text, so an id alone says nothing. The name they typed is. */
   const showsGuestName = (input: unknown, output: unknown): boolean => {
@@ -158,12 +160,12 @@ export function createTextSource(d: TextSourceDeps): TextSource {
       const thread = arrival === undefined ? (seed.from ?? seed.thread ?? null) : null;
       const own = thread ? d.threads(thread) : [];
       const chat = arrival === undefined && seed.principal.kind === "agent" ? outsideIn(own) : null;
-      const made = arrival === undefined && chat === null ? copied(cap, input, seed.madeFrom ?? [], seed.principal.kind === "agent") : null;
+      const made = arrival === undefined && (chat === null || fromCommand(chat)) ? copied(cap, input, seed.madeFrom ?? [], seed.principal.kind === "agent") : null;
       // What a person or an automation makes was made from what the call was given: the rows merged, the file imported, the chat copied. An agent has its chat for that.
       // A chat, or a turn in it, says where to look and not what was said there. A turn that starts while a mail is saved would else pass the label on to what memory learns from it, and that to every turn after.
       const given =
         seed.principal.kind === "agent" ? [] : [...idsIn(input)].filter((i) => !WHO.test(i) && !PLACE.test(i) && (!/^(thr|trn)_/.test(i) || CHAT_COPIES.has(cap.name)));
-      const from = arrival !== undefined ? `outside:${arrival}` : (chat ?? made ?? (given.length ? (fromOutside(d.db, given).values().next().value ?? null) : null));
+      const from = arrival !== undefined ? `outside:${arrival}` : (worst([chat, made].filter((x) => x !== null)) ?? (given.length ? worst(fromOutside(d.db, given).values()) : null));
       if (from === null) return null;
       // known only from what the call was given: an old thing it names back was not made by it
       // The same for the host's own wrapper round a step: a step that only finds rows answers with rows nobody made.
@@ -207,12 +209,12 @@ export function createTextSource(d: TextSourceDeps): TextSource {
           for (const i of writtenBehind(d.db, [...all].filter((x) => x.startsWith("sit_")), at)) all.add(i);
           const chats = [...all].filter((i) => i.startsWith("thr_"));
           const others = chats.filter((i) => !own.includes(i));
-          if (others.length) await d.mark(others, `text:${cap.name}`);
+          if (others.length) await d.mark(others, `${fromCommand(from) ? "terminal." : ""}text:${cap.name}`);
           for (const i of all)
             if (!chats.includes(i))
               // two chats wrote it: neither may take it for its own
               d.db.run(
-                `INSERT INTO gate_text_source (id, source, thread_id, at) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET thread_id = CASE WHEN gate_text_source.thread_id IS excluded.thread_id THEN excluded.thread_id END`,
+                `INSERT INTO gate_text_source (id, source, thread_id, at) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET thread_id = CASE WHEN gate_text_source.thread_id IS excluded.thread_id THEN excluded.thread_id END, source = CASE WHEN gate_text_source.source LIKE 'terminal.%' THEN excluded.source ELSE gate_text_source.source END`,
                 i,
                 from,
                 thread,
@@ -234,9 +236,11 @@ export function createTextSource(d: TextSourceDeps): TextSource {
     async read(cap, input, output, seed, since = Number.POSITIVE_INFINITY) {
       // a read that keeps something, as reading a list in does: what it made new is made from what it was given
       const kept = [...idsIn(output)].filter((i) => !WHO.test(i) && (madeAt(i) ?? -1) >= since);
-      const source = kept.length ? fromOutside(d.db, [...idsIn(input)].filter((i) => !WHO.test(i) && !PLACE.test(i) && !i.startsWith("thr_"))).values().next().value : undefined;
+      const source = kept.length ? worst(fromOutside(d.db, [...idsIn(input)].filter((i) => !WHO.test(i) && !PLACE.test(i) && !i.startsWith("thr_"))).values()) : null;
       if (source) for (const i of kept) d.db.run(`INSERT OR IGNORE INTO gate_text_source (id, source, thread_id, at) VALUES (?, ?, ?, ?)`, i, source, null, d.now());
       const chat = seed.into ?? (seed.principal.kind === "agent" ? seed.thread : undefined);
+      // a module that asks which of its rows hold outside words, only to leave those words out, has shown this chat nothing
+      if (cap.name === "gate.text.outside" && (input as { toLeaveOut?: boolean }).toLeaveOut === true) return;
       if (!chat || (seed.keyTake && onlyUses(cap.name, input)) || onlyLooksIfOpen(cap.name, seed)) return;
       const own = d.threads(chat);
       if (showsGuestName(input, output)) return d.mark(own, `text:${cap.name}`);
@@ -245,7 +249,9 @@ export function createTextSource(d: TextSourceDeps): TextSource {
       if (ids.size === 0) return;
       // an answer that shows a stranger's mail or chat; not the answer to sending one
       const kinds = cap.effects === "read" && [...idsIn(output)].some(alwaysOutside);
-      if (kinds || fromOutside(d.db, [...ids], own).size > 0 || cameIn([...ids]) !== null) await d.mark(own, `text:${cap.name}`);
+      const labels = [...fromOutside(d.db, [...ids], own).values()];
+      const came = kinds || cameIn([...ids]) !== null;
+      if (came || labels.length > 0) await d.mark(own, `${!came && labels.every(fromCommand) ? "terminal." : ""}text:${cap.name}`);
     },
   };
 }

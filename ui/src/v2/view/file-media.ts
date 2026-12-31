@@ -172,7 +172,12 @@ export const paintPlay = (k: FileScope): void => {
   const bs = k.root.querySelectorAll(".bar");
   bs.forEach((b, i) => b.classList.toggle("pl", i / bs.length <= (k.s?.t ?? 0) / total(k)));
   const at = lineAtT(k);
-  k.root.querySelectorAll<HTMLElement>(".tl").forEach((l) => l.classList.toggle("act", Number(l.dataset["i"]) === at));
+  k.root.querySelectorAll<HTMLElement>(".tl").forEach((l) => {
+    const now = Number(l.dataset["i"]) === at;
+    l.classList.toggle("act", now);
+    if (now) l.setAttribute("aria-current", "true");
+    else l.removeAttribute("aria-current");
+  });
   const pl = k.root.querySelector('[data-a="play"]');
   if (pl) pl.textContent = k.s.playing ? "Pause" : "Play";
 };

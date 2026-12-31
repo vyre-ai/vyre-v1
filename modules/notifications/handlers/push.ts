@@ -11,6 +11,10 @@ export interface PushMessage {
   device: string;
   platform: Platform;
   token: string;
+  /** the key an iPhone made for this server; the host locks the words with it */
+  key?: string;
+  /** the notification this is about */
+  id?: string;
   /** the only text of a push: the kind's pushTitle with the Space name filled in */
   title: string;
   deepLink: string;
@@ -30,6 +34,7 @@ export interface NoticeEmail {
 export interface PushPort {
   /** "gone" means the platform said the token is dead; the module drops it. */
   send(msg: PushMessage): Promise<"ok" | "gone">;
+  service?: { url: string; server: string };
   /** Milliseconds since the person last used a computer (app open counts as 0); undefined when no computer session is open. */
   computerIdleMs?(person: string): Promise<number | undefined>;
   /** Whether the device still has a live session of this person. A throw means it cannot be told: nothing is pushed to it and its token is kept. */
@@ -72,7 +77,7 @@ function openToken(ctx: NotifCtx, stored: string): string | undefined {
 
 export async function pushRegister(
   ctx: NotifCtx,
-  input: { device: string; platform: string; token: string },
+  input: { device: string; platform: string; token: string; key?: string },
 ): Promise<{ registered: boolean }> {
   if (!PLATFORMS.has(input.platform))
     raise(ctx, "validation.bad_input", "That platform cannot receive pushes.", { errors: ["/platform: unknown"] });
@@ -81,6 +86,9 @@ export async function pushRegister(
     raise(ctx, "validation.bad_input", "The push token is empty or too long.", {
       errors: ["/token: 1 to 4096 characters"],
     });
+  // a key is 32 bytes; the token it travels with is stored beside it on one line each
+  if (input.key !== undefined && (!/^[A-Za-z0-9_-]{43}$/.test(input.key) || token.includes("\n")))
+    raise(ctx, "validation.bad_input", "That phone key is not one.", { errors: ["/key: 32 bytes, base64url"] });
   // or anyone could name another person's device and take its pushes over
   if (ctx.device !== input.device)
     raise(ctx, "permission.no_grant", "A device can only register itself for pushes.");
@@ -92,7 +100,7 @@ export async function pushRegister(
     input.device,
     person,
     input.platform,
-    storeToken(ctx, token),
+    storeToken(ctx, input.key === undefined ? token : `${token}\n${input.key}`),
     ctx.now(),
   );
   // the event names the device and platform; the token value is never in it
@@ -103,6 +111,11 @@ export async function pushRegister(
     { vis: "owner" },
   );
   return { registered: true };
+}
+
+/** What a phone needs before it can ask for a ticket. Empty on a server with no push service set. */
+export async function pushServer(): Promise<{ url?: string; server?: string }> {
+  return { ...(port?.service ?? {}) };
 }
 
 export async function pushUnregister(ctx: NotifCtx, input: { device: string }): Promise<{ removed: boolean }> {
@@ -169,14 +182,14 @@ export async function deliverPush(
     if (live === "out") ctx.db.run("DELETE FROM notifications_push WHERE device = ?", d.device);
   }
   if (!target) return { pushed: false };
-  const token = openToken(ctx, target.token);
+  const [token, key] = (openToken(ctx, target.token) ?? "").split("\n");
   if (!token) {
     ctx.db.run("DELETE FROM notifications_push WHERE device = ?", target.device);
     return { pushed: false };
   }
   const name = (await p.spaceName?.(ctx.space)) ?? "Vyre";
   try {
-    const res = await p.send({ device: target.device, platform: target.platform, token, ...buildPush(row, def, name) });
+    const res = await p.send({ device: target.device, platform: target.platform, token, ...(key ? { key, id: row.id } : {}), ...buildPush(row, def, name) });
     if (res === "gone") {
       ctx.db.run("DELETE FROM notifications_push WHERE device = ?", target.device);
       return { pushed: false };

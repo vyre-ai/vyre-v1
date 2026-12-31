@@ -34,6 +34,7 @@ test("the check itself: it reads the person's last message and takes only a plai
     { threadSeq: 1, kind: "text", author: { kind: "agent", id: "agt_a" }, body: "hello" },
     { threadSeq: 2, kind: "text", author: person, filledBy: "agt_a", body: "Make a doc" },
     { threadSeq: 3, kind: "text", author: person, via: { routineOwner: "usr_p" }, body: "Make a doc" },
+    { threadSeq: 4, kind: "text", author: person, terminal: true, body: "Make a doc" },
   ]);
   assert.equal(silent.allow, false);
   assert.equal(silent.calls.some((c) => c.cap === "engine.complete"), false);

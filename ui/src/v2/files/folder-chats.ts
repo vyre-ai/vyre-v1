@@ -1,5 +1,6 @@
 // The chats of an open folder, and the one box that starts a new one there. A chat started here has this folder as its work folder, so it reads and writes these files.
 // The box keeps its own element, so words being typed stay through a redraw of the page.
+import { keptWords } from "../kept-words.ts";
 import { computerWords } from "../../../../client/src/computer-words.ts";
 import { esc } from "../esc.ts";
 import type { SurfaceCtx } from "../surface.ts";
@@ -112,6 +113,8 @@ export function createFolderChats(o: { ctx: () => SurfaceCtx; name: () => string
   let failed = false;
   let sending = false;
   let said = "";
+  // the starting words of each folder, so a reload or leaving Files loses none
+  const unsent = keptWords("folder-chat");
   let gen = 0;
   let trail: ReadonlyArray<{ id: string; name?: string }> = [];
   let me = "";
@@ -165,7 +168,10 @@ export function createFolderChats(o: { ctx: () => SurfaceCtx; name: () => string
     el.className = "fchats fcdock";
     const label = `What should we do in ${o.name()}?`;
     el.innerHTML = `<div class="v-box"><div class="cx-words"><textarea class="field" rows="2" placeholder="${esc(label)}" aria-label="${esc(label)}" autocomplete="off"></textarea></div><div class="cx-tools"><span class="fcadd"><button class="ib" data-c="plus" aria-label="Add" title="Add" aria-haspopup="menu" aria-expanded="false">${PLUS}</button></span><select aria-label="Who answers" hidden></select><span class="cx-gap"></span><button class="send off" data-c="send" aria-label="Send" title="Send" aria-disabled="true">${UP}</button></div></div><p class="ds7 fcn" role="status" data-note></p><p class="ds7 fcn" data-later hidden>ChatGPT in a folder on a computer comes later.</p>`; // standard-ok: the folder's name goes through esc()
+    const words = el.querySelector("textarea")!;
+    words.value = unsent.get(id) ?? "";
     el.addEventListener("input", () => {
+      unsent.set(id, words.value);
       said = "";
       paintSend();
     });
@@ -259,6 +265,7 @@ export function createFolderChats(o: { ctx: () => SurfaceCtx; name: () => string
       keepWho(to);
       sending = false;
       key = { of: "", id: "" };
+      unsent.delete(folderId);
       if (folderId !== id) return;
       const f = field();
       if (f) f.value = "";
@@ -342,7 +349,10 @@ export function createFolderChats(o: { ctx: () => SurfaceCtx; name: () => string
       foot.append(dock);
       // moving the element drops the keyboard from the box; give it back
       if (active && (box.contains(active) || dock.contains(active))) (active as HTMLElement).focus({ preventScroll: true });
-      if (fresh) void load();
+      if (fresh) {
+        paintSend();
+        void load();
+      }
       else terminal.seat(box.querySelector("[data-term]"), root);
     },
     refresh() {

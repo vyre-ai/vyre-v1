@@ -79,7 +79,7 @@ test("a held approval shows as a card with what it asks, Allow runs tasks.act, a
   const kids = (findAll(card, (v) => hasCls(v, "hold"))[0] as VNode) ? card.children : [];
   assert.ok(kids.length > 0);
   assert.match(textOf(card), /It goes out from your address, once\./);
-  assert.deepEqual(findAll(card, (v) => v.tag === "button" && v.attrs?.["hidden"] === undefined).map(textOf), ["Email", "Don't"]);
+  assert.deepEqual(findAll(card, (v) => v.tag === "button" && v.attrs?.["hidden"] === undefined).map(textOf), ["Email", "No"]);
   const allow = findAll(card, (v) => v.act === "answer")[0] as VNode;
   await room.act("answer", allow.data as Record<string, string>);
   await settle();
@@ -156,10 +156,9 @@ test("the held send shows who gets it and what it says before Allow, in the samp
   assert.match(t, /Todana\.kim@tidewater\.example|ToDana Kim/);
   assert.match(t, /SubjectRe: price for 40 seats/);
   assert.match(t, /\$29 a seat a month/);
-  const parts = (card.children[1] as VNode).children;
-  const kinds = parts.map((c) => (typeof c === "string" ? "" : (c.cls ?? "")));
-  const words = parts[kinds.indexOf("askwords")] as VNode;
-  assert.ok(findAll(words, (v) => hasCls(v, "hold")).length === 1 && kinds.indexOf("askwords") < kinds.indexOf("prb"), "the details come before the buttons");
+  const kinds = card.children.map((c) => (typeof c === "string" ? "" : (c.cls ?? c.tag)));
+  assert.ok(findAll(card, (v) => hasCls(v, "hold")).length === 1, "the details are on the card");
+  assert.ok(kinds.indexOf("bd") >= 0 && kinds.indexOf("bd") < kinds.indexOf("prb"), "the details come before the buttons");
 });
 
 function holdStub(cap: string, input: Record<string, unknown>, files?: { text: string }): LiveClient {

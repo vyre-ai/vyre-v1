@@ -1,6 +1,7 @@
 // Thread reads and housekeeping (spec 2.5, 3.2; ARCH 6.1): get, list, close, reopen, rename, agents, members, work folder, plan mode, read cursor.
 //   The pipeline has already checked the capability level on the thread. Here a private chat (or Ask pane) also answers to its members, so another person gets "not found", never "not yours".
 //   The read cursor lives in chat_thread_read (one row per thread and person). Channels count unread messages from it through unreadOf.
+import { markHidingOff } from "./hiding.ts";
 import { answersAt } from "./answers-at.ts";
 import { keepFolderBy } from "./folder-by.ts";
 import { isMainChat } from "./agent-main.ts";
@@ -95,7 +96,9 @@ export async function get(ctx: ChatCtx, input: { threadId: string }) {
   const t = load(ctx, input.threadId);
   const { thread } = out(ctx, t.id);
   const before = nameBeforeAgent(ctx.db, t.id);
-  return { thread: before === undefined || before === thread.title ? thread : { ...thread, renamedFrom: before } };
+  const named = before === undefined || before === thread.title ? thread : { ...thread, renamedFrom: before };
+  await markHidingOff(ctx, [named]);
+  return { thread: named };
 }
 
 /**
@@ -228,6 +231,7 @@ export async function list(ctx: ChatCtx, input: ListInput) {
   const more = from + limit < seen.length;
   const lines: NewestLine[] = [];
   const shown = page.map((t) => listRow(ctx, t, asker, lines));
+  await markHidingOff(ctx, shown);
   // the newest line can name a task or a file the asker may not open: one check for the whole page
   for (const l of await attachReach(ctx, lines)) {
     const line = plainWords(l.body)

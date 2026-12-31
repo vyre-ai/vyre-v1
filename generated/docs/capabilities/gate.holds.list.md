@@ -57,6 +57,11 @@ type Out = {
         kind: "person" | "agent" | "actor" | "service";
         id: string;
       };
+      threadId?: string;
+      ended?: "yes" | "no" | "not_needed";
+      endedWhy?: string;
+      group?: string;
+      holdSeconds?: number;
     }>;
   next?: string;
   total?: number;
@@ -95,8 +100,12 @@ type Out = {
         },
         "capName": "mail.send",
         "createdAt": 1760000000000,
+        "ended": "yes",
+        "endedWhy": "example",
         "expiresAt": 1760000000000,
+        "group": "example",
         "heldId": "example",
+        "holdSeconds": 3,
         "id": "hld_a1b2c3",
         "payloadHash": "example",
         "principal": {
@@ -105,7 +114,8 @@ type Out = {
         },
         "runId": "run_a1b2c3",
         "state": "held",
-        "taskId": "tsk_a1b2c3"
+        "taskId": "tsk_a1b2c3",
+        "threadId": "example"
       }
     ],
     "next": "example",

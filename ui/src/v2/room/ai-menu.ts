@@ -1,4 +1,4 @@
-// One button for the AI: the company's sign and the model. Its menu is the AI accounts this person can use here, each with its models inside.
+// One button for the AI: two sliders and the model's name. Its menu is the AI accounts this person can use here, each with its models inside.
 import { BRAND_MARKS } from "../brand-marks.ts";
 import { companyOf, pickerKey, pickerView } from "../model-picker.ts";
 import { recentModels } from "../recent-models.ts";
@@ -30,7 +30,6 @@ export function aiButton(s: RoomState): VNode | null {
   const account = inUse(s);
   const model = c.models.find((m) => m.id === s.model);
   const words = model?.name ?? account?.name ?? "Model";
-  const driver = account?.driver ?? model?.provider ?? "";
   const pct = nearlyFull(s);
   const full = pct === null ? "" : `${pct}% full`;
   const effort = chosenEffort(s.effort, model);
@@ -43,12 +42,11 @@ export function aiButton(s: RoomState): VNode | null {
   return h(
     "button",
     { cls: "ai-btn" + (s.pop === "ai" ? " on" : ""), act: "pop", data: { kind: "ai" }, attrs: { type: "button", "aria-label": label, title: label, "aria-haspopup": "menu", "aria-expanded": String(s.pop === "ai") } },
-    sign(driver, account?.name ?? words),
+    icon("tune"),
     h("span", { cls: "ai-name" }, words),
     word ? h("span", { cls: "ai-effort" }, word) : null,
     limit ? h("span", { cls: "ai-full" }, limit) : null,
     full ? h("span", { cls: "ai-full" }, full) : null,
-    icon("down"),
   );
 }
 

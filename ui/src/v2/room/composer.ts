@@ -1,7 +1,8 @@
 // The message box: the words on top, one row of tools under them. One box for a private chat, a group, a project and a side thread (../composer.css).
+import { HIDING_OFF } from "./sent-for.ts";
 import { pressIn } from "../../../../lib/words/next-step.ts";
 import { boxAnswer, waiting } from "./box-answer.ts";
-import { COLOURS, recipe } from "../faces/shapes.ts";
+import { COLOURS, faceKnown, recipe } from "../faces/shapes.ts";
 import { chipOf, sizeWords } from "../file-chips.ts";
 import { aiButton, aiMenu } from "./ai-menu.ts";
 import { askCards } from "./ask-dock.ts";
@@ -22,6 +23,7 @@ export function placeholderFor(s: RoomState): string {
   const boxed = boxAnswer(s);
   if (boxed) return boxed.hint;
   const c = s.composer;
+  if (inThread(s)) return "Reply in this thread";
   if (s.project) return c?.lead && s.personal ? "Message " + sayName(s, c.lead) : "Message the team";
   const who = c?.to || c?.lead;
   if (!who) return c && !s.guest ? "Message the team" : "Message";
@@ -46,10 +48,17 @@ function goingOn(s: RoomState, full: string, name: string): string {
 /** Whether who answers can be chosen here: a project with more than one in it. */
 const choosesLead = (s: RoomState): boolean => !!s.project && s.project.team.length >= 2;
 
+/** A side thread is answered in one line; the chat it belongs to keeps the full box. */
+const inThread = (s: RoomState): boolean => {
+  const here = s.view?.thread.id;
+  return !!s.beside || (s.threads.some((t) => t.main && t.id !== here) && s.threads.some((t) => !t.main && t.id === here));
+};
+
 /** An agent's own chat (not a project's) is drawn in that agent's colour; "" for every other chat. */
 export function chatColour(s: RoomState): string {
   const lead = s.head?.solo ? s.composer?.lead : "";
-  return lead ? COLOURS[recipe(lead).colour]?.body ?? "" : "";
+  // no colour at all beats a wrong one that changes a moment later
+  return lead && faceKnown(lead) ? COLOURS[recipe(lead).colour]?.body ?? "" : "";
 }
 
 /** The lead, chosen from the tools row: a word with its face. */
@@ -96,7 +105,7 @@ function filesRow(files: File[], up: RoomState["upload"][string] | undefined, se
 
 function popView(s: RoomState): VNode | null {
   const c = s.composer;
-  if (!s.pop || !c || s.pop === "first-lead") return null; // that list opens under the message (side.ts)
+  if (!s.pop || !c || s.pop === "first-lead" || s.pop === "mark") return null; // those open under the message (side.ts) and by the name (project-icon.ts)
   if (s.pop === "lead")
     return h("div", { cls: "rm-pop left", attrs: { role: "menu", "aria-label": "Who leads" } }, (s.project?.team ?? []).map((id) => h("button", { cls: "opt" + (c.lead === id ? " on" : ""), act: "choose", data: { kind: "lead", id }, attrs: { type: "button", role: "menuitemradio", "aria-checked": String(c.lead === id) } }, face(s, id, 20), nameOf(s, id), c.lead === id ? icon("check") : null)));
   return aiMenu(s);
@@ -117,23 +126,25 @@ function box(s: RoomState): VNode | null {
   const voice = talks && !listening && !working && !canSend && !sending && !s.guest;
   const pick = !!c.lead && choosesLead(s);
   const alone = !pick && !!c.lead && s.project?.lead === c.lead;
+  const one = inThread(s);
   return h(
     "div",
-    { cls: "rm-comp v-box" },
+    { cls: "rm-comp v-box" + (one ? " one" : "") },
     ringView(s),
+    s.view?.thread.hidingOff ? h("div", { cls: "rm-unhid", attrs: { role: "status" } }, HIDING_OFF) : null,
     files.length ? filesRow(files, s.upload[thread], sending) : null,
     quoteLine(s),
     h(
       "div",
       { cls: "cx-words" },
-      c.lead && !pick && !alone ? h("span", { cls: "lead", attrs: { title: nameOf(s, c.lead) } }, face(s, c.lead, 24)) : null,
-      h("textarea", { cls: "field", attrs: { id: "rm-field", rows: "2", placeholder: placeholderFor(s), "aria-label": placeholderFor(s), autocomplete: "off" } }),
+      one && pick ? leadPick(s, c.lead) : c.lead && (one || (!pick && !alone)) ? h("span", { cls: "lead", attrs: { title: nameOf(s, c.lead) } }, face(s, c.lead, one ? 20 : 24)) : null,
+      h("textarea", { cls: "field", attrs: { id: "rm-field", rows: one ? "1" : "2", placeholder: placeholderFor(s), "aria-label": placeholderFor(s), autocomplete: "off" } }),
     ),
     h(
       "div",
       { cls: "cx-tools" },
       iconButton("attach", "Add files", "plus"),
-      pick ? leadPick(s, c.lead) : alone ? leadWord(s, c.lead) : null,
+      one ? null : pick ? leadPick(s, c.lead) : alone ? leadWord(s, c.lead) : null,
       h("span", { cls: "cx-gap" }),
       aiButton(s),
       talks ? iconButton("talk", listening ? "Stop listening" : "Talk", "mic", { cls: "mic" + (listening ? " on" : ""), attrs: { id: "rm-mic", "aria-pressed": String(listening), title: listening ? "Stop listening" : "Talk" } }) : null,
@@ -163,13 +174,15 @@ export function composerView(s: RoomState): VNode {
   const asks = waiting(s);
   const boxed = boxAnswer(s)?.ask.id;
   const links = invitedViews(s.links, thread);
+  // in a project, any chat that is not its main one is a thread: its asks take the whole column, as drawn
+  const inThread = !!s.head && !s.head.solo && !s.threads.some((t) => t.main && t.id === thread);
   return h(
     "footer",
     { cls: "rm-foot", data: { name: String(s.compName) } },
     s.notice ? noticeView(s, s.notice) : null,
     pausedView(s),
     draftView(s, s.own ?? ""),
-    asks.length || links.length ? h("div", { cls: "rm-asks" }, links, askCards(boxed ? { ...s, boxed } : s, asks)) : null,
+    asks.length || links.length ? h("div", { cls: inThread ? "rm-asks in-thread" : "rm-asks" }, links, askCards(boxed ? { ...s, boxed } : s, asks)) : null,
     nowView(s),
     compactingLine(s),
     asideView(s),

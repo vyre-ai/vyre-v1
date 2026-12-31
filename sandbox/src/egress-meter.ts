@@ -65,7 +65,11 @@ export const PRICES: Readonly<Record<string, Price>> = {
     source: "Apify API v2: a run's own usage in US dollars, data.usageTotalUsd of the run object",
     url: "https://docs.apify.com/api/v2/actor-run-get",
     reported: (doc) => num(at(doc, "data", "usageTotalUsd")),
-    done: (doc) => ["SUCCEEDED", "FAILED", "ABORTED", "TIMED-OUT"].includes(String(at(doc, "data", "status"))),
+    // the answer's author chooses this value: only a string is compared, since String() of an object can throw
+    done: (doc) => {
+      const s = at(doc, "data", "status");
+      return typeof s === "string" && ["SUCCEEDED", "FAILED", "ABORTED", "TIMED-OUT"].includes(s);
+    },
     finished: /"status"\s*:\s*"(?:SUCCEEDED|FAILED|ABORTED|TIMED-OUT)"/,
     // A start or a synchronous call of an actor or a task. A run's own figure can still grow a little after SUCCEEDED (L-5): the first record of (tool, key) wins, a later figure is dropped.
     spends: (r) =>

@@ -50,6 +50,7 @@ type Out = {
         cap: string;
         input: unknown;
       };
+      stuck?: boolean;
     }>;
   next?: string;
   total?: number;
@@ -83,6 +84,7 @@ type Out = {
         "at": 1760000000000,
         "kind": "decision",
         "line": "example",
+        "stuck": true,
         "subject": {
           "id": "rec_a1b2c3",
           "type": "space"

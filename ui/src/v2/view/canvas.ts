@@ -62,7 +62,7 @@ export function mountCanvas(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint
     const who = multi
       ? `<div class="who"><button class="who-b" data-a="whom" aria-haspopup="menu" aria-expanded="${PG.menu}">${E(names[PG.who] ?? "")}${P_CHEV}</button>${
           PG.menu
-            ? `<ul class="who-m" role="menu">${(["jordan", "priya"] as const).map((k) => `<li><button role="menuitem" data-a="who" data-k="${k}"><i>${PG.who === k ? P_TICK : ""}</i>${E(whoName(k, names[k]))}</button></li>`).join("")}</ul>`
+            ? `<ul data-closes='.who-b[aria-expanded="true"]' class="who-m" role="menu">${(["jordan", "priya"] as const).map((k) => `<li><button role="menuitemradio" aria-checked="${PG.who === k}" data-a="who" data-k="${k}"><i>${PG.who === k ? P_TICK : ""}</i>${E(whoName(k, names[k]))}</button></li>`).join("")}</ul>`
             : ""
         }</div>`
       : "";

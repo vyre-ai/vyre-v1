@@ -5,8 +5,10 @@
 // @reads /modules/terminal/migrations/0007_use.sql
 // @reads /modules/terminal/migrations/0008_cmd_log.sql
 // @reads /modules/terminal/migrations/0009_job_loops.sql
+// @reads /modules/terminal/migrations/0012_held_nodes.sql
 // Durable rows of the terminal module (sessions, commands, rules, attach tickets), the port to the machine a session lives on, the rule matcher and the per-session secret scrubbers.
 // Every statement names a terminal_* table, which is all ctx.db lets a module touch. The migration file is the one source of the schema.
+import type { ShellRun } from "./impl.ts";
 import type { EdgeKey } from "./edge.ts";
 import { readFileSync } from "node:fs";
 import { fail } from "../../host/src/routes/errors.ts";
@@ -85,9 +87,14 @@ export interface Target {
 export type KeyPress = { text: string } | { key: string } | { paste: string };
 
 export interface TerminalHost {
+  /** The person's own computer as a place to run something raw on, for a file (device-files.ts): null when this host cannot reach it. */
+  machine?(target: Target, person: string): { run: ShellRun; home: string } | null;
+  putBytes?(url: string, bytes: Uint8Array): Promise<void>;
   open(a: {
     terminalId: string;
     target: Target;
+    /** Whose session this is: a command on their linked computer is sent as theirs. */
+    person?: string;
     name: string;
     cwd?: string;
     cols: number;
@@ -160,6 +167,7 @@ export interface TerminalHost {
 export interface AdoptArgs {
   terminalId: string;
   target: Target;
+  person?: string;
   cols: number;
   rows: number;
   cwd?: string;
@@ -198,6 +206,8 @@ export interface TurnPlace {
   runsOn: "device" | "agent_computer" | "server" | "space";
   /** The person's computer the turn runs on, when this Space can open a terminal on it. */
   deviceId?: string;
+  /** The person's own computers this Space reaches over their link, by the names they have. */
+  computers?: ReadonlyArray<{ deviceId: string; name: string }>;
 }
 export type PlaceOf = (a: {
   space: string;
@@ -217,12 +227,12 @@ export function bindMachinePlace(f: PlaceOf | null): void {
 export const boundPlace = (): PlaceOf | null => placePort ?? machinePlace;
 
 /** Is the computer this daemon runs on this person's own? For the lock on it (device-lock.ts). "server": it is nobody's own computer. "unknown": it is somebody's, and nobody can say whose. */
-export type OwnsDevice = (person: string) => "yes" | "no" | "unknown" | "server";
+export type OwnsDevice = (person: string, deviceId?: string) => "yes" | "no" | "unknown" | "server";
 let deviceOwner: OwnsDevice | null = null;
 export function bindDeviceOwner(f: OwnsDevice | null): void {
   deviceOwner = f;
 }
-export const ownsDevice: OwnsDevice = (person) => deviceOwner?.(person) ?? "server";
+export const ownsDevice: OwnsDevice = (person, deviceId) => deviceOwner?.(person, deviceId) ?? "server";
 
 /**
  * Whether this host has agent workspaces (a container runtime and the workspace image path): an agent's terminal then goes to its workspace, from wherever its turn runs (owner, 6 Nov). The daemon
@@ -380,6 +390,13 @@ const JOBLOOP_SCHEMA = readFileSync(new URL("./migrations/0009_job_loops.sql", i
   .split(";")
   .map((x) => x.trim())
   .filter((x) => x.length > 0);
+const HELD_SCHEMA = readFileSync(new URL("./migrations/0012_held_nodes.sql", import.meta.url), "utf8")
+  .split("\n")
+  .filter((l) => !l.trimStart().startsWith("--"))
+  .join("\n")
+  .split(";")
+  .map((x) => x.trim())
+  .filter((x) => x.length > 0);
 const ready = new WeakSet<object>();
 
 export function ensure(db: Db): void {
@@ -394,6 +411,12 @@ export function ensure(db: Db): void {
     db.all("SELECT allow_at FROM terminal_rules WHERE person_id = ?", "probe");
   } catch {
     for (const stmt of STAMPS_SCHEMA) db.run(stmt);
+  }
+  // and before the servers that may hold an agent's files were kept
+  try {
+    db.all("SELECT node_id FROM terminal_node_held WHERE node_id = ?", "probe");
+  } catch {
+    for (const stmt of HELD_SCHEMA) db.run(stmt);
   }
   // a Space made before background jobs has no table of crash loops
   try {
@@ -783,6 +806,7 @@ export type Lookup =
         | "team_agent"
         | "team_shared"
         | "team_unknown_agent"
+        | "person_cannot_see"
         | "needs_approval";
     };
 export interface ValueSource {

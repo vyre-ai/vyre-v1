@@ -6,6 +6,7 @@ import type { VyreError } from "../../../packages/contracts/src/types.ts";
 import { dataHome, pathsFor, readInfo } from "../daemon/config.ts";
 import { EXIT, errLine } from "./io.ts";
 import type { CliIo, FetchResponse } from "./io.ts";
+import { readLogin } from "./login.ts";
 
 export interface Target {
   url: string;
@@ -19,12 +20,16 @@ export type CallResult =
 const hex = (n: number): string =>
   Array.from(globalThis.crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, "0")).join("");
 
-/** --server and --token, else VYRE_SERVER and VYRE_TOKEN, else the local daemon's own files (vyred.json and admin.token in the data directory). */
+/** --server and --token, else VYRE_SERVER and VYRE_TOKEN, else what `vyre login` kept, else the local daemon's own files (vyred.json and admin.token in the data directory). */
 export function resolveTarget(io: CliIo, flags: ReadonlyMap<string, string | true>): Target | null {
   const dataDir = path.resolve(
     typeof flags.get("data-dir") === "string" ? (flags.get("data-dir") as string) : dataHome(io.env),
   );
   const paths = pathsFor(dataDir);
+  const asked = (flags.get("server") as string | undefined) ?? io.env["VYRE_SERVER"];
+  // a kept sign-in goes to its own server and nowhere else
+  const kept = flags.get("token") || io.env["VYRE_TOKEN"] || io.env["VYRE_ADMIN_TOKEN"] ? null : readLogin(dataDir);
+  if (kept && (!asked || asked.replace(/\/$/, "") === kept.server)) return { url: kept.server, token: kept.token, dataDir };
   const server = (flags.get("server") as string | undefined) ?? io.env["VYRE_SERVER"] ?? readInfo(paths)?.url;
   let token = (flags.get("token") as string | undefined) ?? io.env["VYRE_TOKEN"] ?? io.env["VYRE_ADMIN_TOKEN"];
   if (!token) {
@@ -56,7 +61,7 @@ export async function callCap(
     };
   const traceId = hex(16);
   const headers: Record<string, string> = {
-    authorization: `Bearer ${t.token}`,
+    ...(t.token ? { authorization: `Bearer ${t.token}` } : {}),
     "x-vyre-trace": `${traceId}-${hex(8)}`,
     accept: "application/json",
   };
@@ -100,7 +105,7 @@ export function showError(io: CliIo, r: Extract<CallResult, { ok: false }>): num
   const next = "next" in r.error ? r.error.next : [];
   if (next.length) errLine(io, `Next: ${next.map((n) => n.label).join(" / ")}`);
   if (r.traceId) errLine(io, `Trace: ${r.traceId}`);
-  if (r.status === 401) errLine(io, "Check the token: --token, VYRE_TOKEN, or admin.token in the data directory.");
+  if (r.status === 401) errLine(io, "Sign in again with: vyre login <address>. Or check --token and VYRE_TOKEN.");
   return EXIT.FAILED;
 }
 

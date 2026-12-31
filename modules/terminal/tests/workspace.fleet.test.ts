@@ -8,6 +8,9 @@ import { createWorkspaceManager, createWorkspaceTerminalHost, workspaceName } fr
 import type { WorkspaceCapacity } from "../workspace.ts";
 import { bindWorkspaces, workspacesFor } from "../projections.ts";
 import { fakeDocker } from "../fixtures/fake-docker.ts";
+import { DatabaseSync } from "node:sqlite";
+import { buildWorkspaceFleet } from "../impl.ts";
+import { newUseClock, syncUseClock } from "../use-clock.ts";
 
 const A = "agt_dex",
   B = "agt_pam";
@@ -348,4 +351,66 @@ test("the key helper of this server is used for an agent whose workspace is here
     [await fleet.edgeAddress(A), await fleet.edgeClient!(A), await fleet.edgeAddress(B), await fleet.edgeClient!(B)],
     ["172.30.0.1", "172.30.0.2", null, null],
   );
+});
+
+test("delete after a restart: a server whose Docker answered before is waited for while it is down; one that never had Docker is not", async () => {
+  const sql = new DatabaseSync(":memory:");
+  const db = {
+    all: (q: string, ...a: unknown[]) => sql.prepare(q).all(...(a as string[])),
+    run: (q: string, ...a: unknown[]) => ({ changes: Number(sql.prepare(q).run(...(a as string[])).changes) }),
+  };
+  const dk = fakeDocker();
+  let up = true;
+  // what a joined server answers over its socket
+  const ask = async (_node: string, _what: string, input: unknown) => {
+    if (_node === "srv_bare" || !up) throw new Error("Docker did not answer on that server.");
+    const q = input as { method: string; path: string; query?: Record<string, string>; jsonText?: string; bodyB64?: string };
+    const r = await dk.http({
+      method: q.method,
+      path: q.path,
+      ...(q.query ? { query: q.query } : {}),
+      ...(q.jsonText !== undefined ? { json: JSON.parse(q.jsonText) } : {}),
+      ...(q.bodyB64 !== undefined ? { body: Buffer.from(q.bodyB64, "base64") } : {}),
+    } as Parameters<typeof dk.http>[0]);
+    return { status: r.status, bodyB64: Buffer.from(r.body).toString("base64") };
+  };
+  const config = (space: boolean) =>
+    ({
+      idleMs: 600_000,
+      nodes: { ask, joined: () => ["srv_a", "srv_bare"], place: async () => (space ? null : "srv_a") },
+    }) as unknown as Parameters<typeof buildWorkspaceFleet>[0];
+  const start = () => {
+    const clock = newUseClock();
+    syncUseClock(db, clock);
+    return clock;
+  };
+  const first = buildWorkspaceFleet(config(false), start());
+  await first.ensure(A);
+  assert.equal(dk.boxes.size, 1);
+  // restart, and the server's Docker is stopped: the agent's files are still there
+  up = false;
+  await assert.rejects(() => buildWorkspaceFleet(config(true), start()).remove(A), "the delete waits for srv_a");
+  up = true;
+  await buildWorkspaceFleet(config(true), start()).remove(A);
+  assert.equal(dk.boxes.size, 0);
+});
+
+test("delete: a connected server that never answered for Docker does not block it", async () => {
+  const dk = fakeDocker();
+  const down = fakeDocker();
+  const fleet = createWorkspaceFleet({
+    space: mgr(dk),
+    node: () => {
+      const http: typeof down.http = async () => {
+        throw new Error("This server has no Docker.");
+      };
+      return createWorkspaceManager({ api: createDockerApi(http), http, idleMs: 600_000 });
+    },
+    place: async () => null,
+    joined: () => ["srv_bare"],
+    held: new Set<string>(),
+  });
+  await fleet.ensure(A);
+  await fleet.remove(A);
+  assert.equal(dk.boxes.size, 0);
 });

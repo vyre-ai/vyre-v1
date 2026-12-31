@@ -196,6 +196,16 @@ export function mountFile(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint()
           e.preventDefault();
           t.click();
         }
+        const cell = t.closest?.<HTMLElement>('td[data-a="cell"]');
+        if (cell) {
+          const [dr, dc] = ({ Enter: [0, 0], " ": [0, 0], ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] } as Record<string, [number, number]>)[e.key] ?? [];
+          if (dr === undefined || dc === undefined) return;
+          e.preventDefault();
+          const to = R.querySelector<HTMLElement>(`td[data-a="cell"][data-r="${Number(cell.dataset["r"]) + dr}"][data-c="${Number(cell.dataset["c"]) + dc}"]`);
+          to?.click();
+          to?.focus();
+          return;
+        }
         if (!f || !s) return;
         if (f.kind === "pptx" && (e.key === "ArrowRight" || e.key === "ArrowDown") && s.slide < (f.slides?.length ?? 1) - 1) {
           s.slide++;
@@ -254,6 +264,9 @@ export function mountFile(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint()
             const cell = tabs[Math.min(S.tab, tabs.length - 1)]?.rows[S.cell.r]?.[S.cell.c];
             R.querySelectorAll("td.sel").forEach((x) => x.classList.remove("sel"));
             b.classList.add("sel");
+            // Tab comes back to the cell in hand, the arrows go on from it
+            R.querySelectorAll<HTMLElement>('td[tabindex="0"]').forEach((x) => (x.tabIndex = -1));
+            b.tabIndex = 0;
             const sy = R.querySelector("[data-say]");
             if (sy && cell) {
               const val = cell.v.replace(/\{\{(\d+)\}\}/g, (_m, d: string) => { const g = F.sg.find((x) => x.n === +d); return g ? (S.sg[g.n] === "accepted" ? (g.to ?? "") : (g.from ?? "")) : ""; });

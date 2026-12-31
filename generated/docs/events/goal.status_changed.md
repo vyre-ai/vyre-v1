@@ -23,5 +23,6 @@ type Payload = {
   from: "draft" | "planning" | "active" | "waiting" | "stuck" | "paused" | "done" | "missed" | "stopped";
   to: "draft" | "planning" | "active" | "waiting" | "stuck" | "paused" | "done" | "missed" | "stopped";
   reason?: string;
+  quiet?: boolean;
 };
 ```

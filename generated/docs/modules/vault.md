@@ -4,7 +4,7 @@ Lane L7a. Kind module. Version 0.1.0.
 
 Requires: access.
 
-## Capabilities (65)
+## Capabilities (67)
 
 - [providers.add](../capabilities/providers.add.md): Connect a provider with a pasted API key (stored once, used by handle) or a local model address
 - [providers.catalog](../capabilities/providers.catalog.md): The provider gallery from the definition files: name, logo, connection kinds, model list source, engine
@@ -59,6 +59,8 @@ Requires: access.
 - [vault.items.match](../capabilities/vault.items.match.md): Items that fit a website address (the Chrome extension offers them to fill)
 - [vault.key_expiry.sweep](../capabilities/vault.key_expiry.sweep.md): System: tell the owner of each key whose time ends within 24 hours, once per item per day (name and time, never a value); arms itself again each hour
 - [vault.key_used](../capabilities/vault.key_used.md): System: the sandbox's proxy filled or withheld a key for a request (item, host, method; never a value, a path or a placeholder)
+- [vault.leftover_keys.list](../capabilities/vault.leftover_keys.list.md): Keys of the caller's own removed AI accounts that are still stored and that nothing uses. A person only, never a value
+- [vault.leftover_keys.wipe](../capabilities/vault.leftover_keys.wipe.md): Erase the stored keys of removed AI accounts that the person was shown and pressed for. Refused whole if any of them is in use. Never an agent
 - [vault.login.check](../capabilities/vault.login.check.md): Is a submitted login already saved? Compared inside the Vault: known, changed or new
 - [vault.policy.get](../capabilities/vault.policy.get.md): The Space vault policy: who may export, longest pull link, Restricted never exported, reveal reasons
 - [vault.policy.set](../capabilities/vault.policy.set.md): Set the Space vault policy

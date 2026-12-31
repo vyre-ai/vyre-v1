@@ -38,6 +38,8 @@ withOutsideSpace("an app writes on a task from a chat after reading something cl
     late: await own(),
     open: await channel("tc-open", "public", []),
     closed: await channel("tc-closed", "invite", ["usr_noah"]),
+    kept: await own(),
+    later: await own(),
     project: await inProject("project"),
     opened: await inProject("people"),
   };
@@ -105,6 +107,16 @@ withOutsideSpace("an app writes on a task from a chat after reading something cl
   assert.match(await no("open"), /everyone in the Space/);
   assert.match(await no("closed"), /Noah Berg/);
   assert.match(await no("project"), /everyone who can open the project the chat is in/);
+
+  // a yes survives a restart, and so does what the card was asked over. Last, since the app`s own connection does not outlive the server
+  const kept = await ask("kept");
+  const later = await ask("later");
+  await add(chats.later);
+  await s.restart();
+  assert.deepEqual(await press(kept.card), { status: 200, state: "approved" });
+  assert.equal(await words("kept"), true, "a yes after a restart is carried out");
+  await press(later.card);
+  assert.equal(await words("later"), false, "somebody joined the chat while the card waited, over a restart: not carried out");
 }, ["records", "schema", "forum"]);
 
 // Ways into a chat that its member list does not show, and growth that no name shows (guard, 27 Dec).

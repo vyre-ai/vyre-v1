@@ -15,6 +15,7 @@ test("a paused goal says who paused it and since when; carrying on forgets both"
   assert.equal(typeof paused.pausedAt, "number");
   assert.equal(paused.pausedAt, paused.updatedAt);
   assert.equal(paused.statusReason, "Paused.");
+  assert.equal(w.state.events.filter((e) => e.name === "goal.status_changed").at(-1)?.payload["quiet"], true);
   const read = (await w.call("goals.get", { goalId: goal.id })).goal;
   assert.equal(read.pausedBy, OWNER, "kept in the row, not only in the answer");
   const on = (await w.call("goals.resume", { goalId: goal.id })).goal;
@@ -69,4 +70,18 @@ test("a paused goal wakes nobody, however long it waits, and carrying on wakes t
   await w.call("goals.resume", { goalId: goal.id });
   await w.sweep();
   assert.ok(w.named("goal.woken").length > woken);
+});
+
+test("a goal paused before its cards waited is told of once by the check-in, one paused by a budget never", async () => {
+  const w = world({ count: 10 });
+  const { goal } = await w.call("goals.create", labGoal({ plan: [step("a", "Remind Lab 7")] }));
+  await w.call("goals.pause", { goalId: goal.id });
+  const spent = (await w.call("goals.create", labGoal({ budget: { turns: 1 }, plan: [step("a", "Remind Lab 7")] }))).goal;
+  await w.turn("turn.completed", { turnId: "trn_a", threadId: spent.threadId, agentId: LEAD });
+  const told = () => w.named("goal.status_changed").filter((e) => e.payload["quiet"] === true);
+  const before = told().length;
+  await w.sweep();
+  const said = told().slice(before);
+  assert.deepEqual(said.map((e) => e.payload["goalId"]), [goal.id]);
+  assert.equal(said[0]!.key, `${goal.id}:quiet:${(await w.call("goals.get", { goalId: goal.id })).goal.pausedAt}`);
 });

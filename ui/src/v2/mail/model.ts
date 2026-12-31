@@ -11,6 +11,7 @@ import type { Answered, DayAsk, DayEvent, DayOverview, Draft, Found, FoundLetter
 import { UNDO_MS, VIEWS, asView, cap, linksOf, mailFrameDoc, newCmp, MAIL_FRAME_CSP, MAIL_FRAME_CSP_PICTURES } from "./parts.ts";
 import type { Cmp, Host, Sent, State, ViewName } from "./parts.ts";
 import { createViews } from "./views.ts";
+import { keptMail } from "./kept.ts";
 import { DID_NOT_SEND, NO_MAILBOX, addresses, newMailInput, notReady, sameMail } from "./new-mail.ts";
 
 export { MAIL_FRAME_CSP, MAIL_FRAME_CSP_PICTURES, UNDO_MS, VIEWS, asView, linksOf, mailFrameDoc };
@@ -49,9 +50,13 @@ export function createModel(host: Host, init: { view?: string; start?: string[] 
 
   const s: State = {
     view: hostView, hostView, f: null, tf: null, open: null, aopen: null, sent: {}, drafts: {}, edit: {}, note: {}, heart: {}, chan: {}, more: false, tmore: false, filed: false, tfiled: false,
-    rules: false, ropen: null, tnum: "0142", tnumOpen: false, cmp: newCmp(), dadd: null, undone: {}, person: null, lopen: null, one: null, olderFailed: false, letters: {}, images: {}, plain: {}, reveal: null, noscroll: false, error: null,
+    rules: false, ropen: null, tnum: "0142", tnumOpen: false, cmp: newCmp(), tossed: null, dadd: null, undone: {}, person: null, lopen: null, one: null, olderFailed: false, letters: {}, images: {}, plain: {}, reveal: null, noscroll: false, error: null,
   };
   const changed = (): void => { host.changed(); };
+  const kept = keptMail();
+  s.cmp.draft = kept.hand();
+  const draftedAs = (id: string): string | undefined => allNeeds().find((x) => x.id === id)?.draft;
+  const keepReply = (id: string): void => kept.keepReply(id, s.drafts[id], draftedAs(id));
   /** The last thing the shell threw from a callback; a surface does not stop for the shell's mistakes, and a test can read it. */
   let shellError = "";
   /** An effect whose failure only means the screen keeps what it already shows. */
@@ -97,7 +102,7 @@ export function createModel(host: Host, init: { view?: string; start?: string[] 
   const load = async (): Promise<void> => {
     try {
       [mail, texts, day] = (await Promise.all([host.data.get("mail.overview"), host.data.get("texts.overview"), host.data.get("day.overview", { now: now() })])) as [MailOverview, TextsOverview, DayOverview];
-      for (const n of allNeeds()) if (!s.drafts[n.id]) s.drafts[n.id] = n.draft;
+      for (const n of allNeeds()) if (!s.drafts[n.id]) s.drafts[n.id] = kept.reply(n.id) ?? n.draft;
       if (texts) s.tnum = texts.number;
       s.error = null;
       applyStart();
@@ -179,7 +184,7 @@ export function createModel(host: Host, init: { view?: string; start?: string[] 
       if (!box) return stop(NO_MAILBOX);
       const input = newMailInput(d, box.mailboxId, keyFor("c1", sameMail(d)));
       const r = (await host.data.act("mail.send", input)) as SendResult;
-      delete keys["c1"]; d.to = addresses(d.addr).join(", "); resolve("c1", r); act({ type: "send", ...input });
+      delete keys["c1"]; d.to = addresses(d.addr).join(", "); resolve("c1", r); if (r.status !== "suppressed") kept.dropHand(); act({ type: "send", ...input });
     } catch (e) { return stop(said(e) ?? DID_NOT_SEND); }
     arm("c1"); watch("c1"); changed(); tell();
   };
@@ -200,7 +205,7 @@ export function createModel(host: Host, init: { view?: string; start?: string[] 
     const input = { id, to: n.who, subject: n.subj, body: s.drafts[id] ?? "", channel: ch, key: keyFor(id, s.drafts[id] ?? ""), ...(n.send ? { send: n.send } : {}), ...(ch === "text" && texts ? { from: texts.numbers.find((x) => x.id === s.tnum)?.number ?? "" } : {}) };
     try {
       const r = (await host.data.act(ch === "text" ? "text.send" : "mail.send", input)) as SendResult;
-      delete keys[id]; resolve(id, r, ch); delete s.note[id]; act({ type: "send", ...input });
+      delete keys[id]; resolve(id, r, ch); delete s.note[id]; if (r.status !== "suppressed") kept.dropReply(id); act({ type: "send", ...input });
     } catch (e) {
       if ((e as { reason?: unknown }).reason !== "draft_changed") fail(id, said(e));
       else {
@@ -213,12 +218,19 @@ export function createModel(host: Host, init: { view?: string; start?: string[] 
     arm(id); watch(id); tell(); changed();
   };
 
-  const clearCmp = (): void => { s.cmp = newCmp(); s.dadd = null; };
+  /** The composer is emptied for another screen. A mail written by hand stays, an agent's card goes. */
+  const clearCmp = (): void => {
+    const st = s.sent["c1"], sending = st?.kind === "sending";
+    const hand = !sending ? kept.hand() : s.cmp.draft?.hand ? s.cmp.draft : null;
+    if (hand && !sending) delete s.sent["c1"];
+    s.cmp = hand ? { ...newCmp(), draft: hand } : newCmp(); s.dadd = null;
+  };
 
   const press = async (a: string, d: Record<string, string>): Promise<void> => {
     const id = d["id"] ?? "", k = d["k"] ?? "";
     const dayId = day?.ask?.id ?? "d1";
     switch (a) {
+      case "reload": s.error = null; changed(); await load(); return;
       case "filter": { const key = s.view === "texts" ? "tf" : "f"; s[key] = s[key] === k ? null : k; break; }
       case "clear": s.f = null; s.tf = null; break;
       case "rules": s.rules = !s.rules; break;
@@ -266,8 +278,9 @@ export function createModel(host: Host, init: { view?: string; start?: string[] 
         const st = s.sent[id]; if (!st) break;
         if (st.kind === "held" && st.taskId && !(await tryAct("mail.withdraw", { id, taskId: st.taskId }))) { stillHeld(id, st); tell(); break; }
         delete s.sent[id]; if (id === "c1") s.cmp.edit = false; else if (id !== dayId) s.open = id;
-        if (st.kind === "held" && st.taskId) { act({ type: "undo", id }); tell(); break; }
-        try { await host.data.act("mail.undo", { id, ...(st.messageId ? { messageId: st.messageId } : {}) }); delete keys[id]; act({ type: "undo", id }); await reread(id); }
+        const again = (): void => { if (id === "c1") kept.keepHand(s.cmp.draft); else keepReply(id); };
+        if (st.kind === "held" && st.taskId) { again(); act({ type: "undo", id }); tell(); break; }
+        try { await host.data.act("mail.undo", { id, ...(st.messageId ? { messageId: st.messageId } : {}) }); delete keys[id]; again(); act({ type: "undo", id }); await reread(id); }
         catch (e) {
           // the product said no, in plain words ("It has already gone out"): the line comes back, with those words, and no Undo
           const why = (e as { sentence?: unknown }).sentence;
@@ -286,7 +299,7 @@ export function createModel(host: Host, init: { view?: string; start?: string[] 
         const held = s.sent[id], n = allNeeds().find((x) => x.id === id);
         if (held?.kind === "held" && held.taskId) { if (!(await tryAct("mail.withdraw", { id, taskId: held.taskId }))) { stillHeld(id, held); tell(); break; } }
         else if (!n?.held && !(await tryAct("mail.discard", { id, ...(n?.send ? { send: n.send } : {}) }))) { s.note[id] = "It could not be left. The draft is still there."; s.open = id; changed(); break; }
-        s.sent[id] = { kind: "left", at: now() }; s.open = null;
+        s.sent[id] = { kind: "left", at: now() }; s.open = null; kept.dropReply(id);
         act({ type: "undo", id, leave: true }); tell(); break;
       }
       case "heart": s.heart[id] = { s: "kept" }; changed(); try { await host.data.act("mail.heart", { id, on: true }); } catch { delete s.heart[id]; } act({ type: "heart", id, on: true }); break;
@@ -302,8 +315,15 @@ export function createModel(host: Host, init: { view?: string; start?: string[] 
       }
       case "fopen": s.cmp.fopen = s.cmp.fopen === id ? null : id; break;
       // an empty card for a mail written by hand. One already being written stays as it is
-      case "new": if (!s.cmp.draft?.hand || s.sent["c1"]) { if (s.sent["c1"]?.kind === "sending") break; s.cmp = { ...newCmp(), draft: { to: "", addr: "", subj: "", body: "", text: false, hand: true } }; delete s.sent["c1"]; } s.reveal = ".card.dc"; break;
-      case "cdismiss": s.cmp.draft = null; s.cmp.text = ""; s.dadd = null; break;
+      case "new": if (!s.cmp.draft?.hand || s.sent["c1"]) { if (s.sent["c1"]?.kind === "sending") break; s.cmp = { ...newCmp(), draft: kept.hand() ?? { to: "", addr: "", subj: "", body: "", text: false, hand: true } }; delete s.sent["c1"]; } s.reveal = ".card.dc"; break;
+      case "cdismiss": {
+        // on Today the card shown is the time that was found, so a mail being written behind it stays
+        const d0 = s.view === "day" ? null : s.cmp.draft;
+        if (d0?.hand && (d0.addr || d0.subj || d0.body)) { s.tossed = d0; kept.dropHand(); }
+        if (s.view !== "day") s.cmp.draft = null;
+        s.cmp.text = ""; s.dadd = null; break;
+      }
+      case "cback": if (s.tossed && !s.cmp.draft) { s.cmp = { ...newCmp(), draft: s.tossed }; s.tossed = null; delete s.sent["c1"]; kept.keepHand(s.cmp.draft); s.reveal = ".card.dc"; } break;
       case "cedit": s.cmp.edit = !s.cmp.edit; break;
       case "person": { const p = (await host.data.get("person.get", { id })) as Person | null; s.person = p; s.reveal = ".pc"; break; }
       case "pclose": s.person = null; break;
@@ -347,11 +367,12 @@ export function createModel(host: Host, init: { view?: string; start?: string[] 
   };
 
   const type = (field: "draft" | "cdraft" | "cto" | "csubj", id: string, value: string): void => {
-    if (field === "draft") s.drafts[id] = value;
+    if (field === "draft") { s.drafts[id] = value; keepReply(id); return; }
     else if (!s.cmp.draft) return;
     else if (field === "cdraft") s.cmp.draft.body = value;
     else if (field === "cto") s.cmp.draft.addr = value;
     else s.cmp.draft.subj = value;
+    kept.keepHand(s.cmp.draft);
   };
 
   /** The one composer speaks a sentence to this screen. */
@@ -378,8 +399,8 @@ export function createModel(host: Host, init: { view?: string; start?: string[] 
           try { const r = (await host.data.act("day.answer", { what: "say", id: ask.id, to: ask.who, body: x })) as SendResult; resolve(ask.id, r); const st = s.sent[ask.id]!; if (st.kind === "sent") st.kind = "said"; act({ type: "send", id: ask.id, what: "say", to: ask.who, body: x }); } catch { fail(ask.id); }
           arm();
         } else { const r = (await host.data.get("day.find", { text: x })) as { time: string; min: number; line: string; note: string }; s.dadd = { txt: r.line, time: r.time, min: r.min, note: r.note }; }
-      } else if (!writeVerb && s.cmp.draft && !s.sent["c1"]) { s.cmp.draft.body = ((await host.data.get("mail.reword", { text: s.cmp.draft.body, ask: x })) as { text: string }).text; s.cmp.note = "Changed: " + x + "."; }
-      else if (!writeVerb && s.open && s.drafts[s.open] && !s.sent[s.open]) { const o = s.open; s.drafts[o] = ((await host.data.get("mail.reword", { text: s.drafts[o]!, ask: x })) as { text: string }).text; s.note[o] = "Changed: " + x + "."; }
+      } else if (!writeVerb && s.cmp.draft && !s.sent["c1"]) { s.cmp.draft.body = ((await host.data.get("mail.reword", { text: s.cmp.draft.body, ask: x })) as { text: string }).text; s.cmp.note = "Changed: " + x + "."; kept.keepHand(s.cmp.draft); }
+      else if (!writeVerb && s.open && s.drafts[s.open] && !s.sent[s.open]) { const o = s.open; s.drafts[o] = ((await host.data.get("mail.reword", { text: s.drafts[o]!, ask: x })) as { text: string }).text; s.note[o] = "Changed: " + x + "."; keepReply(o); }
       else if (!writeVerb && /^(find|search|where|show|look)\b|\b(last week|sent me|attached)\b/i.test(x)) { s.cmp.mode = "find"; s.cmp.text = x; s.cmp.found = (await host.data.get("mail.find", { q: x, channel: v === "texts" ? "text" : "mail" })) as Found[]; s.cmp.fopen = null; s.cmp.draft = null; }
       else { s.cmp.mode = "write"; s.cmp.text = x; s.cmp.draft = (await host.data.get("mail.compose", { text: x, channel: v === "texts" ? "text" : "mail" })) as Draft; delete s.sent["c1"]; s.cmp.edit = false; s.cmp.note = ""; s.cmp.found = null; }
       changed(); tell();

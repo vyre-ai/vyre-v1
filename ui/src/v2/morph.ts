@@ -10,9 +10,11 @@ const idOf = (el: Element): string =>
 const kept = (n: Node): boolean => n.nodeType === 1 && (n as Element).hasAttribute("data-kept");
 
 function attributes(from: Element, to: Element): void {
+  // a button being held down: its mark and how long it fills are the press's, not the drawing's
+  const held = from.hasAttribute("data-holding");
   for (const name of from.getAttributeNames()) {
     // what is put in after the drawing, so the new one never has it: a photo's bytes, a writing box's height
-    const later = (name === "src" && from.tagName === "IMG") || (name === "style" && from.tagName === "TEXTAREA");
+    const later = (name === "src" && from.tagName === "IMG") || (name === "style" && from.tagName === "TEXTAREA") || (held && (name === "data-holding" || name === "style"));
     if (!to.hasAttribute(name) && !later) from.removeAttribute(name);
   }
   for (const name of to.getAttributeNames()) {

@@ -1,5 +1,6 @@
 // What the Configure tab asks for. Pure functions, no React: a control for every property of a step's input schema, a form for every trigger, and a one-line summary of each that says
 // "Not set up" when something the Automation cannot run without is missing. The tests walk the whole catalog (generated/registry.json) through these, so a step or trigger that has no form fails there.
+import { HAPPENINGS, HAPPENING_EVENTS, happeningOf, narrowBy } from "../../../../../../lib/happenings.ts";
 import { isRawId } from "../../../../../../lib/id-shapes.ts";
 import { fieldsOf } from "./form-table.ts";
 import { cronSummary, deviceTimeZone, parseCron, scheduleWords, validTimeZone } from "./schedule.ts";
@@ -246,10 +247,17 @@ export interface TriggerField {
   in: "filter" | "config";
   required?: boolean;
   options?: readonly string[];
+  /** What a person reads for an option; without it the option itself. */
+  names?: Readonly<Record<string, string>>;
   /** A pick is chosen from a list the app can read; when the list cannot be read it is a text box. */
   from?: Pick;
   placeholder?: string;
   help?: string;
+}
+/** What a person reads for one option of a choice. */
+export function optionWords(field: TriggerField, option: string): string {
+  const said = field.names?.[option];
+  return said === undefined ? option : said;
 }
 export interface TriggerSpec {
   fields: readonly TriggerField[];
@@ -272,6 +280,8 @@ const f = (name: string, label: string, extra: Partial<TriggerField> = {}): Trig
   ...extra,
 });
 
+const NEWS: Record<string, string> = Object.fromEntries(HAPPENING_EVENTS.map((e) => [e, HAPPENINGS[e]!.words]));
+
 /** Every trigger in the catalog has an entry; the test fails when one is added without. The fields are the keys the trigger consumer matches (modules/automations/handlers/triggers.ts). */
 export const TRIGGER_SPECS: Record<string, TriggerSpec> = {
   record_change: {
@@ -289,6 +299,13 @@ export const TRIGGER_SPECS: Record<string, TriggerSpec> = {
         help: "Optional. Field values the record must have.",
       }),
     ],
+  },
+  happening: {
+    fields: [
+      f("event", "What happens", { kind: "choice", options: HAPPENING_EVENTS, names: NEWS, required: true }),
+      f("where", "Only when values match", { kind: "json", help: "Optional. Values the news must have." }),
+    ],
+    note: "Starts only for things you can open yourself. It never starts from its own work.",
   },
   schedule: { fields: [] },
   webhook: { fields: [], note: "Starts when something sends a request to this address, once the Automation is on." },
@@ -361,6 +378,25 @@ export function fieldsOfTrigger(key: string): TriggerField[] {
   return [NAME, ...specOf(key).fields];
 }
 
+/** The fields for this trigger as it stands. "Something happens" can be narrowed only by what the chosen news has, so its example and its help come from that news. */
+export function fieldsFor(t: TriggerLike): TriggerField[] {
+  const all = fieldsOfTrigger(t.key);
+  if (t.key !== "happening") return all;
+  const by = narrowBy(happeningOf(t.filter)?.event ?? "");
+  return all.flatMap((x) => {
+    if (x.name !== "where") return [x];
+    if (by.length > 0)
+      return [
+        {
+          ...x,
+          placeholder: JSON.stringify({ [by[0]!.part]: by[0]!.example }),
+          help: `Optional. You can use: ${by.map((b) => b.part).join(", ")}.`,
+        },
+      ];
+    return present(triggerValue(t, x)) ? [x] : [];
+  });
+}
+
 export function triggerValue(t: TriggerLike, field: TriggerField): unknown {
   if (field.in === "config") return t.config?.[field.name];
   return isRec(t.filter) ? t.filter[field.name] : undefined;
@@ -410,6 +446,13 @@ export function writeTriggerField<T extends TriggerLike>(
   const filter: Record<string, unknown> = isRec(t.filter) ? { ...t.filter } : {};
   if (value === undefined) delete filter[field.name];
   else filter[field.name] = value;
+  if (t.key === "happening" && field.name === "event" && isRec(filter["where"])) {
+    // other news has other parts: a value it does not have would stop every save
+    const has = happeningOf(filter)?.is.carries ?? [];
+    const kept = Object.entries(filter["where"]).filter(([k]) => has.includes(k));
+    if (kept.length > 0) filter["where"] = Object.fromEntries(kept);
+    else delete filter["where"];
+  }
   const next = { ...t } as T;
   if (Object.keys(filter).length === 0) delete (next as TriggerLike).filter;
   else (next as TriggerLike).filter = filter;
@@ -455,6 +498,12 @@ export function triggerSummary(t: TriggerLike, names: RefNames = {}, zone?: stri
       return { text: "Starts when someone presses it", ok: true };
     case "webhook":
       return { text: "Starts on a web request", ok: true };
+    case "happening": {
+      const news = happeningOf(flt)?.is.words;
+      const where = isRec(flt["where"]) ? Object.entries(flt["where"]) : [];
+      const only = where.map(([k, v]) => `${k} is ${isRawId(String(v)) ? "the one chosen" : String(v)}`).join(" and ");
+      return news ? { text: only ? `${news}, only when ${only}` : news, ok: true } : { text: "Choose what has to happen", ok: false };
+    }
     case "record_change": {
       const type = str(flt["type"]);
       const label = names.type?.(type) ?? type;

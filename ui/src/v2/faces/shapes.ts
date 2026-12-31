@@ -156,17 +156,56 @@ export const FEATURES: Record<string, Feature> = {
 
 export type { Recipe };
 export { CAST };
+// Kept on this device, so a chat is drawn in the right colour from its first paint and not only once the list of agents is read. The host says where (apps/app V2Host).
+type Disk = { getItem(k: string): string | null; setItem(k: string, v: string): void };
+const KEPT = "vyre.faces";
+let disk: Disk | null = null;
 const saved = new Map<string, string>();
+
+const readKept = (d: Disk): [string, string][] => {
+  try {
+    return Object.entries(JSON.parse(d.getItem(KEPT) || "{}") as Record<string, string>);
+  } catch {
+    return []; // unreadable: nothing was kept
+  }
+};
+
+/** Where faces are kept from now on. Null on sign-out: nothing is left over for the next person. */
+export function keepFacesIn(d: Disk | null): void {
+  disk = d;
+  saved.clear();
+  for (const [id, face] of d ? readKept(d) : []) saved.set(id, face);
+}
 
 /** Remember the face saved for each agent, so a chat, a stack and the working dot draw the one Team shows. */
 const named = new Map<string, string>();
 
 export function knowFaces(rows: readonly { agentId: string; face?: string; name?: string }[]): void {
+  let news = false;
   for (const r of rows) {
-    if (r.face) saved.set(r.agentId, r.face);
+    // an agent with no chosen face is known too: its face is the one its id gives
+    const face = r.face || saved.get(r.agentId) || r.agentId;
+    if (saved.get(r.agentId) !== face) {
+      saved.set(r.agentId, face);
+      news = true;
+    }
     if (r.name) named.set(r.agentId, r.name);
   }
+  if (news) keepNow();
 }
+
+/** False when this browser keeps nothing: the faces are learned again each time. */
+function keepNow(): boolean {
+  try {
+    disk?.setItem(KEPT, JSON.stringify(Object.fromEntries(saved)));
+    return disk !== null;
+  } catch {
+    return false;
+  }
+}
+
+/** Whether this agent's own face is known yet. Before that a guess from its id could be any colour. */
+export const faceKnown = (id: string): boolean => saved.has(id) || !id.startsWith("agt_"); // a plain name is its own face, only an internal id has to be looked up
 
 /** The agent's own name, once the list of agents has been read. */
 export const knownName = (id: string): string | undefined => named.get(id);

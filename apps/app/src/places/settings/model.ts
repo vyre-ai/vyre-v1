@@ -786,6 +786,13 @@ export const DRAWN_ROWS: readonly { key: string; page: PageKey; title: string; s
     sub: "Scan a code with your phone",
     words: "phone mobile qr pair scan device",
   },
+  {
+    key: "signin.terminal",
+    page: "signin",
+    title: "Connect a terminal",
+    sub: "Use Vyre from a command line on your computer",
+    words: "terminal command line cli vyre login code computer",
+  },
   { key: "signin.devs", page: "signin", title: "Devices", sub: "Where you are signed in", words: "computers sign out" },
   { key: "signin.spaces", page: "signin", title: "Your Spaces", sub: "Open or leave a Space", words: "switch leave" },
   {

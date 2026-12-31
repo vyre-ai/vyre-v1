@@ -1,4 +1,5 @@
 // Tasks: one quiet list. What is yours first, then what you gave to others; finished ones when asked for. A press opens where the task is worked on; your own work is ticked off right here.
+import { shape } from "../shape.ts";
 import { esc } from "../esc.ts";
 import { patch } from "../morph.ts";
 import { ic } from "../shell/util.ts";
@@ -72,7 +73,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
 
   const listHtml = (): string => {
     if (S.failed) return `<p class="tk-q" data-key="failed">The tasks could not be read. <button class="tk-w" data-act="again">Try again</button></p>`;
-    if (!S.rows.mine || !S.rows.given) return `<p class="tk-q" data-key="wait" role="status">Loading.</p>`;
+    if (!S.rows.mine || !S.rows.given) return `<div data-key="wait">${shape("rows", 4)}</div>`;
     const { mine, given } = sorted(S.rows.mine, S.rows.given);
     const [a, b] = [found(mine, S.q, nameOf), found(given, S.q, nameOf)];
     if (a.length + b.length > 0) return partHtml("mine", "Yours", a) + partHtml("given", "Given to others", b);

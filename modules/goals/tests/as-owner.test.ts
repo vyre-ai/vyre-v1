@@ -18,7 +18,8 @@ const outsiders = [
   ["a person with the server's name", "person", "svc_host"],
 ] as const;
 
-test.before(() => setGoalsHost({ readAs: async (_ctx, who, cap) => (asked.push(`${who.person} ${cap}`), "opened") }));
+const from: unknown[] = [];
+test.before(() => setGoalsHost({ readAs: async (_ctx, who, cap, _input, opts) => (asked.push(`${who.person} ${cap}`), from.push(opts?.madeFrom), "opened") }));
 test.after(() => setGoalsHost(null));
 
 test("the server itself reads as the goal's owner, and as the person who sent a file", async () => {
@@ -37,3 +38,9 @@ for (const [what, kind, id] of outsiders)
     await assert.rejects(async () => asPerson(ctx, "usr_olivia").call!("files.get", {}), /only the server itself/i);
     assert.deepEqual(asked, [], "nothing was opened as somebody else");
   });
+
+test("what the server makes as the goal's owner still says which goal its words came from", async () => {
+  from.length = 0;
+  await asOwner(ctxOf("service", "svc_host"), goal).call!("files.folder.create", {}, { madeFrom: [goal.id] });
+  assert.deepEqual(from, [[goal.id]]);
+});

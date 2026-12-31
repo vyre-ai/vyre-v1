@@ -20,15 +20,16 @@ struct FilesPage: View {
         let folders = lately.json["files"].list.map { $0["folderId"].text }.unique.prefix(3)
         let own = here.machines.json["machines"].list.filter { $0["mine"].isTrue && $0["kind"].text == "computer" }
         let drives = mounts.json["mounts"].list.filter { !["local", "github"].contains($0["kind"].text) }
+        let personal = tree.json["roots"].list.first { $0["key"].text == "personal" }?["folderId"].text ?? ""
         MainPage(title: "Files") {
             if !folders.isEmpty {
                 Heading("Lately")
-                ForEach(folders, id: \.self) { LatelyRow(id: $0, first: $0 == folders.first) }
+                ForEach(folders, id: \.self) { LatelyRow(id: $0, first: $0 == folders.first, name: $0 == personal ? "Only you" : nil) }
             }
             Heading("Places")
             if tree.known {
                 place(here.space, "Everybody's files", .place(.shared)) { ComputerMark(["kind": "space"], width: 42) }
-                if let personal = tree.json["roots"].list.first(where: { $0["key"].text == "personal" })?["folderId"].text, !personal.isEmpty {
+                if !personal.isEmpty {
                     Hair()
                     place("Only you", "", .folder(personal, "Only you")) { Square(symbol: "person") }
                 }
@@ -89,10 +90,11 @@ private struct LatelyRow: View {
     @Environment(Here.self) private var here
     let id: String
     let first: Bool
+    let name: String?
     @State private var folder: Answer
 
-    init(id: String, first: Bool) {
-        (self.id, self.first) = (id, first)
+    init(id: String, first: Bool, name: String?) {
+        (self.id, self.first, self.name) = (id, first, name)
         _folder = State(initialValue: Answer("files.folder.get", ["folderId": .string(id)]))
     }
 
@@ -102,7 +104,7 @@ private struct LatelyRow: View {
             if folder.known {
                 VStack(spacing: 0) {
                     if !first { Hair() }
-                    FolderRow(folder: one, note: [one.pathWords, one.insideWords].filter { !$0.isEmpty }.joined(separator: ", "))
+                    FolderRow(folder: one, note: [one.pathWords, one.insideWords].filter { !$0.isEmpty }.joined(separator: ", "), name: name)
                 }
             } else {
                 Color.clear.frame(height: folder.look.failed == nil ? 58 : 0)
@@ -116,10 +118,13 @@ struct FolderRow: View {
     @Environment(Here.self) private var here
     let folder: JSON
     let note: String
+    /// What this place calls the folder, when that is not its own name.
+    var name: String?
 
     var body: some View {
-        Button { here.go(.folder(folder["folderId"].text, folder["name"].text)) } label: {
-            Line(title: folder["name"].text, note: note) { Square(symbol: "folder") } end: { Arrow() }
+        let name = name ?? folder["name"].text
+        Button { here.go(.folder(folder["folderId"].text, name)) } label: {
+            Line(title: name, note: note) { Square(symbol: "folder") } end: { Arrow() }
         }
         .buttonStyle(RowPress())
     }

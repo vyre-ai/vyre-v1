@@ -199,6 +199,8 @@ export interface WorkspaceOptions {
     agentId: string,
     person: string,
   ) => Promise<ReadonlyArray<{ id: string; write: boolean }>> | ReadonlyArray<{ id: string; write: boolean }>;
+  /** May AI reach the public internet here (the Space's setting engine.egress)? When not, a workspace has no network at all. Omitted: yes. */
+  internetOpen?: () => boolean;
   /** Behind the runner (a Team server) each workspace gets a network of its own, so one cannot reach another. */
   runner?: boolean;
   /** The key helper's socket on a Vyre server: saved keys are held there while a command uses them (sandbox/src/key-helper). */
@@ -470,7 +472,7 @@ const stable = (m: MountSpec, net?: string): string =>
       u: 1,
       s: 1,
       j: 1,
-      ...(net === SHARED_NETWORK ? { n: net } : {}),
+      ...(net === SHARED_NETWORK || net === "none" ? { n: net } : {}),
     }),
   ).slice(0, 16);
 
@@ -669,6 +671,7 @@ export const AGENT_GONE_LINE = "That agent is in Trash, so it has no workspace. 
 /** What a command cut off by a project removal answers. */
 export const REMOVED_LINE =
   "The agent was removed from a project, so its workspace restarted without that project's folder. What was running in it stopped.";
+export const WALLED_LINE = "This Space limits what AI can reach on the internet, so this computer has no internet. An admin can change it in the Console under AI, Internet access.";
 
 /**
  * What a workspace waiting for room says. The host's line names the host; its advice to add a compute server is not true for a workspace (12 Nov, audit item 9): a workspace stays on the machine it
@@ -678,6 +681,13 @@ export const WAIT_TAIL = "The workspace starts by itself when there is room.";
 export function workspaceWaitLine(hostLine: string | undefined): string {
   const first = /^Waiting for room on [^.]+\./.exec(hostLine ?? "")?.[0] ?? "Waiting for room on the Space server.";
   return `${first} ${WAIT_TAIL}`;
+}
+
+/** Every running workspace is looked at now, not at its next command: how a setting that changes what it may reach takes effect. One that cannot be remade is tried again at its next command. */
+export async function ensureRunning(m: Pick<WorkspaceManager, "list" | "ensure">): Promise<number> {
+  const running = (await m.list()).filter((w) => w.state === "running");
+  const done = await Promise.all(running.map((w) => m.ensure(w.agentId).then(() => 1, () => 0)));
+  return done.reduce<number>((a, b) => a + b, 0);
 }
 
 export function createWorkspaceManager(o: WorkspaceOptions): WorkspaceManager {
@@ -1044,7 +1054,10 @@ export function createWorkspaceManager(o: WorkspaceOptions): WorkspaceManager {
    * The network a workspace is made on now: the shared one, with or without the runner (12 Nov: a network each ran Docker out of address pools at about 30). While it cannot be had: behind the runner
    * the workspace's own network as before, else the default bridge, so a working workspace is never taken away for want of a network (review S1).
    */
+  const walled = (): boolean => o.internetOpen !== undefined && !o.internetOpen();
+
   async function networkFor(agentId: string): Promise<string> {
+    if (walled()) return "none";
     if (await sharedNetwork()) return SHARED_NETWORK;
     // a workspace already on the shared network stays there while the network is there (a failed try is often a moment's, as a timeout): it is never moved back (third look T3)
     const cur = await inspect(workspaceName(agentId)).catch(() => null);
@@ -1684,7 +1697,11 @@ export function createWorkspaceManager(o: WorkspaceOptions): WorkspaceManager {
       let now_ = true;
       // a project the agent is no longer on: access is taken away now, whatever runs (12 Nov, lead's decision). Only an addition waits for a quiet moment.
       const removed = info.projects.filter((p) => !want.projects.includes(p));
-      if (info.running && removed.length > 0) {
+      if (info.running && config.HostConfig.NetworkMode === "none" && info.network !== "none") {
+        // the Space has just limited the internet: that is taken away now, whatever runs
+        restarts.set(agentId, { gen: (gens.get(agentId) ?? 0) + 1, line: WALLED_LINE });
+        log("info", "workspace.internet_closed", { agent: agentId });
+      } else if (info.running && removed.length > 0) {
         restarts.set(agentId, { gen: (gens.get(agentId) ?? 0) + 1, line: REMOVED_LINE });
         agentProjects.set(
           agentId,
@@ -1765,6 +1782,7 @@ export function createWorkspaceManager(o: WorkspaceOptions): WorkspaceManager {
         }
       }
       if (!info) await build(agentId, name, want, config);
+      if (config.HostConfig.NetworkMode === "none") notes.set(agentId, [...(notes.get(agentId) ?? []), WALLED_LINE]);
       await api.containerStart(name);
     } catch (e) {
       await o.capacity?.release(agentId).catch(() => undefined);

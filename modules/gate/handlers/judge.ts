@@ -9,7 +9,7 @@ Anything unclear is NO. Answer with one word, YES or NO.`;
 
 const WAIT_MS = 15_000;
 
-type Message = { threadSeq: number; author: { kind: string; id: string }; kind: string; body: string; filledBy?: string; via?: unknown };
+type Message = { threadSeq: number; author: { kind: string; id: string }; kind: string; body: string; filledBy?: string; via?: unknown; terminal?: boolean };
 
 const within = <T>(p: Promise<T>): Promise<T> => {
   const late = new Promise<never>((_, no) => AbortSignal.timeout(WAIT_MS).addEventListener("abort", () => no(new Error("no answer in time"))));
@@ -28,8 +28,8 @@ export async function judge(
       messages: Message[];
     };
     const said = messages
-      // their own typing: not a message an agent filled in, or an automation sent, under their name
-      .filter((m) => m.kind === "text" && m.author.kind === "person" && m.author.id === me && !m.filledBy && !m.via)
+      // their own typing: not a message an agent filled in, an automation sent, or a terminal sign-in sent, under their name
+      .filter((m) => m.kind === "text" && m.author.kind === "person" && m.author.id === me && !m.filledBy && !m.via && !m.terminal)
       .sort((a, b) => b.threadSeq - a.threadSeq)[0]?.body;
     if (!said) return { allow: false };
     const acct = (await call("engine.account.resolve", {

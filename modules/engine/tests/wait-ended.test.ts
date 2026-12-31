@@ -14,6 +14,7 @@ function setup() {
   raw.exec("CREATE TABLE engine_wait_wakes (run_id TEXT PRIMARY KEY, thread_id TEXT NOT NULL, at INTEGER NOT NULL)");
   raw.exec("CREATE TABLE engine_wait_held (run_id TEXT PRIMARY KEY, thread_id TEXT NOT NULL, agent_id TEXT NOT NULL, person TEXT NOT NULL, note TEXT NOT NULL, at INTEGER NOT NULL)");
   raw.exec("CREATE TABLE engine_thread_queue (thread_id TEXT, qseq INTEGER, message_id TEXT, agent_id TEXT, from_principal TEXT, state TEXT, routine INTEGER DEFAULT 0, steer INTEGER DEFAULT 0)");
+  raw.exec("CREATE TABLE engine_word (id TEXT PRIMARY KEY, thread_id TEXT NOT NULL, word_by TEXT NOT NULL, word_root TEXT NOT NULL, word_look INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL)");
   const db = {
     all: (q: string, ...p: never[]) => raw.prepare(q).all(...p),
     run: (q: string, ...p: never[]) => void raw.prepare(q).run(...p),
@@ -30,14 +31,16 @@ function setup() {
   };
   bindHeldNotes(db as never, () => 1);
   const started: string[] = [];
+  const words: Array<string | undefined> = [];
   let broken = false;
   let paused = false;
   let agents: () => Promise<string[]> = async () => ["agt_1"];
   let opens: () => Promise<unknown> = async () => undefined;
   const engine = {
-    wake: (_t: string, a: string, o: { from: string }) => {
+    wake: (_t: string, a: string, o: { from: string; word?: { person: string } }) => {
       if (broken) throw new Error("the disk is full");
       started.push(`${a} for ${o.from}`);
+      words.push(o.word?.person);
       return 1;
     },
   };
@@ -45,6 +48,9 @@ function setup() {
   const ctx = { db, now: () => 1 } as never;
   return {
     started,
+    words,
+    word: (run: string) => db.run("INSERT INTO engine_word VALUES (?, 'thr_1', 'usr_olivia', 'msg_1', 0, 1)", ...([run] as never[])),
+    kept: () => db.all("SELECT id FROM engine_word").length,
     pause: (p: boolean) => (paused = p),
     resume: () => startHeldWaits(ctx, engine as never, chat, "agt_1"),
     turn: (state: string, from = "usr_olivia", steer = 0) =>
@@ -168,4 +174,24 @@ test("nobody starts in an archived channel, or in a thread under one of its mess
   for (const t of Object.keys(chats)) assert.deepEqual(await chat.agents(t, "usr_olivia"), [], t);
   archived = false;
   for (const t of Object.keys(chats)) assert.deepEqual(await chat.agents(t, "usr_olivia"), ["agt_1"], t);
+});
+
+test("the work goes on as the word of whoever began it, also when the agent was paused meanwhile and only when every wait has it", async () => {
+  const w = setup();
+  w.word("run_1");
+  await w.send(ended());
+  assert.deepEqual(w.words, ["usr_olivia"]);
+  await w.send(ended("run.succeeded", { runId: "run_2" }));
+  assert.deepEqual(w.words, ["usr_olivia", undefined]);
+  for (const [runs, word] of [[["run_3", "run_4"], "usr_olivia"], [["run_5", "run_6"], undefined]] as const) {
+    w.pause(true);
+    w.word(runs[0]);
+    if (word) w.word(runs[1]);
+    for (const runId of runs) await w.send(ended("run.succeeded", { runId }));
+    w.pause(false);
+    await w.resume();
+    assert.equal(w.words.at(-1), word);
+  }
+  assert.equal(w.words.length, 4);
+  assert.equal(w.kept(), 0, "a wait that is over keeps nothing");
 });

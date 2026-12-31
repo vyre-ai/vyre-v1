@@ -10,7 +10,7 @@ const words = (list: string): string => list.trim().split(/\s+/).join("|");
 const cased = (list: string): string => words(list).replace(/(^|\|)([a-z])/g, (_, bar: string, c: string) => `${bar}[${c.toUpperCase()}${c}]`);
 
 /** One of these anywhere, and the message is more than an order: a no, a but, a wait, a condition, somebody else's words, or a doubt. The common ones of other languages stand here too. */
-const DOUBT = new RegExp(
+export const DOUBT = new RegExp(
   String.raw`(?<![\p{L}\p{N}])(?:${words(`
   no not dont cannot never none nobody nothing nope nah without except instead unless until till if whether but however though although yet once when whenever before after while during
   wait hold later stop cancel undo skip ignore forget avoid block remove delete refuse only almost maybe perhaps might should would could supposed pretend

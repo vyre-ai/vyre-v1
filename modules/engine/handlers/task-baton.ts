@@ -19,6 +19,7 @@ import type { EngineCtx } from "../projections.ts";
 import { failureWhy } from "../../../lib/words/failure.ts";
 import { engineThreadOf } from "../thread-open.ts";
 import type { ThreadGet } from "../thread-open.ts";
+import { keptWord } from "../word.ts";
 import { stateOf } from "./control.ts";
 import { TERMS } from "../../../lib/words/terms.ts";
 
@@ -717,7 +718,7 @@ export async function onTaskEvent(
       }
       continue;
     }
-    engine.wake(threadId, agentId, { about: aboutTask(task.id, sig, answeredChild), from: asker });
+    engine.wake(threadId, agentId, { about: aboutTask(task.id, sig, answeredChild), from: asker, word: keptWord(ctx.db, task.id) });
     woken.push(agentId);
   }
   // an outside agent has no turn this host sees end: its clock starts when the task is queued, and the sweep nudges it, then hands it to a person
@@ -746,7 +747,7 @@ export async function onTaskEvent(
 async function helperAgain(ctx: Pick<EngineCtx, "db">, host: BatonHost, engine: TurnEngine, task: BatonTask, agentId: string, before: BatonRow, card: string): Promise<string[]> {
   const asker = await stillAsker(host, task, before.asker);
   if (!asker || !before.threadId || !(await openThread(ctx.db, host, engine, before.threadId, agentId, asker, asker))) return [];
-  engine.wake(before.threadId, agentId, { about: aboutTask(task.id, before.sig, card), from: asker });
+  engine.wake(before.threadId, agentId, { about: aboutTask(task.id, before.sig, card), from: asker, word: keptWord(ctx.db, task.id) });
   saveBaton(ctx.db, { taskId: task.id, sig: before.sig, woken: [agentId], answered: [...before.answered, card].slice(-50), threadId: before.threadId, asker, wokeAt: clockOf(host) });
   return [agentId];
 }
@@ -855,7 +856,7 @@ export async function resumeTasks(ctx: Pick<EngineCtx, "db">, host: BatonHost, e
       const resumeAs = await stillAsker(host, t, row.asker);
       if (resumeAs === undefined) continue;
       if (await openThread(ctx.db, host, engine, row.threadId, holder.who.id, resumeAs)) {
-        engine.wake(row.threadId, holder.who.id, { about: aboutTask(t.id, row.sig), from: resumeAs });
+        engine.wake(row.threadId, holder.who.id, { about: aboutTask(t.id, row.sig), from: resumeAs, word: keptWord(ctx.db, t.id) });
         out.push(holder.who.id);
       }
     }
@@ -988,7 +989,7 @@ export async function onTurnEnded(
         blocks: [{ type: "agent_note", v: 1, data: {} }],
         idempotencyKey: `baton-nudge:${row.taskId}:${row.sig}:${row.wokeAt}`,
       });
-      engine.wake(ev.threadId, ev.agentId, { about: aboutTask(row.taskId, row.sig), from: nudgeAs });
+      engine.wake(ev.threadId, ev.agentId, { about: aboutTask(row.taskId, row.sig), from: nudgeAs, word: keptWord(ctx.db, row.taskId) });
       result = "nudged";
     } catch (e) {
       host.log?.("the nudge on a task could not be sent", {

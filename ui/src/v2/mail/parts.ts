@@ -61,6 +61,8 @@ export interface State {
   tnum: string;
   tnumOpen: boolean;
   cmp: Cmp;
+  /** a mail written by hand that was thrown away, until it is taken back */
+  tossed: Draft | null;
   dadd: { txt: string; time: string; min: number; note: string; done?: DayEvent } | null;
   undone: Record<string, boolean>;
   person: Person | null;

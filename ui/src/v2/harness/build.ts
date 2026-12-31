@@ -5,7 +5,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { build as esbuild } from "esbuild";
+import { build as esbuild, type Plugin } from "esbuild";
+import postcss from "postcss";
+import { corners } from "../corner.ts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const V2 = path.resolve(HERE, "..");
@@ -39,6 +41,18 @@ export function discover(v2: string = V2): FoundSurface[] {
     return { name, dir, css: has(`${name}.css`), sample: has("sample.ts"), live: has("live.ts") };
   });
 }
+
+/** The app's own style step (apps/app/postcss.config.mjs), so a picture shows the corners the app has. */
+const cornersIn: Plugin = {
+  name: "corners",
+  setup(b) {
+    b.onLoad({ filter: /\.css$/ }, (a) => ({
+      contents: postcss([corners]).process(fs.readFileSync(a.path, "utf8"), { from: undefined }).css,
+      loader: "css",
+      resolveDir: path.dirname(a.path),
+    }));
+  },
+};
 
 const asCommand = Boolean(process.argv[1]) && path.resolve(process.argv[1] as string) === fileURLToPath(import.meta.url);
 
@@ -80,6 +94,7 @@ export async function build({ out }: { out?: string } = {}): Promise<{ html: str
     sourcemap: "inline",
     logLevel: "warning",
     loader: { ".css": "css" },
+    plugins: [cornersIn],
     absWorkingDir: repo,
   });
   const html = path.join(cache, "index.html");

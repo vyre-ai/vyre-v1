@@ -5,6 +5,7 @@ import { folderNotesMap } from '../room/folder-notes.ts';
 import { SHUT_VIEW } from '../provider/shut.ts';
 import { nameAbove } from '../fresh.ts';
 import { homeSayMap } from '../home-say.ts';
+import { homeQuestionMap } from '../home-question.ts';
 import { chatMenuMaps } from '../chatmenu/live.ts';
 import { answering } from '../room/brain-maps.ts';
 import { ASK_FOR_LICENSE } from '../../../../lib/words/license-ask.ts';
@@ -87,6 +88,7 @@ const askOf = (a: Ask, kind?: string): AskFull => ({
   jobN: '',
   q: a.text,
   evS: a.detail ?? '',
+  ...(a.shared ? { shared: true as const } : {}),
   ...(a.see ? { see: a.see } : {}),
   ...(a.stoppedAt === undefined ? {} : { stoppedAt: a.stoppedAt }),
   ...(a.steps ? { steps: true as const } : {}),
@@ -122,7 +124,7 @@ const askOf = (a: Ask, kind?: string): AskFull => ({
     : {}),
 });
 
-const rowOf = (t: RoomThread): ThreadRow => ({ ...(t.unread ? { unread: true as const } : {}), ...(t.main ? { main: true as const } : {}), ...(t.archived ? { archived: true as const } : {}), ...(t.fixed ? { fixed: true as const } : {}), id: t.id, n: t.name, who: t.faces, ...(t.people ? { people: t.people } : {}), ...(t.lead ? { lead: t.lead } : {}), ...(t.oldChat ? { oldChat: t.oldChat } : {}), line: t.state, at: t.moved, st: t.status === 'done' ? 'done' : t.status === 'needs' ? 'needsYou' : 'active', q: t.question ?? '', asks: [], live: null, only: null });
+const rowOf = (t: RoomThread): ThreadRow => ({ ...(t.unread ? { unread: true as const } : {}), ...(t.main ? { main: true as const } : {}), ...(t.archived ? { archived: true as const } : {}), ...(t.fixed ? { fixed: true as const } : {}), ...(t.hidingOff ? { hidingOff: true as const } : {}), id: t.id, n: t.name, who: t.faces, ...(t.people ? { people: t.people } : {}), ...(t.lead ? { lead: t.lead } : {}), ...(t.oldChat ? { oldChat: t.oldChat } : {}), line: t.state, at: t.moved, st: t.status === 'done' ? 'done' : t.status === 'needs' ? 'needsYou' : 'active', q: t.question ?? '', asks: [], live: null, only: null });
 
 const filesOf = (m: Message): { files?: { name: string; meta: string; id?: string; src?: string }[] } => {
   const files = m.k === 'm' ? (m.blocks ?? []).flatMap((b) => (b.kind === 'file' ? [{ name: b.name, meta: b.meta, ...(b.id ? { id: b.id } : {}), ...(b.src ? { src: b.src } : {}) }] : [])) : [];
@@ -130,10 +132,10 @@ const filesOf = (m: Message): { files?: { name: string; meta: string; id?: strin
 };
 
 export const msgOf = (m: Message): Msg => {
-  if (m.k === 'm') return { ...filesOf(m), k: 'm', id: m.id, by: m.by, ...(m.sentFor ? { sentFor: m.sentFor } : {}), at: '', t: m.text, ...(m.work ? { work: m.work } : {}), ...(m.cos ? { cos: m.cos } : {}), ...(m.goal ? { goal: m.goal } : {}), ...(m.calls?.length ? { calls: m.calls } : {}), ...(m.replies ? { replies: m.replies } : {}) };
+  if (m.k === 'm') return { ...filesOf(m), k: 'm', id: m.id, by: m.by, ...(m.sentFor ? { sentFor: m.sentFor } : {}), ...(m.passwordHidden ? { passwordHidden: true as const, ...(m.modelSaw ? { modelSaw: m.modelSaw } : {}) } : {}), at: '', t: m.text, ...(m.work ? { work: m.work } : {}), ...(m.cos ? { cos: m.cos } : {}), ...(m.goal ? { goal: m.goal } : {}), ...(m.calls?.length ? { calls: m.calls } : {}), ...(m.replies ? { replies: m.replies } : {}) };
   if (m.k === 'fail') return { k: 'fail', t: m.text, ...(m.by ? { by: m.by } : {}), ...(m.why ? { why: m.why } : {}), ...(m.ai ? { ai: true as const } : {}), ...(m.go ? { signIn: m.go.label } : {}), ...(m.ways ? { ways: m.ways } : {}), ...(m.fix ? { fix: m.fix } : {}), ...(m.turn ? { turn: m.turn } : {}), ...(m.ask ? { ask: m.ask, askName: m.askName ?? '' } : {}) };
   if (m.k === 'line') return { k: 'note', t: m.text, id: m.id, ...(m.wait ? { wait: m.wait } : {}), ...(m.thread ? { to: m.thread } : {}), ...(m.open ? { open: m.open } : {}), ...(m.for ? { for: m.for } : {}), ...(m.ts ? { ts: m.ts } : {}) };
-  if (m.k === 'note') return m.fresh ? { k: 'fresh', name: nameAbove(m.text) } : { k: 'note', t: m.text };
+  if (m.k === 'note') return m.fresh ? { k: 'fresh', id: m.id, name: nameAbove(m.text) } : { k: 'note', t: m.text };
   if (m.k === 'ask') return { k: 'ask', ask: m };
   if (m.k === 'job') return { k: 'job', job: m };
   if (m.k === 'brief') return { k: 'brief', brief: m };
@@ -244,6 +246,7 @@ export const maps: LiveMaps = {
     'phone.hello': get(shellMaps, 'shell.hello'),
     // new messages: the same read as the number at the top of the computer
     'phone.unread': get(shellMaps, 'shell.count.messages'),
+    'phone.reminders': get(shellMaps, 'shell.reminders'),
     // the line about a file an agent was asked about, asked under the computer's name so both Homes use one reader
     'shell.file_work': get(shellMaps, 'shell.file_work'),
     // the ideas nobody asked for, under the computer's names too: one card for both
@@ -263,6 +266,11 @@ export const maps: LiveMaps = {
         const asks = (await through(shellAsks, { ...rec(raw), items }, i) as Ask[]).map((a) => askOf(a, kinds.get(a.id)));
         return { asks, total: asks.length };
       },
+    },
+    // what this person set aside: read as on a computer, shown here by name only
+    'phone.aside': {
+      ...get(shellMaps, 'shell.aside'),
+      out: async (raw, i, also, call) => ((await through(get(shellMaps, 'shell.aside'), raw, i, also, call)) as Ask[]).map((a) => ({ id: a.id, title: a.text })),
     },
     // an app asking to join stands with the questions; it is answered on the Allow page, where its number is typed
     'phone.waiting': {
@@ -416,6 +424,7 @@ export const maps: LiveMaps = {
     'phone.accounts': get(shellMaps, 'shell.accounts'),
     'phone.assistant': get(shellMaps, 'shell.assistant'),
     'phone.skills': skillsMap,
+    'phone.homeQuestion': homeQuestionMap,
     'phone.answering': answering,
     'phone.agentRow': { cap: 'agents.get', input: (i) => ({ agentId: (i as { id: string }).id }), out: (a) => (a as { agent: unknown }).agent },
     'phone.folder_notes': folderNotesMap,
@@ -437,8 +446,11 @@ export const maps: LiveMaps = {
     'shell.look.mark': act(shellMaps, 'shell.look.mark'),
     'shell.look.missed': act(shellMaps, 'shell.look.missed'),
     'shell.look.run': act(shellMaps, 'shell.look.run'),
+    'phone.askAside': act(shellMaps, 'shell.aside.put'),
+    'phone.askBack': act(shellMaps, 'shell.aside.back'),
     'phone.clearAway': act(shellMaps, 'shell.away.clear'),
     'phone.undoDone': act(shellMaps, 'shell.undo'),
+    'phone.reminder.seen': act(shellMaps, 'shell.reminder.seen'),
     'phone.catchRead': { ...act(shellMaps, 'shell.catchup.seen'), input: (i) => act(shellMaps, 'shell.catchup.seen').input!({ id: str(rec(i)['id']) }), out: () => ({ ok: true }) },
     // a held act or request is answered with tasks.act; only a work hand-in is decided with tasks.decide (the click picks by the ask's kind)
     'room.answer': roomMaps.act!['room.answer']!,

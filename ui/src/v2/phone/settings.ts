@@ -3,6 +3,7 @@ import { CastName } from '../cast.ts';
 import { esc } from '../esc.ts';
 import { I } from './icons.ts';
 import type { Block, Choice, Seg, Settings, SettingsPart } from './types.ts';
+import { bottomSheet } from './sheet.ts';
 
 const E = esc;
 
@@ -29,7 +30,7 @@ const block = (b: Block, d: Settings): string => {
 };
 
 const head = (title: string, back: boolean): string =>
-  back ? `<div class="bs-h h2"><button class="bk2" data-a="setback" aria-label="Back" title="Back">${I.back}</button><b>${E(title)}</b></div>` : `<div class="bs-h"><b>${E(title)}</b><button class="dn ic-only" data-a="bsx" aria-label="Done" title="Done">${I.x}</button></div>`;
+  back ? `<div class="bs-h h2"><button class="bk2" data-a="setback" data-shut aria-label="Back" title="Back">${I.back}</button><b>${E(title)}</b></div>` : `<div class="bs-h"><b>${E(title)}</b><button class="dn ic-only" data-a="bsx" aria-label="Done" title="Done">${I.x}</button></div>`;
 
 const choices = (c: Choice, id: string): string =>
   c.options.map((o) => `<button class="row2${o.v === c.current ? ' on' : ''}" data-a="setpick" data-c="${E(id)}" data-v="${E(o.v)}" aria-pressed="${o.v === c.current}"><span class="r2t"><b>${E(o.t ?? o.v)}</b>${o.s ? `<span>${E(o.s)}</span>` : ''}</span>${o.v === c.current ? `<span class="rw-k">${I.check}</span>` : ''}</button>`).join('');
@@ -49,7 +50,7 @@ function sheet(d: Settings, u: SettingsUi): string {
     h = head(part.title, false);
     body = part.blocks.map((b) => block(b, d)).join('');
   }
-  return `<div class="bsl"><div class="scrim2 on" data-a="bsx"></div><div class="bs open" role="dialog" aria-label="${E(part.title)}"><div class="bs-g"><i></i></div>${h}<div class="bs-body">${body}</div></div></div>`;
+  return bottomSheet({ close: 'bsx', label: E(part.title), inside: `<div class="bs-g"><i></i></div>${h}<div class="bs-body">${body}</div>` });
 }
 
 export function viewSettings(d: Settings, u: SettingsUi): string {

@@ -1,0 +1,7 @@
+/* A failure a surface reported: one quiet line at the top of its window (computer) or page (phone). */
+.v2 .x7-notice,.v2-shell .x7-notice{display:flex;align-items:center;gap:var(--sp-2);margin:0 var(--sp-3);padding:var(--sp-1) 0;border-bottom:1px solid var(--line);font-size:var(--fs-13);line-height:1.4;color:var(--ink2)}
+.v2 .x7-notice .ib,.v2-shell .x7-notice .ib{width:28px;height:28px}
+/* the phone's page has none of the shell's icon buttons, so it says its own, at a size a thumb can press */
+.v2[data-testid="phone-over"] .x7-notice .sp{flex:1}
+.v2[data-testid="phone-over"] .x7-notice .ib{width:44px;height:44px;flex:none;display:grid;place-items:center;border:0;padding:0;background:none;color:inherit;cursor:pointer}
+.v2[data-testid="phone-over"] .x7-notice .i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}

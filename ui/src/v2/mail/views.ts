@@ -122,8 +122,8 @@ export function createViews(c: ViewCtx): { html(): string } {
     const r = mail.rules, ro = s.ropen;
     const cho = (k: "contracts" | "refunds" | "name" | "attach" | "news" | "topics"): string => {
       if (ro !== k) return "";
-      if (k === "topics") return `<div class="ch rise">${r.topics.options.map((o) => { const on = r.topics.value.includes(o.id); return `<button class="co${on ? " on" : ""}" data-a="rv" data-k="topics" data-v="${esc(o.id)}"><span class="tk">${on ? I.tick : ""}</span><span class="cl">${esc(o.label)}</span></button>`; }).join("")}</div>`;
-      return `<div class="ch rise">${r[k].options.map((o) => { const on = r[k].value === o.id; return `<button class="co${on ? " on" : ""}" data-a="rv" data-k="${k}" data-v="${esc(o.id)}"><span class="tk">${on ? I.tick : ""}</span><span class="cl">${esc(o.label)}<i>${esc(o.effect)}</i></span></button>`; }).join("")}</div>`;
+      if (k === "topics") return `<div class="ch rise">${r.topics.options.map((o) => { const on = r.topics.value.includes(o.id); return `<button class="co${on ? " on" : ""}" data-a="rv" data-k="topics" data-v="${esc(o.id)}" aria-pressed="${on}"><span class="tk">${on ? I.tick : ""}</span><span class="cl">${esc(o.label)}</span></button>`; }).join("")}</div>`;
+      return `<div class="ch rise">${r[k].options.map((o) => { const on = r[k].value === o.id; return `<button class="co${on ? " on" : ""}" data-a="rv" data-k="${k}" data-v="${esc(o.id)}" aria-pressed="${on}"><span class="tk">${on ? I.tick : ""}</span><span class="cl">${esc(o.label)}<i>${esc(o.effect)}</i></span></button>`; }).join("")}</div>`;
     };
     const lab = (k: "contracts" | "refunds" | "name" | "attach" | "news"): string => r[k].options.find((o) => o.id === r[k].value)?.label ?? "";
     const ww = (k: string, txt: string): string => `<span role="button" tabindex="0" class="w${ro === k ? " on" : ""}" data-a="ro" data-k="${k}">${esc(txt)}</span>`;
@@ -139,6 +139,7 @@ export function createViews(c: ViewCtx): { html(): string } {
   const cmpResult = (): string => {
     if (s.view === "day") return dayCmp();
     const c = s.cmp;
+    const back = s.tossed ? `<ul class="lst"><li class="sl rise"><span>Mail thrown away.</span>${ib("cback", I.undo, "Undo")}</li></ul>` : "";
     if (c.draft) {
       const d = c.draft, st = s.sent["c1"];
       if (st) return `<ul class="lst"><li class="sl rise">${st.kind === "held" ? `<span><b>Held for approval.</b> Nothing was sent to ${esc(d.to)} yet.${st.note ? " " + esc(st.note) : ""}</span>` : st.kind === "suppressed" ? `<span><b>Not sent.</b> ${esc(st.note ?? "A rule stopped it.")}</span>` : st.kind === "failed" ? `<span><b>This did not send.</b> Nothing else was affected.</span>` : st.kind === "sending" ? `<span>Sending to ${esc(d.to)}.</span>` : `<span>Sent to ${esc(d.to)}${d.text ? " by text" : ": " + esc(d.subj)}.</span>`}${live(st) ? ib("undo", I.undo, "Undo", 'data-id="c1"') : ""}</li></ul>`;
@@ -156,14 +157,14 @@ export function createViews(c: ViewCtx): { html(): string } {
         <div class="ac"><button class="pri" data-a="send" data-id="c1">Send</button>${w("cedit", c.edit ? "Done" : "Edit")}</div></div>`;
     }
     if (c.found) {
-      if (!c.found.length) return `<div class="card rise"><p class="grey">Nothing matched. Try the person, the company or what it was about.</p></div>`;
-      return `<div class="card fr rise"><div class="lab">${c.found.length === 1 ? "One match" : "Two matches"}</div><ul class="lst">${c.found.map((r) => `<li class="fi${c.fopen === r.id ? " open" : ""}"><button class="rh" data-a="fopen" data-id="${esc(r.id)}"><span class="l1"><b>${esc(r.who)}</b><span class="org">${esc(r.org)}</span><span class="wt">${esc(r.when)}</span></span><span class="l2">${esc(r.subj)}${r.has ? ' <i class="grey">' + esc(r.has) + "</i>" : ""}</span><span class="why">${esc(r.why)}</span></button>${c.fopen === r.id ? `<div class="bd rise"><div class="mt">${esc(r.ex ?? r.subj)}</div></div>` : ""}</li>`).join("")}</ul></div>`;
+      if (!c.found.length) return back + `<div class="card rise"><p class="grey">Nothing matched. Try the person, the company or what it was about.</p></div>`;
+      return back + `<div class="card fr rise"><div class="lab">${c.found.length === 1 ? "One match" : "Two matches"}</div><ul class="lst">${c.found.map((r) => `<li class="fi${c.fopen === r.id ? " open" : ""}"><button class="rh" data-a="fopen" data-id="${esc(r.id)}"><span class="l1"><b>${esc(r.who)}</b><span class="org">${esc(r.org)}</span><span class="wt">${esc(r.when)}</span></span><span class="l2">${esc(r.subj)}${r.has ? ' <i class="grey">' + esc(r.has) + "</i>" : ""}</span><span class="why">${esc(r.why)}</span></button>${c.fopen === r.id ? `<div class="bd rise"><div class="mt">${esc(r.ex ?? r.subj)}</div></div>` : ""}</li>`).join("")}</ul></div>`;
     }
-    return "";
+    return back;
   };
 
   /* ---- mail ---- */
-  const num = (cur: string | null, k: string, n: number): string => `<button class="num${cur === k ? " on" : ""}" data-a="filter" data-k="${k}">${n}</button>`;
+  const num = (cur: string | null, k: string, n: number): string => `<button class="num${cur === k ? " on" : ""}" data-a="filter" data-k="${k}" aria-pressed="${cur === k}">${n}</button>`;
   const filedBlock = (list: { who: string; subj: string; kind: string }[], line: string, openNow: boolean): string =>
     `<section class="sec"><button class="fline" data-a="filed" aria-expanded="${openNow}"><span>${esc(line)}</span><span class="chev${openNow ? " dn" : ""}">${I.chevR}</span></button>
       ${openNow ? `<ul class="lst fl rise">${list.map((x) => `<li class="fl1"><span class="who">${esc(x.who)}</span><span class="subj">${esc(x.subj)}</span><span class="when">${esc(x.kind.replace(/s$/, ""))}</span></li>`).join("")}</ul>` : ""}</section>`;
@@ -203,7 +204,7 @@ export function createViews(c: ViewCtx): { html(): string } {
     const aShown = s.tmore || f === "answered" || (s.aopen && texts.answered.findIndex((a) => a.id === s.aopen) >= 5) ? texts.answered : texts.answered.slice(0, 5);
     const nsel = texts.numbers.find((x) => x.id === s.tnum) ?? texts.numbers[0];
     const numbers = !nsel ? "" : `<section class="sec rs-w"><p class="rs">Texts go out from <span role="button" tabindex="0" class="w${s.tnumOpen ? " on" : ""}" data-a="tnum">${esc(nsel.number)}</span>.</p>
-      ${s.tnumOpen ? `<div class="ch rise">${texts.numbers.map((o) => `<button class="co${s.tnum === o.id ? " on" : ""}" data-a="tnumv" data-v="${esc(o.id)}"><span class="tk">${s.tnum === o.id ? I.tick : ""}</span><span class="cl">${esc(o.label)}<i>${esc(o.effect)}</i></span></button>`).join("")}</div>` : ""}</section>`;
+      ${s.tnumOpen ? `<div class="ch rise">${texts.numbers.map((o) => `<button class="co${s.tnum === o.id ? " on" : ""}" data-a="tnumv" data-v="${esc(o.id)}" aria-pressed="${s.tnum === o.id}"><span class="tk">${s.tnum === o.id ? I.tick : ""}</span><span class="cl">${esc(o.label)}<i>${esc(o.effect)}</i></span></button>`).join("")}</div>` : ""}</section>`;
     return `<h1 class="hs">${headS}</h1>${f ? `<div class="fnote grey">${fl[f]} ${w("clear", "Show everything")}</div>` : ""}${cmpResult()}
       ${showN && texts.needs.length ? `<section class="sec"><div class="lab">Needs you</div><ul class="lst">${texts.needs.map(needRow).join("")}</ul></section>` : ""}
       ${showA ? `<section class="sec"><div class="lab">${esc(A)} answered</div><ul class="lst">${aShown.map(ansRow).join("")}</ul>${aShown.length < texts.answered.length ? `<div class="more">${w("more", texts.answered.length - aShown.length + " more answered")}</div>` : ""}</section>` : ""}
@@ -271,7 +272,7 @@ export function createViews(c: ViewCtx): { html(): string } {
 
 
   const html = (): string => {
-    const body = s.error ? `<h1 class="hs">${esc(s.error)}</h1>` : !mail ? shape("rows", 5) : s.view === "texts" ? textsMain() : s.view === "day" ? dayMain() : s.view === "wait" ? waitMain() : mailMain();
+    const body = s.error ? `<h1 class="hs">${esc(s.error)}</h1><p><button class="pri" data-a="reload">Try again</button></p>` : !mail ? shape("rows", 5) : s.view === "texts" ? textsMain() : s.view === "day" ? dayMain() : s.view === "wait" ? waitMain() : mailMain();
     return `<div class="sc"><div class="col">${topRow()}${s.view === "mail" ? oneCard() : ""}${personCard()}${body}<div class="pad"></div></div></div>`;
   };
 

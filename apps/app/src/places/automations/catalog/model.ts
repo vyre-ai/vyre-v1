@@ -327,6 +327,7 @@ const STEP_ICON: Readonly<Record<string, IconKey>> = {
 
 const TRIGGER_ICON: Readonly<Record<string, IconKey>> = {
   record_change: "bolt",
+  happening: "bolt",
   schedule: "clock",
   webhook: "hook",
   form_submit: "inbox",

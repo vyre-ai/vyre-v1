@@ -7,6 +7,8 @@
 // One source of truth: chat_message holds the conversation. engine_messages is a mirror keyed by the SAME id (a person's message is stored under the id chat gave it, an agent reply is posted
 // to chat with the id the engine gave it as clientId), written only by the engine's own store, so the two cannot drift (a later edit is copied by the same consumer).
 // No echo: a message.received for a message the engine already holds, or one the bridge posted itself (id prefix BRIDGE_PREFIX), is never fed back to engine.receive.
+import { giveNamed, lookNamed, type Named } from "./named.ts";
+import { agentDisplay } from "../agent-names.ts";
 import { isOwnChat } from "../threads-note.ts";
 import { HOME, jobAbout, OWN_THREAD, saidOnHomeAs, waitingOnHome } from "../../../agent/src/turn-engine/home-turn.ts";
 import { calledAssistant } from "../own-assistant.ts";
@@ -67,6 +69,8 @@ import type {
 import type { RouteMention } from "../../../lib/route.ts";
 import { accountMayHaveArrived, kindReader } from "../../../lib/account-arrival.ts";
 import { offerTurnOn } from "./turn-on.ts";
+import { handWord, keepWord, pruneWords } from "../word.ts";
+import type { InTurn, Word } from "../word.ts";
 
 /** Tools whose card is posted while the turn runs: the words before the call are posted first, so the card follows the words that lead up to it. */
 const CARD_TOOLS: ReadonlySet<string> = new Set(["plan_propose", "ask_question"]);
@@ -430,6 +434,13 @@ const POKE_NOTE =
 /** An engine error can echo a key or a token. It goes to the log only: it passes the shared credential redactor (agent/src/transcript/sanitize.ts, the same rules as every transcript) and is cut to 300 characters. The key is `why`: the sink drops a key named message. */
 export const scrub = (text: string): string => redact(text.slice(0, 600)).text.slice(0, 300);
 
+/** An id of a thing a screen can open (ui/src/v2/md.ts opensAs). */
+const OUR_THING = /\b(?:tsk|prj|fil|thr|gol|sit)_[A-Za-z0-9-]{6,}\b/;
+/** The thing a tool answered with, when its answer is one thing with an id of ours (a file or a task it just made). */
+const refOf = (content: unknown): { ref?: string } => {
+  const id = (content as { id?: unknown } | null)?.id;
+  return typeof id === "string" && OUR_THING.test(id) ? { ref: id } : {};
+};
 /** A message carries at most this many blocks (modules/chat/projections.ts MAX_BLOCKS); the bridge keeps to it so a long turn's reply is never refused. */
 const MAX_POST_BLOCKS = 20;
 const STEP_BLOCKS: ReadonlySet<string> = new Set(["tool_call", "tool_result"]);
@@ -445,6 +456,20 @@ export function fitBlocks(blocks: readonly PostBlock[]): PostBlock[][] {
   const failed = steps.filter(
     (b) => b.type === "tool_result" && (b.data as { ok?: unknown } | null)?.ok === false,
   ).length;
+  // each call with how it ended, so the line under the reply can still say what was done and open it
+  const data = (b: PostBlock): Record<string, unknown> => (b.data ?? {}) as Record<string, unknown>;
+  const ends = new Map(steps.filter((b) => b.type === "tool_result").map((b) => [data(b)["id"], data(b)]));
+  const list = steps
+    .filter((b) => b.type === "tool_call")
+    .map((b) => {
+      const call = data(b);
+      const end = ends.get(call["id"]);
+      const kept: Record<string, unknown> = {};
+      for (const k of ["id", "name", "label", "ran", "ref", "at"]) if (call[k] !== undefined) kept[k] = call[k];
+      for (const k of ["ok", "secs", "ms", "ref"]) if (end?.[k] !== undefined) kept[k] = end[k];
+      return end ? { ...kept, ended: true } : kept;
+    });
+  const turnSecs = steps.map((b) => data(b)["turnSecs"]).find((x) => x !== undefined);
   const summary: PostBlock = {
     type: "tool_steps",
     v: 1,
@@ -452,6 +477,8 @@ export function fitBlocks(blocks: readonly PostBlock[]): PostBlock[][] {
       calls: steps.filter((b) => b.type === "tool_call").length,
       results: steps.filter((b) => b.type === "tool_result").length,
       failed,
+      list,
+      ...(turnSecs !== undefined ? { turnSecs } : {}),
     },
   };
   const all = steps.length > 0 ? [summary, ...keep] : keep;
@@ -1161,6 +1188,7 @@ export function createBridge(o: BridgeOptions): Bridge {
             id,
             name: c.name,
             ok: result.ok,
+            ...refOf(result.content),
             secs: Math.max(0, Math.round(took / 1000)),
             ms: took,
           },
@@ -1404,6 +1432,12 @@ export function createBridge(o: BridgeOptions): Bridge {
               typeof p.id === "string" && typeof p.detail === "string" && p.detail !== "" && agentCall === ""
                 ? seg.blocks.find((x) => x.type === "tool_call" && (x.data as { id?: unknown }).id === p.id)
                 : undefined;
+            // an id of ours in what the call was given is the thing it touched: a press on the step opens it (stepsFor keeps it from everyone but the asker)
+            const ref = typeof p.detail === "string" ? OUR_THING.exec(p.detail)?.[0] : undefined;
+            if (ref && !shared && !held()) {
+              const named = seg.blocks.find((x) => x.type === "tool_call" && (x.data as { id?: unknown }).id === p.id);
+              if (named) named.data = { ...(named.data as Record<string, unknown>), ref };
+            }
             // only the file's name is kept with a file step, so a finished helper can say "Edited dark-mode.txt"; the path and the rest of the input stay on the live line
             const nm = String((call?.data as { name?: unknown } | undefined)?.name ?? "");
             if (
@@ -1801,6 +1835,11 @@ export function createBridge(o: BridgeOptions): Bridge {
       // bounded: a row is only ever read for a turn that is running or queued now, so rows older than a week are dropped, at most 200 at a time with each new one
       ctx.db.run(`DELETE FROM ${kept} WHERE message_id IN (SELECT message_id FROM ${kept} WHERE at < ? LIMIT 200)`, ctx.now() - TYPED_KEEP_MS);
     }
+    // written by an agent: whose word that is, is the word of the turn it wrote it in, as the server stamped the call
+    keepWord(ctx.db, { id: messageId, threadId }, p["writtenIn"] as InTurn | undefined, ctx.now());
+    // a message step of an automation: the server worked out whose word it is
+    handWord(ctx.db, { id: messageId, threadId, author: a.kind === "person" ? authorId : "" }, p["word"] as (Omit<Word, "look"> & { look?: boolean }) | undefined, ctx.now());
+    pruneWords(ctx.db, ctx.now());
     // a job typed on Home, now in its own thread: its words were read on Home already, and what they asked for goes along. Read again they would be a second order
     const from = p["jobOf"] as { threadId: string; messageId: string } | undefined;
     if (from) {
@@ -1814,6 +1853,7 @@ export function createBridge(o: BridgeOptions): Bridge {
         });
       }
     }
+    let keyed: Named | undefined;
     // The only door for "asked this turn": the words a person typed, read here before the turn starts. Never the pointers, never an agent's post, never a line the server posted in a person's name.
     if (a.kind === "person" && p["typed"] === true && !from) {
       try {
@@ -1894,6 +1934,8 @@ export function createBridge(o: BridgeOptions): Bridge {
         });
       }
     }
+    // a key they named is a key they gave
+    keyed = await lookNamed(reader(ctx, authorId, threadId), str(got.message.body), { person: a.kind === "person", event: p, relayed: !!from }, (error) => warn("a key named in a message was not looked up, so it was not given", { threadId, messageId, error }));
     // an option the agent offered, pressed: it asks for nothing, but it ends what the person asked before it, as any next message does
     if (a.kind === "person" && p["pressed"] === true) {
       grantArgs = { messageId, asked: [], ends: endsIn(str(got.message.body)), ...takesBack(str(got.message.body), p["main"] === true), pressed: true };
@@ -2113,6 +2155,10 @@ export function createBridge(o: BridgeOptions): Bridge {
       }),
       got.message.createdAt,
     );
+    // before anything else is waited for, so the turn this message wakes already has them
+    await giveNamed(ctx.db, keyed, { thread: home, person: authorId, woken: mentions.length > 0 && mentions.every((m) => m.kind !== "agent") ? [] : [...mentions.filter((m) => m.kind === "agent").map((m) => m.id), ...res.responders.filter((r) => r.startsWith("agt_"))], now: ctx.now() }, reader(ctx, authorId, threadId),
+      async (agent, seed, text) => o.postAs(agent, { actingFor: authorId, threadId, body: "", mentions: [], clientId: await lineId(seed), blocks: [{ type: "turn_status", v: 1, data: { state: "note", text } }] } as never),
+      (error) => warn("the line about a named key could not be shown", { threadId, error }));
     // held: look again shortly, because the last two helpers can end together and each sees the other still working; the lead is woken once, for the latest held result, when nobody works any more
     // kept in the chat; one that waited for work that did not finish is looked at slowly (a Retry of that work puts it back to waiting, and it then starts when that is done)
     if (quiet) return { receivedAs: [] }; // nothing waits on it

@@ -2533,6 +2533,36 @@ if ("role" in o2) lf(o2["role"], p + "/similar" + '/' + i1 + "/role", e, L_446a5
 }
 }
 
+function c_agents$draft_from_chat_v1_in(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("threadId" in o0)) e.push(p + "/threadId" + ': required');
+if ("threadId" in o0) lf(o0["threadId"], p + "/threadId", e, L_f25dbcf559);
+}
+}
+}
+}
+
+function c_agents$draft_from_chat_v1_out(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("drafted" in o0)) e.push(p + "/drafted" + ': required');
+if ("role" in o0) lf(o0["role"], p + "/role", e, L_446a505861);
+if ("instructions" in o0) lf(o0["instructions"], p + "/instructions", e, L_446a505861);
+if ("drafted" in o0) lf(o0["drafted"], p + "/drafted", e, L_d2db619344);
+}
+}
+}
+}
+
 function c_agents$erased_v1_in(v: unknown, p: string, e: string[]): void {
 {
 const x0 = v;
@@ -6540,6 +6570,7 @@ if ("fileId" in o1) lf(o1["fileId"], p + "/skill" + "/fileId", e, L_446a505861);
 if ("text" in o1) lf(o1["text"], p + "/skill" + "/text", e, L_446a505861);
 if ("hash" in o1) lf(o1["hash"], p + "/skill" + "/hash", e, L_446a505861);
 if ("own" in o1) lf(o1["own"], p + "/skill" + "/own", e, L_d2db619344);
+if ("outsideWords" in o1) lf(o1["outsideWords"], p + "/skill" + "/outsideWords", e, L_446a505861);
 }
 }
 }
@@ -8042,10 +8073,12 @@ const g0 = typeOf(x0);
 const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
 if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("skillId" in o0)) e.push(p + "/skillId" + ': required');
 if (!("name" in o0)) e.push(p + "/name" + ': required');
 if (!("tier" in o0)) e.push(p + "/tier" + ': required');
 if (!("source" in o0)) e.push(p + "/source" + ': required');
 if (!("by" in o0)) e.push(p + "/by" + ': required');
+if ("skillId" in o0) lf(o0["skillId"], p + "/skillId", e, L_446a505861);
 if ("name" in o0) lf(o0["name"], p + "/name", e, L_446a505861);
 if ("tier" in o0) lf(o0["tier"], p + "/tier", e, L_387325f2ec);
 if ("agentId" in o0) lf(o0["agentId"], p + "/agentId", e, L_af6a3acc3a);
@@ -8196,6 +8229,7 @@ export const validators: Record<string, { in: Check; out: Check }> = {
   "agents.delete_for_good@1": { in: c_agents$delete_for_good_v1_in, out: c_agents$delete_for_good_v1_out },
   "agents.delete_preview@1": { in: c_agents$delete_preview_v1_in, out: c_agents$delete_preview_v1_out },
   "agents.draft@1": { in: c_agents$draft_v1_in, out: c_agents$draft_v1_out },
+  "agents.draft_from_chat@1": { in: c_agents$draft_from_chat_v1_in, out: c_agents$draft_from_chat_v1_out },
   "agents.erased@1": { in: c_agents$erased_v1_in, out: c_agents$erased_v1_out },
   "agents.exists@1": { in: c_agents$exists_v1_in, out: c_agents$exists_v1_out },
   "agents.fresh_start.move_files@1": { in: c_agents$fresh_start$move_files_v1_in, out: c_agents$fresh_start$move_files_v1_out },

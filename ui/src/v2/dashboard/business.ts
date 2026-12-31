@@ -2,6 +2,8 @@
 // Nothing is stored but where each one sits. It is read live as the person looking, so it is always right and never shows a list they may not open.
 import { esc } from "../esc.ts";
 import { shape } from "../shape.ts";
+import { addAppView } from "./addapp.ts";
+import type { AddApp } from "./addapp.ts";
 import { figure, title } from "./model.ts";
 import type { NumberInfo, Page, Thing } from "./queries.ts";
 
@@ -12,6 +14,12 @@ export interface Place {
   list: string;
   x: number;
   y: number;
+}
+export interface App {
+  connectionId: string;
+  connector: string;
+  title: string;
+  state: string;
 }
 export interface MapView {
   state: "loading" | "failed" | "ready";
@@ -27,7 +35,25 @@ export interface MapView {
   canUndo: boolean;
   /** Only where somebody can be asked: the person's own agent. */
   canAsk: boolean;
+  /** This person may change the lists themselves: names and how they connect. */
+  canShape: boolean;
+  /** A change waiting for the person's yes, or the names being typed. */
+  step: Change | null;
+  /** A connected app this person has not answered about yet. */
+  app: App | null;
+  /** The app being looked at from its API docs, when that is open. */
+  add: AddApp | null;
 }
+export type Change = { do: "connect"; from: string; to: string } | { do: "rename"; list: string };
+
+/** A field key made from a word, not one the list already has. */
+export function fieldKey(word: string, taken: readonly string[]): string {
+  const slug = word.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^[^a-z]+|_+$/g, "").slice(0, 40) || "link";
+  let key = slug;
+  for (let n = 2; taken.includes(key); n++) key = `${slug}_${n}`;
+  return key;
+}
+export const connected = (things: Thing[], a: string, b: string): boolean => edges(things).some((e) => (e.from === a && e.to === b) || (e.from === b && e.to === a));
 
 interface Edge {
   from: string;
@@ -115,14 +141,37 @@ function about(v: MapView, t: Thing): string {
   const teach = v.canAsk
     ? `<form class="db-teach" data-v="${esc(t.list)}"><input name="say" maxlength="200" autocomplete="off" aria-label="Say what a word means" placeholder="Say what a word means: an active ${esc(t.one.toLowerCase())} is one that…"><button class="db-b1">Tell my agent</button></form>`
     : "";
-  return `<div class="db-about" role="region" aria-label="${esc(title(t.many))}"><div class="db-ah"><h2>${esc(title(t.many))}</h2><span class="db-mu">${esc(c ? `${figure(c.n)} now${c.part ? " that you can see" : ""}` : "")}</span><button class="db-w2" data-a="list" data-v="${esc(t.list)}">Open the list</button></div>${rows ? `<dl>${rows}</dl>` : `<p class="db-mu">No words for it yet, and it is not joined to anything.</p>`}${teach}</div>`;
+  const others = v.things.filter((o) => o.list !== t.list && !connected(v.things, t.list, o.list));
+  const shape_ = v.canShape
+    ? `<div class="db-shape"><button class="db-w2" data-a="rename" data-v="${esc(t.list)}">Rename</button>${others.length ? `<label>Connect to <select class="db-connect" data-v="${esc(t.list)}"><option value="">Pick one</option>${others.map((o) => `<option value="${esc(o.list)}">${esc(title(o.many))}</option>`).join("")}</select></label>` : ""}</div>`
+    : "";
+  return `<div class="db-about" role="region" aria-label="${esc(title(t.many))}"><div class="db-ah"><h2>${esc(title(t.many))}</h2><span class="db-mu">${esc(c ? `${figure(c.n)} now${c.part ? " that you can see" : ""}` : "")}</span><button class="db-w2" data-a="list" data-v="${esc(t.list)}">Open the list</button></div>${rows ? `<dl>${rows}</dl>` : `<p class="db-mu">No words for it yet, and it is not joined to anything.</p>`}${shape_}${teach}</div>`;
 }
+
+/** The change asked about, in words, with its yes and no. */
+function question(v: MapView): string {
+  const s = v.step;
+  if (!s) return "";
+  if (s.do === "rename") {
+    const t = v.things.find((x) => x.list === s.list);
+    if (!t) return "";
+    return `<form class="db-about db-rename" data-v="${esc(t.list)}"><h2>Rename ${esc(title(t.many))}</h2><label>One is called <input name="one" maxlength="40" required value="${esc(t.one)}"></label><label>Many are called <input name="many" maxlength="40" required value="${esc(t.many)}"></label><p class="db-mu">Everyone sees the new name. Nothing in the list changes.</p><div class="db-acts"><button class="db-b1">Rename</button><button type="button" class="db-w2" data-a="no" data-v="">Cancel</button></div></form>`;
+  }
+  const from = v.things.find((x) => x.list === s.from);
+  const to = v.things.find((x) => x.list === s.to);
+  if (!from || !to) return "";
+  return `<div class="db-about" role="alertdialog" aria-label="Connect them?"><h2>Connect ${esc(title(from.many))} and ${esc(title(to.many))}?</h2><p>Each ${esc(from.one.toLowerCase())} gets a place to pick ${/^[aeiou]/i.test(to.one) ? "an" : "a"} ${esc(to.one.toLowerCase())}, and each ${esc(to.one.toLowerCase())} shows its ${esc(from.many.toLowerCase())}. This changes the list for everyone.</p><div class="db-acts"><button class="db-b1" data-a="yes" data-v="">Connect</button><button class="db-w2" data-a="swap" data-v="">The other way round</button><button class="db-w2" data-a="no" data-v="">Cancel</button></div></div>`;
+}
+
+const newApp = (a: App): string =>
+  `<div class="db-about db-new"><h2>${esc(a.title)} is connected.</h2><p>Does your business run on what is in it? Your agent can look, and suggest lists, links and words. Nothing changes without your yes.</p><div class="db-acts"><button class="db-b1" data-a="look" data-v="${esc(a.connectionId)}">Ask your agent</button><button class="db-w2" data-a="skip" data-v="${esc(a.connectionId)}">Not this one</button></div></div>`;
 
 export function renderMap(v: MapView): string {
   if (v.state === "loading") return `<div class="db-state">${shape("tiles")}</div>`;
   if (v.state === "failed") return `<div class="db-state" role="alert"><p>Your map did not load.</p><button class="db-b2" data-a="retry">Try again</button></div>`;
+  const asks = v.app && v.canAsk ? newApp(v.app) : "";
   if (!v.things.length)
-    return `<div class="db-state"><h1 class="db-say">Nothing on your map yet.</h1><p class="db-mu">It draws itself from the lists you keep. Start a list in Data, or tell an agent what your business keeps track of.</p><div class="db-acts"><button class="db-b2" data-a="list" data-v="">Open Data</button></div></div>`;
+    return `${asks}<div class="db-state"><h1 class="db-say">Nothing on your map yet.</h1><p class="db-mu">It draws itself from the lists you keep. Start a list in Data, or tell an agent what your business keeps track of.</p><div class="db-acts"><button class="db-b2" data-a="list" data-v="">Open Data</button></div>${addAppView(v.add, v.canAsk)}</div>`;
   const drawn = shown(v);
   const at = places(drawn, v.page.places);
   const sel = drawn.find((t) => t.list === v.selected);
@@ -133,5 +182,5 @@ export function renderMap(v: MapView): string {
     : "";
   const head = `<h1 class="db-say">Your business. <span>${esc(`${v.things.length} ${v.things.length === 1 ? "thing" : "things"}, ${edges(v.things).length} ${edges(v.things).length === 1 ? "link" : "links"}.`)}</span></h1>`;
   const rows = Math.ceil(drawn.length / 5);
-  return `${head}<div class="db-map${rows > 3 ? " tall" : ""}" data-rows="${rows}">${mapLines(v, drawn, at)}${drawn.map((t) => node(v, t, !near || near.has(t.list))).join("")}</div><div class="db-cap">${sel ? about(v, sel) : ""}${bar}${!sel && !bar ? `<p class="db-mu">Press one to see what it is. Drag to arrange.</p>` : ""}${rest > 0 ? `<p class="db-mu">${esc(`${rest} more with no links are not drawn.`)}</p>` : ""}</div>`;
+  return `${head}<div class="db-map${rows > 3 ? " tall" : ""}" data-rows="${rows}">${mapLines(v, drawn, at)}${drawn.map((t) => node(v, t, !near || near.has(t.list))).join("")}</div><div class="db-cap">${v.step ? question(v) : sel ? about(v, sel) : asks}${bar}${!sel && !bar ? `<p class="db-mu">${v.canShape ? "Press one to see what it is. Drag to arrange, or drop one on another to connect them." : "Press one to see what it is. Drag to arrange."}</p>` : ""}${rest > 0 ? `<p class="db-mu">${esc(`${rest} more with no links are not drawn.`)}</p>` : ""}</div>${addAppView(v.add, v.canAsk)}`;
 }

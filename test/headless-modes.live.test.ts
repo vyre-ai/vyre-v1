@@ -64,7 +64,7 @@ test("a task's thread is Auto, and an outward act the agent tries from it is hel
     assert.equal(thread.mode, "auto", "a task's agent works on its own");
     assert.equal(thread.scopeType, "task");
 
-    // a destructive command the agent runs from the task thread is outward: the Gate holds it even in Auto, while a read-only one runs
+    // a red command the agent runs from the task thread is outward (a plain delete goes to the silent check instead): the Gate holds it even in Auto, while a read-only one runs
     const terminalId = (
       await ok(d, "terminal.open", { host: "agent_computer", agentId: agent.id, idempotencyKey: "hm-term" })
     ).terminal.terminalId as string;
@@ -83,14 +83,14 @@ test("a task's thread is Auto, and an outward act the agent tries from it is hel
         await d.hooks?.pump?.();
         if (Date.now() - lastAsk > 10_000) {
           lastAsk = Date.now();
-          await run("rm -rf /tmp/build", `hm-red-${++tries}`);
+          await run("docker volume rm data", `hm-red-${++tries}`);
         }
         return (await holds(d)).find((h) => h.capName === "terminal.run") ?? null;
       },
       90_000,
       () => hostLog(d),
     );
-    assert.ok(held, "the destructive command waits for a yes even in Auto");
+    assert.ok(held, "the red command waits for a yes even in Auto");
   } finally {
     await d.stop();
     bindHost(null);

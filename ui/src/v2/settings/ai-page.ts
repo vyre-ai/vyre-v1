@@ -60,7 +60,7 @@ export function makeAiPage(c: Dyn) {
       flow = `<div class="vs-d">${keyWhoHtml(a.may, a.who, 'aiwho')}${whoUnsaid(a.may, a.who) ? '' : '<div data-signin></div>'}${L(pw('Cancel', 'aiaddx', '', 'q'))}</div>`;
     } else if (a.add) {
       const p = AIPROV.find((x: Dyn) => x.n === a.prov);
-      const list = `<div class="vs-plist">${AIPROV.map((x: Dyn) => `<button class="vs-pi${a.prov === x.n ? ' on' : ''}" data-a="aiprov" data-v="${x.n}">${x.n}</button>`).join('')}</div>`;
+      const list = `<div class="vs-plist">${AIPROV.map((x: Dyn) => `<button class="vs-pi${a.prov === x.n ? ' on' : ''}" data-a="aiprov" data-v="${x.n}" aria-pressed="${a.prov === x.n}">${x.n}</button>`).join('')}</div>`;
       const step = p ? L(`${p.sign ? `${btn('Sign in', 'aisign', '', 'pri')} ${E(p.n === 'Google' ? 'with Google' : 'with ' + p.n)}, or paste a key: ` : (p.addr ? `Its address: ${inp('aiaddr', 'https://models.example.com/v1', a.addr)}${p.local ? ' ' : ' Its key: '}` : 'Paste a key: ')}${p.local ? '' : inp('aikey', 'Key', a.key, 'password')} ${btn('Add', 'aiaddgo', '', p.sign || p.local ? '' : 'pri')}`) : '';
       flow = `<div class="vs-d">${list}${step}${p && !p.addr ? keyWhoHtml(a.may, a.who, 'aiwho') : ''}${L(pw('Cancel', 'aiaddx', '', 'q'))}</div>`;
     }

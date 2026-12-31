@@ -4,6 +4,7 @@
 // Privacy: a lesson is private to the person who corrected (a person-layer fact is never read into a chat other people read). Sharing one goes through memory.promote, so a person accepts it. In a chat
 // other people read, a lesson may only use words that chat already shows, so no private fact can ride along. With the switch (setting memory.lessons) off nothing is kept.
 import { readIn } from "./read-words.ts";
+import { styleLesson } from "./style.ts";
 import { emitAccepted, emitLearned, emitProposed, insertFact, normal } from "./factcore.ts";
 import { actorOf, readFact, rowsOf, str } from "./projections.ts";
 import type { Fact, FactStatus, MemCtx } from "./projections.ts";
@@ -170,13 +171,13 @@ export function lessonText(i: { how: How; was?: string; now?: string; note?: str
   if (note !== "") return note;
   // a no without a reason means not now: one press never becomes a rule for every later chat
   if (i.how === "refuse") return null;
+  // an edited draft teaches how the person writes, in fixed words (style.ts): safe in any chat, and never what the mail said
+  if (i.how === "edit") return styleLesson(i.was ?? "", i.now ?? "");
   // a chat other people read: the draft and the action may hold their words, so with no note of the person's own there is nothing to keep
   if (shared) return null;
   const was = (i.was ?? "").replace(/\s+/g, " ").trim().slice(0, 120);
   const now = (i.now ?? "").replace(/\s+/g, " ").trim().slice(0, 140);
   switch (i.how) {
-    case "edit":
-      return now.length >= 8 ? `Write drafts the way I edited this one: "${now}"` : null;
     case "rewrite":
       return now.length >= 8 ? `Answer the way I rewrote it: "${now}"` : null;
     case "reverse":

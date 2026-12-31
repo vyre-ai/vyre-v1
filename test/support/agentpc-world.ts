@@ -1,6 +1,7 @@
 // A Space with one shared agent X (made by the owner) that three people use: the owner Maya (types in a tab of her own too), and two members, Ana and Ben. The model vendor is the only stand-in. A turn's
 // commands are given in the message ("RUN <key> <json steps>"): the scripted model runs each step as the agent's terminal_run, acting for whoever posted, and records what the tool answered under <key>.
 // The workspace is the real container (VYRE_WORKSPACE_TEST_IMAGE). Used by the lane f-agentpc tests (the terminal and browser bounds by asker).
+process.env["VYRE_DEV_LICENSE"] = "1"; // a second person needs a licensed Space; a development build takes this
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { CODE_ROOT } from "../../host/src/daemon/daemon.ts";

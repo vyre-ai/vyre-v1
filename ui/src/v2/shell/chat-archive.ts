@@ -1,6 +1,6 @@
 // Archive on a chat's own row, Bring back under "Archived", and the one Undo between them. The calls and the words are the chat menu's own.
 import type { App } from "./app.ts";
-import { notice } from "./ask.ts";
+import { clearAskNotice, notice } from "./ask.ts";
 import type { ChatRow } from "./chat-list.ts";
 import { doneFor, factsOf } from "../chatmenu/chatmenu.ts";
 import { esc, ic } from "./util.ts";
@@ -99,7 +99,7 @@ export function chatArchive(app: App, again: () => Promise<void>): ChatArchive {
       "chat-back": (b) => press(b, "chat-back"),
       "chat-unarchive": (b) => {
         const id = b.dataset["k"];
-        sg.querySelector(".x7-askn")?.remove();
+        clearAskNotice(app);
         if (!id) return;
         if (S.pal) field();
         void move(id, false);

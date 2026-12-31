@@ -22,6 +22,8 @@ export interface Pane {
   col: Col;
   /** A conversation: the head is the pill, not an icon and a title. */
   conv: boolean;
+  /** a thread open beside the chat it was started from */
+  beside?: boolean;
   /** The project a window belongs to. */
   project?: string | undefined;
   /** The chat in this window may be renamed by pressing its title; `shown` is which chat said so. */
@@ -80,6 +82,8 @@ export interface Target {
   begin?: string | undefined;
   /** The project a chat is the main chat of: the project opens, on that chat. */
   mainOf?: string | undefined;
+  /** A thread opened beside its main chat, which stays. */
+  beside?: boolean | undefined;
 }
 export const TOOLS: Record<string, { title: string; icon: string; col: Col; surface?: string }> = {
   huddle: { title: "Huddle", icon: "huddle", col: "read" },
@@ -127,7 +131,9 @@ export function paneFor(t: Target, projects: Project[]): Pane | null {
   }
   if (t.kind === "chat") {
     if (!t.id) return null;
-    return { key: "room.c:" + t.id, kind: "room7", surface: "room", id: "c:" + t.id, title: t.title || "Chat", icon: "room", col: "conv", conv: true, ...(t.at ? { spot: { at: t.at, q: t.find ?? "" } } : {}), target: { kind: "chat", id: t.id, title: t.title } };
+    const alone: Pane = { key: "room.c:" + t.id, kind: "room7", surface: "room", id: "c:" + t.id, title: t.title || "Chat", icon: "room", col: "conv", conv: true, ...(t.at ? { spot: { at: t.at, q: t.find ?? "" } } : {}), target: { kind: "chat", id: t.id, title: t.title } };
+    /* beside the main chat it is one of the right side's windows, so the chat it came from stays */
+    return t.beside ? { ...alone, key: "room.b:" + t.id, icon: "room", col: "read", conv: false, beside: true, target: { ...alone.target, beside: true } } : alone;
   }
   const tool = TOOLS[t.kind];
   const p = t.id ? projects.find((x) => x.id === t.id) : undefined;
@@ -226,6 +232,8 @@ export function openPane(st: Stage, neu: Pane, how: { agent?: boolean } = {}): n
     st.focus = 0;
     return 0;
   }
+  /* one thread beside at a time: the next one takes its place */
+  if (pane.beside) st.tabs = st.tabs.filter((p) => !p.beside || p === pane);
   if (!st.tabs.includes(pane)) st.tabs.push(pane);
   if (how.agent && (st.panes.length > 1 || st.tabs.length > 1)) {
     pane.fresh = true;

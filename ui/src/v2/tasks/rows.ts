@@ -15,14 +15,14 @@ export const canFinish = (r: Row, me: string): boolean => r.kind === "work" && m
 /** The two answers a request can be given right here. None when it must be read first, has choices, or is your own work: the tick is for that. */
 export function answersOf(a: Ask | undefined): { yes: string; no: string } | null {
   if (!a || a.readIn || a.choices || a.link || a.start || (a.yes && !a.no)) return null;
-  return { yes: a.action, no: a.no?.label ?? "Not now" };
+  return { yes: a.action, no: a.no?.label ?? "No" };
 }
 
 /** What a press on one of them does. */
 export function answerWith(a: Ask, yes: boolean): { act: "tasks.yes" | "tasks.no" | "tasks.accept" | "tasks.back"; input: Record<string, string> } {
   const handedIn = a.kind === "work" && !a.yes;
   const key = (yes ? a.yes : a.no)?.key;
-  const input = { ask: a.id, ...(yes ? {} : { note: a.no?.label ?? "Not now" }), ...(key && !handedIn ? { key } : {}) };
+  const input = { ask: a.id, ...(yes ? {} : { note: a.no?.label ?? "No" }), ...(key && !handedIn ? { key } : {}) };
   return { act: handedIn ? (yes ? "tasks.accept" : "tasks.back") : yes ? "tasks.yes" : "tasks.no", input };
 }
 

@@ -229,11 +229,17 @@ test("two mounts share nothing, a failed load says so in words, and every icon b
   assert.match(text(a.m.html()), /Nothing is waiting in a preview/);
   assert.match(text(b.m.html()), /The preview has 2 changes/);
   const data = sampleData();
+  const real = data.get;
   data.get = (async () => { throw new Error("boom"); }) as typeof data.get;
   const m = createModel({ data, onAction: () => undefined, onOpen: () => undefined, changed: () => undefined }, { view: "gallery" });
   await m.settle();
   assert.match(text(m.html()), /This could not be loaded\. Nothing was changed\./);
   assert.doesNotMatch(m.html(), /boom/);
+  assert.match(m.html(), /data-act="reload">Try again</);
+  data.get = real;
+  await m.press("reload", {});
+  await m.settle();
+  assert.doesNotMatch(text(m.html()), /could not be loaded/);
   const g = await open("gallery", { start: ["gcard=site"] });
   for (const btn of g.m.html().match(/<button class="[^"]*ap-ib[^"]*"[^>]*>/g) ?? []) assert.match(btn, /aria-label="[^"]+"/);
 });

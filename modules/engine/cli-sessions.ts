@@ -223,7 +223,8 @@ function appendEach(db: Db, k: LogKey, rows: readonly LogRow[], now: number): vo
     let body: LogRow = row;
     if (row.kind === "msg" && row.msg.role === "tool" && row.msg.content.length > BLOB_OVER) {
       blob = sha256b64(row.msg.content);
-      db.run("INSERT OR IGNORE INTO engine_session_blobs (hash, body, at) VALUES (?, ?, ?)", blob, row.msg.content, now);
+      // the kept body may have been cut for its age (cutOldResults): the same result read today is whole again
+      db.run("INSERT INTO engine_session_blobs (hash, body, at) VALUES (?, ?, ?) ON CONFLICT (hash) DO UPDATE SET body = excluded.body, at = excluded.at", blob, row.msg.content, now);
       body = { ...row, msg: { ...row.msg, content: "" } };
     }
     db.run(
@@ -509,4 +510,44 @@ export function saveCompaction(db: Db, c: Compaction): void {
     c.window === null ? null : Math.trunc(c.window),
     c.at,
   );
+}
+
+/** How long full tool results stay before they are cut, in days. 0 keeps them for good. */
+export const TOOL_DAYS_SETTING = "engine.chat_tool_days";
+export async function chatToolDays(call: (cap: string, input: unknown) => Promise<unknown>): Promise<number> {
+  const out = (await call("settings.get", { key: TOOL_DAYS_SETTING })) as { row?: { value?: unknown } } | undefined;
+  const n = out?.row?.value;
+  return typeof n === "number" && Number.isInteger(n) && n >= 0 ? n : 30;
+}
+
+/** The same rule for an API key session's own log: a long tool result older than `days` is cut to its first 2000 letters. */
+export function cutOldResults(db: Db, now: number, days: number): void {
+  ensure(db);
+  if (days <= 0) return;
+  db.run(
+    "UPDATE engine_session_blobs SET body = substr(body, 1, 2000) || ? WHERE length(body) > 2100 AND hash IN (SELECT blob FROM engine_session_rows WHERE blob IS NOT NULL GROUP BY blob HAVING MAX(at) < ?)",
+    "\n[The rest of this result was removed because it is old.]",
+    now - days * 24 * 3600 * 1000,
+  );
+}
+
+const SLIM_TABLE = "CREATE TABLE IF NOT EXISTS engine_slim (home TEXT PRIMARY KEY, bytes INTEGER NOT NULL, freed INTEGER NOT NULL, at INTEGER NOT NULL)";
+
+/** What the last run of one engine home left, and how much has been freed there in all. */
+export function noteSlimmed(db: Db, home: string, did: { files: number; before: number; after: number }, now: number): void {
+  if (did.files === 0) return;
+  db.run(SLIM_TABLE);
+  db.run(
+    "INSERT INTO engine_slim (home, bytes, freed, at) VALUES (?, ?, ?, ?) ON CONFLICT (home) DO UPDATE SET bytes = excluded.bytes, freed = freed + excluded.freed, at = excluded.at",
+    home,
+    did.after,
+    did.before - did.after,
+    now,
+  );
+}
+
+export function slimTotals(db: Db): { bytes: number; freed: number } {
+  db.run(SLIM_TABLE);
+  const [row] = db.all("SELECT COALESCE(SUM(bytes), 0) AS bytes, COALESCE(SUM(freed), 0) AS freed FROM engine_slim") as Array<{ bytes: number; freed: number }>;
+  return { bytes: row?.bytes ?? 0, freed: row?.freed ?? 0 };
 }

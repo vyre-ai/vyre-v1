@@ -241,6 +241,8 @@ export function deliver(
     pressed?: boolean;
     /** the pressed option stood in a chat that nothing from outside ever came into */
     ownAnswer?: boolean;
+    /** The message a step of an automation posts, and the person whose own word that step is. */
+    word?: ChatCtx["stepWord"];
     /** A line the system leaves in a person's name (a connect card's answer): never the person's typed words, whatever the call's origin. */
     quiet?: boolean;
     /** The person's own words from Home, put into the thread of their job by Vyre (own-thread.ts): typed there, so typed here. */
@@ -278,6 +280,11 @@ export function deliver(
     ...((author.kind === "agent" || author.id === HOST_SERVICE) && ctx.actingFor?.startsWith("usr_")
       ? { actingFor: ctx.actingFor }
       : {}),
+    // the turn an agent wrote this in: whose word it is, is the word of that turn (modules/engine/word.ts)
+    ...(ctx.principal.kind === "agent" && ctx.thread !== undefined && ctx.turn?.row !== undefined
+      ? { writtenIn: { threadId: ctx.thread, agentId: ctx.principal.id, row: ctx.turn.row } }
+      : {}),
+    ...(opts.word && author.kind === "person" && author.id === opts.word.person ? { word: opts.word } : {}),
     // a person typed this: not a line Vyre writes itself (system, quiet), whoever's press led to it, and not a line a module or the server posted in their name. Only these words can ask for an outward act (chat design, hole 3)
     ...(opts.fromHome || typed ? (opts.pressed === true ? { pressed: true } : { typed: true }) : {}),
     ...(typed && opts.ownAnswer === true ? { ownAnswer: true } : {}),
@@ -517,6 +524,7 @@ export async function post(ctx: ChatCtx, input: PostInput) {
   // an agent filled this in through an automation: the message says so, because its author line names somebody else
   const words = ctx.byAgent ?? ctx.typedBy;
   const filled = author.kind !== "agent" && words !== undefined ? { filledBy: words } : {};
+  const fromTerminal = ctx.origin === "terminal" ? { terminal: true } : {};
 
   // a project chat nobody leads: the message goes to the writer's own Assistant instead of nowhere. What an agent put into an automation asks nobody.
   if (!outsider && !("filledBy" in filled)) {
@@ -552,6 +560,7 @@ export async function post(ctx: ChatCtx, input: PostInput) {
       // whose turn it was, whoever paid: the saved steps of the reply are theirs to read whole (F51)
       ...(author.kind === "agent" && ctx.actingFor?.startsWith("usr_") ? { askedBy: ctx.actingFor } : {}),
       ...filled,
+      ...fromTerminal,
       depth,
       attachments,
     });
@@ -571,6 +580,7 @@ export async function post(ctx: ChatCtx, input: PostInput) {
         answered,
         pressed: agentsWords,
         ownAnswer,
+        ...(ctx.stepWord ? { word: ctx.stepWord } : {}),
         nobodyHere: agentsOf(ctx.db, thread.id).length === 0 && agentsOf(ctx.db, rootOf(ctx, thread).id).length === 0,
       },
     );
@@ -597,6 +607,7 @@ export async function post(ctx: ChatCtx, input: PostInput) {
           },
         ],
         ...filled,
+        ...fromTerminal,
         // the copy of an agent's answer counts as that answer: at 0 it would start the count of answers in a row again
         depth,
       });

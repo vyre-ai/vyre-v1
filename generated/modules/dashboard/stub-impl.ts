@@ -4,8 +4,9 @@ import type { Handlers } from './handlers.ts';
 
 /** Example answers: the first example output of each capability (used when the host serves a stub module). */
 export const handlers: Handlers<HandlerCtx> = {
+  "dashboard.answer": async () => ({"ok":true} as unknown) as never,
   "dashboard.discard": async () => ({"ok":true} as unknown) as never,
-  "dashboard.get": async () => ({"canPublish":true,"draftAt":1760000000000,"mine":true,"page":{"items":[{"name":"Booked call","size":28,"x":1,"y":1}],"links":[{"from":"Booked call","to":"Booked call","verb":"brings"}],"places":[{"list":"customer","x":1,"y":1}]},"zone":"example"} as unknown) as never,
+  "dashboard.get": async () => ({"answered":["example"],"canPublish":true,"draftAt":1760000000000,"mine":true,"page":{"items":[{"name":"Booked call","size":28,"x":1,"y":1}],"links":[{"from":"Booked call","to":"Booked call","verb":"brings"}],"places":[{"list":"customer","x":1,"y":1}]},"zone":"example"} as unknown) as never,
   "dashboard.publish": async () => ({"ok":true} as unknown) as never,
   "dashboard.save": async () => ({"draftAt":1760000000000,"ok":true} as unknown) as never,
 };

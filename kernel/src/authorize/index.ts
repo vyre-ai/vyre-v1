@@ -8,7 +8,7 @@ import { evalExpr } from "./expr.ts";
 import { EVERYONE_KEY } from "./snapshot.ts";
 import type { AccessSnapshot, GrantRec, SubjectInfo } from "./snapshot.ts";
 import { makersOf } from "./makers.ts";
-import { lends, lendsTheirTask } from "./lent.ts";
+import { lends, lendsTheirTask, namesKey } from "./lent.ts";
 import { THROUGH_AGENT, THROUGH_ANYONE } from "../../../lib/through-agent.ts";
 import { FOR_AUTOMATION, ON_TASK } from "../../../lib/trust.ts";
 import { GUEST_TYPES, guestMay } from "./guest-caps.ts";
@@ -659,7 +659,8 @@ export function authorize(snap: AccessSnapshot, req: Req): Decision {
   // the folder a person started this chat in (lent.ts): that person's access is the ceiling there in place of a grant of the agent's own
   // and a task that is for its own people, for whichever of them the agent works for
   const inLent = cleared && (lends(snap, me, req, res, chain) || lendsTheirTask(snap, me, req, res, chain));
-  if (typeof first === "string" && !sendsAs && !inLent) return denied(snap, first, name, steps);
+  const named = cleared && namesKey(snap, me, req, res);
+  if (typeof first === "string" && !sendsAs && !inLent && !named) return denied(snap, first, name, steps);
   let scope: Scope = typeof first === "string" ? ownerScope(0) : first;
   // a key approved for this agent's request, for the person it acts for (or for anyone who asks it): that person's own access is not needed, up to Use
   if (others && kind === "agent" && typeof first !== "string" && throughAgent(snap, me, req, res, chain)) {
@@ -676,6 +677,7 @@ export function authorize(snap: AccessSnapshot, req: Req): Decision {
     }
     scope = intersect(all);
     // lent, so never more than Edit and never above the agent's own clearance, whatever the person holds
+    if (named && rankOf(scope.level) > rankOf("use")) scope = { ...scope, level: "use" };
     if (inLent) scope = { ...scope, level: rankOf(scope.level) > rankOf("edit") ? "edit" : scope.level, labelCeiling: Math.min(scope.labelCeiling, me.clearance) as Scope["labelCeiling"] };
   }
   // what is kept under the helper itself (its own folder) is its own; everything else its makers must reach too

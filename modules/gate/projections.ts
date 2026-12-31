@@ -141,6 +141,8 @@ export interface CallOpts {
   onBehalfOf?: string;
 }
 export interface GateCtx {
+  /** gate.grants.take: judge this one call as if no outside words had been read (handlers/check.ts decides whether it then goes) */
+  unmarked?: boolean;
   space: string;
   principal: { kind: string; id: string };
   actingFor?: string;
@@ -327,6 +329,8 @@ const minRisk = (a: Risk | undefined, b: Risk | undefined): Risk | undefined =>
   a === undefined ? b : b === undefined ? a : RISK_RANK[a] <= RISK_RANK[b] ? a : b;
 
 export interface Effective {
+  /** The agent had read text from outside when it asked. */
+  outside?: boolean;
   /** Only the person it was asked of decides this one hold. */
   personOnly?: boolean;
   hold: boolean;
@@ -444,6 +448,8 @@ export interface Hold {
   decidedAt?: number;
   decidedBy?: string;
   possiblySent: boolean;
+  /** Why it left without anybody saying yes or no: the quiet line the chat shows. */
+  endedWhy?: string;
   error?: string;
   /** What the approved call answered, for a chat turn that waited on it. */
   result?: unknown;
@@ -470,7 +476,7 @@ export interface StepRef {
   /** the same for every try of the step: the call that runs on a yes gets it back */
   once?: string;
 }
-const HOLD_SELECT_EXTRA = ", result, step, asked_by, stands";
+const HOLD_SELECT_EXTRA = ", ended_why, result, step, asked_by, stands";
 const HOLD_COLS = `id, act, cap_name, cap_version, input, input_hash, payload_hash, principal_kind, principal_id, acting_for, decision_id, run_id, thread_id, task_id, state, summary, approver, rule,
   created_at, expires_at, backstop_at, backstop_schedule, expire_schedule, escalated_at, sending_at, decided_at, decided_by, possibly_sent, error`;
 
@@ -532,6 +538,8 @@ function holdFrom(r: Raw): Hold {
   if (da !== undefined) h.decidedAt = da;
   const db = str(r.decided_by);
   if (db) h.decidedBy = db;
+  const why = str(r.ended_why);
+  if (why !== undefined) h.endedWhy = why;
   const er = str(r.error);
   if (er) h.error = er;
   return h;
@@ -607,7 +615,7 @@ export function insertHold(db: Db, h: Hold): void {
 export function saveHold(db: Db, h: Hold): void {
   db.run(
     `UPDATE gate_holds SET task_id = ?, state = ?, approver = ?, rule = ?, expires_at = ?, backstop_at = ?, backstop_schedule = ?, expire_schedule = ?, escalated_at = ?, sending_at = ?,
-       decided_at = ?, decided_by = ?, possibly_sent = ?, error = ?, result = ? WHERE id = ?`,
+       decided_at = ?, decided_by = ?, possibly_sent = ?, error = ?, result = ?, ended_why = ? WHERE id = ?`,
     h.taskId,
     h.state,
     JSON.stringify(h.approver),
@@ -623,6 +631,7 @@ export function saveHold(db: Db, h: Hold): void {
     h.possiblySent ? 1 : 0,
     n(h.error),
     h.result === undefined ? null : JSON.stringify(h.result),
+    n(h.endedWhy),
     h.id,
   );
 }
@@ -648,7 +657,26 @@ export function holdOut(h: Hold): Record<string, unknown> {
     createdAt: h.createdAt,
     expiresAt: h.expiresAt,
     askedBy: h.askedBy,
+    threadId: h.threadId,
+    ended: endedOf(h),
+    endedWhy: h.endedWhy,
+    group: groupOf(h),
   });
+}
+
+/** How an ask ended: a yes, a no, or nobody had to answer it any more. */
+function endedOf(h: Hold): "yes" | "no" | "not_needed" | undefined {
+  if (h.state === "held") return undefined;
+  if (h.state === "approved") return "yes";
+  return h.state === "expired" || h.endedWhy !== undefined ? "not_needed" : "no";
+}
+
+/** Asks that may show as one card carry the same word. Only messages of one agent, for one person, in one chat, and never asks made after outside words with asks made before. A request only its person may decide, or one that carries closed words, has a warning a folded line would hide, so it stands alone. Everything else is a card of its own. */
+const GROUPS: ReadonlySet<string> = new Set(["send", "post"]);
+function groupOf(h: Hold): string | undefined {
+  if (h.state !== "held" || !GROUPS.has(h.act) || h.principal.kind !== "agent" || !h.threadId || h.step || h.askedBy) return undefined;
+  if (h.rule.personOnly || (h.rule as Effective & { closedWords?: boolean }).closedWords === true) return undefined;
+  return [h.principal.id, h.actingFor ?? "", h.capName, h.threadId, h.approver.kind, h.approver.id, h.rule.outside ? "outside" : "own"].join("|");
 }
 
 /** Requester scoping: a hold is its requester's and its approver's. The people who hold the approving role see it through the kernel's grant on its task.
@@ -750,7 +778,7 @@ export function previewBlocks(
   input: unknown,
   edited?: { by: string; at: number },
   holdId?: string,
-  names?: { people?: Record<string, string>; attachments?: string[]; note?: string; place?: HoldPlace; tables?: TableNames; empties?: Emptied; rows?: CardRow[]; agent?: AgentChange },
+  names?: { people?: Record<string, string>; attachments?: string[]; note?: string; place?: HoldPlace; tables?: TableNames; empties?: Emptied; rows?: CardRow[]; agent?: AgentChange; gone?: string },
   possiblySent = false,
   unnamed?: { note: string; noteSigners: string[] },
 ): { type: string; v: number; data: unknown }[] {
@@ -779,6 +807,8 @@ export function previewBlocks(
         // a change of tables, in the names people see: the question, and every change as a row
         ...(capName === "schema.apply" ? { wants: holdShort(capName, input, { tables: names?.tables ?? {}, empties: names?.empties ?? {} }), rows: tableRows(input, visibleAddress, names?.tables, names?.empties) } : {}),
         ...(names?.rows ? { wants: holdShort(capName, input, { ...(names.agent ? { agent: names.agent } : {}), ...(names.place ? { place: names.place } : {}) }), rows: names.rows } : {}),
+        // the name of the one thing it deletes, looked up by the server for the people who read this card
+        ...(names?.gone ? { gone: names.gone } : {}),
         ...(holdId ? { holdId } : {}),
         ...(note ? { note, noteSigners: own ? plainCopySigners(a, input) : (unnamed?.noteSigners ?? []) } : {}),
         ...(outward ? { outward: { ...outward, ...(edited ? { edited } : {}) } } : {}),

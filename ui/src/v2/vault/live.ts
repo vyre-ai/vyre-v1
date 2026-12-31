@@ -8,7 +8,7 @@ import { checkHost } from "./host.ts";
 import type { Allow, Holder, May, VItem, VKind } from "./queries.ts";
 
 interface Meta { id: string; name: string; kind: string; scope: "mine" | "shared"; folderId: string; fieldKeys: string[]; rotateEveryDays?: number; lastRotatedAt?: number; lastUsedAt?: number | null; allowedHosts?: string[]; allowedPaths?: string[]; allowedMethods?: string[] }
-interface Prov { id: string; name: string; connection: "subscription" | "api_key" | "local_model"; via: string; scope: "mine" | "shared"; itemId: string; agentsUsing: string[]; usage: { costCents: number }; capCents?: number; address?: string; state: string; displayName?: string }
+interface Prov { id: string; name: string; connection: "subscription" | "api_key" | "local_model"; via: string; scope: "mine" | "shared"; itemId: string; agentsUsing: string[]; usage: { costCents: number }; capCents?: number; address?: string; keyInAddress?: boolean; state: string; displayName?: string }
 interface Shares { shares: { through: string; grant: { subject: { kind: string; id: string }; level: string } }[] }
 interface Principal { id: string; name: string }
 
@@ -44,7 +44,7 @@ export function providersOut(answer: unknown): VItem[] {
     return {
       id: p.itemId, name: p.displayName || p.name, group: "ai", kind: p.connection === "api_key" ? "key" : "signin", short: p.state === "ok" ? p.via : p.state.replace(/_/g, " "), uses: [],
       who: p.agentsUsing.map((a): Holder => ({ id: a, name: a, note: "Agent", kind: "agent" })), next: p.capCents ? `Monthly limit $${Math.round(p.capCents / 100)}` : "No limit",
-      account: { pct, right: p.connection === "local_model" ? "Free" : "$" + Math.round(cents / 100) },
+      account: { pct, right: p.connection === "local_model" ? "Free" : "$" + Math.round(cents / 100) }, ...(p.keyInAddress ? { retype: true } : {}),
     };
   });
 }
@@ -94,6 +94,7 @@ export const maps: LiveMaps = {
     "vault.history": { cap: "vault.item.history", input: (x) => ({ itemId: o(x)["id"] }), out: pastOut },
     "vault.exports": { cap: "vault.exports.list", input: () => ({}), out: openOut },
     "vault.may-share": { cap: "providers.space_key.get", input: () => ({}), out: (a) => { const k = o(a ?? {}); return { mayShare: k["mayManage"] === true, spaceKeyId: typeof k["providerId"] === "string" ? k["providerId"] : "" }; } },
+    "vault.leftovers": { cap: "vault.leftover_keys.list", input: () => ({}), out: (a) => (o(a ?? {})["keys"] ?? []) },
     "vault.folder": { cap: "vault.folders.list", input: () => ({ scope: "mine" }), out: folderOut },
   },
   act: {
@@ -106,6 +107,7 @@ export const maps: LiveMaps = {
     "vault.export.item": act("vault.export_env", (x) => ({ folderId: x["folderId"], itemIds: [x["id"]], expiresIn: x["expiresIn"] }), linkOut),
     "vault.export.link": act("vault.exports.link", () => ({}), linkOut),
     "vault.export.stop": act("vault.exports.revoke", (x) => ({ exportId: x["id"] })),
+    "vault.leftovers.wipe": act("vault.leftover_keys.wipe", (x) => ({ itemIds: x["ids"] })),
     "vault.delete": act("vault.item.delete", (x) => ({ itemId: x["id"] })),
     "vault.restore": act("vault.item.restore", (x) => ({ itemId: x["id"] })),
     "vault.ask.give": act("vault.requests.fulfil", (x) => ({ requestId: x["id"], fields: x["values"] })),

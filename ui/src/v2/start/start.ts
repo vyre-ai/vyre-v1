@@ -92,7 +92,7 @@ function goalHTML() {
   const g = ST.goal; let out = '', last = 0, i = 0; TOK.lastIndex = 0; let m;
   while ((m = TOK.exec(g))) {
     out += E(g.slice(last, m.index));
-    out += `<button class="sr-w${ST.panel === 'g:' + i ? ' on' : ''}" data-a="tok" data-i="${i}">${E(m[0])}</button>`;
+    out += `<button class="sr-w${ST.panel === 'g:' + i ? ' on' : ''}" data-a="tok" data-i="${i}" aria-expanded="${ST.panel === 'g:' + i}">${E(m[0])}</button>`;
     last = m.index + m[0].length; i++;
   }
   const tail = g.slice(last), end = /[.!?]$/.test(g) ? '' : '.';
@@ -105,12 +105,12 @@ function goalPanel() {
   const tk = goalTokens()[+ST.panel.slice(2)]; if (!tk) return '';
   const [q, opts] = OPTS[typeOf(tk.t)];
   const list = opts.includes(tk.t) ? opts : [tk.t].concat(opts);
-  return `<div class="sr-pn"><span class="q">${q}</span>${list.map((v: Dyn) => `<button class="sr-w${v === tk.t ? ' on' : ''}" data-a="pick" data-v="${E(v)}">${E(v)}</button>`).join('')}</div>`;
+  return `<div data-closes='[data-a="tok"][data-i="${+ST.panel.slice(2)}"]' class="sr-pn"><span class="q">${q}</span>${list.map((v: Dyn) => `<button class="sr-w${v === tk.t ? ' on' : ''}" data-a="pick" data-v="${E(v)}" aria-pressed="${v === tk.t}">${E(v)}</button>`).join('')}</div>`;
 }
 function limPanel() {
   const k = (ST.panel.match(/^l:(\w+)/) || [])[1]; if (!k) return '';
   const [q, opts] = LIM[k];
-  return `<div class="sr-pn"><span class="q">${q}</span>${opts.map((v: Dyn) => `<button class="sr-w${v === (ST.lim as Dyn)[k] ? ' on' : ''}" data-a="limpick" data-k="${k}" data-v="${E(v)}">${E(k === 'ask' ? ASKLBL[v] || v : v)}</button>`).join('')}</div>`;
+  return `<div data-closes='[data-a="lim"][data-k="${k}"]' class="sr-pn"><span class="q">${q}</span>${opts.map((v: Dyn) => `<button class="sr-w${v === (ST.lim as Dyn)[k] ? ' on' : ''}" data-a="limpick" data-k="${k}" data-v="${E(v)}" aria-pressed="${v === (ST.lim as Dyn)[k]}">${E(k === 'ask' ? ASKLBL[v] || v : v)}</button>`).join('')}</div>`;
 }
 /* ---------- views ---------- */
 const arr = (key: Dyn) => { const n = !ST.seen.has(key) && !ST.fresh && !isStill(); ST.seen.add(key); return n ? ' sr-arr' : ''; };
@@ -235,7 +235,7 @@ function onClick(o: Dyn, e: Dyn) {
   if (a === 'pick') { const tk = goalTokens()[+ST.panel.slice(2)]; if (tk) ST.goal = ST.goal.slice(0, tk.i) + b.dataset.v + ST.goal.slice(tk.i + tk.t.length); ST.panel = ''; render(o); return emitSay({ type: 'goal', text: ST.goal }); }
   if (a === 'useai') { ST.ai = b.dataset.v; ST.aiKey = false; ST.aiPick = true; anchor('ai'); render(o); emitSay({ type: 'ai', choice: ST.ai }); emit(o, 'ai'); return ST.stage === 'folder' ? folderFlow(o, 0) : afterAI(o); }
   // a Claude or ChatGPT plan signs in on the AI accounts page; what was typed goes along, to Home
-  if (a === 'aiplan') { emitSay({ type: 'keep-goal', goal: String(ST.goal || '') }); return o.onOpen && o.onOpen({ kind: 'settings', id: 'ai' }); }
+  if (a === 'aiplan') { emitSay({ type: 'keep-goal', goal: String(ST.goal || ST.draft || '') }); return o.onOpen && o.onOpen({ kind: 'settings', id: 'ai' }); }
   if (a === 'aikey') { ST.aiKey = !ST.aiKey; render(o); const f = o.el.querySelector('[data-k=aikey]'); if (f) f.focus(); return; }
   if (a === 'aikeygo') return aiKeyGo(o);
   if (a === 'aiwho') { ST.aiWho = b.dataset.v; ST.aiErr = ''; return render(o); }

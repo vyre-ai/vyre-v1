@@ -1,5 +1,7 @@
 // The Dashboard: big numbers, how they connect, and who keeps each one. Ported from the approved drawing (design parts 9 and 20).
 // The figures come from the numbers engine. A change to the page is the person's own until they show it to everyone.
+import { appNameFrom, noApp, wanted } from "./addapp.ts";
+import type { Drafted } from "./addapp.ts";
 import type { Surface, SurfaceCtx } from "../surface.ts";
 import { todayIn } from "../../../../lib/period.ts";
 import type { Against, PeriodKey } from "../../../../lib/period.ts";
@@ -9,10 +11,11 @@ import { readFigures, readTrend, readValue } from "./load.ts";
 import { drawn, lines, render } from "./render.ts";
 import type { View } from "./render.ts";
 import type { NumberInfo, Page, PageAnswer, Thing, Who } from "./queries.ts";
-import { mapLines, places, renderMap, shown } from "./business.ts";
+import { mapLines, places, renderMap, shown, connected, fieldKey } from "./business.ts";
 import type { MapView } from "./business.ts";
 import { drag } from "./drag.ts";
 import { sender } from "./send.ts";
+import { esc } from "../esc.ts";
 
 export type { Queries } from "./queries.ts";
 
@@ -32,9 +35,9 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
   const undo: Step[] = [];
   /** The numbers, or the business as a picture. */
   let tab: "numbers" | "map" = "numbers";
-  const biz: { state: MapView["state"]; things: Thing[]; counts: MapView["counts"]; selected: string | null } = { state: "loading", things: [], counts: new Map(), selected: null };
+  const biz: { state: MapView["state"]; things: Thing[]; counts: MapView["counts"]; selected: string | null; step: MapView["step"]; app: MapView["app"]; add: MapView["add"] } = { state: "loading", things: [], counts: new Map(), selected: null, step: null, app: null, add: null };
   let mapped = 0;
-  const mapView = (): MapView => ({ ...biz, numbers: v.numbers, page: v.page, note: v.note, mine: v.mine, canPublish: v.canPublish, canUndo: undo.length > 0, canAsk: ctx.askAgent !== undefined });
+  const mapView = (): MapView => ({ ...biz, numbers: v.numbers, page: v.page, note: v.note, mine: v.mine, canPublish: v.canPublish, canUndo: undo.length > 0, canAsk: ctx.askAgent !== undefined, canShape: ctx.may?.("schema.manage") ?? true });
   const tabs = (): string =>
     `<div class="db-tabs" role="tablist">${(["numbers", "map"] as const).map((t) => `<button role="tab" aria-selected="${tab === t}" data-a="tab" data-v="${t}">${t === "map" ? "Map" : "Numbers"}</button>`).join("")}</div>`;
   /** What there is and how many of each, read as the person looking. */
@@ -64,17 +67,152 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
       draw();
     }
   };
+  /** The first connected app not answered about. Without it the map stands as it is. */
+  /** A connected app whose key numbers can be asked for. Answering about it on the map does not take it away. */
+  let keyApp: NonNullable<MapView["app"]> | null = null;
+  let keyAsked = false;
+  const readKeyApp = async (): Promise<void> => {
+    try {
+      const apps = (await ctx.data.get("dashboard.apps", {})) as MapView["app"][] | null;
+      keyApp = (apps ?? []).find((a) => a?.state === "active") ?? null;
+      draw();
+    } catch {
+      keyApp = null;
+    }
+  };
+  const keyOffer = (): string => {
+    if (!keyApp || !ctx.askAgent || v.state !== "ready") return "";
+    return `<div class="db-add-open">${keyAsked ? `<p class="db-mu" role="status">Asked. Your agent answers in your chat.</p>` : `<button class="db-w2" data-a="key-numbers">Key numbers from ${esc(keyApp.title)}</button>`}</div>`;
+  };
+  const askKeyNumbers = (): void => {
+    if (!keyApp || !ctx.askAgent || keyAsked) return;
+    keyAsked = true;
+    // as above: the connector's own id, never the title somebody typed
+    ctx.askAgent(`I want the key numbers from a connected app (${keyApp.connector}, connection ${keyApp.connectionId}) on my Dashboard. Bring in the lists they are counted from, then suggest what each number means (numbers.suggest) so I can approve it. Change nothing until I say yes.`);
+    draw();
+  };
+  const readApp = async (): Promise<void> => {
+    try {
+      const [apps, page] = await Promise.all([ctx.data.get("dashboard.apps", {}), ctx.data.get("dashboard.page", {})]);
+      const answered = new Set((page as { answered?: string[] } | null)?.answered ?? []);
+      biz.app = ((apps as MapView["app"][] | null) ?? []).find((a) => a?.state === "active" && !answered.has(a.connectionId)) ?? null;
+      draw();
+    } catch {
+      biz.app = null;
+    }
+  };
+  const answerApp = async (id: string, look: boolean): Promise<void> => {
+    const app = biz.app;
+    if (!app || app.connectionId !== id) return;
+    // only the connector's own id goes into the words: the title is whatever somebody typed
+    if (look) ctx.askAgent?.(`A connected app (${app.connector}, connection ${app.connectionId}) may belong on our business map. Look at what it holds, then suggest what to keep: lists, how they connect, and what our words mean. Change nothing until I say yes.`);
+    biz.app = null;
+    draw();
+    try {
+      await ctx.data.act("dashboard.answer", { connectionId: id });
+      v.note = look ? "Asked. Your agent answers in your chat." : "";
+      await readApp();
+    } catch (e) {
+      say(e);
+    }
+  };
+  /** Reads an app's description and shows what it holds. Nothing is stored or connected. */
+  const lookAt = async (input: Record<string, unknown>, name: string, link: string): Promise<void> => {
+    const add = biz.add;
+    if (!add || add.busy) return;
+    add.busy = true;
+    add.problem = "";
+    draw();
+    try {
+      const got = (await ctx.data.get("dashboard.draft", input)) as Drafted | null;
+      if (biz.add !== add) return;
+      if (got?.actions?.length) add.found = { name, link, actions: got.actions, left: got.refused?.length ?? 0 };
+      else add.problem = "That page does not describe the app in a way that can be read. Try the link to its OpenAPI file.";
+    } catch (e) {
+      add.problem = (e as { sentence?: string } | null)?.sentence ?? "That did not work. Try again.";
+    }
+    add.busy = false;
+    if (biz.add === add) draw();
+  };
+  const useApp = (read: boolean): void => {
+    const add = biz.add;
+    if (!add || !ctx.askAgent) return;
+    const from = wanted(add.found?.link ?? add.typed);
+    const where = !from ? "I have its API description file and can attach it." : "docsUrl" in from ? `Its API docs: ${from.docsUrl}` : `The app is called ${from.app}.`;
+    ctx.askAgent(read ? `Read an app's API docs and tell me what it holds and what each action would read, change or delete. ${where} Connect nothing until I say yes.` : `I want to use an app in our business. ${where} Set up the connection, ask me for its key so it goes in the Vault, then suggest what belongs on our map. Change nothing until I say yes.`);
+    biz.add = null;
+    v.note = "Asked. Your agent answers in your chat.";
+    draw();
+  };
+  const addFile = async (e: Event): Promise<void> => {
+    const file = (e.target as HTMLElement).closest<HTMLInputElement>(".db-add input[type=file]")?.files?.[0];
+    if (!file || !biz.add) return;
+    let document: unknown;
+    try {
+      document = file.size <= 4_000_000 ? JSON.parse(await file.text()) : undefined;
+    } catch {
+      document = undefined;
+    }
+    if (!document || typeof document !== "object") {
+      biz.add.problem = "That file could not be read. It needs to be an OpenAPI file in JSON. For a very large one, paste its link instead.";
+      return draw();
+    }
+    biz.add.typed = "";
+    await lookAt({ document }, "This app", "");
+  };
+  const typing = (e: Event): void => {
+    const box = (e.target as HTMLElement).closest<HTMLInputElement>(".db-add input[name=docs]");
+    if (box && biz.add) biz.add.typed = box.value;
+  };
   const pickTab = (next: "numbers" | "map"): void => {
     tab = next;
+    biz.step = null;
     v.note = "";
     v.menu = null;
     draw();
-    if (tab === "map") void readMap();
+    if (tab === "map") {
+      void readMap();
+      void readApp();
+    } else void readKeyApp();
+  };
+  const thingOf = (list: string): Thing | undefined => biz.things.find((t) => t.list === list);
+  /** A change to the lists themselves, after the person's yes. The map is read again, so it shows what is true. */
+  const reshape = async (ops: unknown[], sentence: string): Promise<void> => {
+    biz.step = null;
+    try {
+      await ctx.data.act("dashboard.reshape", { ops });
+      v.note = sentence;
+      await readMap();
+    } catch (e) {
+      say(e);
+    }
+  };
+  const linkThings = async (from: Thing, to: Thing): Promise<void> => {
+    let fields: Array<{ key: string; fields: string[] }>;
+    try {
+      fields = ((await ctx.data.get("dashboard.fields", {})) as Array<{ key: string; fields: string[] }> | null) ?? [];
+    } catch (e) {
+      return say(e);
+    }
+    const taken = (list: string): string[] => fields.find((f) => f.key === list)?.fields ?? [];
+    const near = fieldKey(to.one, taken(from.list));
+    const far = fieldKey(from.many, [...taken(to.list), ...(from.list === to.list ? [near] : [])]);
+    await reshape([{ op: "relation.add", type: from.list, field: near, def: { to: to.list, inverse: far, title: to.one, inverseTitle: from.many } }], `${title(from.many)} and ${title(to.many)} are connected.`);
+  };
+  const ask = (step: MapView["step"]): void => {
+    biz.step = step;
+    v.note = "";
+    draw();
+    el.querySelector(".db-cap")?.scrollIntoView({ block: "nearest" });
+    el.querySelector<HTMLElement>(".db-cap input, .db-cap [data-a=yes]")?.focus({ preventScroll: true });
   };
   const placeThing = (list: string, x: number, y: number): void => {
-    const thing = biz.things.find((t) => t.list === list);
+    const thing = thingOf(list);
     if (!thing) return draw();
     const at = places(shown(biz), v.page.places);
+    // let go on top of another: that asks to connect them, and neither moves
+    const onto = [...at.values()].find((p) => p.list !== list && Math.abs(p.x - x) < 6 && Math.abs(p.y - y) < 6);
+    if (onto && mapView().canShape && !connected(biz.things, list, onto.list)) return ask({ do: "connect", from: list, to: onto.list });
     at.set(list, { list, x: Math.round(Math.min(94, Math.max(6, x)) * 10) / 10, y: Math.round(Math.min(92, Math.max(8, y)) * 10) / 10 });
     // places of lists not drawn now are kept for when they are
     const rest = (v.page.places ?? []).filter((p) => !at.has(p.list));
@@ -105,12 +243,14 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     // words half typed in the box stay through a redraw
     const box = el.querySelector<HTMLInputElement>(".db-teach input");
     const typedWords = box ? { list: (box.form as HTMLFormElement).dataset["v"], text: box.value, on: document.activeElement === box } : null;
-    el.innerHTML = tabs() + (tab === "map" ? renderMap(mapView()) : render(v)); // standard-ok: both put every value through esc()
+    const names = Array.from(el.querySelectorAll<HTMLInputElement>(".db-rename input"), (n) => n.value);
+    el.innerHTML = tabs() + (tab === "map" ? renderMap(mapView()) : render(v, keyOffer())); // standard-ok: all put every value through esc()
     const again = el.querySelector<HTMLInputElement>(".db-teach input");
     if (again && typedWords && (again.form as HTMLFormElement).dataset["v"] === typedWords.list) {
       again.value = typedWords.text;
       if (typedWords.on) again.focus({ preventScroll: true });
     }
+    if (names.length) el.querySelectorAll<HTMLInputElement>(".db-rename input").forEach((n, k) => (n.value = names[k] ?? n.value));
     // places and sizes are set as numbers here, never written into the markup
     const things = tab === "map" ? places(shown(biz), v.page.places) : null;
     for (const n of Array.from(el.querySelectorAll<HTMLElement>(".db-nd"))) {
@@ -287,6 +427,18 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
   const toTrigger = (menu: string): void => el.querySelector<HTMLElement>(`.db-wh[data-v="${menu}"]`)?.focus({ preventScroll: true });
 
   const press = (a: string, value: string): void => {
+    if (a === "key-numbers") return askKeyNumbers();
+    if (a === "look" || a === "skip") return void answerApp(value, a === "look");
+    if (a === "add-app" || a === "add-no") {
+      biz.add = a === "add-app" ? noApp() : null;
+      v.note = "";
+      draw();
+      const box = el.querySelector<HTMLInputElement>(".db-add input[name=docs]");
+      box?.focus({ preventScroll: true });
+      box?.scrollIntoView({ block: "nearest" });
+      return;
+    }
+    if (a === "use-app" || a === "read-docs") return useApp(a === "read-docs");
     if (a === "tab") {
       pickTab(value === "map" ? "map" : "numbers");
       el.querySelector<HTMLElement>(`.db-tabs [data-v="${tab}"]`)?.focus({ preventScroll: true });
@@ -297,6 +449,13 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
       // on a phone what was pressed is described below the list
       if (biz.selected) el.querySelector(".db-about")?.scrollIntoView({ block: "nearest" });
       el.querySelector<HTMLElement>(`.db-th[data-v="${CSS.escape(value)}"]`)?.focus({ preventScroll: true });
+    } else if (a === "rename") ask({ do: "rename", list: value });
+    else if (a === "no") ask(null);
+    else if (a === "swap" && biz.step?.do === "connect") ask({ do: "connect", from: biz.step.to, to: biz.step.from });
+    else if (a === "yes" && biz.step?.do === "connect") {
+      const from = thingOf(biz.step.from);
+      const to = thingOf(biz.step.to);
+      if (from && to) void linkThings(from, to);
     } else if (a === "menu") {
       v.menu = v.menu === value ? null : (value as View["menu"]);
       draw();
@@ -404,7 +563,31 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     }
     press(b.dataset["a"] ?? "", b.dataset["v"] ?? "");
   };
+  const pickTo = (e: Event): void => {
+    const pick = (e.target as HTMLElement).closest<HTMLSelectElement>(".db-connect");
+    if (pick?.value) ask({ do: "connect", from: pick.dataset["v"]!, to: pick.value });
+  };
+  el.addEventListener("change", pickTo);
+  el.addEventListener("change", addFile);
+  el.addEventListener("input", typing);
   const teach = (e: Event): void => {
+    const add = (e.target as HTMLElement).closest<HTMLFormElement>(".db-add");
+    if (add) {
+      e.preventDefault();
+      const what = wanted(biz.add?.typed ?? "");
+      if (what) return void lookAt(what, appNameFrom(biz.add!.typed), "docsUrl" in what ? what.docsUrl : what.app);
+      if (biz.add) biz.add.problem = "Paste a link that starts with https, or type the app's name.";
+      return draw();
+    }
+    const renamed = (e.target as HTMLElement).closest<HTMLFormElement>(".db-rename");
+    if (renamed) {
+      e.preventDefault();
+      const word = (name: string): string => renamed.querySelector<HTMLInputElement>(`[name=${name}]`)!.value.trim();
+      const one = word("one");
+      const many = word("many");
+      if (one && many) void reshape([{ op: "type.update", type: renamed.dataset["v"], def: { title: one, plural: many } }], `Renamed to ${many}.`);
+      return;
+    }
     const form = (e.target as HTMLElement).closest<HTMLFormElement>(".db-teach");
     if (!form) return;
     e.preventDefault();
@@ -418,7 +601,8 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
   el.addEventListener("submit", teach);
   const keys = (e: KeyboardEvent): void => {
     // typing in the box is not a move on the map
-    if ((e.target as HTMLElement).tagName === "INPUT") return;
+    if ((e.target as HTMLElement).tagName === "INPUT" && !(e.key === "Escape" && biz.step)) return;
+    if (e.key === "Escape" && tab === "map" && biz.step) return ask(null);
     if (e.key === "Escape" && tab === "map" && biz.selected) {
       biz.selected = null;
       return draw();
@@ -484,6 +668,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
   draw();
   void load().then(() => {
     if (!alive) return;
+    void readKeyApp();
     // someone else changed something: read again, without losing where the person is
     const stops = ["dashboard.numbers", "dashboard.page"].map((q) => ctx.data.watch(q, {}, () => void load()));
     stops.push(ctx.data.watch("dashboard.things", {}, () => void (tab === "map" && readMap())));
@@ -505,6 +690,9 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
       el.removeEventListener("click", click);
       el.removeEventListener("keydown", keys);
       el.removeEventListener("submit", teach);
+      el.removeEventListener("change", pickTo);
+      el.removeEventListener("change", addFile);
+      el.removeEventListener("input", typing);
       el.innerHTML = "";
     },
   };

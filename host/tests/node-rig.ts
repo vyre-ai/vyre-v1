@@ -34,15 +34,23 @@ export const post = async (d: Daemon, p: string, body: unknown, token?: string):
 /** `bootCore` is the seeded Space of fixtures/seed/core (a test passes it: only a test file may import the fixtures). */
 export async function boot(
   bootCore: () => { store: { db: { exec(sql: string): void } }; file: string; close(): void },
-  extra: { computeStreamSecure?: (req: import("node:http").IncomingMessage) => boolean } = {},
+  extra: {
+    computeStreamSecure?: (req: import("node:http").IncomingMessage) => boolean;
+    /** Start the same Space again after `stop()`: the same data and port, so a node that joined finds it. */
+    again?: { dir: string; port: string };
+  } = {},
 ): Promise<{ d: Daemon; dir: string }> {
-  const core = bootCore();
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vyre-relay-space-"));
-  core.store.db.exec("PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode = DELETE");
-  fs.copyFileSync(core.file, path.join(dir, "events.db"));
-  core.close();
+  const { again, ...rest } = extra;
+  let dir = again?.dir;
+  if (dir === undefined) {
+    const core = bootCore();
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "vyre-relay-space-"));
+    core.store.db.exec("PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode = DELETE");
+    fs.copyFileSync(core.file, path.join(dir, "events.db"));
+    core.close();
+  }
   const d = await startDaemon({
-    config: loadConfig(["--data-dir", dir, "--port", "0", "--space-kind", "personal"], {}, "1.2.3"),
+    config: loadConfig(["--data-dir", dir, "--port", again?.port ?? "0", "--space-kind", "personal"], {}, "1.2.3"),
     codeRoot: CODE_ROOT,
     platform: fakePlatform({
       os: "linux",
@@ -56,7 +64,7 @@ export async function boot(
     }),
     fetch: caddyFetch,
     computeLeaseMs: 700,
-    ...extra,
+    ...rest,
     session: (h) =>
       /^Bearer (.+)$/.exec(String(h["authorization"] ?? ""))?.[1] === OWNER_TOKEN
         ? { space: "spc_core", principal: { kind: "person", id: "usr_olivia" }, device: "mac" }
@@ -105,7 +113,7 @@ export async function enroll(
   const made = await post(
     d,
     "/v1/network/my_computer_code",
-    { nickname: "relay-box", idempotencyKey: "rc-1" },
+    { nickname: "relay-box", idempotencyKey: `rc-${extra.name ?? "1"}` },
     OWNER_TOKEN,
   );
   const running = runComputeNode(deps(made.json.data.code as string));

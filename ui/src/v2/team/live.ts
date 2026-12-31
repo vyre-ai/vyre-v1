@@ -186,6 +186,7 @@ export const maps: LiveMaps = {
   },
   act: {
     ...projectMaps.act,
+    "team.draft_from": { cap: "agents.draft_from_chat" },
     "team.draft": {
       cap: "agents.draft",
       out: (a) => {

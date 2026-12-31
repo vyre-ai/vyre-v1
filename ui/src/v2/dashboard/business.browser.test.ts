@@ -6,6 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { closeBrowser, openSurface } from "../harness/browser.ts";
 
+// @reads /ui/src/v2/dashboard/addapp.ts
 test.after(closeBrowser);
 const open = async (width?: number) => {
   const s = await openSurface("dashboard", { now: "2026-12-22T03:00:00Z", ...(width ? { size: { width, height: 844 }, touch: true } : {}) });
@@ -36,6 +37,54 @@ test("on a phone it is a list that says what each is joined to", async () => {
   assert.match(await s.text('.db-th[data-v="customer"]'), /Joined to Leads, Payments/);
   await s.click('.db-th[data-v="customer"]');
   assert.match(await s.text(".db-about"), /Open the list/);
+  assert.deepEqual(s.errors(), []);
+  await s.close();
+});
+
+test("renaming a thing and connecting two ask first, then the map shows it", async () => {
+  const s = await open();
+  await s.click('.db-th[data-v="customer"]');
+  await s.click('.db-about >> [data-a="rename"]');
+  await s.fill('.db-rename [name="many"]', "Clients");
+  await s.click(".db-rename >> button.db-b1");
+  await s.waitFor('.db-th[data-v="customer"] >> text=Clients');
+  await s.press('.db-connect[data-v="customer"]', "a");
+  assert.match(await s.text(".db-about"), /Connect Clients and Ads\?/);
+  assert.equal(await s.count(".db-ln path"), 5);
+  await s.click('.db-about >> [data-a="yes"]');
+  await s.waitFor(".db-chg >> text=are connected");
+  assert.equal(await s.count(".db-ln path"), 6);
+  assert.deepEqual(s.errors(), []);
+  await s.close();
+});
+
+test("the numbers offer a connected app's key numbers, and pressing asks the person's agent", async () => {
+  const s = await openSurface("dashboard", { now: "2026-12-22T03:00:00Z", size: { width: 390, height: 844 }, touch: true });
+  await s.waitFor('[data-a="key-numbers"]');
+  assert.equal(await s.text('[data-a="key-numbers"]'), "Key numbers from Stripe");
+  // on the screen, not below it: the page does not scroll for it
+  assert.ok((await s.page.evaluate<number>(`document.querySelector('[data-a="key-numbers"]').getBoundingClientRect().bottom - window.innerHeight`)) <= 0);
+  await s.click('[data-a="key-numbers"]');
+  await s.waitFor(".db-add-open >> text=Your agent answers in your chat");
+  assert.equal(await s.count('[data-a="key-numbers"]'), 0);
+  assert.match(JSON.stringify(await s.events()), /connection con_stripe.*numbers\.suggest.*Change nothing/);
+  assert.deepEqual(s.errors(), []);
+  await s.close();
+});
+
+test("an app's docs show what it holds and what each action does before anything is connected", async () => {
+  const s = await open(390);
+  await s.click('[data-a="add-app"]');
+  await s.fill('.db-add [name="docs"]', "Stripe");
+  await s.click(".db-add >> button.db-b1");
+  await s.waitFor(".db-found");
+  const found = await s.text(".db-found");
+  assert.match(found, /A first look at Stripe[\s\S]*only some of what it can look up/);
+  assert.match(found, /7 actions: 4 read\s*2 change\s*1 delete/);
+  assert.match(found, /Nothing is connected yet/);
+  await s.click('[data-a="use-app"]');
+  await s.waitFor(".db-chg >> text=Your agent answers");
+  assert.match(JSON.stringify(await s.events()), /The app is called Stripe\..*Vault/);
   assert.deepEqual(s.errors(), []);
   await s.close();
 });

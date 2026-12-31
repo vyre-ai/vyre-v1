@@ -39,7 +39,7 @@ export const readsChatOf =
  */
 export const aloneInOf =
   (db: Pick<RawDb, "all">, allOpen: (projectId: string) => boolean) =>
-  (person: string, threadId: string): boolean => {
+  (person: string, threadId: string, from?: string): boolean => {
     // the table of copies is made with the first copy
     const copies = db.all("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'chat_fork'").length > 0;
     const UP = `WITH RECURSIVE came(id, source) AS (SELECT id, parentThreadId FROM chat_thread WHERE parentThreadId IS NOT NULL ${copies ? "UNION ALL SELECT thread, source FROM chat_fork" : ""}),
@@ -51,6 +51,7 @@ export const aloneInOf =
       threadId,
     ) as { id: string }[];
     if (!projects.every((p) => allOpen(p.id))) return false;
+    if (from !== undefined && db.all(`${UP} SELECT 1 FROM up WHERE id = ?`, threadId, from).length === 0) return false;
     const people = db.all(
       `${UP}
        SELECT principal AS who FROM chat_thread_member WHERE thread IN (SELECT id FROM up) AND principal LIKE 'usr_%'

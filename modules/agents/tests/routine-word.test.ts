@@ -68,8 +68,9 @@ test("words changed behind the save are nobody's word, and nor is a routine in s
   assert.equal(word(b, as({ principal: { kind: "person", id: "usr_somebody_else" } })), undefined);
 });
 
-test("one that waits for a mail or a message is not: a stranger would start it", async () => {
-  const { hn, hand, save, word } = await setup();
+test("one that waits for a mail is their word too, and says that something from outside starts it", async () => {
+  const { hn, hand, save } = await setup();
   hn.ctx.mailboxSees = async () => true;
-  assert.equal(word(await save({ ...hand, mailboxSees: async () => true } as Harness["ctx"], { cron: undefined, kind: "watch", watch: { on: "mail", mailboxId: "mbx_support" } })), undefined);
+  const routineId = await save({ ...hand, mailboxSees: async () => true } as Harness["ctx"], { cron: undefined, kind: "watch", watch: { on: "mail", mailboxId: "mbx_support" } });
+  assert.deepEqual(hostCalls["agents.routine_word"](hn.ctx as never, { routineId }), { word: "hand", event: true });
 });

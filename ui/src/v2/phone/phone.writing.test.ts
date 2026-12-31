@@ -241,7 +241,7 @@ test('a finished answer on the phone says how long it worked, and opens to what 
   })()`);
   await s.page.evaluate(`window.__v2.surface.update({ view: 'thread', id: 'calls:v3' })`);
   await s.waitFor('.ms .work .workl');
-  assert.equal(await s.text('.ms .work .workl'), 'Worked 41 sec');
+  assert.equal(await s.text('.ms .work .workl'), 'Worked 41 sec: reading plan.md');
   assert.equal(await s.count('.ms .work .steps'), 0);
   await s.click('.ms .work .workl');
   assert.match(await s.text('.ms .work .steps'), /Reading plan\.md/);

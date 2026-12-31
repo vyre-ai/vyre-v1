@@ -53,6 +53,7 @@ type Out = {
   draftAt?: number;
   canPublish: boolean;
   zone: string;
+  answered?: Array<string>;
 };
 ```
 
@@ -70,6 +71,9 @@ type Out = {
   "name": "example",
   "input": {},
   "output": {
+    "answered": [
+      "example"
+    ],
     "canPublish": true,
     "draftAt": 1760000000000,
     "mine": true,

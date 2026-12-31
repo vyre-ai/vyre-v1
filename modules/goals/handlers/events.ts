@@ -6,6 +6,7 @@ import {
   addThread,
   allGoals,
   dispatch,
+  emit,
   ensure,
   blockOf,
   putBlock,
@@ -398,6 +399,9 @@ export async function sweep(ctx: GoalsCtx): Promise<string[]> {
     ctx.db,
     "status IN ('planning', 'active', 'waiting', 'stuck', 'paused') OR id IN (SELECT goal_id FROM goals_wake WHERE state = 'pending')",
   ).map((g) => g.id);
+  // a goal somebody paused before its cards learned to wait says so once, so they leave Needs you too
+  for (const g of allGoals(ctx.db, "status = 'paused' AND paused_by IS NOT NULL"))
+    emit(ctx, g, "goal.status_changed", { from: "paused", to: "paused", quiet: true }, `${g.id}:quiet:${g.pausedAt ?? 0}`);
   for (const id of ids) {
     try {
       await tick(ctx, id);

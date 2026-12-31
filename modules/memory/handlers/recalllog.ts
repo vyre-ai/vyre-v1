@@ -4,6 +4,7 @@
 import { actorOf, ensure, factOut, makeAccess, orNull, readFact, rowsOf, str, num } from "../projections.ts";
 import type { MemCtx } from "../projections.ts";
 import { findQuotes } from "./quotes.ts";
+import { keptFromAgent } from "./lifecycle.ts";
 
 const TABLE =
   "CREATE TABLE IF NOT EXISTS memory_recall_log (thread_id TEXT NOT NULL, message_id TEXT NOT NULL, agent_id TEXT, asker TEXT NOT NULL, at INTEGER NOT NULL, kind TEXT NOT NULL, ref TEXT NOT NULL, PRIMARY KEY (thread_id, message_id, kind, ref))";
@@ -111,6 +112,7 @@ export async function used(ctx: MemCtx, input: { threadId: string; messageId: st
       const row = rowsOf(ctx.db, "SELECT * FROM memory_facts WHERE id = ?", str(r["ref"]))[0];
       if (!row) continue;
       const f = readFact(ctx, row);
+      if (keptFromAgent(ctx, f)) continue;
       if (!(await access.can(f.layer, f.ownerRef, f.agentId, f.projectId, "view", f.audience))) continue;
       const a = orNull(r["agent_id"]);
       let title: string | undefined;

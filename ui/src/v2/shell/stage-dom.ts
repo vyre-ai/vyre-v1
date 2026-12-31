@@ -4,8 +4,9 @@ import type { App, Live } from "./app.ts";
 import { boxWords, followWords, giveBack, showBox, tellOwnBox } from "./box.ts";
 import { addHtml, setHtml, swapHtml } from "./dom.ts";
 import { allPanes, backToFiles, roomPane } from "./stage.ts";
-import { hostSides, sideEl } from "./activity.ts";
+import { hostSides, oneSide, sideEl } from "./activity.ts";
 import { fitTabs } from "./tabs.ts";
+import { nextNotice } from "../notice.ts";
 import type { Pane } from "./stage.ts";
 import type { SurfaceCtx } from "./types.ts";
 import { esc, ic } from "./util.ts";
@@ -14,22 +15,13 @@ import { hasMore } from "../more.ts";
 import { moreWindow } from "./stage.ts";
 import { convPathHtml } from "./path-steps.ts";
 import { headHtml } from "./windows.ts";
+import { backToPlace, notePlace } from "./keep-place.ts";
 
-/** A failure a surface reports shows once, in its window, as one quiet line; a repeat within ten seconds is the same notice with the latest words, never a second one. */
-const GROUP_MS = 10_000;
+/** A failure a surface reports shows once, in its window, as one quiet line (notice.ts has the rule for repeats). */
 export function noticeFor(app: App, p: Pane, a: Record<string, unknown>): void {
-  const what = String(a["what"] ?? "");
-  const now = app.ctx.now();
-  const had = app.notices.get(p.key);
-  const sentence = typeof a["sentence"] === "string" && a["sentence"] ? a["sentence"] : "Couldn't load this. Try again.";
-  const retry = typeof a["retry"] === "function" ? (a["retry"] as () => void) : null;
-  const said = !a["sentence"] || had?.sentence === sentence;
-  if (had && said && had.what === what && now - had.at < GROUP_MS) {
-    had.at = now;
-    had.retry = retry ?? had.retry; // Try again means what failed last; a report without one keeps the button working
-    return;
-  }
-  app.notices.set(p.key, { what, at: now, sentence, retry: retry ?? (had?.what === what ? had.retry : null) });
+  const next = nextNotice(app.notices.get(p.key), a, app.ctx.now());
+  if (!next) return;
+  app.notices.set(p.key, next);
   const art = app.live.get(p.key)?.article;
   if (art) drawNotice(app, p.key, art);
 }
@@ -168,6 +160,8 @@ export function installStage(app: App): void {
       theme: S.theme,
       start: p.surface === "settings" ? asked.splice(0) : [],
       data: ctx.data,
+      ...(p.conv ? { canBeside: () => !oneSide() } : {}),
+      ...(p.beside ? { beside: true } : {}),
       now: () => ctx.now(),
       later: (ms, fn) => ctx.later(ms, fn),
       speechSocket: ctx.speechSocket,
@@ -212,7 +206,7 @@ export function installStage(app: App): void {
       return have;
     }
     const article = document.createElement("article");
-    article.className = "sg-pane";
+    article.className = p.beside ? "sg-pane x7-beside" : "sg-pane";
     setHtml(article, '<div class="sg-main"><div class="sg-ph"></div><div class="sg-pb"></div></div>');
     const body = article.querySelector(".sg-pb") as HTMLElement;
     let mountEl = body;
@@ -268,7 +262,7 @@ export function installStage(app: App): void {
     const handles = Array.from(panesEl.querySelectorAll(":scope > .x7-div"));
     st.panes.forEach((p, i) => {
       const a = ensureLive(p).article;
-      a.className = `sg-pane${i === st.focus ? " focus" : ""}${a.classList.contains("x7-notched") ? " x7-notched" : ""}${a.classList.contains("vn-cut") ? " vn-cut" : ""}`;
+      a.className = `sg-pane${i === st.focus ? " focus" : ""}${a.classList.contains("x7-notched") ? " x7-notched" : ""}${a.classList.contains("vn-cut") ? " vn-cut" : ""}${p.beside ? " x7-beside" : ""}`;
       a.dataset["i"] = String(i);
       a.dataset["kind"] = p.kind;
       a.dataset["col"] = p.col;
@@ -290,7 +284,9 @@ export function installStage(app: App): void {
         rv.querySelector(".x7-capslot")?.remove();
         addHtml(rv, "afterbegin", convPathHtml(p, proj, i));
         /* the pill stops short of the head's icons (40 px each); on the first window its left edge clears the notch (see footer.css) */
-        const icons = a.querySelectorAll(".sg-ph button").length;
+        /* a narrow window with a thread beside puts two of the main chat's icons away (footer.css), so they take no room */
+        const tight = !!st.panes[i + 1]?.beside && matchMedia("(max-width:1279px)").matches;
+        const icons = a.querySelectorAll(tight ? '.sg-ph button:not([data-act="work"],[data-act="fill"])' : ".sg-ph button").length;
         /* the thread picker and the chat's own buttons sit between the pill and the icons, so the pill stops short of them too (footer.css) */
         const clear = icons * 40 + 12;
         a.style.setProperty("--x7-head-r", `${clear}px`);
@@ -300,16 +296,19 @@ export function installStage(app: App): void {
       if (i < st.panes.length - 1) {
         const d = (handles.shift() as HTMLElement | undefined) ?? document.createElement("div");
         d.className = "x7-div";
-        d.title = "Drag to resize";
+        d.title = "Drag to resize, or use the left and right arrows";
+        d.tabIndex = 0;
+        d.setAttribute("aria-label", "Width of the windows beside it");
         d.setAttribute("role", "separator");
         d.setAttribute("aria-orientation", "vertical");
         children.push(d);
       }
     });
     /* a window that stays is not taken out and put back: that drops the keyboard's place and its scroll */
-    for (const c of Array.from(panesEl.childNodes)) if (!children.includes(c)) c.remove();
+    for (const c of Array.from(panesEl.childNodes)) if (!children.includes(c)) { notePlace(c as Element); c.remove(); }
     children.forEach((c, i) => {
       if (panesEl.childNodes[i] !== c) panesEl.insertBefore(c, panesEl.childNodes[i] ?? null);
+      backToPlace(c as Element);
     });
     panesEl.classList.toggle("x7-divs", st.panes.length > 1);
     panesEl.classList.toggle("x7-foc0", st.focus === 0);

@@ -23,6 +23,7 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "notifications.mute.list": Handler<"notifications.mute.list", X>;
   "notifications.mute.set": Handler<"notifications.mute.set", X>;
   "notifications.push.register": Handler<"notifications.push.register", X>;
+  "notifications.push.server": Handler<"notifications.push.server", X>;
   "notifications.push.unregister": Handler<"notifications.push.unregister", X>;
   "notifications.rules.get": Handler<"notifications.rules.get", X>;
   "notifications.rules.set": Handler<"notifications.rules.set", X>;

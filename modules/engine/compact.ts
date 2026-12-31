@@ -22,6 +22,7 @@ import type {
   TurnInput,
 } from "../../agent/src/turn-engine/types.ts";
 import type { ContextSection } from "../../agent/src/turn-engine/context.ts";
+import { talkPlace } from "../../agent/src/turn-engine/stores.ts";
 import { ROLL } from "../../agent/src/transcript/rollover.ts";
 import { tokensOfChars } from "../../agent/src/transcript/tokens.ts";
 import { windowFor } from "../../agent/src/transcript/windows.ts";
@@ -143,7 +144,7 @@ export function createCompactor(d: CompactDeps) {
     const msgs = d.engine()?.messages(req.threadId) ?? [];
     const first = heldTalk(d.db, req.threadId, req.agentId);
     const from = first === "" ? undefined : sqlMessages(d.db, d.now).get(first)?.threadSeq;
-    return from === undefined ? { msgs, cut: false } : { msgs: msgs.filter((m) => m.threadSeq >= from), cut: true };
+    return from === undefined ? { msgs, cut: false } : { msgs: msgs.filter((m) => talkPlace(m) >= from), cut: true };
   }
 
   async function native(req: CompactRequest, account: ResolvedAccount, s: ChatSettings): Promise<NativeOutcome> {

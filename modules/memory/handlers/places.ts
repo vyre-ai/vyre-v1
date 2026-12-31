@@ -3,7 +3,7 @@ import { forgetTold } from "../told.ts";
 import { actorOf, ensure, makeAccess, raise, readFact, rowsOf, str } from "../projections.ts";
 import type { Fact, MemCtx } from "../projections.ts";
 import { PLACE_KINDS, diffValue, kindOf, stateOf } from "../place.ts";
-import { trashFact } from "./lifecycle.ts";
+import { keptFromAgent, trashFact } from "./lifecycle.ts";
 import { endRequests } from "./requests.ts";
 import { trail } from "../trail.ts";
 import { factItems } from "../holds.ts";
@@ -37,7 +37,7 @@ export async function placeList(ctx: MemCtx, input: { placeKind: string; placeId
   ): Promise<void> => {
     const state = f.trashedAt !== null || f.status === "removed" ? "removed" : stateOf(ctx.db, f);
     const live = f.status === "current" || f.status === "proposed";
-    if (!live && !input.history) return;
+    if ((!live && !input.history) || keptFromAgent(ctx, f)) return;
     if (!(await access.can(f.layer, f.ownerRef, f.agentId, f.projectId, "view", f.audience))) return;
     // a disputed fact says which question it is part of, which side it is, and its short answer
     let q: Record<string, unknown> = {};

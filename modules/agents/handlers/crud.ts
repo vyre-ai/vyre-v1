@@ -5,6 +5,7 @@
 //   config.get / config.validate / limits.get              what the next run will see, what a text would change, and the limits after the Space caps
 //   snapshot.take / versions / restore_version             the files a run uses, and rolling back
 // A broken agent.toml never stops an agent: the last good configuration stays in agents_agent.config and is what every read here returns.
+import { giveKeys } from "./keys.ts";
 import { forgetLook } from "./look.ts";
 import { accountPick } from "../../../lib/account-pick.ts";
 import { fail } from "../../../host/src/routes/errors.ts";
@@ -617,7 +618,9 @@ export async function update(ctx: AgentsCtx, input: { agentId: string; patch: Re
   const doc = parseToml(a.tomlText).value;
   const res = applyPatch(doc, a.config, input.patch);
   if (!res.ok) raise(ctx, res.code, res.message);
-  if (res.fields.length === 0) return { agent: agentOut(a, ctx.now()) };
+  // before the "nothing changed" answer: the stored names can already say what the real keys do not
+  if (input.patch["vaultKeys"] !== undefined) await giveKeys(ctx, a.id, res.config.vaultKeys);
+  if (res.fields.length === 0) return { agent: agentFor(ctx, a, ctx.now()) };
   // The Chat key (owner, 3 Nov): paying for every person's chats with one Space account instead of each person's own is an override that only people who manage the Space's AI accounts set
   if (
     (res.fields.includes("accountPolicy") || res.fields.includes("accountKey")) &&
@@ -668,7 +671,7 @@ export async function update(ctx: AgentsCtx, input: { agentId: string; patch: Re
     by: by(ctx),
   });
   announceName(ctx, a, res.fields);
-  return { agent: agentOut(agentBy(ctx.db, a.id)!, now) };
+  return { agent: agentFor(ctx, agentBy(ctx.db, a.id)!, now) };
 }
 
 /**

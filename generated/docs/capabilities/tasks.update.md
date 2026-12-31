@@ -105,6 +105,7 @@ type Out = {
     threadId?: string;
     reviewLoops: number;
     snoozedUntil?: number;
+    setAside?: boolean;
     expiresAt?: number;
     relevantUntil?: number;
     createdBy: string;
@@ -249,6 +250,7 @@ type Out = {
         "id": "usr_a1b2c3",
         "kind": "person"
       },
+      "setAside": true,
       "snoozedUntil": 1760000000000,
       "source": {
         "id": "run_a1b2c3",

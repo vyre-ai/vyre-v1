@@ -4,7 +4,7 @@ import { SEARCH_WORDS } from "./search-words.ts";
 import type { ToolDef } from "./types.ts";
 
 const SMALL = new Set(
-  ("a an and any are am as at be been but by can could did do does for from had has have he her him his how i if in into is it its just me my no not of on one or our out over please she so " +
+  ("a all an and any are am as at be been but by can could did do does for from had has have he her him his how i if in into is it its just me my no not of on one or our out over please she so " +
     "than that the their them then there these they this those to too up us was we were what when where which who whom why will with would you your need want some something").split(" "),
 );
 

@@ -105,3 +105,26 @@ export function installRejectionBackstop(onError: (error: unknown) => void): () 
   });
   return detach;
 }
+
+let noted = false;
+let crashSink: (error: unknown) => void = () => undefined;
+/**
+ * An error thrown where nothing can catch it still ends the process: what was half done cannot be trusted, and Docker or the service manager starts it again. This only writes it down first, through the newest
+ * logger given. A monitor does not change what Node does next.
+ */
+export function installCrashNote(onError: (error: unknown) => void): () => void {
+  crashSink = onError;
+  const detach = (): void => {
+    if (crashSink === onError) crashSink = () => undefined;
+  };
+  if (noted) return detach;
+  noted = true;
+  process.on("uncaughtExceptionMonitor", (error) => {
+    try {
+      crashSink(error);
+    } catch { // standard-ok: the process is ending either way, nobody is left to tell
+      /* nothing to do */
+    }
+  });
+  return detach;
+}

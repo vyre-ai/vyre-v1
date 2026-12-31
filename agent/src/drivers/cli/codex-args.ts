@@ -83,3 +83,10 @@ export function codexLean(o: Pick<CommandOptions, "model" | "system">): string[]
 /** `model_reasoning_effort` is the config key Codex itself writes (low, medium, high are the values its config files show); max is high, as xhigh is not proven on every account. */
 export const codexEffort = (e: Effort | null | undefined): string | null =>
   e === undefined || e === null ? null : e === "max" ? "high" : e;
+
+/** One tool search, Vyre's: these MCP servers' tools go to the model as they are. Codex otherwise hides them behind its own search (gpt-5.5) or its code mode's ALL_TOOLS list (gpt-6). CHECKED with 0.180.0 and a recording endpoint. */
+export function codexDirectTools(servers: string[]): string[] {
+  // Codex names a server's tool space mcp__<name> with every other character turned into "_"
+  const spaces = servers.map((s) => `mcp__${s.replace(/[^A-Za-z0-9_]/g, "_")}`);
+  return spaces.length ? ["-c", `features.code_mode.direct_only_tool_namespaces=${JSON.stringify(spaces)}`] : [];
+}

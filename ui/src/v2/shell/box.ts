@@ -3,6 +3,7 @@ import type { App, Live } from "./app.ts";
 import { roomPane } from "./stage.ts";
 import type { Pane } from "./stage.ts";
 import { keptWords } from "../kept-words.ts";
+import { homeQuestionHtml } from "../home-question.ts";
 
 /** The window the box speaks to: the one in front, unless it is a conversation (it has its own box) or Home is over it. */
 export function speaksTo(app: App): Pane | undefined {
@@ -80,12 +81,20 @@ export function boxWords(app: App): void {
   app.field.setAttribute("aria-label", words);
 }
 
+/** The Assistant\x27s open question stands above the box only while the box speaks to the Assistant. */
+export function drawAsked(app: App): void {
+  const at = app.dock.querySelector?.(".hq-at");
+  const html = homeQuestionHtml(speaksTo(app) ? null : app.asked.shown(), "data-act");
+  if (at && at.innerHTML !== html) at.innerHTML = html; // standard-ok: homeQuestionHtml puts every value from data through esc()
+}
+
 /** One box per screen: the composer is put away beside a conversation, and while the window it would speak to shows a box of its own. What was typed in it stays. */
 export function showBox(app: App): void {
   const f = speaksTo(app);
   const theirs = !!(f && app.live.get(f.key)?.surface?.hasBox?.());
   app.dock.hidden = theirs || (!!roomPane(app.S.stage) && !app.S.stage.wallOver);
   app.sg.classList.toggle("x7-theirbox", theirs);
+  drawAsked(app);
   app.attach?.offer();
 }
 

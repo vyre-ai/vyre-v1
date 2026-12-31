@@ -1,4 +1,6 @@
 // The conversation surface: the head, the messages, the composer and the thread menu. Nothing global; two mounts share nothing.
+import { moveAgain } from "./emoji.ts";
+import { olderTalk } from "../fresh.ts";
 import { agentMain } from "./agent-side.ts";
 import { chatColour } from "./composer.ts";
 import { growField } from "../grow-field.ts";
@@ -12,6 +14,7 @@ import { createRoom } from "./room.ts";
 import { createHosted } from "./hosted.ts";
 import { putSecrets } from "./needs.ts";
 import { bindEditor } from "./mail-edit.ts";
+import { askHold } from "./ask-hold.ts";
 import { readGate } from "./read-gate.ts";
 import type { Surface, SurfaceCtx } from "../surface.ts";
 import { face as drawFace, faceStack as drawStack } from "../faces/index.ts";
@@ -71,7 +74,20 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     if (at.top < box.top + 8 || at.bottom > box.bottom - 8) sc.scrollTop += at.top - box.top - box.height / 2;
   };
 
-  const gate = readGate(root, () => ctx.now());
+  const gate = readGate(root, () => ctx.now(), (ms, fn) => ctx.later(ms, fn), (task, ver) => ((room.state.seen ??= {})[task] = ver));
+  const hold = askHold(root, {
+    now: () => ctx.now(),
+    busy: () => !!(room.state.chat || room.state.pop || room.state.msg?.menu || room.state.menu.open),
+    yes: (id) => void room.act("answer", { id, answer: "yes" }),
+  });
+  // the card the mouse is on: one that ends under it waits there until the mouse moves away. A finger has no place to rest, so it is not counted
+  const over = (e: Event): void => {
+    if ((e as PointerEvent).pointerType === "touch") return;
+    const card = e.type === "pointerleave" ? null : (e.target as Element).closest?.<HTMLElement>(".askbar[data-bar], .askc[data-ask]");
+    room.point(card?.dataset["bar"] ?? card?.dataset["ask"]);
+  };
+  root.addEventListener("pointerover", over);
+  root.addEventListener("pointerleave", over);
   let shownSpot: object | null = null;
   /** Marks the message the chat was opened at, and brings it into view once: from then on the reader is left where they are. */
   const lightSpot = (): void => {
@@ -171,6 +187,7 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
   };
 
   const shown = createShown(root, () => ctx);
+  const older = olderTalk(root, "#rm-scroll");
   /* the Activity panel in the host's place beside the chat, when the host has one */
   const hosted = createHosted(doc, () => ctx, () => sidePanel(room.state), drawFaces, (e) => press(e));
   const takeSide = (side: SurfaceCtx["side"]): void => {
@@ -223,6 +240,7 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     shown.sync();
     hosted.draw();
     gate.check();
+    hold.check();
     fly(); // last: the rows are where the reader will see them
 
     const field = root.querySelector<HTMLTextAreaElement>("#rm-field");
@@ -300,6 +318,7 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
         break;
       }
     }
+    older.apply();
     lightFound();
     lightSpot();
   };
@@ -343,7 +362,8 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
       // the microphone answers to the pointer going down; a click with no pointer behind it is the keyboard
       if (b.dataset["act"] === "talk") {
         if ((e as MouseEvent).detail === 0) room.talk.press();
-      } else if (b.dataset["act"] === "copy-code") copyCode(b, ctx);
+      } else if (b.dataset["act"] === "emoji") moveAgain(b);
+      else if (b.dataset["act"] === "copy-code") copyCode(b, ctx);
       else if (b.dataset["act"] === "copyctx") void room.copyContext(b);
       else if (b.dataset["act"] === "work-side" || b.dataset["act"] === "work-close") {
         fastSide = true;
@@ -366,8 +386,8 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
 
   // a request being used stays open when another one arrives beside it
   const using = (e: Event): void => {
-    const card = e.target instanceof Element ? e.target.closest<HTMLElement>(".rm-asks .askc") : null;
-    if (card) room.state.openAsk = card.dataset["ask"] ?? "";
+    const card = e.target instanceof Element ? e.target.closest<HTMLElement>(".rm-asks :is(.askc, .askbar)") : null;
+    if (card) room.state.openAsk = card.dataset["ask"] ?? card.dataset["bar"] ?? "";
   };
   root.addEventListener("focusin", using);
   root.addEventListener("click", using, { capture: true });
@@ -435,6 +455,13 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
       e.preventDefault();
       return;
     }
+    // the up key in an empty box first brings the faded talk back; pressed again it edits your last message, as before
+    if (e.key === "ArrowUp" && t instanceof HTMLTextAreaElement && t.id === "rm-field" && t.value === "" && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && !e.defaultPrevented && older.light()) {
+      const sc = root.querySelector<HTMLElement>("#rm-scroll");
+      if (sc) sc.scrollTop -= sc.clientHeight / 2;
+      e.preventDefault();
+      return;
+    }
     // Escape hands the focus back to the button the menu hangs from
     const from = e.key === "Escape" ? room.state.msg?.menu?.id : undefined;
         if (menuPress(root, e)) return void e.preventDefault();
@@ -471,6 +498,15 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     const editing = t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || (t instanceof HTMLElement && t.isContentEditable);
     if (editing || !root.getClientRects().length || !room.state.view) return;
     if (room.key("menu", "Escape", { repeat: e.repeat, composing: picksAWord(e) })) e.preventDefault();
+  }, { signal: away.signal });
+
+  // Cmd and backslash (Ctrl on others) hides the list of threads and brings it back
+  doc.addEventListener("keydown", (e) => {
+    if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.key !== "\\" || e.defaultPrevented) return;
+    const inFront = root.contains(e.target as Node) || e.target === doc.body;
+    if (!inFront || !root.getClientRects().length || !room.state.sideFits) return;
+    e.preventDefault();
+    void room.act("list-toggle");
   }, { signal: away.signal });
 
   // Cmd F (Ctrl F) finds in this chat, when the chat is what is in front
@@ -523,6 +559,7 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     unmount() {
       ro?.disconnect();
       gate.stop();
+      hold.stop();
       unedit();
       offTime();
       offRightClick();

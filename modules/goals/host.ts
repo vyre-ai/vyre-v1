@@ -12,7 +12,7 @@ export interface Reader {
 }
 export interface GoalsHost {
   /** Run a capability as this person, or as an agent acting for them (then only what both may), and nothing more. Rejects when they may not, or when it waits for approval. */
-  readAs(ctx: Pick<GoalsCtx, "space" | "trace">, who: Reader, cap: string, input: unknown): Promise<unknown>;
+  readAs(ctx: Pick<GoalsCtx, "space" | "trace">, who: Reader, cap: string, input: unknown, opts?: { madeFrom?: readonly string[] }): Promise<unknown>;
 }
 export type OwnerRead = (cap: string, input: unknown) => Promise<unknown>;
 
@@ -34,10 +34,10 @@ export function ownerRead(ctx: GoalsCtx, g: Goal): OwnerRead | undefined {
 /** `inside` names what the goal itself is doing, for a call that is part of a change already allowed (host/src/daemon/goal-guard.ts). */
 export function asPerson(ctx: GoalsCtx, person: string, inside?: string): GoalsCtx {
   const h = host;
-  const call = async (cap: string, input: unknown): Promise<unknown> => {
+  const call = async (cap: string, input: unknown, opts?: { madeFrom?: readonly string[] }): Promise<unknown> => {
     if (!isHostOwnService(ctx.principal)) throw new Error("Only the server itself may work as another person.");
     if (!h) throw new Error(`${cap} cannot be reached from here`);
-    return h.readAs(ctx, { person, ...(inside === undefined ? {} : { inside }) }, cap, input);
+    return h.readAs(ctx, { person, ...(inside === undefined ? {} : { inside }) }, cap, input, opts);
   };
   return Object.create(ctx, { call: { value: call } }) as GoalsCtx;
 }

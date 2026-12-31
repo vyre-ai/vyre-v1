@@ -11,6 +11,7 @@ import {
   triggerSummary,
   writeControl,
   writeTriggerField,
+  fieldsFor,
   fieldsOfTrigger,
 } from "./form-model.ts";
 import { addTrigger, check, describeTrigger, layout, subtitleOf } from "./model.ts";
@@ -428,6 +429,20 @@ test("a trigger field writes into its filter or config, and an empty filter is r
     ).text,
     "A lead changes, only when status is new",
   );
+});
+
+test("Something happens: the example fits the chosen news, and other news drops a value it does not have", () => {
+  const field = (t: DefTrigger, name: string) => fieldsFor(t).find((f) => f.name === name);
+  let t: DefTrigger = { key: "happening" };
+  assert.equal(field(t, "where"), undefined, "nothing to narrow before the choice");
+  assert.equal(triggerSummary(t).ok, false);
+  t = writeTriggerField(t, field(t, "event")!, "project.created") as DefTrigger;
+  const where = field(t, "where")!;
+  assert.equal(where.placeholder, '{"type":"contact"}');
+  t = writeTriggerField(t, where, where.placeholder!) as DefTrigger;
+  assert.equal(triggerSummary(t).text, "A project is made, only when type is contact");
+  t = writeTriggerField(t, field(t, "event")!, "file.created") as DefTrigger;
+  assert.deepEqual(t.filter, { event: "file.created" });
 });
 
 // ---------------------------------------------------------------- tabs

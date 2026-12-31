@@ -5,6 +5,7 @@ import { registry } from "../../../generated/registry.ts";
 import { scopedDb } from "../../../host/src/ctx/db.ts";
 import type { RawDb } from "../../../host/src/ctx/db.ts";
 import { validate } from "../../../packages/contracts/src/jsonschema.ts";
+import { bindLook } from "../device-lock.ts";
 import {
   bindDeviceOwner,
   bindHost,
@@ -400,6 +401,8 @@ export function reset(): void {
   bindTeam(null);
   bindPlace(null);
   bindDeviceOwner(null);
+  // a chat that read nothing from outside
+  bindLook(async (s) => (s.own === true ? "go" : "ask"));
   bindWorkspaces(false);
   bindKit(testKit());
   forgetAllSecrets();

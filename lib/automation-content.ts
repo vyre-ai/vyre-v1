@@ -19,6 +19,7 @@ const TRIGGER_WORDS: Readonly<Record<string, string>> = {
   ci_check: "CI check",
   journey_stage_entered: "journey stage",
   journey_stage_left: "journey stage",
+  happening: "something that happened",
   agent_run: "started by an agent",
 };
 export const triggerWords = (trigger: string | undefined): string => TRIGGER_WORDS[trigger ?? ""] ?? "outside trigger";
@@ -158,6 +159,7 @@ export const GIVES_ACCESS_WHEN: Readonly<Record<string, string>> = {
   "zoom.recordings.download": "files.save_widens",
   "files.restore": "files.restore_asks",
   "files.folder.restore": "files.folder_back_asks",
+  "records.restore": "records.back_asks",
   "files.folder.move": "files.move_widens",
   "folders.move": "files.move_widens",
   "folders.place": "folders.place_widens",

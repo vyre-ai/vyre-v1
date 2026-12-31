@@ -1,4 +1,4 @@
-// A card that waits for a yes can be put away without answering: nothing is allowed or denied, the chat keeps one quiet line, and Bring back shows the card again.
+// A card that waits for a yes can be set aside without answering: nothing is allowed or denied, the chat keeps one quiet line, and Bring back shows the card again.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createTestClock } from "../clock.ts";
@@ -17,8 +17,8 @@ const HELD = { type: "approval", data: { cap: "agents.create", act: "x", input: 
 const PARKED = { type: "turn_status", data: { state: "waiting", taskId: "tk_1" } };
 const PLAN = { type: "plan", data: { planId: "pl_1", title: "Move the files", taskId: "tk_1", steps: [{ text: "List them" }] } };
 
-async function open(o: { plan?: boolean; assigned?: string } = {}) {
-  const world: { snoozedUntil?: number } = {};
+async function open(o: { plan?: boolean; assigned?: string; approver?: string } = {}) {
+  const world: { setAside?: boolean } = {};
   const sent: [string, unknown][] = [];
   const listeners: (() => void)[] = [];
   const block = o.plan ? PLAN : CARD;
@@ -31,12 +31,12 @@ async function open(o: { plan?: boolean; assigned?: string } = {}) {
       if (cap === "chat.messages.list") return Promise.resolve({ messages: [message], hasMore: false });
       if (cap === "engine.live_turns") return Promise.resolve({ turns: [] });
       if (cap === "tasks.get")
-        return Promise.resolve({ task: { id: "tk_1", kind: "approve", source: { kind: o.plan ? "chat" : "gate", id: "hld_1" }, state: "awaiting_approval", title: "Approve: Create an agent", assigned: { type: "person", id: o.assigned ?? "usr_me" }, blocks: [HELD], actions: [], ...(world.snoozedUntil ? { snoozedUntil: world.snoozedUntil } : {}) } });
+        return Promise.resolve({ task: { id: "tk_1", kind: "approve", source: { kind: o.plan ? "chat" : "gate", id: "hld_1" }, state: "awaiting_approval", title: "Approve: Create an agent", assigned: { type: "person", id: o.assigned ?? "usr_me" }, ...(o.approver ? { approver: { kind: o.approver, id: "x_1" } } : {}), blocks: [HELD], actions: [], ...(world.setAside ? { setAside: true, snoozedUntil: Date.UTC(2100, 0, 1) } : {}) } });
       if (cap === "tasks.snooze") {
         sent.push([cap, input]);
-        const until = (input as { until: number | null }).until;
-        if (until === null) delete world.snoozedUntil;
-        else world.snoozedUntil = until;
+        const { aside } = input as { aside?: boolean };
+        if (!aside) delete world.setAside;
+        else world.setAside = true;
         listeners.forEach((l) => l());
         return Promise.resolve({ task: {} });
       }
@@ -58,21 +58,20 @@ async function open(o: { plan?: boolean; assigned?: string } = {}) {
     await settle();
     await settle();
   };
-  return { room, sent, world, press, cards: () => q(room, "askc").length, lines: () => q(room, "ref").map(textOf) };
+  return { room, sent, world, press, cards: () => q(room, "askc").length + q(room, "askbar").length, lines: () => q(room, "ref").map(textOf) };
 }
 
 for (const plan of [false, true]) {
-  const kind = plan ? "a plan card" : "an approval card";
-  test(`${kind} is put away with no yes and no no, and brought back`, async () => {
+  const kind = plan ? "a plan card" : "an ask bar";
+  test(`${kind} is set aside with no yes and no no, and brought back`, async () => {
     const c = await open({ plan });
     assert.equal(c.cards(), 1);
     await c.press("qaway");
     assert.equal(c.cards(), 0);
-    assert.ok(c.lines().some((l) => l.startsWith("Put away:")), c.lines().join("|"));
-    assert.ok(c.lines().some((l) => /^Put away: .*/.test(l) && (plan ? l.includes("Move the files") : l.includes("create an agent"))), "the line names what was put away: " + c.lines().join("|"));
+    assert.ok(c.lines().some((l) => l.startsWith("Set aside:")), c.lines().join("|"));
+    assert.ok(c.lines().some((l) => /^Set aside: .*/.test(l) && (plan ? l.includes("Move the files") : l.includes("create an agent"))), "the line names what was put away: " + c.lines().join("|"));
     assert.equal(c.sent.length, 1, "only the put-away went to the server: " + JSON.stringify(c.sent));
-    assert.equal(c.sent[0]![0], "tasks.snooze");
-    assert.ok((c.sent[0]![1] as { until: number }).until > NOW + 10 * 365 * 86400000);
+    assert.deepEqual(c.sent[0], ["tasks.snooze", { taskId: "tk_1", aside: true }]);
     await c.press("qaback");
     assert.deepEqual(c.sent[1], ["tasks.snooze", { taskId: "tk_1", until: null }]);
     assert.equal(c.cards(), 1);
@@ -87,4 +86,13 @@ test("somebody else's card has no cross: only the one it waits for may put it aw
 
 test("the phone knows both presses", () => {
   for (const name of ["room.hold.put_away", "room.hold.bring_back"]) assert.ok(phoneMaps.act![name], name);
+});
+
+test("an ask that a role or a group can answer has no cross, and can still be answered", async () => {
+  for (const approver of ["role", "group"]) {
+    const c = await open({ approver });
+    assert.equal(acts(c.room, "qaway").length, 0, approver);
+    assert.equal(c.cards(), 1, approver);
+  }
+  assert.equal(acts((await open({ approver: "person" })).room, "qaway").length, 1);
 });

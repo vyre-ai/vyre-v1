@@ -112,7 +112,7 @@ export function createControl(d: ControlDeps): Control {
         }
         d.asked();
         const args = (typeof msg.args === "object" && msg.args !== null ? msg.args : {}) as Args;
-        d.dispatch(String(msg.action ?? ""), args).then(
+        d.dispatch(typeof msg.action === "string" ? msg.action : "", args).then(
           (result) => send(res, 200, { ok: true, result }),
           (e: unknown) => send(res, 200, refusalOf(e)),
         );

@@ -14,6 +14,7 @@ import { rawDbOf } from "../../host/src/ctx/db.ts";
 import { mintId as mint } from "../../lib/ids.ts";
 import { stepClass, stepWords } from "../../lib/plain-words.ts";
 import { savedSteps, type TurnStep } from "../../lib/turn-steps.ts";
+import type { StepWord } from "../../packages/contracts/src/ctx.ts";
 import type { ErrorCode, EventName } from "../../packages/contracts/src/types.ts";
 
 export interface Db {
@@ -42,11 +43,15 @@ export interface ChatCtx {
   typedBy?: string | undefined;
   /** what the agents behind that step had read when they chose its words: set by the pipeline, never by a caller */
   stepRead?: readonly { person: string; reads: readonly { type: string; id: string | null; fields?: readonly string[]; unseen?: Readonly<Record<string, readonly string[]>> }[] }[] | undefined;
+  /** the person whose own word this step's message is: set by the pipeline, never by a caller */
+  stepWord?: StepWord | undefined;
   /** the engine's post of a turn a key of the Space paid for */
   sharedKey?: boolean | undefined;
   /** the engine's own post of an agent's turn, and how the turn ended when this is its last one: set by the host's engine seam, never by a caller */
   enginePost?: boolean | { as: "done" | "failed"; last?: string } | undefined;
   thread?: string | undefined;
+  /** The turn this call was made in, stamped by the server (modules/engine/word.ts). */
+  turn?: { row?: number | undefined } | undefined;
   /** where what an agent from outside has read is kept (seams/answer-reads.ts readPlace) */
   readIn?: string | undefined;
   /** 0 for a call from outside, above 0 for a call a capability made */
@@ -82,7 +87,7 @@ export interface ChatCtx {
   /** Does nobody of these people open this record with a field missing that one of `askers` sees (lib/answer-closed.ts)? Absent: no record counts as whole. */
   nothingMissing?(people: readonly string[], record: { type: string; id: string | null }, askers: readonly string[]): boolean;
   /** was this chat always this person's alone, with agents (the gateway supplies it) */
-  aloneIn?(person: string, threadId: string): boolean;
+  aloneIn?(person: string, threadId: string, from?: string): boolean;
   /** does this person have that role or sit in that group now (the gateway supplies it) */
   inSeat?(seat: { kind: "group" | "role"; id: string }, id: string): boolean;
   /** every active person of the company, whoever asks (the gateway supplies it); throws while that is not known */
@@ -1046,6 +1051,7 @@ export interface MessageRec {
   replyTo?: string;
   via?: { routineOwner: string };
   /** The agent that filled this in, when it went out in somebody else's name through an automation. */ filledBy?: string;
+  /** Sent from a terminal sign-in: the person's name on it, but not their own order. */ terminal?: boolean;
   /** Which turn of the agent wrote it, for counting answers in a row. Never sent out. */ turn?: string;
   /** The person whose own account this turn ran on; absent when a key of the Space paid. */ paidBy?: string;
   /** The person an agent's message was written for: whose turn it was, whoever paid. The saved steps of the turn are theirs to read whole (F51). Absent on messages saved before it was kept (paidBy then). */ askedBy?: string;
@@ -1081,11 +1087,12 @@ export function messageOf(r: Row): MessageRec {
   };
   const replyTo = optStr(r["replyTo"]);
   if (replyTo !== undefined) o.replyTo = replyTo;
-  const via = parseJson<{ routineOwner?: string; paidBy?: string; filledBy?: string; turn?: string } | null>(r["via"], null);
+  const via = parseJson<{ routineOwner?: string; paidBy?: string; filledBy?: string; turn?: string; terminal?: boolean } | null>(r["via"], null);
   if (via?.routineOwner) o.via = { routineOwner: via.routineOwner };
   if (via?.paidBy) o.paidBy = via.paidBy;
   if (via?.filledBy) o.filledBy = via.filledBy;
   if (via?.turn) o.turn = via.turn;
+  if (via?.terminal) o.terminal = true;
   const askedBy = optStr(r["askedBy"]);
   if (askedBy !== undefined) o.askedBy = askedBy;
   const editedAt = optNum(r["editedAt"]);
@@ -1096,6 +1103,14 @@ export function messageOf(r: Row): MessageRec {
 export function messageBy(db: Db, id: string): MessageRec | null {
   const r = (db.all("SELECT * FROM chat_message WHERE id = ? AND deleted_at IS NULL", id) as Row[])[0];
   return r ? messageOf(r) : null;
+}
+
+/** What of one call or result anyone but the asker reads. */
+function publicStep(d: Record<string, unknown>): Record<string, unknown> {
+  const name = typeof d["name"] === "string" ? d["name"] : "";
+  const keep: Record<string, unknown> = {};
+  for (const k of ["id", "ok", "secs", "turnSecs"]) if (d[k] !== undefined) keep[k] = d[k];
+  return { ...keep, ...(name ? { name: stepClass(name), words: stepWords(name) } : {}) };
 }
 
 /** The message row of the contract. */
@@ -1130,12 +1145,13 @@ export function stepsFor(blocks: MessageRec["blocks"], mayDetail: boolean): Mess
       const { account: _a, ...rest } = (b["data"] ?? {}) as Record<string, unknown>;
       return { ...b, data: rest };
     }
+    if (b["type"] === "tool_steps") {
+      const { list, ...rest } = (b["data"] ?? {}) as Record<string, unknown>;
+      const others = (Array.isArray(list) ? (list as Record<string, unknown>[]) : []).map((d) => ({ ...publicStep(d), ...(d["ended"] === true ? { ended: true } : {}), ...(d["at"] !== undefined ? { at: d["at"] } : {}) }));
+      return { ...b, data: { ...rest, ...(others.length ? { list: others } : {}) } };
+    }
     if (b["type"] !== "tool_call" && b["type"] !== "tool_result") return b;
-    const d = (b["data"] ?? {}) as Record<string, unknown>;
-    const name = typeof d["name"] === "string" ? d["name"] : "";
-    const keep: Record<string, unknown> = {};
-    for (const k of ["id", "ok", "secs", "turnSecs"]) if (d[k] !== undefined) keep[k] = d[k];
-    return { ...b, data: { ...keep, ...(name ? { name: stepClass(name), words: stepWords(name) } : {}) } };
+    return { ...b, data: publicStep((b["data"] ?? {}) as Record<string, unknown>) };
   });
 }
 
@@ -1170,6 +1186,7 @@ export function messageOut(m: MessageRec, enc: number, viewer?: string): Record<
     ...(m.via !== undefined ? { via: m.via } : {}),
     ...(m.paidBy !== undefined ? { paidBy: m.paidBy } : {}),
     ...(m.filledBy !== undefined ? { filledBy: m.filledBy } : {}),
+    ...(m.terminal ? { terminal: true } : {}),
     depth: m.depth,
     attachments: m.attachments,
     reactions: m.reactions,
@@ -1235,6 +1252,7 @@ export interface NewMessage {
   via?: { routineOwner: string } | undefined;
   paidBy?: string | undefined;
   filledBy?: string | undefined;
+  terminal?: boolean | undefined;
   askedBy?: string | undefined;
   turn?: string | undefined;
   depth?: number;
@@ -1268,8 +1286,8 @@ export function insertMessage(ctx: Pick<ChatCtx, "db" | "now">, thread: string, 
     m.body,
     JSON.stringify(m.blocks ?? []),
     m.replyTo ?? null,
-    m.via || m.paidBy || m.filledBy || m.turn
-      ? JSON.stringify({ ...m.via, ...(m.paidBy ? { paidBy: m.paidBy } : {}), ...(m.filledBy ? { filledBy: m.filledBy } : {}), ...(m.turn ? { turn: m.turn } : {}) })
+    m.via || m.paidBy || m.filledBy || m.turn || m.terminal
+      ? JSON.stringify({ ...m.via, ...(m.paidBy ? { paidBy: m.paidBy } : {}), ...(m.filledBy ? { filledBy: m.filledBy } : {}), ...(m.turn ? { turn: m.turn } : {}), ...(m.terminal ? { terminal: true } : {}) })
       : null,
     m.depth ?? 0,
     JSON.stringify(m.attachments ?? []),

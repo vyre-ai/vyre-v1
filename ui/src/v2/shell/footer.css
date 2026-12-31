@@ -4,13 +4,17 @@
 .v2-shell .sg-pane.vn-cut .x7-capslot{left:calc(var(--notch-x,0px) + 8px)!important} /* standard-ok: it must beat the inline left the pill's own head sets */
 /* A window that holds a surface the registry has not got yet says its name, quietly. */
 .v2-shell .x7-quiet{padding:var(--sp-4) var(--sp-5);color:var(--ink3);font-size:var(--fs-13)}
-/* A failure a surface reported: one quiet line under the window's head. */
-.v2-shell .x7-notice{display:flex;align-items:center;gap:var(--sp-2);margin:0 var(--sp-3);padding:var(--sp-1) 0;border-bottom:1px solid var(--line);font-size:var(--fs-13);line-height:1.4;color:var(--ink2)}
-.v2-shell .x7-notice .ib{width:28px;height:28px}
 /* The catch-up after Away: what was done without asking, with Undo, and what changed. Two short lists under the questions. */
 .v2-shell .x7-catch-h{margin:var(--sp-5) 4px 6px;font:600 var(--fs-12)/1.2 var(--font);color:var(--ink3);letter-spacing:.02em}
 .v2-shell .x7-catch-r{display:flex;align-items:baseline;gap:var(--sp-3);padding:9px 4px;border-top:1px solid var(--line);font-size:var(--fs-14);line-height:1.4;color:var(--ink)}
-.v2-shell .x7-catch-r>span{flex:1;min-width:0}
+.v2-shell .x7-catch-r>span,.v2-shell .x7-catch-o{flex:1;min-width:0}
+.v2-shell .x7-catch-o{font:inherit;color:inherit;text-align:left;white-space:normal;padding:0;cursor:pointer}
+.v2-shell .x7-catch-o:hover{text-decoration:underline;text-underline-offset:2px}
+.v2-shell .x7-catch-o:focus-visible{outline:2px solid var(--act);outline-offset:2px;border-radius:4px}
+/* One line for more of the same, and for what has sat for days; opened, the cards are as above. */
+.v2-shell .sg-tray .x7-fold>summary{cursor:pointer;padding:6px 4px;font-size:var(--fs-13);color:var(--ink2)}
+.v2-shell .sg-tray .x7-fold>summary:focus-visible{outline:2px solid var(--act);outline-offset:2px;border-radius:4px}
+.v2-shell .sg-tray .x7-fold>.nlist{padding:0;overflow:visible;flex:none}
 .v2-shell .x7-catch-u{font:inherit;color:var(--ink);text-decoration:underline;text-underline-offset:2px;padding:0}
 .v2-shell .x7-catch-u:disabled{color:var(--ink3);text-decoration:none}
 .v2-shell .x7-catch-u:focus-visible{outline:2px solid var(--act);outline-offset:2px;border-radius:4px}
@@ -52,7 +56,13 @@
 /* above the chat's fade, so its buttons are not washed out; the empty part of the row lets a press through to the pill */
 .v2-shell .x7-roomv .v2-room .rm-head{z-index:4;pointer-events:none}
 .v2-shell .x7-roomv .v2-room .rm-head>*{pointer-events:auto}
-.v2-shell .x7-roomv .v2-room .rm-head>.faces,.v2-shell .x7-roomv .v2-room .rm-mid>:not(.rm-thread){display:none}
+.v2-shell .x7-roomv .v2-room .rm-head>.faces,.v2-shell .x7-roomv .v2-room .rm-mid>:not(.rm-thread):not(.rm-picon){display:none}
+/* the project icon stands just before the pill that names the project, and the pill moves over for it; its grid opens under it */
+.v2-shell .x7-roomv:has(.rm-picon) .x7-capslot{margin-left:46px}
+.v2-shell .x7-roomv .v2-room .rm-head .rm-picon{position:absolute;top:9px;left:-6px;width:38px;height:38px;margin:0;border-radius:19px;background:color-mix(in srgb,var(--main) 90%,transparent);box-shadow:0 6px 24px color-mix(in srgb, black 8%, transparent),inset 0 0 0 1px var(--line);pointer-events:auto}
+.v2-shell .x7-roomv .v2-room button.rm-picon:hover,.v2-shell .x7-roomv .v2-room button.rm-picon.on{background:var(--hover)}
+.v2-shell .x7-roomv .v2-room .rm-head .rm-marks{top:53px;left:-6px;transform:none}
+.v2-shell .sg-pane.vn-cut .x7-roomv .v2-room .rm-head .rm-picon,.v2-shell .sg-pane.vn-cut .x7-roomv .v2-room .rm-head .rm-marks{left:calc(var(--notch-x,0px) - 12px)}
 /* .rm-head is named too, so the limit holds when the room's own sheet loads after this one */
 .v2-shell .x7-roomv .v2-room .rm-head .rm-mid{justify-self:auto;max-width:170px}
 /* the buttons keep their width, so a long title is cut before them */
@@ -90,10 +100,19 @@
   .v2-shell .x7-roomv .v2-room .rm-head .rm-menu{left:10px;right:auto}
   .v2-shell .x7-roomv .x7-capslot{--x7-btns:0px;--x7-pick:0px}
 }
+/* in a narrow window there is no room for both: the project's name stays, its icon waits for a wider window */
+@container roomv (max-width:600px){
+  .v2-shell .x7-roomv .v2-room .rm-head .rm-picon{display:none}
+  .v2-shell .x7-roomv:has(.rm-picon) .x7-capslot{margin-left:0}
+}
 /* The files waiting on the one composer, just above the bar, with who will be able to open them. */
 .v2-shell .x7-tray{display:flex;flex-direction:column;gap:var(--sp-2);padding:2px 2px 4px}
 .v2-shell .x7-tray p{margin:0;font-size:var(--fs-13);color:var(--ink3)}
 /* with files waiting, a note stands above them */
+.v2-shell .x7-tray~.x7-askn,.v2-shell .x7-askn:has(~ .x7-tray){bottom:180px}
+/* a reminder stands above the bar's own notices, so neither covers the other */
+.v2-shell .sg .x7-askn.x7-remind{bottom:150px;width:max-content}
+.v2-shell .sg:has(.x7-tray) .x7-askn.x7-remind{bottom:242px}
 /* a chat's pill that renames it: a hand, a light highlight, and its words are never selected by the press */
 .v2-shell .x7-capslot button.x7-retitle:not(:where(.v2-sf *)){cursor:pointer;user-select:none;-webkit-user-select:none}
 .v2-shell .x7-capslot button.x7-retitle:not(:where(.v2-sf *)):hover{background:var(--sel)}
@@ -193,3 +212,18 @@
 .v2-shell .x7-acthost [data-act="work-close"]{display:none}
 /* a small window shows one side at a time */
 @media (max-width:884px){.v2-shell .sg-panes.x7-divs>.sg-pane:not(.focus),.v2-shell .sg-panes.x7-divs>.x7-div{display:none}.v2-shell .sg-panes.x7-divs>.sg-pane.focus{flex:1 1 0}.v2-shell .sg-panes.x7-divs>.sg-pane.sg-pane:not(:first-child).focus .sg-ph.sg-ph.sg-ph{padding-left:56px}}
+/* a thread beside: the main chat is narrow, so its name gets the room the thread picker does not use here */
+.v2-shell .sg-pane:has(~.sg-pane.x7-beside) .x7-roomv.x7-roomv .x7-capslot{--x7-pick:var(--x7-btns)}
+.v2-shell .sg-pane:has(~.sg-pane.x7-beside) .x7-path .x7-arrow{display:none}
+
+
+/* the asks set aside: one quiet line under the list, opened by a press; on Home the way to them when nothing else waits */
+.v2-shell .sg-tray .x7-asidef{display:flex;align-items:center;gap:6px;width:100%;min-height:40px;margin-top:10px;padding:0 4px;border-radius:8px;color:var(--ink3);font-size:var(--fs-13);text-align:left;cursor:pointer}
+.v2-shell .sg-tray .x7-asidef svg{width:14px;height:14px;transition:transform .16s ease}
+.v2-shell .sg-tray .x7-asidef[aria-expanded="true"] svg{transform:rotate(90deg)}
+.v2-shell .x7-say .x7-asidew{color:var(--ink3);text-decoration-color:var(--line2);cursor:pointer}
+.v2-shell .sg-tray .x7-asidef:hover,.v2-shell .x7-say .x7-asidew:hover{color:var(--ink)}
+.v2-shell .sg-tray .x7-asidef:focus-visible,.v2-shell .x7-say .x7-asidew:focus-visible{outline:2px solid var(--ink3);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.v2-shell .sg-tray .x7-asidef svg{transition:none}}
+/* a thread beside in a narrower window: the main chat keeps the project's name, the screen view and full size come back when the thread is shut */
+@media (max-width:1279px){.v2-shell .sg-pane:has(~.sg-pane.x7-beside) .sg-ph :is([data-act="work"],[data-act="fill"]){display:none}}

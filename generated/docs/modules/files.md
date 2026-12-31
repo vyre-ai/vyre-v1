@@ -26,7 +26,7 @@ Requires: mounts.
 - [files.comments.list](../capabilities/files.comments.list.md): List comments and numbered pins on a file; agents read pins to see what a person marked
 - [files.comments.resolve](../capabilities/files.comments.resolve.md): Resolve or reopen a comment
 - [files.copy](../capabilities/files.copy.md): Copy a file into a folder
-- [files.create](../capabilities/files.create.md): Create a file from text (content.text), base64 or an uploaded blob, in a folder; with no folder it goes in the person's own files. A name already taken becomes "name (2)" for an agent. A direct write holds at most 256 KB: split larger content into several files
+- [files.create](../capabilities/files.create.md): Create a file from text (content.text), base64 or an uploaded blob, in a folder; for the person's own files, give the folderId of the personal root from files.tree. A name already taken becomes "name (2)" for an agent. A direct write holds at most 256 KB: split larger content into several files
 - [files.create_many](../capabilities/files.create_many.md): Up to 200 files in one folder in one call, all or none; each as files.create takes it
 - [files.delete](../capabilities/files.delete.md): Move a file to Trash
 - [files.diff](../capabilities/files.diff.md): Compare two versions of a file, or a version with the current one: unified or split hunks, word marks, paragraph diff for docx and md, image blobs for the slider

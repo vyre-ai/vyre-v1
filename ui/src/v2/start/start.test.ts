@@ -59,6 +59,8 @@ test("a signed-in person on a real Space is not asked to sign in again: the goal
   press(none.el, "send"); await flush();
   assert.equal(h1(none.el), "Connect your AI.");
   assert.ok(pressables(none.el).some((b) => b.dataset.a === "aikey"), "a key can still be pasted");
+  press(none.el, "aikey"); await flush();
+  assert.ok(none.el.innerHTML.includes("https://platform.openai.com/api-keys"), "where a key is made is linked");
   const has = await open("first", ["empty"], { ...signedIn, "start.accounts": { providers: [{ id: "p1", name: "OpenAI" }] } });
   assert.ok(!has.el.innerHTML.includes("No AI account"), "an account that is connected is not called missing");
   type(has.el, "goal", "Keep the customer list tidy");
@@ -73,6 +75,14 @@ test("a new company with only a Claude or ChatGPT plan can sign in from the firs
   assert.ok(words(el).includes("Sign in with Claude or ChatGPT"), "the plan sign-in is offered beside the key");
   press(el, "aiplan"); await flush();
   assert.deepEqual(opens, [{ kind: "settings", id: "ai" }], "the AI accounts page opens, where the sign-in is");
+  assert.equal((actions as Dyn[]).find((a) => a.type === "keep-goal")?.goal, "Keep the customer list tidy");
+});
+
+test("with no AI account the words in the box open AI accounts, and keep what was typed", async () => {
+  const { el, actions, opens } = await open("first", ["empty"], { "start.load": emptyStart(), "start.whoami": { roles: ["rol_owner"] }, "start.accounts": { providers: [] } });
+  type(el, "goal", "Keep the customer list tidy");
+  press(el, "aiplan"); await flush();
+  assert.deepEqual(opens, [{ kind: "settings", id: "ai" }]);
   assert.equal((actions as Dyn[]).find((a) => a.type === "keep-goal")?.goal, "Keep the customer list tidy");
 });
 

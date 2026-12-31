@@ -647,7 +647,8 @@ export const claudeCode: CliAdapter = {
   models: MODELS,
   // Claude Code would publish a page to claude.ai, outside the team: artifact_publish is the one way here
   // No setting source is loaded (see command), which also drops the CLAUDE.md of added folders unless this asks for them. CHECKED with the real 2.1.358.
-  env: () => ({ CLAUDE_CODE_DISABLE_ARTIFACT: "1", CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: "1" }),
+  // One tool search, Vyre's: Claude Code's own ToolSearch otherwise hid plugin MCP tools and some of its built-ins. CHECKED with the real 2.1.358 and a recording endpoint.
+  env: () => ({ CLAUDE_CODE_DISABLE_ARTIFACT: "1", CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: "1", ENABLE_TOOL_SEARCH: "false" }),
   command(o: CommandOptions) {
     if (o.lean === true) return claudeLean(o);
     const tools = o.noTools !== true;

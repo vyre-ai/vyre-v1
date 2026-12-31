@@ -129,6 +129,7 @@ export function stubs(ctx: CallCtx) {
       delete_for_good: call("agents.delete_for_good"),
       delete_preview: call("agents.delete_preview"),
       draft: call("agents.draft"),
+      draft_from_chat: call("agents.draft_from_chat"),
       erased: call("agents.erased"),
       exists: call("agents.exists"),
       fresh_start: {
@@ -494,6 +495,7 @@ export function stubs(ctx: CallCtx) {
         page: call("chat.history.page"),
         search: call("chat.history.search"),
       },
+      home_question: call("chat.home_question"),
       hook_line: call("chat.hook_line"),
       hook_resolve: call("chat.hook_resolve"),
       make_task: call("chat.make_task"),
@@ -809,6 +811,7 @@ export function stubs(ctx: CallCtx) {
       },
     },
     dashboard: {
+      answer: call("dashboard.answer"),
       discard: call("dashboard.discard"),
       get: call("dashboard.get"),
       publish: call("dashboard.publish"),
@@ -923,6 +926,9 @@ export function stubs(ctx: CallCtx) {
       },
       accounts: {
         list: call("engine.accounts.list"),
+      },
+      chats: {
+        size: call("engine.chats.size"),
       },
       checkpoint: {
         get: call("engine.checkpoint.get"),
@@ -1271,7 +1277,9 @@ export function stubs(ctx: CallCtx) {
         list: call("gate.allow.list"),
         remove: call("gate.allow.remove"),
         set: call("gate.allow.set"),
+        used: call("gate.allow.used"),
       },
+      check: call("gate.check"),
       deny: call("gate.deny"),
       effective_rule: call("gate.effective_rule"),
       expire: call("gate.expire"),
@@ -1281,6 +1289,10 @@ export function stubs(ctx: CallCtx) {
         goal: call("gate.grants.goal"),
         set: call("gate.grants.set"),
         take: call("gate.grants.take"),
+      },
+      hold_time: {
+        list: call("gate.hold_time.list"),
+        set: call("gate.hold_time.set"),
       },
       holds: {
         chat: call("gate.holds.chat"),
@@ -2403,6 +2415,7 @@ export function stubs(ctx: CallCtx) {
       },
       push: {
         register: call("notifications.push.register"),
+        server: call("notifications.push.server"),
         unregister: call("notifications.push.unregister"),
       },
       rules: {
@@ -3314,6 +3327,11 @@ export function stubs(ctx: CallCtx) {
         allow: call("terminal.command.allow"),
         check: call("terminal.command.check"),
       },
+      file: {
+        allow: call("terminal.file.allow"),
+        get: call("terminal.file.get"),
+        put: call("terminal.file.put"),
+      },
       get: call("terminal.get"),
       give_back: call("terminal.give_back"),
       health: call("terminal.health"),
@@ -3371,6 +3389,8 @@ export function stubs(ctx: CallCtx) {
       follow: call("threads.follow"),
       get: call("threads.get"),
       given_to: call("threads.given_to"),
+      hiding: call("threads.hiding"),
+      hiding_set: call("threads.hiding_set"),
       invite_guest: call("threads.invite_guest"),
       leave: call("threads.leave"),
       list: call("threads.list"),
@@ -3518,6 +3538,10 @@ export function stubs(ctx: CallCtx) {
         sweep: call("vault.key_expiry.sweep"),
       },
       key_used: call("vault.key_used"),
+      leftover_keys: {
+        list: call("vault.leftover_keys.list"),
+        wipe: call("vault.leftover_keys.wipe"),
+      },
       letter_logins: {
         save: call("vault.letter_logins.save"),
       },

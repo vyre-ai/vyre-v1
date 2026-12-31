@@ -257,3 +257,22 @@ test("a logger given to the backstop is not called after its daemon stops", () =
   );
   assert.match(r.stdout, /LOGGED 0/);
 });
+
+test("an error nothing caught is written down, and the process still ends so it is started again", () => {
+  const url = new URL("./safe-request.ts", import.meta.url).href;
+  const r = spawnSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      `import { installCrashNote } from ${JSON.stringify(url)};
+       installCrashNote((e) => process.stdout.write("LOGGED " + e.message + "\\n"));
+       setTimeout(() => { throw new Error("nobody caught me"); }, 10);
+       setTimeout(() => console.log("STILL HERE"), 500);`,
+    ],
+    { encoding: "utf8", env: childEnv() },
+  );
+  assert.match(r.stdout, /LOGGED nobody caught me/);
+  assert.doesNotMatch(r.stdout, /STILL HERE/);
+  assert.notEqual(r.status, 0);
+});

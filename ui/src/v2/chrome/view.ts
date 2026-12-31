@@ -63,7 +63,7 @@ function threadMenu(d: Data, ui: Ui): string {
   const need = L.filter((t) => t.status === "needs");
   const act = L.filter((t) => t.status === "active");
   const done = L.filter((t) => t.status === "done");
-  return `<div class="vcx-thm"><div class="vcx-thq"><input data-thq value="${esc(ui.thQ)}" placeholder="Find a thread" aria-label="Find a thread" autocomplete="off">${ib("newth", "plus", "Start a thread")}</div>
+  return `<div data-closes='[data-a="threads"]' class="vcx-thm"><div class="vcx-thq"><input data-thq value="${esc(ui.thQ)}" placeholder="Find a thread" aria-label="Find a thread" autocomplete="off">${ib("newth", "plus", "Start a thread")}</div>
     <ul>${[...need, ...act].map((t) => threadRow(d, ui, t)).join("")}</ul>
     ${done.length ? `<button class="vcx-thd" data-a="thdone" aria-expanded="${ui.thDone}">Done ${done.length}<span class="vcx-chev${ui.thDone ? " vcx-up" : ""}">${ico("down")}</span></button>${ui.thDone ? `<ul>${done.map((t) => threadRow(d, ui, t)).join("")}</ul>` : ""}` : ""}
     <div class="vcx-spf vcx-thf"><span>${esc(d.side.space)}</span></div></div>`;

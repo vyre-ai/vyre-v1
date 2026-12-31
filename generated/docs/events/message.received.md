@@ -45,8 +45,18 @@ type Payload = {
     threadId: string;
     messageId: string;
   };
+  writtenIn?: {
+    threadId: string;
+    agentId: string;
+    row: number;
+  };
   pressed?: boolean;
   ownAnswer?: boolean;
+  word?: {
+    person: string;
+    root: string;
+    look?: boolean;
+  };
   poke?: {
     agentId: string;
     by: string;

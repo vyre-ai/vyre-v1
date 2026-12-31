@@ -364,17 +364,9 @@ export async function connectAi(s: Space): Promise<void> {
   await ok(s, "engine.pool.status");
 }
 
-/** The assistant, with the two permissions an admin adds for this work, and Use access to the CRM key. Returns the agent id. */
-export async function trustAssistant(s: Space, vaultItemId: string, existing?: string): Promise<string> {
-  const agentId = existing ?? (await createAssistant(s));
-  // a Team Space shares the item with the agent by name; a Personal one has no sharing, the person's own agents use their items
-  if (s.kind === "team")
-    await ok(s, "vault.share", {
-      resource: { type: "vault_item", id: vaultItemId },
-      subject: { kind: "agent", id: agentId },
-      level: "use",
-    });
-  return agentId;
+/** The assistant, with the two permissions an admin adds for this work. Returns the agent id. It is given no key here: the person names it in chat (bringInByChat), and that is what gives it. */
+export async function trustAssistant(s: Space, existing?: string): Promise<string> {
+  return existing ?? (await createAssistant(s));
 }
 async function createAssistant(s: Space): Promise<string> {
   const agentId = (await ok(s, "agents.create", { name: "Assistant", role: "You are the person's assistant." })).agent
@@ -413,8 +405,6 @@ export async function bringInByChat(
   s.model.know = know;
   // the person has said yes to the app's host for this key (the card an agent's first use of a key on a new host asks for), so the assistant's reads of the app go through
   await ok(s, "automations.key_hosts.allow", { vaultItemId: item.handle, host: know.domain });
-  // an agent only uses the keys it was given. Naming the key in the message below does not give it yet
-  await ok(s, "vault.share", { resource: { type: "vault_item", id: item.id }, subject: { kind: "agent", id: agentId }, level: "use" });
   // a person in a chat with the assistant, set to Auto (new chats ask before a change; this one is about what the assistant does)
   const threadId = (await ok(s, "chat.start", { kind: "chat", agentIds: [agentId] })).thread.threadId as string;
   await ok(s, "threads.set_mode", { threadId, mode: "auto" });
@@ -475,7 +465,7 @@ export async function chatSetup(
 ): Promise<{ agentId: string; item: { id: string; handle: string; name: string }; threadId: string }> {
   await connectAi(s);
   const item = await vaultItemOf(s, app);
-  const agentId = await trustAssistant(s, item.id);
+  const agentId = await trustAssistant(s);
   const threadId = await bringInByChat(s, agentId, know(item.handle), item, tap);
   return { agentId, item, threadId };
 }

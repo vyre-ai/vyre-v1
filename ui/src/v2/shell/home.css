@@ -54,6 +54,8 @@
 .v2-shell .sg-top .x7-state .x7-tc.sg-need.am{color:var(--amber)}
 .v2-shell .sg-top .x7-tc:focus-visible{outline:2px solid var(--act);outline-offset:3px}
 .v2-shell .sg-top .x7-tc.x7-ov{margin-right:10px}
+/* A narrow window: the Space keeps its whole name. Forward steps aside, Back stays. */
+@media (max-width:480px){.v2-shell .sg-top.sg-top{gap:4px}.v2-shell .sg-top .sp+.sp,.v2-shell .sg-top .x7-nav.x7-fwd{display:none}.v2-shell .sg-top .x7-nav.x7-back{margin-right:8px}}
 @media (max-width:640px){.v2-shell .x7-say{font-size:24px;line-height:30px}.v2-shell .x7-firsth{gap:2px 12px}}
 .v2-shell .x7-panel.x7-c2 .x7-pask.go>b{color:var(--amber)}
 .v2-shell .x7-panel.x7-c2 .x7-who{display:flex;align-items:center;gap:8px;margin-bottom:10px;font-size:var(--fs-14);font-weight:400;color:var(--ink2)}

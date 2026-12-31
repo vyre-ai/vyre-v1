@@ -7,7 +7,7 @@ const list = (parts: string[]): string => (parts.length > 1 ? `${parts.slice(0, 
 
 /** A number that was not read is left out of the sentence, words and all. */
 export function countLine(c: Counts, narrow: boolean, open: string | null): string {
-  const n = (v: number, k: string): string => `<button class="lb-n${open === k ? " on" : ""}" data-a="kind" data-k="${k}">${v}</button>`;
+  const n = (v: number, k: string): string => `<button class="lb-n${open === k ? " on" : ""}" data-a="kind" data-k="${k}" aria-expanded="${open === k}">${v}</button>`;
   const w = (v: number | null, k: string, one: string, many?: string): string => (v === null ? "" : `${n(v, k)} ${word(v, one, many)}`);
   const places = !narrow && c.places ? ` in ${w(c.places, "files", "place")}` : "";
   const files = c.files === null ? "" : w(c.files, "files", "file") + places;

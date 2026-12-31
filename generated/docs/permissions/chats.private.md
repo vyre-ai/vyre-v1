@@ -15,6 +15,7 @@ Area: chats. Risk: low. Applies to: space.
 ## Capabilities that need it
 
 - chat.fork
+- chat.home_question
 - chat.start
 - chat.to_assistant
 - sessions.archive

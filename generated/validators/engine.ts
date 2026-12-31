@@ -1086,6 +1086,32 @@ if ("why" in o2) lf(o2["why"], p + "/accounts" + '/' + i1 + "/why", e, L_446a505
 }
 }
 
+function c_engine$chats$size_v1_in(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+}
+}
+}
+
+function c_engine$chats$size_v1_out(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("bytes" in o0)) e.push(p + "/bytes" + ': required');
+if (!("freed" in o0)) e.push(p + "/freed" + ': required');
+if ("bytes" in o0) lf(o0["bytes"], p + "/bytes", e, L_5585f7c65b);
+if ("freed" in o0) lf(o0["freed"], p + "/freed", e, L_5585f7c65b);
+}
+}
+}
+}
+
 function c_engine$checkpoint$get_v1_in(v: unknown, p: string, e: string[]): void {
 {
 const x0 = v;
@@ -5629,8 +5655,9 @@ if ("at" in o1) lf(o1["at"], p + "/askedBy" + "/at", e, L_ded8065fe9);
 }
 }
 if ("answeredBy" in o0) lf(o0["answeredBy"], p + "/answeredBy", e, L_7a2209e13f);
-if ("beganBy" in o0) lf(o0["beganBy"], p + "/beganBy", e, L_7a2209e13f);
 if ("routineBy" in o0) lf(o0["routineBy"], p + "/routineBy", e, L_7a2209e13f);
+if ("beganBy" in o0) lf(o0["beganBy"], p + "/beganBy", e, L_7a2209e13f);
+if ("lookBy" in o0) lf(o0["lookBy"], p + "/lookBy", e, L_7a2209e13f);
 if ("goalWake" in o0) lf(o0["goalWake"], p + "/goalWake", e, L_446a505861);
 }
 }
@@ -7621,6 +7648,7 @@ if ("runId" in o0) lf(o0["runId"], p + "/runId", e, L_cc9df9d019);
 export const validators: Record<string, { in: Check; out: Check }> = {
   "engine.account.resolve@1": { in: c_engine$account$resolve_v1_in, out: c_engine$account$resolve_v1_out },
   "engine.accounts.list@1": { in: c_engine$accounts$list_v1_in, out: c_engine$accounts$list_v1_out },
+  "engine.chats.size@1": { in: c_engine$chats$size_v1_in, out: c_engine$chats$size_v1_out },
   "engine.checkpoint.get@1": { in: c_engine$checkpoint$get_v1_in, out: c_engine$checkpoint$get_v1_out },
   "engine.checkpoint.set@1": { in: c_engine$checkpoint$set_v1_in, out: c_engine$checkpoint$set_v1_out },
   "engine.compact@1": { in: c_engine$compact_v1_in, out: c_engine$compact_v1_out },

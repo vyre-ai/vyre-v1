@@ -97,6 +97,7 @@ const TRIGGERS: Readonly<Record<string, string>> = {
   ci_check: "A CI check finishes",
   email_received: "An email is received",
   form_submit: "A form is submitted",
+  happening: "Something happens",
   journey_stage_entered: "A Journey record enters a stage",
   journey_stage_left: "A Journey record leaves a stage",
   manual: "Starts when you press Run now",

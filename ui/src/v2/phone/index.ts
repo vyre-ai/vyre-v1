@@ -1,6 +1,7 @@
 // The phone: the whole app in one column. This slice draws Home (the top line, one card per project with the question that waits, the composer). Further screens arrive as views of this same surface.
 
 
+import { olderTalk } from "../fresh.ts";
 import { pressIn } from '../../../../lib/words/next-step.ts';
 import { readShorter } from '../shorter.ts';
 import { phoneFollows } from './follows.ts';
@@ -8,12 +9,13 @@ import { growField } from '../grow-field.ts';
 import { findPage } from './chat-find.ts';
 import { fileLines } from '../shell/file-line.ts';
 import { ideas } from '../shell/ideas.ts';
+import { homeAsked, homeQuestionHtml } from '../home-question.ts';
 import { atList, atNames } from '../at-list.ts';
 import { keptWords } from '../kept-words.ts';
 import type { Surface, SurfaceCtx } from '../surface.ts';
 import { esc } from '../esc.ts';
 import { picksAWord } from '../keys.ts';
-import { askRename } from './chatmenu.ts';
+import { askRename, namesNow } from './chatmenu.ts';
 import { listenForSlides } from './archive.ts';
 import { phoneChrome } from './chrome.ts';
 import type { ShellCtx } from '../shell/types.ts';
@@ -33,6 +35,7 @@ import { VIEWS, bodyOf, emptyData, loadScreen } from './screens.ts';
 import type { Ui } from './screens.ts';
 import { goneLine, viewLost, whatOf } from './lost.ts';
 import { listenForJoins, withJoins } from './joins.ts';
+import { phoneReminders } from './remind.ts';
 import type { Asks, FindResult } from './types.ts';
 import { caretAfter, greets, redrawGate, writeInBox } from './typing.ts';
 import { startInBox } from '../begin.ts';
@@ -42,6 +45,7 @@ import { createPhoneSpot } from './spot.ts';
 import { SHUT } from '../provider/shut.ts';
 import { skillList } from '../skill-list.ts';
 import { boxFor, cardsOf } from './threads.ts';
+import { boxFace } from './threads.ts';
 
 export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   /** How many times something was opened from here: a page that opens over this screen leaves its address as it was. */
@@ -50,6 +54,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   let epoch = 0;
   let ctx: SurfaceCtx = { ...ctx0, onOpen: (t) => (epoch++, opens++, spot.from(t), ctx0.onOpen(t)) };
   const ac = new AbortController();
+  const older = olderTalk(el, '.scr, .at, .ak-body', ac.signal);
   let alive = true;
   let off: () => void = () => undefined;
   const D = emptyData();
@@ -70,12 +75,14 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     if (!child) into.innerHTML = `<p class="wempty">${esc('Browser')}</p>`;
   };
 
+  const homeQ = homeAsked();
   const spot = createPhoneSpot({ el, ctx: () => ctx, render: () => render() });
   const cards = createCards(el, () => ctx, () => alive && ((u.away = cards.away()), render()));
   const gate = redrawGate(() => render());
   const chrome = phoneChrome(() => ctx, () => render());
   const greet = greets();
   const joins = listenForJoins(() => ctx, () => render());
+  const reminders = phoneReminders(el, () => ctx);
   /** True while the screen is redrawn: a field taken out by a redraw has not been left. */
   let painting = false;
   const writing = createWriting(el, { ctx: () => ctx, people: () => D.people, shown: () => D.thread, show: (t) => { D.thread = t; render(); }, refused: (why) => { u.oops = why; render(); }, shut: () => shut(), working: (by) => {
@@ -104,12 +111,16 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   };
   /** the screen last drawn */
   let drawnAt = '';
+  /** where each list was left, and the place still to be put back while its rows are coming */
+  const leftAt = new Map<string, number>();
+  let putBack = 0;
+  const LISTS = ['home', 'threads', 'find', 'mail'];
   const render = (): void => {
     if (!alive || gate.wait()) return;
     const v = view();
     if (v === 'work') return writing.leave(), mountWork();
     D.asks = withJoins(D.asks, joins.asks());
-    if (v === 'home') (D.fileLine = files.read()), (D.ideas = idea.html());
+    if (v === 'home') (D.fileLine = files.read()), (D.ideas = idea.html()), (D.asked = homeQuestionHtml(homeQ.shown(), 'data-a'));
     const chat = v === 'thread' && D.thread && !lost ? spot.whole(D.thread) : null;
     if (chat && spot.oldOpen()) for (const m of chat.messages) if (m.k === 'old' && m.id) u.open[m.id] = true;
     u.chrome = chat ? chrome.inUse(chat, D.people.me) : '';
@@ -124,7 +135,8 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     lostSaid = said;
     const before = el.querySelector('.scr, .at, .ak-body');
     // a redraw of the same screen stays where the person scrolled; another screen opens at its top
-    const keep = drawnAt === place() ? (before?.scrollTop ?? 0) : 0;
+    if (drawnAt !== place()) putBack = leftAt.get(place()) ?? 0;
+    const keep = putBack || (drawnAt === place() ? (before?.scrollTop ?? 0) : 0);
     drawnAt = place();
     // which question the ask showed, so the next one starts at its top
     const asked = askShown(before);
@@ -204,10 +216,13 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     });
     const s = el.querySelector('.scr, .at, .ak-body');
     if (s) s.scrollTop = v === 'thread' && end ? s.scrollHeight : askShown(s) === asked ? keep : 0;
+    older.apply();
+    if (s && s.scrollTop >= putBack - 1) putBack = 0;
     spot.drawn(chat?.thread.id ?? '');
     offerShorter(v);
     const vf = (globalThis as unknown as { VyFaces?: { scan?: (e: HTMLElement) => void } }).VyFaces;
     vf?.scan?.(el);
+    reminders.draw();
   };
 
   /** Why the screen in view could not be read; "" while it can. It stands until a read comes through. */
@@ -317,6 +332,8 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
 
   /** Unsent words stay with the screen they were typed on. */
   const drafts = keptWords('phone');
+  /** The words the host last put in the box, so they are put there once. */
+  let handed = ctx0.draft ?? '';
   /** Why words kept for another screen came back, until the person returns to that box. */
   const cameBack = new Map<string, string>();
   const place = (): string => `${ctx.view}:${ctx.id ?? ''}`;
@@ -339,7 +356,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     else if (alive) render();
   });
   /** `picked`: an option the agent offered. What is half-written stays in the box. */
-  const attached = createPhoneFiles({ ctx: () => ctx, view, place, words: () => u.draft, say: (why) => { u.note = why; }, render: () => alive && render(), failed: () => undefined, me: () => D.people.me,
+  const attached = createPhoneFiles({ ctx: () => ctx, view, place, words: () => u.draft, say: (why) => { u.note = why; }, render: () => alive && render(), failed: () => undefined, me: () => D.people.me, answering: () => homeQ.shown()?.messageId,
     sent: (words) => { if (u.draft.trim() === words) (u.draft = ''), keep(); } });
   const send = (picked?: string): void => {
     if (picked === undefined && attached.send()) return;
@@ -402,7 +419,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       u.note = WAITING_LINE;
       render();
     };
-    void sendWords({ ctx: () => ctx, view, failed, unkept, arrived, waiting, still, ...mine }, text, picked !== undefined).then(() => alive && render());
+    void sendWords({ ctx: () => ctx, view, failed, unkept, arrived, waiting, still, answering: () => homeQ.shown()?.messageId, ...mine }, text, picked !== undefined).then(() => alive && render());
     render();
   };
 
@@ -449,7 +466,10 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   // before the presses are heard: a slide across a row is not a press on it
   listenForSlides(el, () => u.swiped, (id) => { u.swiped = id; }, ac.signal);
   el.addEventListener('click', () => { u.oops = ''; el.querySelector('.oops')?.remove(); }, { signal: ac.signal, capture: true });
-  el.addEventListener('click', makeClick({ el, ctx: () => watched(ctx, (why) => { u.oops = why; render(); }), D, u, undoCancel, render, view, reloadAsks, send, files: attached, hit: (to) => void openHit(said(), to), newChat: (project) => void openNewChat(said(), project), hello: () => void sayHello(said()), earlier: () => void (D.thread && spot.earlier(D.thread)), staying, off: () => off(), setOff: (fn) => (off = fn) }), { signal: ac.signal });
+  el.addEventListener('click', makeClick({ el, ctx: () => watched(ctx, (why) => { u.oops = why; render(); }), D, u, undoCancel, render, view, reloadAsks, send, files: attached, hit: (to) => void openHit(said(), to), newChat: (project) => void openNewChat(said(), project), hello: () => void sayHello(said()), newTalk: () => (homeQ.away(), render()), earlier: () => void (D.thread && spot.earlier(D.thread)), staying, off: () => off(), setOff: (fn) => (off = fn) }), { signal: ac.signal });
+  // the question Home holds above its box, kept true while the app is open
+  const unask = ctx.data.watch('phone.homeQuestion', {}, (v) => { homeQ.set(v); if (alive && view() === 'home') render(); });
+  ac.signal.addEventListener('abort', unask);
   const win = el.ownerDocument.defaultView;
   win?.addEventListener('online', wake, { signal: ac.signal });
   win?.addEventListener('focus', wake, { signal: ac.signal });
@@ -505,22 +525,27 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       keep();
       growField(t as unknown as HTMLTextAreaElement);
       el.querySelector('.cm')?.classList.toggle('has', !!u.draft.trim() || attached.any());
+      // the face follows a name as it is typed; the box itself is not redrawn under the cursor
+      if (view() === 'thread' && D.thread) {
+        const was = el.querySelector<HTMLElement>('.cm .cm-f[data-a=tag]');
+        const next = boxFace(D.thread, u.draft, D.people);
+        if ((/data-k="([^"]*)"/.exec(next)?.[1] ?? '') !== (was?.dataset['k'] ?? '')) {
+          was?.remove();
+          el.querySelector('.cm .cx-tools')?.insertAdjacentHTML('afterbegin', next); // standard-ok: the app's own face drawing, names go through esc()
+        }
+      }
     },
     { signal: ac.signal },
   );
+  // once the person moves the list themselves, the old place is no longer wanted
+  for (const t of ['wheel', 'touchstart', 'pointerdown']) el.addEventListener(t, () => { putBack = 0; }, { signal: ac.signal, passive: true });
   el.addEventListener('compositionstart', () => gate.start(), { signal: ac.signal });
   el.addEventListener('compositionend', () => gate.end(), { signal: ac.signal });
-  // Escape closes the chat's menu wherever the focus is; its own Close button does the closing
-  el.ownerDocument.addEventListener(
-    'keydown',
-    (e) => {
-      if (e.key !== 'Escape' || !u.menu) return;
-      // the old name comes back: nothing is saved
-      if (u.menu.title) u.menu.text = u.menu.facts?.name ?? '';
-      el.querySelector<HTMLElement>('[data-a="cmx"]')?.click();
-    },
-    { signal: ac.signal },
-  );
+  // a word you can press is a span with role=button: Enter and Space press it, as on a button
+  el.addEventListener('keydown', (e) => {
+    const t = e.target as HTMLElement;
+    if ((e.key === 'Enter' || e.key === ' ') && t.getAttribute?.('role') === 'button' && t.dataset['a']) (e.preventDefault(), t.click());
+  }, { signal: ac.signal });
   // under the title, Enter and leaving the name both save it and put the sheet away
   const leftName = (t: EventTarget | null): void => {
     if (painting || !u.menu?.title || (t as HTMLElement | null)?.dataset?.['in'] !== 'cmname') return;
@@ -530,16 +555,20 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     if (!(e.relatedTarget instanceof Element && e.relatedTarget.closest('.bs'))) leftName(e.target);
   }, { signal: ac.signal });
   el.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !picksAWord(e)) leftName(e.target);
+    if (e.key !== 'Enter' || picksAWord(e)) return;
+    if (u.menu?.step === 'rename' && (e.target as HTMLElement).dataset['in'] === 'cmname') el.querySelector<HTMLElement>('[data-a="cmsave"]')?.click();
+    else leftName(e.target);
   }, { signal: ac.signal });
   el.addEventListener('mousedown', (e) => {
     if (u.menu?.title && (e.target as Element).closest('.bs') && !(e.target as Element).closest('input')) e.preventDefault();
   }, { signal: ac.signal });
+  // a keyboard on the glass has no Shift+Enter within reach: there Enter is a new line and the button sends
+  const onGlass = (): boolean => !!win?.matchMedia('(pointer: coarse)').matches && !win.matchMedia('(any-pointer: fine)').matches;
   el.addEventListener(
     'keydown',
     (e) => {
       // an Enter that only picks a word, as in Japanese or Chinese, sends nothing
-      if (e.key === 'Enter' && !e.shiftKey && !picksAWord(e) && (e.target as HTMLElement).dataset['in'] === 'draft') (e.preventDefault(), send());
+      if (e.key === 'Enter' && !e.shiftKey && !picksAWord(e) && !onGlass() && (e.target as HTMLElement).dataset['in'] === 'draft') (e.preventDefault(), send());
     },
     { signal: ac.signal },
   );
@@ -555,13 +584,16 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   };
   void load();
   joins.start();
+  reminders.start();
 
   return {
     update(next: Partial<SurfaceCtx>): void {
       const before = place();
+      const rows = el.querySelector('.scr, .at, .ak-body');
+      if (rows && drawnAt === before && LISTS.includes(view())) leftAt.set(before, rows.scrollTop);
       // leaving a chat closes its menu as a press outside it does: a name half typed is saved, and nothing comes back on return
       if (u.menu && `${next.view ?? ctx.view}:${('id' in next ? next.id : ctx.id) ?? ''}` !== before) {
-        if (u.menu.title) el.querySelector<HTMLElement>('[data-a="cmx"]')?.click();
+        if (namesNow(u.menu)) el.querySelector<HTMLElement>('[data-a="cmx"]')?.click();
         u.menu = null;
       }
       ctx = { ...ctx, ...next };
@@ -569,6 +601,9 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
         child.update({ ...next, view: 'work' });
         return;
       }
+      const handing = next.draft && next.draft !== handed ? next.draft : '';
+      if (next.draft !== undefined) handed = next.draft;
+      if (handing && view() === 'home') before === place() ? (u.draft = handing) : drafts.set(place(), handing);
       if (before !== place()) {
         findTick();
         findTick = () => undefined;
@@ -609,6 +644,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       findTick = () => undefined;
       joins.stop();
       chrome.stop();
+      reminders.stop();
       ac.abort();
       offAt();
       unhear();

@@ -10,7 +10,7 @@
 import { ensureTable } from "./watch.ts";
 import { randomInt } from "node:crypto";
 import { agentStanding } from "../../../lib/agent-asker.ts";
-import { COMPANY_FOLDER, SEALED_FOLDER, isCompanyKey } from "../../../lib/company-keys.ts";
+import { COMPANY_FOLDER, SEALED_FOLDER, isCompanyKey, isFiledLocked } from "../../../lib/company-keys.ts";
 import { isHostService } from "../../../lib/trust.ts";
 import { fail } from "../../../host/src/routes/errors.ts";
 import { followAddress, keyWouldTravel } from "./key-address.ts";
@@ -673,11 +673,11 @@ export async function itemPut(
     if (v !== undefined && typeof v !== "boolean") bad(ctx, `${k} is true or false.`);
   if (input.rotateEveryDays !== undefined && (!isInt(input.rotateEveryDays) || input.rotateEveryDays < 1))
     bad(ctx, "The rotation reminder is a whole number of days.");
-  // a company key (Google delegation, the Microsoft app, a sign-in app's secret) is filed in the Restricted "Company connections" folder whoever puts it and whichever shared folder they named, so a
+  // a company key (Google delegation, the Microsoft app, a sign-in app's secret) and the sign-in apps are filed in the Restricted "Company connections" folder whoever puts it and whichever shared folder they named, so a
   // member with Edit on that folder can never reveal a key that reads every mailbox (vault audit, Broken 8)
   const asked = liveFolder(ctx, input.folderId);
   const folder =
-    str(asked, "scope") === "shared" && isCompanyKey(handleOf(name))
+    str(asked, "scope") === "shared" && isFiledLocked(handleOf(name))
       ? liveFolder(ctx, await companyFolder(ctx, input.idempotencyKey))
       : asked;
   const scope = str(folder, "scope") === "mine" ? "mine" : "shared";

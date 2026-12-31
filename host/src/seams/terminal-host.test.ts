@@ -47,6 +47,29 @@ test("sessions live here only on the person's computer, and only when this daemo
   assert.equal(server.ownsDevice("usr_dana"), "server", "a server is nobody's own computer");
 });
 
+test("a server reaches only the computer registered as that person's", () => {
+  const server = createTerminalHostSeam({
+    roles: ["space"],
+    team: true,
+    readAs: async () => null,
+    computerOf: () => undefined,
+    deviceOwner: () => null,
+    env: { HOME: "/tmp" },
+    links: {
+      devices: () => ["dev_dana", "dev_gone"].map((deviceId) => ({ nodeId: deviceId, deviceId, person: "usr_dana", home: "/Users/dana" })),
+      shell: async () => ({ exitCode: 0 }),
+      personOf: (deviceId) => (deviceId === "dev_dana" ? "usr_dana" : null),
+    },
+  });
+  assert.deepEqual(
+    [server.ownsDevice("usr_dana", "dev_dana"), server.ownsDevice("usr_ravi", "dev_dana"), server.ownsDevice("usr_dana", "dev_gone")],
+    ["yes", "no", "server"],
+  );
+  assert.ok(server.remote?.("dev_dana", "usr_dana"));
+  assert.equal(server.remote?.("dev_dana", "usr_ravi"), null);
+  assert.equal(server.remote?.("dev_gone", "usr_dana"), null, "a computer the Space no longer has is not reached, linked or not");
+});
+
 test("where a turn runs is read as the person: this computer, the agent's computer, a server pin; a server is never someone's computer", async () => {
   const calls: Array<[string, string]> = [];
   const seam = (roles: string[], decided: unknown, hasComputer: boolean) =>

@@ -229,14 +229,14 @@ export function recordedTurn(
 ): unknown[] {
   const turnId = "turn_sample";
   const frames: unknown[] = [{ type: "start", turnId, agentId }];
-  frames.push({ type: "step", turnId, steps: [{ id: "s1", name: "Reading the test emails", state: "live" }] });
+  frames.push({ type: "step", turnId, steps: [{ id: "s1", name: "mail_thread_get", say: "Reading an email conversation", state: "live" }] });
   let text = "";
   for (const w of words.split(" ")) {
     const delta = text ? ` ${w}` : w;
     text += delta;
     frames.push({ type: "text", turnId, text, delta });
   }
-  frames.push({ type: "step", turnId, steps: [{ id: "s1", name: "Reading the test emails", state: "done" }] });
+  frames.push({ type: "step", turnId, steps: [{ id: "s1", name: "mail_thread_get", say: "Read an email conversation", state: "done" }] });
   frames.push({ type: "end", turnId, messageId: "msg_sample" });
   return frames;
 }

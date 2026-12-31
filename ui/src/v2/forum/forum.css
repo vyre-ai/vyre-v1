@@ -72,6 +72,7 @@
 .v2-forum .f-mo:hover{color:var(--ink)}
 .v2-forum .f-mo.all{margin:0;width:100%;height:48px;border-top:1px solid var(--line);text-align:center;font-weight:500;color:var(--ink)}
 .v2-forum .f-card{position:absolute;top:28px;right:0;width:min(310px,100%);padding:14px 16px 8px;font-size:var(--fs-15);line-height:1.45;background:var(--raised);border-radius:var(--r-16);box-shadow:var(--pop);z-index:4}
+.v2-forum .f-card>p:first-of-type{padding-right:28px}
 .v2-forum .f-when{margin:4px 0 8px;font-size:var(--fs-13);color:var(--ink3);font-variant-numeric:tabular-nums}
 .v2-forum .f-card a{color:inherit;text-decoration:none;display:block;width:calc(100% + 16px);margin:0 -8px;padding:9px 8px;border-radius:var(--r-10);font-weight:500}
 .v2-forum .f-card a:hover{background:var(--hover)}

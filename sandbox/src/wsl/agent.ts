@@ -47,6 +47,8 @@ const wall = await startNetWall({ allow: () => policy.allow, rule: ruleNow, egre
 const servers = new Map<string, { server: net.Server; file: string }>();
 const conns = new Map<string, net.Socket>();
 let next = 0;
+/** The longest line a sandbox may send on an MCP connection (the relay's body limit, host/src/seams/relay.ts). Kept without end, it would pass the longest string there is. */
+const MAX_LINE = 32 * 1024 * 1024;
 
 function openMcp(id: string): void {
   if (!/^[a-z0-9]{6,40}$/.test(id) || servers.has(id)) return;
@@ -59,16 +61,23 @@ function openMcp(id: string): void {
     let buf = "";
     c.on("data", (d: string) => {
       buf += d;
+      // searched only when this piece ends a line: a long line is not read again for every piece of it
       let i: number;
-      while ((i = buf.indexOf("\n")) >= 0) {
+      while (d.includes("\n") && (i = buf.indexOf("\n")) >= 0) {
         send({ t: "l", c: cid, l: buf.slice(0, i) });
         buf = buf.slice(i + 1);
+      }
+      if (buf.length > MAX_LINE) {
+        buf = "";
+        c.destroy();
       }
     });
     c.once("end", () => send({ t: "end", c: cid }));
     c.on("error", () => c.destroy());
     c.once("close", () => conns.delete(cid));
   });
+  // the same session asked for again before the first is listening: the second finds the path taken and is left
+  server.on("error", () => server.close());
   server.listen(file, () => {
     fs.chmodSync(file, 0o666);
     servers.set(id, { server, file });
@@ -100,6 +109,7 @@ process.stdin.on("data", (d: string) => {
     } catch {
       continue;
     }
+    if (typeof m !== "object" || m === null) continue;
     if (m.t === "mcp" && typeof m.s === "string") openMcp(m.s);
     else if (m.t === "close" && typeof m.s === "string") closeMcp(m.s);
     else if (m.t === "policy" && m.wall && Array.isArray(m.wall.allow)) policy = m.wall;

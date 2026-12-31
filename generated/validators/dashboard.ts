@@ -118,6 +118,34 @@ if ("y" in o6) lf(o6["y"], p + "/places" + '/' + i5 + "/y", e, L_fa469bced9);
 }
 }
 
+function c_dashboard$answer_v1_in(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("connectionId" in o0)) e.push(p + "/connectionId" + ': required');
+if ("connectionId" in o0) lf(o0["connectionId"], p + "/connectionId", e, L_af55f48f7c);
+}
+}
+}
+}
+
+function c_dashboard$answer_v1_out(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("ok" in o0)) e.push(p + "/ok" + ': required');
+if ("ok" in o0) lf(o0["ok"], p + "/ok", e, L_d2db619344);
+}
+}
+}
+}
+
 function c_dashboard$discard_v1_in(v: unknown, p: string, e: string[]): void {
 {
 const x0 = v;
@@ -167,6 +195,20 @@ if ("mine" in o0) lf(o0["mine"], p + "/mine", e, L_d2db619344);
 if ("draftAt" in o0) lf(o0["draftAt"], p + "/draftAt", e, L_ded8065fe9);
 if ("canPublish" in o0) lf(o0["canPublish"], p + "/canPublish", e, L_d2db619344);
 if ("zone" in o0) lf(o0["zone"], p + "/zone", e, L_446a505861);
+if ("answered" in o0) {
+{
+const x1 = o0["answered"];
+const g1 = typeOf(x1);
+const b1: string[] = []; lf(x1, p + "/answered", b1, L_ede80168e0); if (b1.length) e.push(...b1);
+if (g1 === "array") {
+if (g1 === 'array') { const a1 = x1 as unknown[];
+for (let i1 = 0; i1 < a1.length; i1++) {
+lf(a1[i1], p + "/answered" + '/' + i1, e, L_446a505861);
+}
+}
+}
+}
+}
 }
 }
 }
@@ -246,6 +288,7 @@ if ("version" in o0) lf(o0["version"], p + "/version", e, L_5585f7c65b);
 }
 
 export const validators: Record<string, { in: Check; out: Check }> = {
+  "dashboard.answer@1": { in: c_dashboard$answer_v1_in, out: c_dashboard$answer_v1_out },
   "dashboard.discard@1": { in: c_dashboard$discard_v1_in, out: c_dashboard$discard_v1_out },
   "dashboard.get@1": { in: c_dashboard$get_v1_in, out: c_dashboard$get_v1_out },
   "dashboard.publish@1": { in: c_dashboard$publish_v1_in, out: c_dashboard$publish_v1_out },

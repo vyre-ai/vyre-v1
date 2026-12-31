@@ -1,5 +1,6 @@
 // Skills and Connectors: one list, two kinds. Views: know (the place), item (one skill or connector), apps (the place on Connectors).
 // State lives inside mount. Every effect goes through ctx.data.act, and text from data reaches the page only through esc().
+import { shape } from "../shape.ts";
 import type { AppRecord, Done, Item, Place, Probe, State, Version } from "./queries.ts";
 import { newPage, recordPage } from "./record.ts";
 import { connect } from "./connect.ts";
@@ -40,7 +41,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     el.classList.toggle("dark", ctx.theme === "dark");
     el.classList.toggle("nw", el.clientWidth > 0 && el.clientWidth < 760);
     const sc = el.scrollTop;
-    el.innerHTML = `<div class="w">${ready ? (isRec() ? recHtml() : links.page() || render(v, { bar: links.bar(admin), item: v.nav ? links.item(v.nav) : "" })) : ""}</div>`; // standard-ok: render() puts every value through esc()
+    el.innerHTML = `<div class="w">${ready ? (isRec() ? recHtml() : links.page() || render(v, { bar: links.bar(admin), item: v.nav ? links.item(v.nav) : "" })) : shape("rows", 5)}</div>`; // standard-ok: render() puts every value through esc()
     el.scrollTop = sc;
   };
   const agentsOf = (items: Item[]) => {

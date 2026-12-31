@@ -175,7 +175,7 @@ function setup(opts: {
     body: string,
     mentions: Array<{ kind: "agent" | "person"; id: string }> = [],
     id = `msg_p${chat.length + 1}`,
-    extra: { replyTo?: string; attachments?: string[]; blocks?: unknown[]; typed?: boolean; onHome?: boolean; pressed?: boolean; ownAnswer?: boolean; as?: string; wait?: boolean; nobodyHere?: boolean; filledBy?: string } = {},
+    extra: { replyTo?: string; attachments?: string[]; blocks?: unknown[]; typed?: boolean; onHome?: boolean; pressed?: boolean; ownAnswer?: boolean; word?: unknown; as?: string; wait?: boolean; nobodyHere?: boolean; filledBy?: string } = {},
   ) {
     const author = extra.as ?? "usr_dana";
     chat.push({
@@ -202,6 +202,7 @@ function setup(opts: {
         ...(extra.typed ? { typed: true } : {}),
         ...(extra.onHome ? { onHome: true } : {}),
         ...(extra.pressed ? { pressed: true } : {}),
+        ...(extra.word ? { word: extra.word } : {}),
         ...(extra.ownAnswer ? { ownAnswer: true } : {}),
         ...(extra.nobodyHere ? { nobodyHere: true } : {}),
       },
@@ -1002,7 +1003,9 @@ test("a turn of 30 tool calls posts its reply: the steps fold into one summary, 
     blocks.map((b) => b.type),
     ["tool_steps", "chart"],
   );
-  assert.deepEqual(blocks[0]!.data, { calls: 30, results: 30, failed: 1 });
+  const { list, turnSecs: _t, ...counts } = blocks[0]!.data;
+  assert.deepEqual(counts, { calls: 30, results: 30, failed: 1 });
+  assert.equal((list as unknown[]).length, 30, "what each step was is kept, not only the number");
 });
 
 test("cards past the limit are not dropped: they follow in messages of their own, in order", async () => {
@@ -1874,6 +1877,15 @@ test("a pressed option reaches the Gate as one: it asks for nothing, ends what w
   assert.deepEqual(s.h.rows("SELECT message_id FROM engine_pressed_message").map((r) => r["message_id"]), ["msg_pressed"], "kept apart, as their answer");
   await s.say("Go on", [], "msg_own", { pressed: true, ownAnswer: true });
   assert.deepEqual(s.h.rows("SELECT message_id FROM engine_pressed_message WHERE own = 1").map((r) => r["message_id"]), ["msg_own"], "their word only where nothing from outside had come in");
+});
+
+test("a message a job posts is the word the server gave it, never one the person typed, and only its author's", async () => {
+  const s = setup({ script: reply("Done.") });
+  const word = { person: "usr_dana", root: "run_1/say", look: true };
+  await s.say("Tidy my Downloads", [], "msg_job", { typed: false, word });
+  await s.say("Tidy my Downloads", [], "msg_other", { typed: false, word: { ...word, person: "usr_omar" } });
+  assert.equal(s.h.rows("SELECT message_id FROM engine_typed_message").length, 0);
+  assert.deepEqual(s.h.rows("SELECT id, word_by, word_root, word_look FROM engine_word"), [{ id: "msg_job", word_by: "usr_dana", word_root: "run_1/say", word_look: 1 }]);
 });
 
 test("Vyre's line about an answer goes with the answer: under it, and nowhere when the answer was held back", async () => {

@@ -6,6 +6,7 @@
 //   verify   the sealed approval token tasks.act minted must carry the hash of exactly this call, for this caller, and not be past its expiry. gate.release then re-invokes the parked
 //            call as its original caller with that token (CallOpts.approvalToken and .onBehalfOf, honoured by the pipeline for gate.release alone).
 // The daemon wraps this hook with withGateNesting, so one approval covers one send and not its provider call.
+import { fetches, typedIn } from "../../../lib/fetches.ts";
 import { LETTER_FORM, LETTER_LOGINS } from "../../../lib/letter-asked.ts";
 import { goalGives, restartGives } from "./goal-gives.ts";
 import { binOf, freeInAuto, onlyHides, yesCoversStep } from "./auto-free.ts";
@@ -21,7 +22,7 @@ import { pageAudience, type PageAudience } from "../../../lib/page-audience.ts";
 import { CARRIES_MARK, GIVES_ACCESS_SET, GIVES_ACCESS_WHEN, HELD_FROM_AUTOMATION_SET } from "../../../lib/automation-content.ts";
 import { canonical, sha256b64 } from "../../../kernel/src/seal/index.ts";
 import { evalExpr, parseExpr } from "../../../lib/expr/expr.ts";
-import { OUTWARD_ACTS, heldAfterOutside, linksIn, opensIn, plainOnly, senderOf, sentFrom, targetsOf } from "../../../lib/grants.ts";
+import { COMMAND_CAPS, OUTWARD_ACTS, heldAfterOutside, linksIn, opensIn, plainOnly, senderOf, sentFrom, targetsOf } from "../../../lib/grants.ts";
 import { unknownFields } from "../../../lib/step-fields.ts";
 import { declaredOnly } from "./declared-input.ts";
 import { goalTerms } from "../../../lib/goal-terms.ts";
@@ -299,7 +300,7 @@ async function appliesWhen(
 export { KEY_HOST_CAPS, carriesHandle, exposesKeys, keySendOf, siteKeyPairs, sourceKeyHost };
 
 /** The step as the Gate keeps it and a card shows it: without what an agent had read, which can name private things. */
-const stepForGate = ({ read: _read, typedBy: _typedBy, ...step }: NonNullable<CtxSeed["step"]>): NonNullable<CtxSeed["step"]> => step;
+const stepForGate = ({ read: _read, typedBy: _typedBy, word: _word, ...step }: NonNullable<CtxSeed["step"]>): NonNullable<CtxSeed["step"]> => step;
 type ChosenBy = NonNullable<NonNullable<CtxSeed["step"]>["chosen"]>;
 interface Claims {
   v?: unknown;
@@ -378,8 +379,8 @@ export const approvesAHold = (cap: { gate?: { when?: string } | undefined }): bo
  * Scope `code` (installing plugins, hooks, MCP servers or their config) can never be freed for an agent: no rule of any scope, and not the any-target rule, covers it, so only a person does it.
  * The same shape as a hold approval: the hook never asks the rules, and alwaysCovered refuses as a second layer.
  */
-/** A yes to one of these is for one call: no rule, mode or earlier grant stands in for it. A saved key in a command, and removing a person: that hands over all they own, and its handler refuses it without a person's yes. */
-const EVERY_TIME: ReadonlySet<string> = new Set([KEY_CAP, "members.remove"]);
+/** A yes to one of these is for one call: no rule, mode or earlier grant stands in for it. A saved key in a command, a file move an ask-first terminal rule covers, and removing a person: that hands over all they own, and its handler refuses it without a person's yes. */
+const EVERY_TIME: ReadonlySet<string> = new Set([KEY_CAP, "terminal.file.allow", "members.remove"]);
 export const asksEveryTime = (cap: { name: string }): boolean => EVERY_TIME.has(cap.name);
 
 export const isCodeScope = (cap: { gate?: { scope?: string } | undefined }): boolean => cap.gate?.scope === "code";
@@ -466,6 +467,9 @@ export function createGateHook(d: GateHookDeps): GateHook {
     return true;
   };
   const readsOutside = (cap: CapabilityDef): boolean => bringsOutside(cap.name, cap.effects);
+  /** The name on the mark. What a command fetched from another machine is somebody else's words, not only what a command printed (check-hook.ts NOT_COMMANDS). */
+  const marksAs = (cap: CapabilityDef, input: unknown): string | null =>
+    fetches(typedIn(cap.name, input)) ? `fetched.${cap.name}` : readsOutside(cap) ? cap.name : null;
   /** inputs whose Gate `when` held (the Gate applied to them); see GateHook.whenApplied */
   const applied = new WeakSet<object>();
   return {
@@ -522,8 +526,9 @@ export function createGateHook(d: GateHookDeps): GateHook {
     },
     // The mark goes down before the words come in, and a failure stops the read: words that are in a chat with no mark could send or spend.
     async beforeOutside(cap, input, seed) {
-      if (!seed.thread || seed.principal.kind !== "agent" || !readsOutside(cap)) return;
-      await d.call("gate.taint.mark", { threads: threads(seed.thread), source: cap.name });
+      if (!seed.thread || seed.principal.kind !== "agent") return;
+      const source = marksAs(cap, input);
+      if (source !== null) await d.call("gate.taint.mark", { threads: threads(seed.thread), source });
     },
     async seen(cap, input, output, seed, startedAt) {
       // a person bound a Vault key to a connector and it succeeded: the connector's hosts are approved for that key, by them (the condition checks they may use it)
@@ -556,7 +561,8 @@ export function createGateHook(d: GateHookDeps): GateHook {
         const mark = (await d.automationMarked?.(threads(seed.thread))) ?? null;
         if (mark !== null) await d.call("gate.taint.mark", { threads: made, source: mark });
       }
-      if (!readsOutside(cap)) return;
+      const source = marksAs(cap, input);
+      if (source === null) return;
       const text =
         typeof (output as { text?: unknown } | null)?.text === "string" ? (output as { text: string }).text : "";
       const listed = (output as { links?: { url?: unknown }[] } | null)?.links;
@@ -564,7 +570,7 @@ export function createGateHook(d: GateHookDeps): GateHook {
         ...(Array.isArray(listed) ? listed.flatMap((l) => (typeof l?.url === "string" ? [l.url] : [])) : []),
         ...linksIn(text),
       ].slice(0, 200);
-      await d.call("gate.taint.mark", { threads: threads(seed.thread), source: cap.name, links });
+      await d.call("gate.taint.mark", { threads: threads(seed.thread), source, links });
     },
     refuses: hideRefusal((seed) => heldCaller(seed) && seed.setupGrant !== true, d.asPerson),
     whenApplied: (input) => typeof input === "object" && input !== null && applied.has(input),
@@ -882,8 +888,6 @@ export function createGateHook(d: GateHookDeps): GateHook {
 }
 
 /** The Gate's module conditions for the live modules that export one: `git.is_protected` over the git module's `isProtectedCall`, `terminal.is_danger` over the terminal module's `isDangerCall`. Called as the Space itself. */
-/** The calls that carry a command for the terminal or an engine's own command line. */
-const COMMAND_CAPS: ReadonlySet<string> = new Set(["terminal.run", "terminal.job.start", "terminal.command.allow"]);
 /** What a terminal command sends out, from the terminal module's reading of its words. */
 export function moduleOutward(
   exports: ReadonlyMap<string, Record<string, unknown>>,
@@ -954,7 +958,12 @@ export function moduleWhens(
   /** What the caller may do with an agent, by the kernel's own answer. */
   mayWithAgent?: MayWithAgent,
   /** Who may open what, for what an agent saves into a folder. */
-  saveReach?: MoveReach,
+  saveReach?: MoveReach & {
+    /** The fields of a record, also of a deleted one; null when there is no such record. */
+    deleted(type: string, id: string): Promise<Readonly<Record<string, unknown>> | null>;
+  },
+  /** May this agent use this key because the person it acts for named it to it in this chat? The kernel's own answer (Req.named). */
+  namedToIt?: (seed: Pick<CtxSeed, "principal" | "actingFor" | "thread">, itemId: string) => boolean,
 ): NonNullable<GateHookDeps["evaluators"]> {
   const out: NonNullable<GateHookDeps["evaluators"]> = {};
   // How the Space sends email is set by one setting (mail.provider). An agent changing it, or putting it back to its default, waits for a person; every other setting, and a person's own change, goes straight through.
@@ -996,6 +1005,17 @@ export function moduleWhens(
       return withInside(at, [id]).flatMap((x) => (x.startsWith("fld_") ? [{ type: "folder", id: x }] : x.startsWith("fil_") ? [{ type: "file", id: x }] : []));
     },
     shows: (things, folder, asker) => backShows(saveReach, things, folder, asker),
+    // The folder the server will bring back (projects/handlers/folders.ts folderOfRecord): the project row's own, whatever the record's folder field was changed to; the field only when there is no row.
+    folderOf: async (type, recordId) => {
+      const at = db();
+      if (!at) throw new Error("The deleted record could not be read.");
+      const has = at.all("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'projects_project'").length > 0;
+      const own = has ? (at.all(`SELECT "folderId" FROM projects_project WHERE "recordId" = ?`, recordId)[0] as { folderId?: string } | undefined)?.folderId : undefined;
+      if (own) return own;
+      const fields = await saveReach.deleted(type, recordId);
+      if (!fields) throw new Error("The deleted record could not be read.");
+      return typeof fields.folder === "string" && fields.folder.startsWith("fld_") ? fields.folder : undefined;
+    },
   }));
   // A slide shows the moment it is added or changed, so while a TV is on an agent's slide waits for a person too. A list of TVs that cannot be read counts as one being on.
   out["gate.tv_slide_shown"] = async (input, seed) => {
@@ -1033,6 +1053,8 @@ export function moduleWhens(
     },
   });
   out["files.save_widens"] = saves;
+  // A file off the person's computer may be a key: once the chat has read a stranger's words it waits, as a command does, and so does one put there (manifests/terminal.ts).
+  out["terminal.file_in_asks"] = async (input, seed) => (await out["gate.after_outside"]!(input, seed)) || saves(input, seed);
   out["documents.make_widens"] = makeWidens(saves, callAs);
   // Showing a connect card only asks. For an app on Vyre's own list the address is Vyre's, so nothing waits. Any other app carries an address somebody chose, maybe an agent after reading a bad page: that asks first.
   // In Auto the question is answered by the rule in auto-free.ts when a person published the live version; the card then says who added it and where the key goes.
@@ -1127,7 +1149,8 @@ export function moduleWhens(
       return null;
     })) as { decision?: { effect?: unknown } } | typeof PERSONAL_SPACE | null;
     // any other check that could not be made (null) is not a no: the call goes on to the approved-host rule, which holds it; only an answer that is not "allow" refuses
-    if (r !== null && r !== PERSONAL_SPACE && r.decision?.effect !== "allow")
+    // access.check knows no chat, so a key named in this one is asked for with the same words as the call itself
+    if (r !== null && r !== PERSONAL_SPACE && r.decision?.effect !== "allow" && namedToIt?.(seed, ref.id) !== true)
       throw markRefusal(
         fail("permission.no_grant", seed.trace?.traceId ?? "0".repeat(32), {
           message: "This agent may not use that Vault item, so its key cannot be sent anywhere.",

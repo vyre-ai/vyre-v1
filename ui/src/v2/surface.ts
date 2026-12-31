@@ -55,6 +55,8 @@ export interface SurfaceTarget {
   swap?: boolean;
   /** Begin this sentence in its message box ("goal": Set a goal to ...). Nothing is sent, and it is not kept in the address. */
   begin?: string;
+  /** A thread pressed in a main chat: open it in one pane beside that chat, which stays. */
+  beside?: boolean;
 }
 
 export interface SideHost {
@@ -80,6 +82,10 @@ export interface SurfaceCtx {
   theme: "light" | "dark";
   /** Given by a host that has a place beside the chat: the chat's Activity panel is drawn there, and the panel button asks the host. */
   side?: SideHost | null;
+  /** Given by a host that can open a thread beside this chat: true when the window is wide enough for it now. */
+  canBeside?: (() => boolean) | undefined;
+  /** Given by a host that opened this chat as a thread beside its main chat. */
+  beside?: boolean | undefined;
   /** Words waiting in the message box when the surface opens: the goal typed during setup. */
   draft?: string | undefined;
   /** Half-written messages by chat, kept by a host that opens each chat as a new surface, so they are there on return. */

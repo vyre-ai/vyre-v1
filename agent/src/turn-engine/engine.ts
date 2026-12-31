@@ -25,7 +25,7 @@ import { AI_PAUSED, GOAL_BUDGET, GOAL_BUDGET_BUSY } from "../../../lib/words/fai
 import { createMemoryJournal, limitNote, MAY_BE_DONE, mayBeDone, planResume, resumeNote, scrubInput, summaryOf, takenOver, untoldKey, untoldNote, untoldOf, didOf, didKey } from "./journal.ts";
 import type { JournalEntry, JournalStore, ResumePlan, Safety } from "./journal.ts";
 import type { LeaseStore } from "./lease.ts";
-import { createMemoryMessages, createMemoryWaits } from "./stores.ts";
+import { createMemoryMessages, createMemoryWaits, talkPlace } from "./stores.ts";
 import type { MessageStore, WaitRow, WaitStore } from "./stores.ts";
 import { PRIORITY_INTERRUPT } from "./queue.ts";
 import { preview, withMode } from "./lead.ts";
@@ -48,6 +48,7 @@ import type {
   ToolTrace,
   TurnInfo,
   TurnRow,
+  Word,
   AccountQuery,
   Effort,
   ModelQuery,
@@ -431,11 +432,12 @@ export interface TurnEngine {
   /** A background wait fired for an agent: queue a wake for the person it names. */
   /** `routine`: the turn is a routine's (its reply is labelled "on a routine <person> set"); `from`: the person it runs for, always named by whoever wakes the agent: their access, their account. Empty when there is none, and then it does not run (no_asker). */
   /** `answers` is the task of a held call this wake continues: the turn it starts carries the cause of the turn that held the call (the same as resume()). */
+  /** `after`: the rows this wake goes on with, whose word it then carries. `word`: whose word it is when it goes on with none (a routine, a goal, a wait). Neither: nobody's. */
   /** `about` names the one thing this wake is for (a task's step, a check-in, a run): the same thing again is a repeat, something new is not. */
   wake(
     threadId: string,
     agentId: string,
-    o: { about: string; from: string; routine?: boolean; answers?: string; ownClock?: boolean },
+    o: { about: string; from: string; routine?: boolean; answers?: string; ownClock?: boolean; after?: readonly number[] | undefined; word?: Word | undefined },
   ): number;
   /**
    * Stop button: cancel the running turn. `agentId` limits it to one agent (its running turn, its queued rows, its parked turns).
@@ -627,8 +629,10 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
   /** The message the work of a queue row began with: its own, or the one it was itself handed when it went on with earlier work. */
   const beganWith = (threadId: string, row: (r: QueueItem) => boolean): string | undefined => {
     const r = queue.list(threadId).find(row);
-    return r?.messageId ?? r?.ask;
+    return r?.ask ?? r?.messageId ?? undefined;
   };
+  /** The row of a turn, for the work that goes on with it. */
+  const rowsOf = (threadId: string, turnId: string): number[] => queue.list(threadId).filter((r) => r.turnId === turnId).map((r) => r.qseq);
   /** A parked turn goes on: the message it was answering is queued again (or a wake when it had none). Null when its thread is not open here. */
   const unpark = (x: {
     threadId: string;
@@ -648,6 +652,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
         priority: 0,
         routine: false,
         ask: beganWith(x.threadId, (r) => r.qseq === x.qseq),
+        after: [x.qseq],
       });
       queue.relink(x.threadId, x.qseq, again.qseq);
       return again;
@@ -718,6 +723,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       mentions: [...(m.mentions ?? [])],
       depth: m.depth ?? 0,
       body: m.body ?? "",
+      ...(m.began ? { talkSeq: m.began.seq } : {}),
     });
     st.messages.push(msg);
     emit({
@@ -742,6 +748,8 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       ownClock?: boolean;
       about?: string;
       ask?: string | undefined;
+      after?: readonly number[] | undefined;
+      word?: Word | undefined;
     },
   ): QueueItem {
     const mine = st.running.get(row.agentId);
@@ -760,6 +768,8 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       ...(row.ownClock ? { ownClock: true } : {}),
       ...(about ? { about } : {}),
       ...(row.ask ? { ask: row.ask } : {}),
+      ...(row.after ? { after: row.after } : {}),
+      ...(row.word ? { word: row.word } : {}),
     });
     enqueuedHr.set(`${item.threadId}:${item.qseq}`, hr());
     emit({
@@ -797,6 +807,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       poke?: { agentId: string; by: string } | undefined;
       minutes?: number | undefined;
       about?: string | undefined;
+      began?: string | undefined;
     }
   >();
 
@@ -812,12 +823,13 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
         poke: m.poke,
         minutes: m.minutes,
         about: m.about,
+        began: m.began?.id,
       });
       return { responders: [], reason: "no_lead", qseqs: [], messageId: kept.id };
     }
     return lineUp(st, () => {
       also?.();
-      return dispatch(st, store(st, m), interrupt, m.replyToPerson, m.job, m.asker, m.poke, m.minutes, m.about);
+      return dispatch(st, store(st, m), interrupt, m.replyToPerson, m.job, m.asker, m.poke, m.minutes, m.about, m.began?.id);
     });
   }
 
@@ -870,6 +882,8 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
   const pokeRows = new Set<string>();
   const POKE_WINDOW = 12;
 
+  /** The row whose answer is being taken in now: an agent it names goes on with that work. */
+  let answering: number | undefined;
   function dispatch(
     st: ThreadState,
     msg: StoredMessage,
@@ -880,6 +894,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
     poke?: { agentId: string; by: string },
     minutes?: number,
     about?: string,
+    began?: string,
   ): ReceiveResult {
     const r = route(
       {
@@ -1016,7 +1031,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
     responders = responders.filter((id) => !outside.has(id));
     const qseqs = responders.map(
       (agentId) =>
-        enqueue(st, { kind, agentId, from, messageId: msg.id, priority: interrupt ? PRIORITY_INTERRUPT : 0, routine, ...(about && responders.length === 1 ? { about } : {}) })
+        enqueue(st, { kind, agentId, from, messageId: msg.id, priority: interrupt ? PRIORITY_INTERRUPT : 0, routine, ...(about && responders.length === 1 ? { about } : {}), ...(answering !== undefined ? { after: [answering] } : {}), ask: began })
           .qseq,
     );
     if (poke) for (const q of qseqs) pokeRows.add(`${st.thread.id}:${q}`);
@@ -1188,11 +1203,11 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
     item: QueueItem,
     parkedTurn: string | undefined,
     trigger: StoredMessage | null,
-  ): Promise<{ first?: string; from?: number; until?: number }> {
+  ): Promise<{ first?: string; from?: number; until?: number; began?: { id: string; seq: number } }> {
     if (!opts.talkOf) return {};
     const messageId =
-      item.messageId ??
       item.ask ??
+      item.messageId ??
       (parkedTurn === undefined ? undefined : beganWith(st.thread.id, (r) => r.turnId === parkedTurn));
     try {
       const { first, until } = await opts.talkOf({
@@ -1202,7 +1217,9 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       });
       const from = first === undefined ? undefined : (findMessage(st, first) ?? trigger)?.threadSeq;
       const end = until === undefined ? undefined : findMessage(st, until)?.threadSeq;
+      const began = findMessage(st, messageId ?? null);
       return {
+        ...(began ? { began: { id: began.id, seq: talkPlace(began) } } : {}),
         first: first ?? "",
         ...(from === undefined ? {} : { from }),
         ...(end === undefined ? {} : { until: end }),
@@ -1739,7 +1756,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
             return m ? { messageId: item.messageId!, authorKind: m.author.kind, authorId: m.author.id } : undefined;
           })()
         : undefined;
-    noteTurnStart(st.thread.id, item.agentId, turn.startedAt, cause, startedBy, { asker, words: saidBy(st, asker) });
+    noteTurnStart(st.thread.id, item.agentId, turn.startedAt, cause, startedBy, { asker, words: saidBy(st, asker) }, item.qseq);
     const info = turn.info!;
     // the provider's dollar figure stands only when every call of the turn reported one
     let usages = 0,
@@ -1890,6 +1907,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
     let afterTool = false;
     let reply = "";
     const end = createFinish(opts.checkDone, { threadId: st.thread.id, turnId: turn.id, agentId: item.agentId, asker }, () => askedOf(st, item.agentId, asker));
+    let began: { id: string; seq: number } | undefined;
     let mentions: readonly RouteMention[] = [];
     let blockIdx = 0;
     let pending = "";
@@ -1934,8 +1952,9 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
         throw Object.assign(new Error("no account can pay for this turn"), { code: "no_account" });
       }
       const talk = await talkOfTurn(st, item, wait?.turnId, trigger);
+      began = talk.began;
       const inTalk = (m: StoredMessage): boolean =>
-        m.threadSeq >= (talk.from ?? 0) && m.threadSeq < (talk.until ?? Infinity);
+        talkPlace(m) >= (talk.from ?? 0) && talkPlace(m) < (talk.until ?? Infinity);
       const failedRefs: string[] = [];
       let onlyRefusedKeys = true;
       const busyTried = new Set<string>();
@@ -2751,19 +2770,25 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
         if (s.withheld) said = turn.asker.startsWith("usr_") ? [{ kind: "person", id: turn.asker }] : [];
       }
       // it speaks for the person this turn ran for, so an agent it @mentions runs for them too (the original asker of the chain), never for the chat's starter
-      ingest(
-        st,
-        {
-          threadId: st.thread.id,
-          author: { kind: "agent", id: turn.agentId },
-          mentions: said,
-          depth: started ? nextDepth(started) : 0,
-          body,
-          ...(turn.asker !== "" ? { asker: turn.asker } : {}),
-        },
-        false,
-        markDone,
-      );
+      answering = item.qseq;
+      try {
+        ingest(
+          st,
+          {
+            threadId: st.thread.id,
+            author: { kind: "agent", id: turn.agentId },
+            mentions: said,
+            depth: started ? nextDepth(started) : 0,
+            body,
+            ...(turn.asker !== "" ? { asker: turn.asker } : {}),
+            ...(began ? { began } : {}),
+          },
+          false,
+          markDone,
+        );
+      } finally {
+        answering = undefined;
+      }
     }
   }
 
@@ -2871,7 +2896,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       const st = need(threadId);
       const msg = findMessage(st, messageId);
       return msg
-        ? lineUp(st, () => dispatch(st, msg, false, a.replyToPerson, a.job, a.asker, a.poke, a.minutes, a.about))
+        ? lineUp(st, () => dispatch(st, msg, false, a.replyToPerson, a.job, a.asker, a.poke, a.minutes, a.about, a.began))
         : null;
     },
     wake(threadId, agentId, o) {
@@ -2888,6 +2913,8 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
         routine: o.routine === true,
         ...(o.ownClock ? { ownClock: true } : {}),
         ask: answered && beganWith(threadId, (r) => r.turnId === answered.turnId),
+        after: answered ? rowsOf(threadId, answered.turnId) : o.after,
+        word: o.word,
       });
       if (held.run !== "now") {
         const on = opts.brake === "on";
@@ -3091,6 +3118,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
         priority: 0,
         routine: false,
         ask: beganWith(w.threadId, (r) => r.turnId === w.turnId),
+        after: rowsOf(w.threadId, w.turnId),
       });
       if (!waits.resolve(taskId, { approved: outcome.approved, result }, item.qseq)) {
         queue.setState(w.threadId, item.qseq, "cancelled");
@@ -3329,7 +3357,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       if (alike.some((r) => r.stopReason === "carried")) return null;
       const last = alike.at(-1)!;
       queue.setState(threadId, last.qseq, last.state, "carried");
-      const item = enqueue(st, { kind: "wake", about: stopped.about, agentId: stopped.agentId, from: stopped.from, messageId: null, priority: 0, routine: stopped.routine, ...(stopped.ownClock ? { ownClock: true } : {}), ask: stopped.ask });
+      const item = enqueue(st, { kind: "wake", about: stopped.about, agentId: stopped.agentId, from: stopped.from, messageId: null, priority: 0, routine: stopped.routine, ...(stopped.ownClock ? { ownClock: true } : {}), ask: stopped.ask, after: [stopped.qseq] });
       kick(st);
       return item.qseq;
     },

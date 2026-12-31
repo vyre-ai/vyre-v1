@@ -16,7 +16,7 @@ export function installMessage(block: { type: string; data?: unknown }, base: { 
   const d = block.data && typeof block.data === "object" ? (block.data as Record<string, unknown>) : {};
   const plan = d["planId"];
   if (block.type !== "install_plan" || typeof plan !== "string" || !plan) return null;
-  return { ...base, k: "ask", id: "install:" + plan, by, question: unseenLine(block) ?? "", what: "", yes: d["update"] === true ? "Update" : "Install", no: "Not now", task: plan, install: true };
+  return { ...base, k: "ask", id: "install:" + plan, by, question: unseenLine(block) ?? "", what: "", yes: d["update"] === true ? "Update" : "Install", no: "No", task: plan, install: true };
 }
 
 // these run beside one agent, so they go to the agent that asked; a skill goes to the person

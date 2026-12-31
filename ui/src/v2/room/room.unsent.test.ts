@@ -4,13 +4,14 @@ import test from "node:test";
 import { keepIn, onArrived } from "../outbox.ts";
 import { createSampleData } from "./sample.ts";
 import type { SurfaceCtx } from "../surface.ts";
-import { textOf } from "./vnode.ts";
+import { findAll, textOf, type VNode } from "./vnode.ts";
 import { boot, settle } from "./test-boot.ts";
 
 const disk = () => {
   const m = new Map<string, string>();
   return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
 };
+const sending = (tree: VNode): number => findAll(tree, (v) => v.attrs?.["aria-label"] === "Sending").length;
 const count = (all: string, words: string): number => all.split(words).length - 1;
 
 test("while the server has not answered it shows as Sending, and after a reload it goes out again with the same key", async () => {
@@ -30,7 +31,7 @@ test("while the server has not answered it shows as Sending, and after a reload 
   void first.room.act("send");
   await settle();
   assert.equal(count(textOf(first.room.tree()), "Call them on Monday"), 1);
-  assert.match(textOf(first.room.tree()), /Sending\u2026/);
+  assert.equal(sending(first.room.tree()), 1);
 
   // the page is loaded again: what was on its way is gone, what was written down is not
   const kept = disk();
@@ -49,7 +50,7 @@ test("while the server has not answered it shows as Sending, and after a reload 
   assert.equal(keys.length, 2);
   assert.equal(keys[1], keys[0]);
   assert.equal(count(textOf(again.room.tree()), "Call them on Monday"), 1);
-  assert.doesNotMatch(textOf(again.room.tree()), /Sending\u2026/);
+  assert.equal(sending(again.room.tree()), 0);
 });
 
 test("a browser that cannot keep it leaves the words in the box until the server has them, and a second press sends nothing twice", async () => {

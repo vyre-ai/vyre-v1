@@ -30,8 +30,8 @@ export const hostSeams = {
   setPublicBase,
 };
 export { accessDiff, askChecks, canView, structuralIssues, validateDefinition, webhookSecretMatches } from "./handlers/defs.ts";
-import { acceptHook, adoptRun, consumeEvent, loadRunPlan, setOffBy, startRun } from "./handlers/triggers.ts";
-import { causedBy } from "../../lib/run-origin.ts";
+import { acceptHook, adoptRun, atWork, consumeEvent, loadRunPlan, setOffBy, startRun } from "./handlers/triggers.ts";
+import { causedBy, SERVER_ORIGIN } from "../../lib/run-origin.ts";
 export {
   consumeEvent,
   dropReason,
@@ -60,6 +60,7 @@ import {
   syncPolicy,
 } from "./projections.ts";
 import { agentChoices } from "./authors.ts";
+import { savedWords, messageStepWords } from "./step-word.ts";
 import { typedBy } from "./typed-by.ts";
 import type { AutoCtx, ChosenBy, RunScope } from "./projections.ts";
 import { noteWork } from "./repeats.ts";
@@ -85,6 +86,9 @@ const TRIGGER_EVENTS: readonly string[] = [
     }),
   ),
 ];
+
+/** What always comes in by the server: a mail, a text, a form, a check, a meeting's words. Anything else the server made in answer to something can have an agent behind it, so the Run it starts says so. */
+const COMES_IN = /^(mail|sms|form|github|meeting)\./;
 
 export const consumers = {
   /** A person's time zone became known: what of theirs still runs on UTC is asked about. */
@@ -122,7 +126,20 @@ export const consumers = {
     on: TRIGGER_EVENTS,
     async run(
       ctx: Ctx,
-      event: { id: string; name: string; payload: Record<string, unknown>; runId?: string; outsider?: boolean; byAgent?: ChosenBy },
+      event: {
+        id: string;
+        name: string;
+        payload: Record<string, unknown>;
+        subject?: string;
+        actor?: string;
+        traceId?: string;
+        runId?: string;
+        outsider?: boolean;
+        byServer?: true;
+        byAgent?: ChosenBy;
+        agentFor?: string;
+        workOf?: string[];
+      },
     ): Promise<void> {
       const parent = event.runId ? loadRunPlan(ctx as unknown as AutoCtx, event.runId) : undefined;
       // an agent made the change, or a step of a Run an agent filled in or wrote did
@@ -133,7 +150,15 @@ export const consumers = {
         payload: event.payload,
         ...(event.outsider === true ? { outsider: true } : {}),
         ...(chosenBy ? { chosenBy } : {}),
-        ...(parent ? { origin: causedBy(parent.link.automationId, parent.byPerson), depth: (parent.link.depth ?? 0) + 1 } : {}),
+        ...(event.subject ? { subject: event.subject } : {}),
+        ...(event.traceId ? { traceId: event.traceId } : {}),
+        ...(event.agentFor ? { agentFor: event.agentFor } : {}),
+        ...(event.workOf ? { workOf: event.workOf } : {}),
+        ...(!event.runId && !event.byAgent && !event.byServer && event.actor?.startsWith("usr_") ? { byHand: true } : {}),
+        ...(parent ? { ranBy: parent.link.automationId } : {}),
+        ...(event.byServer && !parent && !COMES_IN.test(event.name) ? { origin: SERVER_ORIGIN } : {}),
+        // A Journey starts its routines at 0, whoever started the Journey, so it counts as one step itself. Without it a routine came back to itself through a Journey, 36 times in 6 seconds
+        ...(parent ? { origin: causedBy(parent.link.automationId, parent.byPerson, atWork(parent.link)), depth: (parent.link.depth ?? 0) + (parent.link.origin?.startsWith("journey:") ? 2 : 1) } : {}),
       });
     },
   },
@@ -255,11 +280,15 @@ export const hostCalls = {
           ...(p.unkept ? { unkept: true } : {}),
           wrote: agentChoices(ctx.db, p.link, p.definition).steps,
           typedBy: typedBy(ctx.db, p.link, p.definition),
+          words: messageStepWords(ctx.db, p.link, p.definition),
           ...(p.reads ? { reads: p.reads } : {}),
           checked: isChecked(ctx.db, p.link.automationId, p.link.version),
         }
       : null;
   },
+  /** The saved words of a message step a person's work goes back to, for the check before a serious step (step-word.ts). */
+  "automations.step_words": (ctx: Ctx, i: { root: string }) =>
+    savedWords(i.root, ctx.principal.kind === "person" ? ctx.principal.id : undefined, (runId) => loadRunPlan(ctx, runId)),
   /** One lane or one loop iteration. Pins the parent's definition version. The same key returns the same Run. */
   "automations.spawn_child": async (
     ctx: Ctx,

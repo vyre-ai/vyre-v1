@@ -1,8 +1,8 @@
 {
-  "version": "2.0.1-beta.33",
+  "version": "2.0.1-beta.34",
   "lines": [
     "This is a beta: an early version, with changes that are still being tested.",
-    "Repairs in Automations, chats, tasks and Settings.",
-    "85 changes since the beta before this one."
+    "Repairs in chats, Automations, Settings and Files.",
+    "367 changes since the beta before this one."
   ]
 }

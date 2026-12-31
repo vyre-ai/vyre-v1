@@ -23,6 +23,7 @@ export const handlers: Handlers<HandlerCtx> = {
   "notifications.mute.list": async (ctx) => { throw new VyreErr(notImplemented("notifications.mute.list", ctx.trace)); },
   "notifications.mute.set": async (ctx) => { throw new VyreErr(notImplemented("notifications.mute.set", ctx.trace)); },
   "notifications.push.register": async (ctx) => { throw new VyreErr(notImplemented("notifications.push.register", ctx.trace)); },
+  "notifications.push.server": async (ctx) => { throw new VyreErr(notImplemented("notifications.push.server", ctx.trace)); },
   "notifications.push.unregister": async (ctx) => { throw new VyreErr(notImplemented("notifications.push.unregister", ctx.trace)); },
   "notifications.rules.get": async (ctx) => { throw new VyreErr(notImplemented("notifications.rules.get", ctx.trace)); },
   "notifications.rules.set": async (ctx) => { throw new VyreErr(notImplemented("notifications.rules.set", ctx.trace)); },

@@ -415,7 +415,7 @@ test("clearing a paste, and unmounting, tell the Vault to drop anything it holds
   assert.ok(r.acts.length > n);
 });
 
-test("a failed add still forgets the paste", async () => {
+test("a failed add keeps the paste until it is cleared", async () => {
   const base = createSampleData();
   const data: SurfaceCtx["data"] = {
     ...base,
@@ -431,7 +431,10 @@ test("a failed add still forgets the paste", async () => {
   await pressD(r, { a: "addkey", w: "Anthropic" });
   const vals = r.acts.filter((x) => x.a === "vault.add.ai").map((x) => (x.input as { value?: string }).value);
   assert.equal(vals[0], KEY);
-  assert.equal(vals[1], "");
+  assert.equal(vals[1], KEY);
+  await press(r, "clear");
+  await pressD(r, { a: "addkey", w: "Anthropic" });
+  assert.equal((r.acts.filter((x) => x.a === "vault.add.ai").at(-1)!.input as { value?: string }).value, "");
 });
 
 test("a URL in a paste suggests only its host; it is stored only after one press, never the user name", async () => {
@@ -518,4 +521,16 @@ test("in a company a key is not added until the person says who it is for, and g
     );
     assert.ok(!r.el.innerHTML.includes("ZZZZ"));
   }
+});
+
+test("a first read that fails offers Try again, and pressing it reads the page", async () => {
+  const data = createSampleData();
+  const real = data.get;
+  let down = true; // the page holds its own copy of get, so the outage is a switch rather than a swap
+  data.get = (async (q: string, i?: unknown) => { if (down) throw new Error("boom"); return real(q, i); }) as typeof data.get;
+  const r = await rig([], data);
+  assert.match(r.el.innerHTML, /This did not load\.[^]*data-a="reload"[^>]*>Try again</);
+  down = false;
+  await press(r, "reload");
+  assert.doesNotMatch(r.el.innerHTML, /This did not load/);
 });

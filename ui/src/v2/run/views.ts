@@ -129,7 +129,7 @@ export const sentence = (S: State, t: string, key: string): string => {
       const opts = parts.slice(1);
       if (opts.length < 2) return E(cur);
       const open = !!S.menu && S.menu.k === key && S.menu.n === i;
-      return `<span class="rn-ww"><button class="rn-w" data-a="word" data-k="${E(key)}" data-n="${i}" aria-expanded="${open}">${E(cur)}</button>${open ? `<span class="rn-menu" role="menu">${opts.map((o) => `<button class="${o === cur ? 'cur' : ''}" role="menuitem" data-a="pick" data-k="${E(key)}" data-n="${i}" data-v="${E(o)}">${E(o)}</button>`).join('')}</span>` : ''}</span>`;
+      return `<span class="rn-ww"><button class="rn-w" data-a="word" data-k="${E(key)}" data-n="${i}" aria-expanded="${open}">${E(cur)}</button>${open ? `<span data-closes='.rn-w[aria-expanded="true"]' class="rn-menu" role="menu">${opts.map((o) => `<button class="${o === cur ? 'cur' : ''}" role="menuitemradio" aria-checked="${o === cur}" data-a="pick" data-k="${E(key)}" data-n="${i}" data-v="${E(o)}">${E(o)}</button>`).join('')}</span>` : ''}</span>`;
     })
     .join('');
 };

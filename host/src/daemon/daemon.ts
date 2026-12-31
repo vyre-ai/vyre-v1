@@ -1,7 +1,9 @@
 import { forumAsk } from "./forum-ask.ts";
+import { carriedYeses } from "../gateway/carried-yes.ts";
 import { cosMorning } from "../seams/cos-morning.ts";
 import { NoHostCall } from "../../../lib/host-call.ts";
 import { lentFolder } from "../../../lib/lent-folder.ts";
+import { namedKeys } from "../../../lib/named-keys.ts";
 import type { WiderPost } from "./forum-ask.ts";
 import { peekReads, readPlace, shutTo } from "../seams/answer-reads.ts";
 import { ownChat } from "../seams/own-chat.ts";
@@ -259,7 +261,6 @@ import { factsOrAll, handedShut } from "../gateway/handed-shut.ts";
 import type { HandedFact } from "../gateway/handed-shut.ts";
 import type { TaskAlong, TaskShared } from "../gateway/task-shared.ts";
 import {
-  createGateHook,
   moduleStands,
   pinnedDeploy,
   moduleOutward,
@@ -283,6 +284,9 @@ import { homeCallAllowed, homeScopeOf } from "./home-confine.ts";
 import { createComputersHost } from "../seams/computers-host.ts";
 import { releaseImage } from "../seams/release-images.ts";
 import { createTerminalHostSeam } from "../seams/terminal-host.ts";
+import { deviceShellFor } from "./device-shell-option.ts";
+import { terminalLinks } from "./terminal-links.ts";
+import { personVaultMay } from "./vault-person-may.ts";
 import { agentPersonIn } from "../seams/agent-beside.ts";
 import { chatLabel } from "../seams/chat-label.ts";
 import { createEngineSessionHost } from "../seams/engine-session.ts";
@@ -374,7 +378,7 @@ import { sha256b64 } from "../../../kernel/src/seal/index.ts";
 import { createLocalKeyRoute } from "../routes/local-key.ts";
 import { createMcpRoute } from "../routes/mcp.ts";
 import { takeVisitor } from "../seams/visitor-proof.ts";
-import { errorLine, guardRequest, guardUpgrade, installRejectionBackstop } from "./safe-request.ts";
+import { errorLine, guardRequest, guardUpgrade, installRejectionBackstop, installCrashNote } from "./safe-request.ts";
 import type { OnError } from "./safe-request.ts";
 import type { McpRuntime } from "../routes/mcp.ts";
 import { createKeyring } from "../seams/keyring.ts";
@@ -409,6 +413,7 @@ import type { GitProxyPort } from "../seams/git-proxy.ts";
 import { createProviderProbe, createVaultService, refuseModelAddress, resolveVaultItem } from "../seams/vault.ts";
 import type { PostFetch } from "../seams/events-ports.ts";
 import { signedInDevice } from "./signed-in.ts";
+import { createPushService, pushServiceUrl } from "../seams/push-service.ts";
 import { createDocumentsHost, createPushPort, defaultFetch, wireSeams } from "../seams/index.ts";
 import { createGuestStreams, createHuddlesHost } from "../seams/huddles.ts";
 import type { HuddlesHostSeam } from "../seams/huddles.ts";
@@ -465,6 +470,8 @@ import type { LetsIn } from "./chat-door.ts";
 import { fromStored, toNew } from "./commit.ts";
 import { createOwedEvents } from "./owed-events.ts";
 import { announcementSeed, announcementSpec, replayAnnouncements } from "./record-announce.ts";
+import { createCheckedGateHook, createLooker, NOT_COMMANDS, readOutside } from "./check-hook.ts";
+import { workBehind } from "./work-behind.ts";
 import { collectHooks, createHookRunner, SYSTEM_PRINCIPAL } from "./consumers.ts";
 import { automationAnswer } from "../seams/automation-answer.ts";
 import type { AnswerDeps } from "../seams/automation-answer.ts";
@@ -476,6 +483,7 @@ import type { HookRunner, ModuleHooks } from "./consumers.ts";
 import { createSpaceStore, spaceStoreDrivers, spaceStorePath } from "./store.ts";
 import { createViewAs } from "./view-as.ts";
 import { createRecordAccess } from "./record-access.ts";
+import { HIDE_SETTING, hidingSince } from "../../../lib/hide-said.ts";
 import { createAgentGate } from "../seams/agent-read.ts";
 import { createRunReads } from "../seams/run-reads.ts";
 import { shownTo, touchedBy } from "../seams/run-looked.ts";
@@ -788,6 +796,8 @@ export interface DaemonOptions {
     fetch?: typeof fetch;
     WebSocket?: typeof WebSocket;
     homes?: import("../compute/device-link.ts").OwnHomes;
+    /** Tests: how this computer runs a command a Space sends, and whether it allows it. */
+    shell?: import("../compute/device-shell.ts").DeviceShell;
     /** how often the computer reports its load (tests); default 30 s */ reportMs?: number;
   };
   /** Where CLI engines run sandboxed (modules/engine/sandbox.ts SandboxPlan). Omitted: a CLI engine refuses to start. */
@@ -1076,6 +1086,15 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     cfg.space ??
     (hasSpace ? readLogMeta(paths.events, "space") : null);
   let db: HostDb | null = null;
+  /** The Space's internet setting (engine.egress), for what runs outside an AI tool's own wall: agent computers and their browsers. Open only when it says public or was never set; unreadable is closed. */
+  const internetOpen = (): boolean => {
+    try {
+      const row = db!.all("SELECT value FROM settings_value WHERE setting = ? AND scope = 'space'", "engine.egress")[0] as { value: string } | undefined;
+      return row === undefined || (JSON.parse(row.value) as { mode?: unknown } | null)?.mode === "public";
+    } catch {
+      return false;
+    }
+  };
   let queue: ScheduleQueue | null = null;
   let seams: WiredSeams | null = null;
   let hooks: HookRunner | null = null;
@@ -1616,6 +1635,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   closers.push(() => void terminalStream.endAll());
   // A device-role daemon (the Vyre app's, on the person's own computer) links to each Team Space its person is signed in to here, so their chats there can run on this computer (lane l-runson).
   // A daemon that hosts a Space does not: its Space is here, and its turns already run here.
+  const shellFor = deviceShellFor(o.deviceLink?.shell, paths.root);
   const linkDevice = async (l: TeamLink, signal: AbortSignal): Promise<void> => {
     const { runDeviceLink } = await import("../compute/device-link.ts");
     const { platformSocket } = await import("../compute/node.ts");
@@ -1673,6 +1693,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         name: o.deviceLink?.name ?? platform.hostname,
         engines,
         launcher,
+        ...shellFor(l),
         chrome: {
           // the Space's questions about this computer's Chrome, answered with the same port a local turn uses (the person signed in to the extension, the Space they picked, opened to agents)
           answer: async (kind, input) => {
@@ -2342,8 +2363,8 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   const mailOpen = (person: string, r: { type: string; id: string | null }): boolean =>
     !staleFor(person) &&
     mailOpenIn(db!, (p, box) => authorize(access.snap, { principal: p, action: { perm: null, level: "view" }, resource: box, now: now() }).effect === "allow", person, r);
-  let chatAlone: ((person: string, threadId: string) => boolean) | null = null;
-  const aloneIn = (person: string, threadId: string): boolean => chatAlone?.(person, threadId) === true;
+  let chatAlone: ((person: string, threadId: string, from?: string) => boolean) | null = null;
+  const aloneIn = (person: string, threadId: string, from?: string): boolean => chatAlone?.(person, threadId, from) === true;
   /** Every active person, for a check that must hold for all of them. A list that is out of date can miss somebody, so it is no answer. */
   const everyone = (): string[] => {
     if (accessStale)
@@ -3123,6 +3144,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       const hookRunner = createHookRunner({
         space,
         chatOfEvent: eventChats.of,
+        ...workBehind((sql, ...v) => db!.all(sql, ...v), (id) => threadChain(id)),
         mayOpenFile: recordFiles.mayOpen,
         now,
         db,
@@ -3971,10 +3993,21 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           });
         return r.output;
       };
+      const holdsOutside = readOutside((sql, ...a) => db!.all(sql, ...a));
+      const looker = createLooker(
+        {
+          check: async (step) => {
+            const r = await invoke("gate.check", step, { space: spaceId, principal: { kind: "person", id: step.person }, origin: "gate" });
+            return r.status === "ok" ? (r.output as { verdict: "go" | "stop" | "ask"; saidYes?: boolean }) : { verdict: "ask" };
+          },
+        },
+        threadChain,
+        readOutside((sql, ...a) => db!.all(sql, ...a), NOT_COMMANDS),
+      );
       const gate =
         loaded.serving.get("gate") === "live"
           ? withGateNesting(
-              createGateHook({
+              createCheckedGateHook({
                 shapes: registry.$defs,
                 call: async (cap, input, trace) => {
                   const r = await invoke(cap, input, {
@@ -4042,7 +4075,13 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                   threadChain,
                   opensTask,
                   (seed, id, level) => authorize(access.snap, { principal: seed.principal.id, actingFor: seed.actingFor, action: { perm: null, level }, resource: { type: "agent", id }, now: now() }).effect !== "deny",
-                  saveReach,
+                  { ...saveReach, deleted: async (type, id) => (await spaceStore.open().store.get(type, id, { include_deleted: true }))?.data ?? null },
+                  (seed, itemId) => {
+                    const { thread, actingFor } = seed;
+                    if (seed.principal.kind !== "agent" || thread === undefined || actingFor === undefined) return false;
+                    const named = keysNamedIn(thread, seed.principal.id, actingFor);
+                    return named.includes(itemId) && authorize(access.snap, { principal: seed.principal.id, actingFor, action: { perm: null, level: "use" }, resource: { type: "vault_item", id: itemId }, named, now: now() }).effect === "allow";
+                  },
                 ),
                 outward: moduleOutward(loaded.moduleExports),
                 stands: moduleStands(loaded.moduleExports, readAs, gateCall, { wordsAlong, moveLook }),
@@ -4066,15 +4105,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                 newReaders: (from, place, asker) => grouped(newReaders(saveReach, from, place, asker), asker),
                 topOf,
                 newChangers: (from, place, asker) => grouped(newChangers(saveReach, from, place, asker), asker),
-                holdsOutside: (ids) => {
-                  if (ids.length === 0) return false;
-                  try {
-                    const marks = ids.map(() => "?").join(", ");
-                    return db!.all(`SELECT 1 AS x FROM gate_taint WHERE thread_id IN (${marks}) LIMIT 1`, ...ids).length > 0;
-                  } catch {
-                    return true;
-                  }
-                },
+                holdsOutside,
                 automationMarked: async (ids) => {
                   if (ids.length === 0) return null;
                   try {
@@ -4147,7 +4178,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                       }
                     : null;
                 },
-              }),
+              }, looker),
             )
           : undefined;
 
@@ -4256,11 +4287,21 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         },
         madeIn: (id) => (db!.all("SELECT thread FROM automations_made_in WHERE automation_id = ?", id)[0] as { thread?: string } | undefined)?.thread,
       });
+      // before the engine and chat have made their tables nothing was named
+      const keysNamedIn = (threadId: string, agent: string, person: string): string[] => {
+        try {
+          return namedKeys({ all: (sql, ...args) => db!.all(sql, ...args) }, threadId, agent, person);
+        } catch {
+          return [];
+        }
+      };
       const invoke = createInvoke({
         owed,
         secrets: () => [token],
         scheduledHere: () => scheduledHere(),
         caps: indexCapabilities(caps),
+        terminalSignIn: (person, device) =>
+          (db!.all("SELECT class FROM devices_device WHERE id = ? AND person = ?", device, person)[0] as { class?: string } | undefined)?.class === "daemon",
         validateInput: (cap, v, input) => (extraCaps.has(cap) ? [] : validateInput(cap, v, input)),
         declared: (c, input, own) => {
           const kept = c.input ? withoutUndeclared(input, c.input, registry.$defs, (fields) => undeclared(c.name, fields)) : input;
@@ -4274,6 +4315,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             });
           return authorize(access.snap, r);
         },
+        namedKeys: keysNamedIn,
         // before the chat module has made its tables there is no lent folder, and a read that fails lends nothing
         lentFolder: (threadId) => {
           try {
@@ -4362,6 +4404,13 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         runShown: async (runId, cap, about, answer) => void (await hookRunner.call("runs.note_looked", { runId, things: shownTo(cap, about, answer, (id) => access.snap.resource(id)?.type) })),
         agentGate: createAgentGate({
           call: (n, i) => hookRunner.call(n, i),
+          // settings.get is a capability, not a host call; anything but a plain "off" hides
+          hiding: async () =>
+            (await hidingSince(async () => {
+              const r = await invokeRef("settings.get", { key: HIDE_SETTING }, { space: spaceId, principal: { ...SYSTEM_PRINCIPAL }, preAuth: true, origin: "hook" });
+              if (r.status !== "ok") throw new Error("settings.get did not answer");
+              return r.output;
+            })) !== null,
           filing: privateFiling(opensTask),
           warn: (msg, attrs) => sink.log({ space: spaceId, level: 40, msg, place: "agent-read", attrs }),
         }),
@@ -4398,6 +4447,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           return place === undefined ? [] : onlyOpened(place, seed.principal.id, goalId, () => openersOfGoal(goalId));
         },
         goalOpeners: openersOfGoal,
+        carriedYeses: carriedYeses(() => db!, now),
         goalAt: (goalId) => goalAt(db!, goalId),
         carriedReads: (seed) => {
           const place = readPlace(seed);
@@ -6777,21 +6827,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
               return null;
             }
           },
-          personMayUse: (personId, itemId, fields) => {
-            try {
-              return (
-                authorize(access.snap, {
-                  principal: personId,
-                  action: { perm: null, level: "use" },
-                  resource: { type: "vault_item", id: itemId },
-                  fields,
-                  now: now(),
-                }).effect === "allow"
-              );
-            } catch {
-              return false;
-            }
-          },
+          ...personVaultMay(access, () => db!, now),
           // a device is a person's own computer only when this daemon is that computer (the desktop app's daemon): its row names the person
           deviceOwner: (deviceId) => {
             if (!cfg.roles.includes("device")) return null;
@@ -6840,11 +6876,11 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       });
       // How a goal's number or a Watchdog rule is read: as a call of the person it belongs to, or of the agent that started it for them, so it is refused whatever they are refused.
       type ReadCtx = { space: string; trace: { traceId: string; spanId: string } };
-      const readAsWriter = async (ctx: ReadCtx, who: { person: string; agent?: string; inside?: string }, cap: string, input: unknown): Promise<unknown> => {
+      const readAsWriter = async (ctx: ReadCtx, who: { person: string; agent?: string; inside?: string }, cap: string, input: unknown, opts?: { madeFrom?: readonly string[] }): Promise<unknown> => {
         if (ctx.space !== spaceId) throw new Error("That belongs to another Space.");
         const principal = who.agent ? { principal: { kind: "agent" as const, id: who.agent }, actingFor: who.person } : { principal: { kind: "person" as const, id: who.person } };
         const own = who.inside === undefined ? {} : { depth: 1, callerCap: who.inside, callerModule: "goals" };
-        const r = await invoke(cap, input, { space: spaceId, ...principal, ...own, origin: "engine", trace: ctx.trace });
+        const r = await invoke(cap, input, { space: spaceId, ...principal, ...own, origin: "engine", trace: ctx.trace, madeFrom: opts?.madeFrom });
         if (r.status !== "ok") throw new Error("Reading it waits for an approval.");
         return r.output;
       };
@@ -6863,9 +6899,14 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         setSchemaVault: () => sealedVault(),
         // the notifications module's email goes out through the Space's own mail (seams/notify-mail.ts): the service mailbox with a verified domain, or nothing and a health line; a test or a
         // host that passes its own email transport keeps it
-        setPushPort: () =>
-          createPushPort({
+        setPushPort: () => {
+          // no address, no sender: a server says nothing to our push service until someone sets one
+          const url = o.seams?.push?.send ? undefined : pushServiceUrl(process.env.VYRE_PUSH_URL);
+          const service = url ? createPushService({ url, dir: paths.root }) : undefined;
+          if (service) closers.push(() => service.close());
+          return createPushPort({
             ...(o.seams?.push ?? {}),
+            ...(service ? { send: service.send, service: { url: service.url, server: service.server } } : {}),
             // a phone that was signed out or removed is told nothing more
             signedIn: async (person: string, device: string) => {
               if (!db) throw new Error("the database is not open");
@@ -6877,7 +6918,8 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                   email: (m: NoticeEmail) => notifyMailer.email(m),
                   gaveUp: (m: { to: string; kind: string }) => notifyMailer.gaveUp(m),
                 }),
-          }),
+          });
+        },
         // portal invitations and sign-in links go out through mail.send from the service mailbox (P-L8_17)
         configurePortal: (d) =>
           createPortalHost({
@@ -7657,6 +7699,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         },
         setComputerHost: () =>
           createComputersHost({
+            internetOpen,
             dataDir: paths.root,
             version: cfg.version,
             space: { id: spaceId, personal: cfg.spaceKind === "personal" },
@@ -7697,9 +7740,11 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         // terminals on this machine: the person's own computer when this daemon is it (the desktop app's daemon), and where a person's turn runs, read as that person
         setTerminalHost: (d) =>
           createTerminalHostSeam({
+            putBytes: putToSlot,
             roles: cfg.roles,
             team: cfg.spaceKind !== "personal",
             dataDir: paths.root,
+            links: terminalLinks(() => computeStream, () => db!),
             // a #Handle.field in a command is filled from the Vault: vault.use as the agent for the person (access, the label rule, the audit row), then the value, as the engine and the agent computers do
             ...(d.vault
               ? { values: teamVault(createEngineSessionHost({ invoke, vault: d.vault, space: spaceId }).source) }
@@ -7713,6 +7758,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
               return r.status === "ok" ? r.output : null;
             },
             // the Space on this computer was made here for its owner. Once it was handed to somebody else nobody can say whose computer it runs on; and a computer that only joined a Space is not the Space owner's
+            look: (step) => looker.lock(step),
             deviceOwner: () => (!cfg.roles.includes("space") || access.handedOn() ? null : access.owner()),
             computerOf: (person) =>
               (
@@ -7727,12 +7773,14 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             ...{
               workspaces: {
                 ...((workspaceRuntime() ?? {}) as object),
+                internetOpen,
                 ...(process.env["VYRE_KEY_HELPER_SOCKET"] ? { keyHelper: process.env["VYRE_KEY_HELPER_SOCKET"] } : {}),
                 nodes: {
                   ask: (nodeId: string, kind: string, input: unknown, timeoutMs?: number) =>
                     computeStream.ask(nodeId, kind, input, timeoutMs),
                   // a Vault value goes to a workspace on a server only over a private link: the same rule, and the same answer, as an agent computer's Vault channel (setComputersFill nodeSecure)
                   secure: (nodeId: string) => computeStream.secure(nodeId),
+                  joined: () => computeStream.connectedServers(),
                   place: async (agentId: string): Promise<string | null> => {
                     const owner = (
                       (await createAgentHomeCaller({ db: db!, spaceId, invoke })(agentId, "agents.get", {
@@ -8254,6 +8302,12 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             d.vault.secret(handle.startsWith("#") ? handle : `#${handle}`, d.space),
         }),
         setModelHistory: () => createModelHistory((q) => spaceLog.read(q)),
+        // one setting, read as the program: a chat tells a guest whether passwords are hidden, and a guest may not read settings
+        setSpaceHiding: () => async () => {
+          const r = await invokeRef("settings.get", { key: HIDE_SETTING }, { space: spaceId, principal: { ...SYSTEM_PRINCIPAL }, preAuth: true, origin: "hook" });
+          if (r.status !== "ok") throw new Error("settings.get did not answer");
+          return r.output;
+        },
         setEventsHost: () => {
           const h = createEventsHost({
             reader: {
@@ -10065,6 +10119,10 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       httpLog.error("process.unhandled_rejection", errorLine(error)),
     );
     server.once("close", detachBackstop);
+    server.once(
+      "close",
+      installCrashNote((error) => httpLog.error("process.crashed", errorLine(error))),
+    );
     server.on(
       "request",
       guardRequest(

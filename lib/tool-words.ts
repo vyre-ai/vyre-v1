@@ -48,7 +48,7 @@ export const KINDS: Readonly<Record<string, string>> = {
 
 /** Of the tools below: the ones only the person who asked reads about. */
 export const CLOSED: ReadonlySet<string> = new Set([
-  "vault_use", "vault_request", "vault_connect", "memory_search", "memory_propose", "memory_remember", "memory_forget", "memory_quote", "facts_as_of", "use_tool", "message_person", "Skill", "load_skill", "switch_model",
+  "terminal_file_get", "terminal_file_put", "vault_use", "vault_request", "vault_connect", "memory_search", "memory_propose", "memory_remember", "memory_forget", "memory_quote", "facts_as_of", "use_tool", "message_person", "Skill", "load_skill", "switch_model",
 ]);
 
 /** The most used tools: what the person who asked reads when it is done, and while it runs. */
@@ -79,6 +79,7 @@ export const OFTEN: Readonly<Record<string, readonly [string, string]>> = {
   automations_run: ["Ran an automation", "Running an automation"], agents_list: ["Looked at which agents there are", "Looking at which agents there are"], agents_get: ["Looked at an agent", "Looking at an agent"],
   git_status: ["Looked at code changes", "Looking at code changes"], git_diff: ["Looked at code changes", "Looking at code changes"], git_commit: ["Saved code changes", "Saving code changes"],
   terminal_open: ["Opened a terminal", "Opening a terminal"], wait_for: ["Waited for something to finish", "Waiting for something to finish"], switch_model: ["Changed to another AI model", "Changing to another AI model"],
+  terminal_file_get: ["Brought a file from your computer", "Bringing a file from your computer"], terminal_file_put: ["Put a file on your computer", "Putting a file on your computer"],
   agents_delete_for_good: ["Deleted an agent for good", "Deleting an agent for good"], chat_open_as_chat: ["Opened it as a chat", "Opening it as a chat"],
   load_skill: ["Read how to do this", "Reading how to do this"], use_tool: ["Used a tool", "Using a tool"], task_submit: ["Handed in the work", "Handing in the work"],
   // the engines' own

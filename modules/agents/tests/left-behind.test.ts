@@ -247,3 +247,11 @@ for (const [what, write] of [["it is taken off the list", /^DELETE FROM agents_l
     await t.pass();
     assert.deepEqual([t.agent(), t.state()], [{ ownerId: SAM, paused: 0 }, undefined]);
   });
+
+test("the question who takes over an agent says it repeats that agent's name, so a stranger's words in it keep their warning", async () => {
+  const w = await setup();
+  await w.leave();
+  await w.pass();
+  const { opts } = w.hn.world.calls.find((c) => c.cap === "tasks.create")!;
+  assert.deepEqual(opts, { madeFrom: [w.id] });
+});

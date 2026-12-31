@@ -10,7 +10,7 @@ export { handlers };
 import { askableAway } from "./handlers/away.ts";
 import { askableTask, countNeedsYou } from "./handlers/state.ts";
 import { resumeRunOf, settleFromSource } from "./handlers/resume.ts";
-import { findAnyTask, syncPolicy, syncTz, visibleTo } from "./projections.ts";
+import { findAnyTask, syncPolicy, syncQuiet, syncTz, visibleTo } from "./projections.ts";
 import { beat } from "./handlers/clock.ts";
 import { onAgentDeleted, onPersonLeft } from "./handlers/departures.ts";
 import { onChatGone, onGoalEnded, onParentFinished } from "./handlers/orphans.ts";
@@ -118,6 +118,12 @@ export const consumers = {
     on: ["settings.changed"],
     async run(ctx: TasksCtx, event: { payload: Record<string, unknown> }): Promise<string[]> {
       return syncPolicy(ctx.db, event.payload) || syncTz(ctx.db, event.payload) ? [String(event.payload["key"])] : [];
+    },
+  },
+  "tasks.goal_quiet": {
+    on: ["goal.status_changed"],
+    async run(ctx: TasksCtx, event: { payload: Record<string, unknown> }): Promise<string[]> {
+      return syncQuiet(ctx.db, event.payload) ? [String(event.payload["goalId"])] : [];
     },
   },
   /** Finishing a task starts what waited on it and tells a parent only what it has to hear (handlers/schedule.ts). */

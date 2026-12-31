@@ -1,6 +1,7 @@
 // "Worked 4 min" under a finished reply, which opens to its steps where it is pressed, and the dots of a reply still being written.
 import { h, type VNode } from "./vnode.ts";
 import type { Worked } from "./queries.ts";
+import { saidTimes } from "../../../../lib/tool-said.ts";
 
 /** How long, in words: "14 sec", "4 min", "1 h 12 min". */
 export function lasted(secs: number): string {
@@ -17,10 +18,27 @@ export const workedFor = (secs: number): string => (secs <= 0 ? "Worked" : "Work
 
 const failedIn = (work: Worked): number => work.steps.filter((s) => s.failed).length;
 
+/** What was done, in a few words: "read 3 files, ran 2 commands and 4 more". Empty when the steps have no words to say. */
+export function didWhat(work: Worked): string {
+  const kinds = new Map<string, number>();
+  for (const s of work.steps) {
+    if (s.from || s.failed || /^(A step|Used a tool|\d+ steps)/.test(s.title)) continue;
+    // the file's own name is in the opened list; the line says what kind of thing was done
+    const say = s.title.replace(/^(Read|Edited) [^ ]+\.\w+$/, "$1 a file");
+    kinds.set(say, (kinds.get(say) ?? 0) + (s.n ?? 1));
+  }
+  const all = [...kinds];
+  const said = all.slice(0, 2).map(([say, n]) => saidTimes(say, n));
+  const rest = all.slice(2).reduce((sum, [, n]) => sum + n, 0);
+  const words = said.map((x) => x.charAt(0).toLowerCase() + x.slice(1)).join(", ");
+  return words && rest ? `${words} and ${rest} more` : words;
+}
+
 /** The whole line: how long, and how many steps did not work when some did not. */
 export function workedLine(work: Worked): string {
   const bad = failedIn(work);
-  return workedFor(work.secs) + (bad ? `, ${bad} ${bad === 1 ? "step" : "steps"} did not work` : "");
+  const what = didWhat(work);
+  return workedFor(work.secs) + (what ? `: ${what}` : "") + (bad ? `, ${bad} ${bad === 1 ? "step" : "steps"} did not work` : "");
 }
 
 const fold = (key: string, open: boolean, cls: string, label: string): VNode =>
@@ -31,7 +49,13 @@ const isQuick = (work: Worked): boolean => work.secs < 30 && work.steps.reduce((
 
 /** The button for quick work, which sits beside the name. */
 export function workedHead(id: string, work: Worked, open: boolean): VNode | null {
-  return isQuick(work) ? fold("work:" + id, open, "workl" + (open || failedIn(work) ? "" : " quick"), workedLine(work)) : null;
+  return isQuick(work) ? fold("work:" + id, open, "workl" + (open || failedIn(work) ? "" : " quick"), workedFor(work.secs) + (failedIn(work) ? `, ${failedIn(work)} did not work` : "")) : null;
+}
+
+/** One step's words. A step that touched a thing of ours is a button that opens it; the rest are plain words and do not look pressable. */
+function stepRow(s: Worked["steps"][number], nameOf: (id: string) => string): (VNode | null)[] | VNode {
+  const words = [h("span", null, s.from ? `${nameOf(s.from)}: ${s.title}` : s.title), s.did ? h("small", null, s.did) : null];
+  return s.ref ? h("button", { cls: "step-open", act: "open-ref", data: { id: s.ref, title: s.title }, attrs: { type: "button" } }, words) : words;
 }
 
 /** What goes above the words: the line for long work, and the steps of any work once opened. */
@@ -42,7 +66,7 @@ export function workedView(id: string, work: Worked, open: boolean, nameOf: (id:
     "div",
     { cls: "work" },
     quick ? null : fold("work:" + id, open, "workl", workedLine(work)),
-    open ? h("ul", { cls: "steps" }, work.steps.map((s) => h("li", s.from ? { cls: "you" } : s.failed ? { cls: "failed" } : null, h("span", null, s.from ? `${nameOf(s.from)}: ${s.title}` : s.title), s.did ? h("small", null, s.did) : null))) : null,
+    open ? h("ul", { cls: "steps" }, work.steps.map((s) => h("li", s.from ? { cls: "you" } : s.failed ? { cls: "failed" } : null, stepRow(s, nameOf)))) : null,
   );
 }
 

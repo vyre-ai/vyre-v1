@@ -4,7 +4,7 @@ Lane L2. Kind module. Version 0.1.0.
 
 Requires: chat, engine, mcp, memory, notes, runs, terminal.
 
-## Capabilities (132)
+## Capabilities (133)
 
 - [agents.assistant_of](../capabilities/agents.assistant_of.md): A person's own Assistant, for the server's modules that work for them; only the server and the person themself are answered
 - [agents.builtin_skill.get](../capabilities/agents.builtin_skill.get.md): Read one built-in skill by name, the full SKILL.md: Working in Vyre, the focus skill of a place (focus-records, focus-files, focus-automations, focus-vault, focus-inbox, focus-apps, focus-console), agent-loops, agent-computer
@@ -17,6 +17,7 @@ Requires: chat, engine, mcp, memory, notes, runs, terminal.
 - [agents.delete_for_good](../capabilities/agents.delete_for_good.md): Delete an agent in Trash for good: its memory, its one-to-one chats, its computer, its folder, its access and what it ran are erased; what others built that names it asks them to choose another agent. Not an Assistant
 - [agents.delete_preview](../capabilities/agents.delete_preview.md): What deleting this agent for good would remove, with real counts, and what made by others names it and needs someone
 - [agents.draft](../capabilities/agents.draft.md): Draft a role, team and first duties for a new agent from one sentence, and name close ones. Makes nothing
+- [agents.draft_from_chat](../capabilities/agents.draft_from_chat.md): Write down what a new agent would take over from one of your chats, with no keys in it. Makes nothing; only a person asks
 - [agents.erased](../capabilities/agents.erased.md): The agents deleted for good, by the name they had, for the places that still show what they said (a chat or channel shows the name with a quiet deleted mark). Never a person's Assistant
 - [agents.exists](../capabilities/agents.exists.md): Whether an id is an agent the whole company holds, yes or no, for a screen that may see none of them
 - [agents.fresh_start.move_files](../capabilities/agents.fresh_start.move_files.md): Bring every file people kept in an agent's folder to one folder per person, before the agents go. The same people can open them afterwards. Only the owner may do it; pressing again finishes a move that stopped

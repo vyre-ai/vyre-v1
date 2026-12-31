@@ -7,9 +7,10 @@ import { rejectAllOf, recover } from "./handlers/hold.ts";
 import { sweep } from "./handlers/approve.ts";
 import { dropPlaceholderHolds } from "./handlers/placeholders.ts";
 import { dropHoldOfTask, expireStaleHolds } from "./handlers/stale.ts";
-import { restartClocksOfTask } from "./handlers/away.ts";
+import { restartClocksOfTask, tellSetAside } from "./handlers/away.ts";
 import { GOAL_EVENTS, dropGoalStarts } from "./handlers/goal-changed.ts";
 import { cardFor } from "./handlers/card-for.ts";
+import { STOPPED_MS, tellStopped } from "./handlers/check.ts";
 import { dropLeftOf, dropOldLeft } from "./handlers/left.ts";
 import { syncPolicy } from "./projections.ts";
 import type { GateCtx } from "./projections.ts";
@@ -27,6 +28,7 @@ export const periodic = {
     immediate: true,
     run: async (ctx: GateCtx) => {
       dropOldLeft(ctx.db, ctx.now());
+      ctx.db.run("DELETE FROM gate_stopped WHERE at <= ?", ctx.now() - STOPPED_MS);
       await expireStaleHolds(ctx);
     },
   },
@@ -41,6 +43,13 @@ export const periodic = {
 
 /** Async consumers by name: the events each one reads and what it does with one. */
 export const consumers = {
+  /** What the silent check stopped in a turn is said when the turn ends, so the line is the last thing in the chat and a yes can only be about it. */
+  "gate.stopped_line": {
+    on: ["turn.completed", "turn.failed", "turn.cancelled"],
+    async run(ctx: GateCtx, event: { payload: { threadId?: unknown } }): Promise<number> {
+      return typeof event.payload.threadId === "string" ? tellStopped(ctx, event.payload.threadId) : 0;
+    },
+  },
   /** The Space's gate.* settings, copied here from settings.changed: a module reads only its own tables. */
   "gate.settings_sync": {
     on: ["settings.changed"],
@@ -75,7 +84,9 @@ export const consumers = {
   /** A put-away card was brought back (until is null): its held call gets its full time again. */
   "gate.put_back": {
     on: ["task.snoozed"],
-    async run(ctx: GateCtx, event: { payload: { taskId: string; until?: number | null } }): Promise<string[]> {
+    async run(ctx: GateCtx, event: { payload: { taskId: string; until?: number | null; aside?: boolean } }): Promise<string[]> {
+      // set aside: whoever asked is told so by the engine, which knows nothing of cards
+      if (event.payload.aside === true) return tellSetAside(ctx, event.payload.taskId);
       return event.payload.until === null ? restartClocksOfTask(ctx, event.payload.taskId) : [];
     },
   },
@@ -93,6 +104,7 @@ export const consumers = {
     on: ["member.removed"],
     async run(ctx: GateCtx, event: { payload: { personId: string; reason?: string } }): Promise<string[]> {
       dropLeftOf(ctx.db, event.payload.personId);
+      ctx.db.run("DELETE FROM gate_stopped WHERE person = ?", event.payload.personId);
       return rejectAllOf(ctx, event.payload.personId, event.payload.reason ?? "The person who asked was removed.");
     },
   },
@@ -110,5 +122,6 @@ export const hostCalls = {
     ["gate_grants", "subject_id"],
     ["gate_holds", "principal_id"],
     ["gate_left", "agent_id"],
+    ["gate_stopped", "agent_id"],
   ]),
 };

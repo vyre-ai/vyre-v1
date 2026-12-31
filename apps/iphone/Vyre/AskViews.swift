@@ -15,7 +15,7 @@ struct AskSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 Text(asker).font(.subheadline).foregroundStyle(Theme.ink3)
-                Text(ask.title).font(.title2.weight(.semibold))
+                Text(ask.question).font(.title2.weight(.semibold))
                 if !card.summary.isEmpty { Text(verbatim: card.summary).foregroundStyle(Theme.ink2) }
                 ForEach(Array(card.notes.enumerated()), id: \.offset) { _, note in
                     Text(verbatim: note).font(.subheadline).foregroundStyle(Theme.ink2)
@@ -38,8 +38,8 @@ struct AskSheet: View {
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 10) {
                 HStack(spacing: 8) {
-                    Button("Don't allow") { send(false) }.buttonStyle(AskButton(go: false))
-                    if card.canAllow { Button("Allow") { send(true) }.buttonStyle(AskButton(go: true)) }
+                    Button(ask.no) { send(false) }.buttonStyle(AskButton(go: false))
+                    if card.canAllow { Button(ask.yes) { send(true) }.buttonStyle(AskButton(go: true)) }
                 }
                 .disabled(sending)
             }

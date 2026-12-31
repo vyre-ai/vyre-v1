@@ -44,6 +44,13 @@ struct Ask: Identifiable, Sendable {
         }
     }
 
+    /// The title as the question the two buttons answer. Lists and the answered line keep the stored words.
+    var question: String { AskWords.question(title) }
+    /// Only a title the server wrote may name the yes: an agent's own words never label a button.
+    private var verb: String? { fromServer ? AskWords.verb(title) : nil }
+    var yes: String { verb ?? "Allow" }
+    var no: String { verb == nil ? "Don't allow" : "Don't" }
+
     var isPlan: Bool { blocks.first?["type"].text == "plan" }
 
     struct Fact: Sendable {
@@ -129,7 +136,7 @@ struct Ask: Identifiable, Sendable {
 
     func card(name: (String) -> String?) -> Card {
         let data = blocks.first?["data"] ?? .null
-        // The server's note holds two things: what the call points at (`about`, plain facts that can be shown) and warnings. A warning, or a later time, leaves only Deny.
+        // The server's note holds two things: what the call points at (`about`, plain facts that can be shown) and warnings. A warning, or a later time, leaves only the no.
         let about = data["about"].list.map(\.text)
         let warned = !data["noteBase"].text.isEmpty || data["note"].text != about.joined(separator: "\n")
         let held = warned || !data["later"].keys.isEmpty

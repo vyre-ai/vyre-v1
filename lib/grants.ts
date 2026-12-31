@@ -17,6 +17,11 @@ export const OUTWARD_ACTS: ReadonlySet<string> = new Set([
 const FREE_AFTER_OUTSIDE: ReadonlySet<string> = new Set(["approve", "delete", "deploy", "agent_erase"]);
 export const heldAfterOutside = (act: string): boolean => !FREE_AFTER_OUTSIDE.has(act);
 
+/** The calls that carry a command for the terminal or an engine's own command line. */
+export const COMMAND_CAPS: ReadonlySet<string> = new Set(["terminal.run", "terminal.job.start", "terminal.command.allow"]);
+/** Approved like a local change, yet a command reaches anything and a new agent carries what it was told: a kept rule covers neither after outside words. */
+export const ASKS_AFTER_OUTSIDE: ReadonlySet<string> = new Set([...COMMAND_CAPS, "runs.node.save_as_agent"]);
+
 /** The target of a row that covers whatever its step reaches: a person wrote that step, so what it computes is theirs. Also the row of a step that has no target to name. */
 export const ANY_TARGET = "*";
 

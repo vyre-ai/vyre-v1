@@ -126,9 +126,9 @@ export function createSitesRunner(o: RunnerOptions): {
   }
 
   /** A workspace's network is named for its agent: vyre-wsnet- and the first 16 hex of the agent id's sha-256 (modules/terminal/workspace.ts workspaceNetworkName). */
-  // a workspace is made on the shared workspaces' network, or (as before 12 Nov) on its own
+  // a workspace is made on the shared workspaces' network, or (as before 12 Nov) on its own, or on none at all (the Space limits the internet)
   const wsNetOk = (agent: string, net: string): boolean =>
-    net === WS_SHARED_NET || (WS_NET.test(net) && net === `vyre-wsnet-${sha256Hex(agent).slice(0, 16)}`);
+    net === "none" || net === WS_SHARED_NET || (WS_NET.test(net) && net === `vyre-wsnet-${sha256Hex(agent).slice(0, 16)}`);
 
   async function labelsOf(id: string): Promise<Record<string, string> | null> {
     const r = await docker("GET", `/containers/${encodeURIComponent(id)}/json`, null, {}, null);

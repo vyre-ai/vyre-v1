@@ -58,6 +58,8 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "vault.items.match": Handler<"vault.items.match", X>;
   "vault.key_expiry.sweep": Handler<"vault.key_expiry.sweep", X>;
   "vault.key_used": Handler<"vault.key_used", X>;
+  "vault.leftover_keys.list": Handler<"vault.leftover_keys.list", X>;
+  "vault.leftover_keys.wipe": Handler<"vault.leftover_keys.wipe", X>;
   "vault.login.check": Handler<"vault.login.check", X>;
   "vault.policy.get": Handler<"vault.policy.get", X>;
   "vault.policy.set": Handler<"vault.policy.set", X>;

@@ -4,7 +4,7 @@ Lane L2. Kind module. Version 0.1.0.
 
 Requires: nothing.
 
-## Capabilities (34)
+## Capabilities (37)
 
 - [terminal.ask_signin](../capabilities/terminal.ask_signin.md): Ask the person to finish a login in your terminal (gh auth login, a vendor CLI): one sign-in card in the chat; people who may take over see Open terminal and Done, others see who you wait for; your turn waits for Done
 - [terminal.attach](../capabilities/terminal.attach.md): Attach to a session as a live stream; the same session an agent used, so Open terminal shows its commands
@@ -12,6 +12,9 @@ Requires: nothing.
 - [terminal.close](../capabilities/terminal.close.md): Close a session and kill its tmux session
 - [terminal.command.allow](../capabilities/terminal.command.allow.md): Let an agent's own command line run one command that asks first (terminal.command.check asks this itself): a person says yes, then the agent runs the same command again
 - [terminal.command.check](../capabilities/terminal.command.check.md): May this command of an agent's own command line run now: by the same list, rules and yes as terminal.run (the engine asks before each command; an agent never calls it)
+- [terminal.file.allow](../capabilities/terminal.file.allow.md): Let one file be moved that an ask-first terminal rule covers (terminal.file.get and terminal.file.put ask this themselves): a person says yes, then run the same move again
+- [terminal.file.get](../capabilities/terminal.file.get.md): Bring a file from the person's computer into Files, only if they asked
+- [terminal.file.put](../capabilities/terminal.file.put.md): Put a Vyre file on the person's computer as a new file (never over one), only if they asked
 - [terminal.get](../capabilities/terminal.get.md): Read one terminal session: host, state, working folder, last exit code
 - [terminal.give_back](../capabilities/terminal.give_back.md): Hand the keyboard of a terminal back to the agent
 - [terminal.health](../capabilities/terminal.health.md): Health of tmux and the session relay on the host

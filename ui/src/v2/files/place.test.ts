@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createLiveProvider } from "../provider/live.ts";
 import { maps } from "./live.ts";
-import { loadFind, loadFront, loadInside } from "./place.ts";
+import { addPage, loadFind, loadFront, loadInside, readAgain } from "./place.ts";
 import { noneChanged } from "./view.ts";
 
 type Answers = Record<string, (input: Record<string, unknown>) => unknown>;
@@ -142,4 +142,22 @@ test("\"Nothing has changed yet\" is not said when what changed could not be rea
   const broken = await loadFront(data({ "files.list": (i) => (i["changed"] ? fail() : BASE["files.list"]!(i)) }));
   assert.equal(noneChanged(broken.missing), "");
   assert.match(noneChanged((await loadFront(data({}))).missing), /Nothing has changed yet/);
+});
+
+/** A Company whose shared knowledge comes in two pages. */
+const paged = () => data({ "files.list": (i) => (i["cursor"] ? { files: [{ fileId: "fil_second", name: "Second.pdf", updatedAt: 1 }], total: 2 } : { files: [{ fileId: "fil_first", name: "First.pdf", updatedAt: 2 }], total: 2, next: "2" }) });
+
+test("more of a folder keeps what the folder said of itself, so a file can still be added in Company", async () => {
+  const d = paged();
+  const first = await loadInside(d, "company");
+  const both = addPage(first, await loadInside(d, "company", first.next));
+  assert.deepEqual([both.into, both.total, both.next], ["fld_know", first.total, undefined]);
+  assert.deepEqual(both.nodes.slice(-2).map((n) => n.name), ["First.pdf", "Second.pdf"]);
+});
+
+test("a folder read again is read as far as it had been, so what More brought stays", async () => {
+  const d = paged();
+  const shown = (await loadInside(d, "fld_x")).nodes.length;
+  assert.deepEqual((await readAgain(d, "fld_x", shown)).nodes.map((n) => n.name), ["First.pdf"]);
+  assert.deepEqual((await readAgain(d, "fld_x", shown + 1)).nodes.map((n) => n.name), ["First.pdf", "Second.pdf"]);
 });

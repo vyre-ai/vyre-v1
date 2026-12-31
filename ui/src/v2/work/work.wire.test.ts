@@ -39,6 +39,16 @@ const termOf = (input: unknown): NonNullable<typeof term> => (other && (input as
 /** How long the Space takes to answer a take-over, and whether it refuses it. */
 let takeAfter = 0;
 let refuseTake = false;
+/** A take-over of the first terminal waits for the test to say when, so no clock decides which press comes first. */
+let takeHeld: Promise<void> | undefined;
+function holdTake(): () => void {
+  let answer = (): void => {};
+  takeHeld = new Promise<void>((r) => (answer = r));
+  return () => {
+    takeHeld = undefined;
+    answer();
+  };
+}
 /** How long after the news of a take-over in the browser its answer comes, and whether that answer is lost. */
 let answerAfter = 0;
 let answerLost = false;
@@ -93,7 +103,7 @@ test.before(async () => {
           fire();
           return { terminal: other };
         }
-        await ms(takeAfter);
+        await (takeHeld ?? ms(takeAfter));
         if (refuseTake) throw new Error("held by someone else");
         term!.heldBy = "usr_me";
         if (!deaf) fire(hearAfter);
@@ -135,6 +145,7 @@ test.before(async () => {
 test.beforeEach(() => {
   deaf = refuseTake = false;
   hearAfter = takeAfter = 0;
+  takeHeld = undefined;
   slow.clear();
   lost.clear();
   term = other = undefined;
@@ -745,25 +756,26 @@ test("what is typed for one terminal stays with it, and so does a command that w
 });
 
 test("while one terminal waits for control, the hand on another one works; what is half typed stays with its own terminal", async () => {
-  takeAfter = 800;
+  const answer = holdTake();
   other = { terminalId: "trm_2", name: "second", host: "agent_computer", agentId: "agt_sage", state: "running", exitCode: null };
   await terminalInFront();
   await page.click("[data-a=whand]");
   await page.keyboard.type("rm");
   await page.locator(".w-tab").nth(2).click();
   await page.click("[data-a=whand]");
-  await page.waitForSelector("[data-a=whand].on", { timeout: 500 });
+  await page.waitForSelector("[data-a=whand].on");
   assert.equal(term!.heldBy, undefined, "the first one still waits");
   assert.equal(await page.inputValue("[data-in=term]"), "", "the other terminal does not get its letters");
   await page.locator(".w-tab").nth(1).click();
   assert.equal(await page.inputValue("[data-in=term]"), "rm", "the first still has its line, and what was typed on it");
+  answer();
   await page.waitForSelector("[data-a=whand].on");
   term = undefined;
 });
 
 /** The first terminal waits for control with a command and half of the next; then the second one is taken and given back. */
-async function givenBackWhileWaiting(): Promise<void> {
-  takeAfter = 800;
+async function givenBackWhileWaiting(): Promise<() => void> {
+  const answer = holdTake();
   other = { terminalId: "trm_2", name: "second", host: "agent_computer", agentId: "agt_sage", state: "running", exitCode: null };
   await terminalInFront();
   await page.click("[data-a=whand]");
@@ -775,16 +787,16 @@ async function givenBackWhileWaiting(): Promise<void> {
   await page.click("[data-a=whand]");
   await page.waitForSelector("[data-a=whand]:not(.on)");
   assert.equal(term!.heldBy, undefined, "the first one still waits");
+  return answer;
 }
 const backs = (from: number): unknown[] => calls.slice(from).filter((c) => c.cap === "terminal.give_back").map((c) => (c.input as { terminalId: string }).terminalId);
 
 test("giving back also ends the wait for another terminal: a late yes is handed back, nothing is sent, and the half line stays", async () => {
   const from = calls.length;
-  await givenBackWhileWaiting();
+  (await givenBackWhileWaiting())();
   await until(() => backs(from).includes("trm_1"), "the late yes is handed back");
   await until(() => term!.heldBy === undefined, "nobody holds it");
   assert.deepEqual(sent, []);
-  takeAfter = 0;
   await page.locator(".w-tab").nth(1).click();
   await page.waitForSelector("[data-a=whand]:not(.on)");
   await page.click("[data-a=whand]");
@@ -795,9 +807,10 @@ test("giving back also ends the wait for another terminal: a late yes is handed 
 
 test("a late yes hands back only its own terminal, not one taken again meanwhile", async () => {
   const from = calls.length;
-  await givenBackWhileWaiting();
+  const answer = await givenBackWhileWaiting();
   await page.click("[data-a=whand]");
   await page.waitForSelector("[data-a=whand].on");
+  answer();
   await until(() => backs(from).includes("trm_1"), "the late yes is handed back");
   await until(() => term!.heldBy === undefined, "nobody holds the first");
   await ms(100);
@@ -807,9 +820,12 @@ test("a late yes hands back only its own terminal, not one taken again meanwhile
 
 test("a terminal asked for again after giving back is kept when the first yes comes late, and what is typed then is sent once", async () => {
   const from = calls.length;
-  await givenBackWhileWaiting();
+  const answer = await givenBackWhileWaiting();
   await page.locator(".w-tab").nth(1).click();
   await page.click("[data-a=whand]");
+  const asked = (): number => calls.slice(from).filter((c) => c.cap === "terminal.take_over" && (c.input as { terminalId: string }).terminalId === "trm_1").length;
+  await until(() => asked() === 2, "asked for a second time while the first yes is still out");
+  answer();
   await page.waitForSelector("[data-in=term]");
   await page.fill("[data-in=term]", "ls");
   await page.press("[data-in=term]", "Enter");

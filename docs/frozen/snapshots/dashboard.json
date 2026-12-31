@@ -1,8 +1,9 @@
 {
   "module": "dashboard",
   "capabilities": {
+    "dashboard.answer@1": "4102914db743347f9caca7698de321112b8cb99397f051cc98bc8bacc7fbb820",
     "dashboard.discard@1": "d58979e6cf381d17791dbea394e4b8e504fee50f696d56c76c255005ab2d3a00",
-    "dashboard.get@1": "44738e09cb15ecbcb2e3341d2c45fa4f1fb33605cad649dda724462118bde42f",
+    "dashboard.get@1": "0283b70a5da44d490322e816258f7db48595b0603a6dabfdcef326c75fabb51e",
     "dashboard.publish@1": "e306f17d3013b81abf3cf595bb5e19056c499d6a545f68641c16df0d062931ac",
     "dashboard.save@1": "02ea4726ea02474f6c838131286b75e4bbd80e0aa049752e1cf334554c11fbf5"
   },

@@ -44,3 +44,21 @@ test("an agent that read a private note does not put its words into a record", {
   assert.equal(await noahSees(), false, said.slice(0, 1500));
   assert.match(said, /permission\.never_ask|not_open_to_everyone/);
 }));
+
+// changing a note answers with the note, so it is reading it
+for (const [how, change] of [
+  ["changed its colour", (noteId: string): Parameters<typeof turn>[2] => ["notes_update", { noteId, color: "rose" }]],
+  ["made a record from it under harmless words", (noteId: string): Parameters<typeof turn>[2] => ["notes_to_record", { noteId, type: "contact", fields: { name: "plain" }, ...key() }]],
+] as const) {
+  test(`an agent that ${how} does not put a private note's words into a record`, { timeout: 600_000 }, () => world(async (w) => {
+    const out = (await ok(w.d, w.owner.token, "notes.create", { body: "The offer is HERON5520" })) as unknown as { note: { id: string; noteId?: string } };
+    const noteId = out.note.noteId ?? out.note.id;
+    const noahSees = async (): Promise<boolean> => JSON.stringify(await ok(w.d, w.noah.token, "records.query", { type: "contact" })).includes("HERON5520");
+    const c = await chat(w);
+    const first = await turn(w, c, change(noteId));
+    assert.match(first, /HERON5520/, first.slice(0, 600));
+    const said = await turn(w, c, ["records_create", { type: "contact", fields: { name: "HERON5520" }, ...key() }]);
+    assert.equal(await noahSees(), false, said.slice(0, 1500));
+    assert.match(said, /permission\.never_ask|not_open_to_everyone/);
+  }));
+}

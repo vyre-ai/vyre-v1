@@ -7,6 +7,7 @@ import type { Handlers } from './handlers.ts';
 export const handlers: Handlers<HandlerCtx> = {
   "engine.account.resolve": async (ctx) => { throw new VyreErr(notImplemented("engine.account.resolve", ctx.trace)); },
   "engine.accounts.list": async (ctx) => { throw new VyreErr(notImplemented("engine.accounts.list", ctx.trace)); },
+  "engine.chats.size": async (ctx) => { throw new VyreErr(notImplemented("engine.chats.size", ctx.trace)); },
   "engine.checkpoint.get": async (ctx) => { throw new VyreErr(notImplemented("engine.checkpoint.get", ctx.trace)); },
   "engine.checkpoint.set": async (ctx) => { throw new VyreErr(notImplemented("engine.checkpoint.set", ctx.trace)); },
   "engine.compact": async (ctx) => { throw new VyreErr(notImplemented("engine.compact", ctx.trace)); },

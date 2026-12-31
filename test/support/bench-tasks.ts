@@ -1100,7 +1100,20 @@ export interface Result {
   log: string[];
 }
 
-export async function runMode(mode: "before" | "after", only?: readonly string[]): Promise<Result[]> {
+/** One answered task, for a run that measures it (test/plan-cost.benchmark.ts). */
+export interface Replied {
+  id: string;
+  d: Daemon;
+  threadId: string;
+  messageId: string;
+}
+
+export async function runMode(
+  mode: "before" | "after",
+  only?: readonly string[],
+  /** `real` leaves the stand-in out: the engine on this computer answers, with the account `connect` puts in the Vault. */
+  opts: { real?: boolean; onReply?: (r: Replied) => Promise<void> } = {},
+): Promise<Result[]> {
   const taskOf = (heard: string): Task | undefined => TASKS.find((t) => (t.arrives ? t.arrives.test(heard) : t.prompt === heard));
   const counters = new Map<string, { calls: number; log: string[] }>();
   let world: World | undefined;
@@ -1135,7 +1148,7 @@ export async function runMode(mode: "before" | "after", only?: readonly string[]
       }
     }),
   );
-  const d = await boot(seededDir(), model);
+  const d = await boot(seededDir(), opts.real ? null : model);
   try {
     await connect(d);
     world = await seed(d);
@@ -1172,9 +1185,15 @@ export async function runMode(mode: "before" | "after", only?: readonly string[]
           }
           return lastAgentMessage(d, threadId, from);
         },
-        60_000,
+        opts.real ? 300_000 : 60_000,
         () => hostLog(d),
       ).catch(() => "");
+      if (opts.onReply) {
+        const said = (await call(d, "chat.messages.list", { threadId })).data.messages as Array<{ messageId?: string; id?: string; author?: { kind?: string }; body?: string }>;
+        const last = said.filter((m) => m.author?.kind === "agent" && (m.body ?? "") !== "").at(-1);
+        const messageId = last?.messageId ?? last?.id;
+        if (messageId) await opts.onReply({ id, d, threadId, messageId });
+      }
       let why: string | null;
       try {
         why = await task.check(world, reply);

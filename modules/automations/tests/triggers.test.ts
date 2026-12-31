@@ -661,7 +661,7 @@ test("what an agent's Run sets off counts as started by an agent too, and still 
   };
   const other = await live(h, { name: "Other", definition: goodDefinition({ triggers: [{ key: "manual" }] }) });
   assert.deepEqual(await heard(await cause("k1", undefined, other), "evt_p"), [`automation:${other}`]);
-  assert.deepEqual(await heard(await cause("k2", "agent:agt_a", other), "evt_a"), [`agent:automation:${other}`]);
+  assert.deepEqual(await heard(await cause("k2", "agent:agt_a", other), "evt_a"), [`agent:at-work:automation:${other}`]);
   assert.deepEqual(await heard(await cause("k3", "agent:agt_a", id), "evt_self"), [], "its own Run does not start it again");
 });
 

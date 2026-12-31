@@ -427,7 +427,7 @@ export default defineManifest({
       tool: "meta",
       offline: "queue",
     }),
-    read("notifications.kinds.list", "The notification kinds with level and place, for the settings page", {
+    read("notifications.kinds.list", "Notification kinds with level and place", {
       in: {},
       out: {
         kinds: t.arr(
@@ -461,7 +461,7 @@ export default defineManifest({
       "My notification settings: working hours, email backstop, muted agents, channels and records",
       { in: {}, out: { rules }, tool: "meta" },
     ),
-    write("notifications.rules.set", "Adjust my notification settings (nothing is required)", {
+    write("notifications.rules.set", "Change my notification settings", {
       gate: { act: "authority", scope: "rules", when: "gate.by_actor(input)" },
       in: {
         workingHours: t.opt(t.nullable(hours)),
@@ -574,16 +574,17 @@ export default defineManifest({
         tool: "meta",
       },
     ),
-    read("notifications.delegate.get", "My standing approvals delegate chain (delegate, next delegate, role)", {
+    read("notifications.delegate.get", "Who approves when I cannot, and next after them", {
       in: {},
       out: { chain: t.arr(delegateTo) },
       tool: "meta",
     }),
-    write("notifications.delegate.set", "Set my standing approvals delegate chain; a delegate never gains access", {
+    write("notifications.delegate.set", "Set who approves when I cannot; a delegate never gains access", {
       in: { chain: t.arr(delegateTo, { maxItems: 5 }) },
       out: { chain: t.arr(delegateTo) },
       gate: { act: "send", when: "actor.kind != 'person'" },
       level: "use",
+      idem: "natural",
       emits: ["notification.delegate_changed"],
       tool: "meta",
     }),
@@ -600,6 +601,7 @@ export default defineManifest({
         device: id.device,
         platform: t.enm("ios", "android", "mac", "windows", "web"),
         token: t.str({ minLength: 1 }),
+        key: t.opt(t.str({ minLength: 43, maxLength: 43 })),
       },
       out: { registered: t.bool() },
       level: "use",
@@ -607,6 +609,10 @@ export default defineManifest({
       audit: "none",
       offline: "online",
       tool: "meta",
+    }),
+    read("notifications.push.server", "Where a phone gets its ticket", {
+      in: {},
+      out: { url: t.opt(t.str()), server: t.opt(t.str()) },
     }),
     write("notifications.push.unregister", "Remove this device push token", {
       in: { device: id.device },

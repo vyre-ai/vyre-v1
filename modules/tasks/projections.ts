@@ -1,6 +1,7 @@
 // Tasks projections (ARCH 4.7). The task row (tasks_core + tasks_meta), its history, the Space policy and the read queries behind
 // tasks.get, tasks.list, tasks.needs_you, tasks.count_needs_you, tasks.my_work and tasks.history.
 // Durable tables: migrations/0001_tasks_state.sql. Every statement names only tasks_* tables (ctx.db refuses anything else, ARCH B2).
+import { isSetAside } from "../../lib/set-aside.ts";
 import { startOfDay, zoneNamed } from "../../lib/clock.ts";
 import { together } from "../../lib/together.ts";
 import { isHostService, isTrustedService } from "../../lib/trust.ts";
@@ -9,6 +10,7 @@ import { fail } from "../../host/src/routes/errors.ts";
 import { makeId } from "../../packages/contracts/src/ids.ts";
 import { knowsWords, withoutWords } from "./request-words.ts";
 import { shownDigest } from "./shown.ts";
+import { anyAway, awayByPerson, awayUntil, withoutAway } from "./own-away.ts";
 
 export type TaskKind = "work" | "approve" | "review" | "answer" | "unblock" | "signature";
 export type TaskState = "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -179,7 +181,7 @@ export interface TasksCtx {
   /** Does nobody of these people open this record with a field missing that one of `askers` sees (lib/answer-closed.ts)? Absent: no record counts as whole. */
   nothingMissing?(people: readonly string[], record: { type: string; id: string | null }, askers: readonly string[]): boolean;
   /** was this chat always this person's alone, with agents (the gateway supplies it) */
-  aloneIn?(person: string, threadId: string): boolean;
+  aloneIn?(person: string, threadId: string, from?: string): boolean;
   /** every active person of the company (the host supplies it); throws while the list is being read again */
   everyone?(): readonly string[];
   /** those of them who are no guests */
@@ -650,7 +652,7 @@ export function isBlocked(t: Task, idx: OpenIndex): boolean {
 // ---- output ----
 
 export function toOut(t: Task, idx: OpenIndex): Record<string, unknown> {
-  const notes: Record<string, string> = { ...t.workingNotes };
+  const notes = withoutAway(t.workingNotes);
   delete notes[ASKED_IN]; // handed out as askThreadId, and only to someone who may open that chat
   return clean({
     digest: shownDigest(t),
@@ -686,6 +688,7 @@ export function toOut(t: Task, idx: OpenIndex): Record<string, unknown> {
     threadId: t.threadId,
     reviewLoops: t.reviewLoops,
     snoozedUntil: t.snoozedUntil,
+    setAside: isSetAside(t.snoozedUntil) || undefined,
     expiresAt: t.expiresAt,
     createdBy: t.createdBy,
     createdAt: t.createdAt,
@@ -699,11 +702,18 @@ export function toOut(t: Task, idx: OpenIndex): Record<string, unknown> {
 /** The row a caller reads: the task, and whether the next move is theirs. */
 export const out = (ctx: TasksCtx, t: Task): Record<string, unknown> => outFor(ctx, t, openIndex(ctx.db));
 export const outFor = (ctx: TasksCtx, t: Task, idx: OpenIndex): Record<string, unknown> => {
-  const o = knowsWords(ctx, t) ? toOut(t, idx) : withoutWords(toOut(t, idx));
+  const shown = knowsWords(ctx, t) ? toOut(t, idx) : withoutWords(toOut(t, idx));
+  // the reader sees their own "put away"; the Gate hears of anybody's, so a held act does not run out meanwhile
+  const until = ctx.callerModule === "gate" ? anyAway(t) : awayFor(ctx, t);
+  const by = ctx.callerModule === "notifications" ? awayByPerson(t.workingNotes) : {};
+  const o = { ...shown, ...(until === undefined ? {} : { snoozedUntil: until }), ...(Object.keys(by).length ? { awayFor: by } : {}) };
   return isMyTurn(ctx, t, idx) ? { ...o, yourTurn: true } : o;
 };
 
 // ---- participation ----
+
+/** Until when this task is put away for whoever is reading. */
+export const awayFor = (ctx: TasksCtx, t: Task): number | undefined => awayUntil(t, ctx.actingFor ?? ctx.principal.id);
 
 export interface Who {
   id: string;
@@ -930,6 +940,13 @@ export function syncTz(db: Db, p: Record<string, unknown>): boolean {
   return true;
 }
 
+export function syncQuiet(db: Db, p: Record<string, unknown>): boolean {
+  if (typeof p["goalId"] !== "string") return false;
+  if (p["quiet"] === true) db.run("INSERT OR IGNORE INTO tasks_quiet (goal_id) VALUES (?)", p["goalId"]);
+  else db.run("DELETE FROM tasks_quiet WHERE goal_id = ?", p["goalId"]);
+  return true;
+}
+
 /** An Approve or a Review that was sent back stays open for the requester's thread, and the person asked has nothing to press until it is handed in again. */
 const sentBack = (t: Task): boolean => (t.kind === "approve" || t.kind === "review") && t.state === "doing";
 
@@ -980,15 +997,17 @@ export function needsYou(ctx: TasksCtx, askedIn?: string): NeedsItem[] {
     ),
   );
   const here = askedIn === undefined ? [] : [askedIn];
+  // a paused goal's cards wait with it; its own chat (askedIn) still shows what was asked there
+  const quiet = new Set(askedIn === undefined ? (ctx.db.all("SELECT goal_id FROM tasks_quiet") as { goal_id: string }[]).map((r) => r.goal_id) : []);
   const only = here.length ? ` AND CASE WHEN json_valid(m.working_notes) THEN json_extract(m.working_notes, '$."${ASKED_IN}"') END = ?` : "";
   for (const t of allTasks(ctx.db, `c.state NOT IN ('done', 'canceled') AND ${NOT_ARCHIVED}${only}`, ...here)) {
-    if (asked.has(t.id)) continue;
+    if (asked.has(t.id) || quiet.has(String(t.workingNotes["goal.id"]))) continue;
     const mine =
       actionableByMe(ctx, t) ||
       (t.assigned.kind !== "group" && t.assigned.kind !== "role" && involved(t, whoOn(ctx, t)));
     if (!mine || !openTo(ctx, t, whoOn(ctx, t))) continue;
     if (sentBack(t) && actionableByMe(ctx, t)) continue;
-    if (t.snoozedUntil !== undefined && t.snoozedUntil > now) continue;
+    if ((awayFor(ctx, t) ?? 0) > now) continue;
     const turn = isMyTurn(ctx, t, idx);
     let reason: Reason | null = null;
     if (t.due !== undefined && t.due < sod) reason = "overdue";
@@ -1065,7 +1084,7 @@ export function listTasks(ctx: TasksCtx, f: ListFilter): Task[] {
     if (f.kinds && !f.kinds.includes(t.kind)) return false;
     if (f.assignee && !sameAssignee(t.assigned, f.assignee)) return false;
     if (f.sourceId !== undefined && t.source?.id !== f.sourceId) return false;
-    if (!f.includeSnoozed && t.snoozedUntil !== undefined && t.snoozedUntil > now) return false;
+    if (!f.includeSnoozed && (awayFor(ctx, t) ?? 0) > now) return false;
     return visibleTo(ctx, t);
   });
 }

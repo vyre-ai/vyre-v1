@@ -11,12 +11,13 @@ import { validateDefinition, webhookSecretMatches } from "./defs.ts";
 import { buttonType, noButtonLine } from "../button.ts";
 import { withoutSealed } from "../../../lib/flow-reads.ts";
 import { listsNamed } from "../reads.ts";
-import { AGENT_ORIGIN, causedBy } from "../../../lib/run-origin.ts";
+import { AGENT_ORIGIN, agentStarted, causedBy, setOffByItself } from "../../../lib/run-origin.ts";
 import { versionWritten } from "../authors.ts";
 import { ONE, nameTold } from "../name-told.ts";
 import { claimable } from "../unkept.ts";
 import { allPersons } from "../grants.ts";
 import { conditionKeys, whole } from "./whole.ts";
+import { explainNews, isNews, maySeeNews, newsNamed, newsPayload, noteTouched, ownDoing } from "./happening.ts";
 import {
   allAutomations,
   clean,
@@ -93,7 +94,7 @@ function startedAs(ctx: AutoCtx, told: string | undefined, parent: string | unde
   if (!who || (by ? who.startsWith("agt_") : ctx.principal.kind === "agent")) return `${AGENT_ORIGIN}${who || "unknown"}`;
   const inside = by ? by.runId : ctx.run;
   const plan = inside === undefined ? undefined : loadRunPlan(ctx, inside);
-  return plan && !plan.byPerson ? causedBy(plan.link.automationId, false) : told;
+  return plan && !plan.byPerson ? causedBy(plan.link.automationId, false, atWork(plan.link)) : told;
 }
 
 /** Link the Run that repeats `old`, and say it started. */
@@ -103,10 +104,14 @@ function linkAgain(ctx: AutoCtx, a: Automation, old: RunLink, runId: string, o: 
   emitAuto(ctx, "automation.run_started", a.id, clean({ runId, trigger: old.trigger, version: o.version, test: o.test, depth: old.depth, origin }));
 }
 
+/** Is an agent at work behind this Run, as against only having written a job somewhere before it? */
+export const atWork = (link: RunLink): boolean => agentStarted(link.origin) || (link.chosenBy !== undefined && !link.chosenBy.wroteOnly);
+
 /** The agent behind what a Run sets off: the one that filled in its start, else the one that wrote a step of it. */
 export const setOffBy = (db: AutoCtx["db"], run: { link: RunLink; definition: Definition }): ChosenBy | undefined => {
   const wrote = agentChoices(db, run.link, run.definition).any;
-  return run.link.chosenBy ? withReads(run.link.chosenBy, [wrote]) : wrote;
+  if (run.link.chosenBy) return withReads(run.link.chosenBy, [wrote]);
+  return wrote && !atWork(run.link) ? { ...wrote, wroteOnly: true } : wrote;
 };
 
 /** The record in what set a Run off, and the fields of it the payload carries. */
@@ -304,12 +309,13 @@ async function realPayload(
     const page = (await ctx
       .call("events.list", { subject: { type: "record", id: input.recordId }, limit: 500 })
       .catch(() => null)) as { events?: Row[] } | null;
-    const listened = new Set(def.triggers.flatMap((t) => eventNames(t.key)));
+    const listened = new Set(def.triggers.flatMap(eventsFor));
     row = (page?.events ?? []).filter((e) => listened.has(e.type)).sort((x, y) => y.at - x.at)[0];
   }
   if (row) {
     const ev: LoggedEvent = { id: row.id, type: row.type, payload: row.payload ?? {} };
-    const ref = def.triggers.find((t) => eventNames(t.key).includes(ev.type));
+    const ref = def.triggers.find((t) => eventsFor(t).includes(ev.type));
+    if (ref?.key === "happening" && !maySeeNews(ctx, me(ctx), ev.type, ev.payload)) gone();
     const trigger = ref?.key ?? key;
     return { trigger, payload: triggerPayload(trigger, ev) };
   }
@@ -335,6 +341,8 @@ async function realPayload(
     }),
   };
 }
+/** The events one trigger of a definition waits for. */
+export const eventsFor = (ref: TriggerRef): string[] => (ref.key === "happening" ? newsNamed(ref) : eventNames(ref.key));
 const eventNames = (key: string): string[] => {
   const src = TRIGGERS.get(key)?.source as { event?: string; events?: string[] } | undefined;
   return src?.events ?? (src?.event ? [src.event] : []);
@@ -619,7 +627,7 @@ export function dropReason(
   if (a.status !== "on") return "paused";
   if (!t) return "filter_error";
   const allowed = a.definition.allowSelfTrigger === true || TRIGGERS.get(t.key)?.allowSelfTrigger === true;
-  if ((f.origin === causedBy(a.id, true) || f.origin === causedBy(a.id, false)) && !allowed) return "self_trigger";
+  if (setOffByItself(f.origin, a.id) && !allowed) return "self_trigger";
   if (f.depth >= policy.maxChainDepth) return "depth_limit";
   return null;
 }
@@ -726,6 +734,17 @@ export interface LoggedEvent {
   outsider?: boolean;
   /** the agent that chose what the change holds */
   chosenBy?: ChosenBy;
+  /** `type/id` of what the event is about, and the trace it belongs to */
+  subject?: string;
+  traceId?: string;
+  /** a person did it themselves: no agent, no Run, not the server */
+  byHand?: boolean;
+  /** the Automation whose Run started it */
+  ranBy?: string;
+  /** an agent did it, in a chat that this Automation's Run began */
+  agentFor?: string;
+  /** what the agent behind it works for: its chat, the ones that work came from, and their tasks and goals, as "type/id" */
+  workOf?: string[] | undefined;
 }
 
 function recordOp(type: string): "created" | "updated" | "deleted" | undefined {
@@ -740,6 +759,7 @@ function recordOp(type: string): "created" | "updated" | "deleted" | undefined {
 
 /** The payload a trigger gives the Run ($trigger): record changes are reshaped, everything else passes through. */
 export function triggerPayload(key: string, ev: LoggedEvent): unknown {
+  if (key === "happening") return newsPayload(ev);
   if (key !== "record_change") return ev.payload;
   const p = ev.payload as {
     recordId?: string;
@@ -788,6 +808,7 @@ export function explainMatch(ref: TriggerRef, ev: LoggedEvent): MatchResult {
   const src = def.source as { event?: string; events?: string[] };
   const names = src.events ?? (src.event ? [src.event] : []);
   if (!names.includes(ev.type)) return { listens: false, ok: false, checks: [] };
+  if (ref.key === "happening") return explainNews(ref, ev);
   if (ref.filter === undefined || ref.filter === null) return { listens: true, ok: true, checks: [] };
   const checks: MatchCheck[] = [];
   const broken: MatchResult = { listens: true, ok: false, error: true, checks };
@@ -898,6 +919,8 @@ async function payloadAsSeen(ctx: AutoCtx, person: string, payload: unknown): Pr
     changed?: unknown;
     fields?: unknown;
   } | null;
+  // news: the thing it is about must still be open to this person
+  if (isNews(p)) return maySeeNews(ctx, person, p.event, p) ? payload : null;
   if (
     !ctx.recordFieldGate ||
     p === null ||
@@ -996,12 +1019,15 @@ export async function consumeEvent(
     const full = await whole(ctx, ev, conditionKeys(a.definition.triggers), read);
     filtered.set(a.id, await eventForOwner(ctx, a, full, gates));
   }
+  if (listening.some((a) => a.definition.triggers.some((t) => t.key === "happening"))) noteTouched(ctx, ev, ev.ranBy ?? ev.agentFor);
   for (const a of listening) {
     const seen = views.has(a.id) ? views.get(a.id)! : ev;
-    if (seen === null) continue;
     for (const ref of a.definition.triggers) {
+      if (seen === null && ref.key !== "happening") continue;
       const m = matches(ref, ref.key === "record_change" ? (filtered.get(a.id) ?? seen) : ev);
       if (m === false) continue;
+      // news about something its person may not open starts nothing, and nothing says that it happened
+      if (ref.key === "happening" && !maySeeNews(ctx, a.runsAs ?? a.ownerId, ev.type, ev.payload)) continue;
       if (m === "filter_error") {
         out.push({ automationId: a.id, result: dropped(ctx, a, "filter_error", ev.id) });
         continue;
@@ -1012,6 +1038,11 @@ export async function consumeEvent(
         out.push({ automationId: a.id, result: dropped(ctx, a, "outsider", ev.id) });
         continue;
       }
+      const chain = ref.key === "happening" ? ownDoing(ctx, a, ev, ev.ranBy) : (ev.depth ?? 0);
+      if (typeof chain === "string") {
+        out.push({ automationId: a.id, result: dropped(ctx, a, chain, ev.id) });
+        continue;
+      }
       if (a.status === "on" && overBurst(a.id, ctx.now())) {
         await pauseForBurst(ctx, a);
         out.push({ automationId: a.id, result: dropped(ctx, a, "paused", ev.id) });
@@ -1020,9 +1051,9 @@ export async function consumeEvent(
       const f: Firing = {
         trigger: ref.key,
         eventId: ev.id,
-        payload: triggerPayload(ref.key, ref.key === "record_change" ? seen : ev),
+        payload: triggerPayload(ref.key, ref.key === "record_change" ? seen! : ev),
         origin: ev.origin,
-        depth: ev.depth ?? 0,
+        depth: chain,
         key: `fire:${a.id}:${ev.id}:${ref.key}`,
         chosenBy: ev.chosenBy,
       };

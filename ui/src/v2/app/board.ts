@@ -151,7 +151,7 @@ export function createBoard(h: BoardHost): Board {
   const flow = (): string => {
     const c = (k: number): number => leads().filter((l) => peakOf(l) >= k).length, N = [c(0), c(1), c(2), c(3)];
     const W: [string, string][] = [["emailed", "emailed"], ["replied", "replied"], ["interested", "interested"], ["booked", "booked"]];
-    return `<div class="fl">${W.map(([k, w], i) => `<span class="fl-u"><button class="fl-n${s.focus === k ? " on" : ""}${s.focus && s.focus !== k ? " off" : ""}" data-act="focus" data-k="${k}"><b class="tn">${N[i]}</b> <span>${w}</span></button>${i < 3 ? `<span class="fl-c">${N[i] ? `<em class="tn">${rate(N[i + 1]!, N[i]!)}</em>` : ""}${I.arrow}</span>` : ""}</span>`).join("")}</div>`;
+    return `<div class="fl">${W.map(([k, w], i) => `<span class="fl-u"><button class="fl-n${s.focus === k ? " on" : ""}${s.focus && s.focus !== k ? " off" : ""}" data-act="focus" data-k="${k}" aria-pressed="${s.focus === k}"><b class="tn">${N[i]}</b> <span>${w}</span></button>${i < 3 ? `<span class="fl-c">${N[i] ? `<em class="tn">${rate(N[i + 1]!, N[i]!)}</em>` : ""}${I.arrow}</span>` : ""}</span>`).join("")}</div>`;
   };
   const board = (): string => {
     const cols = COLS.map(([id, name]) => ({ id, name, cards: colCards(id), slim: (id === "emailed" || id === "notnow") && !s.wide[id], cnt: undefined as number | undefined, note: "" }));
@@ -162,7 +162,7 @@ export function createBoard(h: BoardHost): Board {
     }
     const cur = cols.some((c) => c.id === s.stage) ? s.stage : cols[0]?.id;
     const dim = s.focus ? FOCUS[s.focus] : null;
-    const stages = `<div class="pb-st">${cols.map((c) => `<button class="${c.id === cur ? "on" : ""}" data-act="stage" data-col="${c.id}">${esc(c.name)}<i class="tn">${c.cnt ?? c.cards.length}</i></button>`).join("")}</div>`;
+    const stages = `<div class="pb-st">${cols.map((c) => `<button class="${c.id === cur ? "on" : ""}" data-act="stage" data-col="${c.id}" aria-pressed="${c.id === cur}">${esc(c.name)}<i class="tn">${c.cnt ?? c.cards.length}</i></button>`).join("")}</div>`;
     const colHTML = (c: (typeof cols)[number]): string => {
       const n = c.cnt ?? c.cards.length, on = c.id === cur ? " cur" : "", dm = dim && !dim.includes(c.id) ? " dim" : "";
       if (c.slim) return `<div class="pb-c slim${on}${dm}" data-col="${c.id}"><button class="pb-sl" data-act="widen" data-col="${c.id}"><span class="pb-h"><b>${esc(c.name)}</b>${I.chevR}</span>${sumHTML(c.id, c.cards)}<span class="pb-go">Show the list</span></button></div>`;
@@ -182,7 +182,7 @@ export function createBoard(h: BoardHost): Board {
   const leadsView = (): string => {
     const all = rows(), nf = Object.values(s.fEmail).filter(Boolean).length + Object.values(s.fStep).filter(Boolean).length;
     const cnt = (k: "email" | "step", v: string): number => leads().filter((l) => l[k] === v).length;
-    const fm = s.fmenu ? `<div class="ap-pop" style="top:38px;right:0"><div class="ap-mh">Email</div>${["Verified", "Risky"].map((v) => `<button class="ap-mi" data-act="ftog" data-g="email" data-v="${v}"><span class="tk">${s.fEmail[v] ? I.check : ""}</span><span>${v}</span><span class="ct">${cnt("email", v)}</span></button>`).join("")}<div class="ap-ms"></div><div class="ap-mh">Step</div>${STEPS.map((v) => `<button class="ap-mi" data-act="ftog" data-g="step" data-v="${v}"><span class="tk">${s.fStep[v] ? I.check : ""}</span><span>${v}</span><span class="ct">${cnt("step", v)}</span></button>`).join("")}${nf ? `<div class="ap-ms"></div><button class="ap-mi" data-act="fclear"><span class="tk"></span><span>Clear</span></button>` : ""}</div>` : "";
+    const fm = s.fmenu ? `<div data-closes='[data-act="fmenu"]' class="ap-pop" style="top:38px;right:0"><div class="ap-mh">Email</div>${["Verified", "Risky"].map((v) => `<button class="ap-mi" data-act="ftog" data-g="email" data-v="${v}"><span class="tk">${s.fEmail[v] ? I.check : ""}</span><span>${v}</span><span class="ct">${cnt("email", v)}</span></button>`).join("")}<div class="ap-ms"></div><div class="ap-mh">Step</div>${STEPS.map((v) => `<button class="ap-mi" data-act="ftog" data-g="step" data-v="${v}"><span class="tk">${s.fStep[v] ? I.check : ""}</span><span>${v}</span><span class="ct">${cnt("step", v)}</span></button>`).join("")}${nf ? `<div class="ap-ms"></div><button class="ap-mi" data-act="fclear"><span class="tk"></span><span>Clear</span></button>` : ""}</div>` : "";
     const sc = s.sort ? LCOLS.find((c) => c[0] === s.sort!.k) : undefined, sl = sc ? sc[1] : "";
     const dirw = !s.sort ? "" : s.sort.k === "touch" ? (s.sort.d > 0 ? ", newest first" : ", oldest first") : s.sort.d > 0 ? ", A to Z" : ", Z to A";
     const lab = all.length === leads().length ? (s.sort ? "Sorted by " + sl + dirw : "Not sorted") : all.length + " of " + leads().length;
@@ -239,7 +239,7 @@ export function createBoard(h: BoardHost): Board {
     const facts = ([["Stage", l.step], ["Email", l.email], ["Last touch", s.data?.partial && l.touch == null ? "" : age(l.touch)], ["Version", l.ver]] as [string, string][]).filter(([, v]) => v);
     const under = [esc(l.city), l.seats ? `${l.seats} seats` : "", l.found ? `<span class="nb">${esc(l.found)}</span>` : ""].filter(Boolean).join(" · ");
     const gl = gateLine(l);
-    return `<div class="cd-sc" data-act="cdscrim"><div class="cd" role="dialog" aria-label="${esc(l.clinic)}"><header class="cd-h"><div class="t"><h3>${esc(l.clinic)}</h3><p>${esc([l.person, l.role].filter(Boolean).join(", "))}</p><p class="b">${under}</p></div><button class="ap-ib" data-act="cdclose" aria-label="Close" title="Close">${I.x}</button></header>
+    return `<div class="cd-sc" data-act="cdscrim"><div data-closes class="cd" role="dialog" aria-modal="true" aria-label="${esc(l.clinic)}"><header class="cd-h"><div class="t"><h3>${esc(l.clinic)}</h3><p>${esc([l.person, l.role].filter(Boolean).join(", "))}</p><p class="b">${under}</p></div><button class="ap-ib" data-shut data-act="cdclose" aria-label="Close" title="Close">${I.x}</button></header>
       <div class="cd-b" data-sc="cd"><div class="cd-t">${threadBody(l)}${gl ? `<p class="cd-g">${esc(gl)}</p>` : ""}</div><aside class="cd-f">${note}<dl>${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl><div class="cd-n"><span class="k">Next step</span><p>${nextStep(l)}</p></div><button class="cd-rec" data-act="rec">Open in Files</button></aside></div></div></div>`;
   };
 
@@ -247,7 +247,7 @@ export function createBoard(h: BoardHost): Board {
   const repliesView = (): string => {
     const d = s.data!, sel = reply(s.rsel) ?? d.replies[0]; if (!sel) return '<div class="rp"></div>';
     const sl = byId(sel.id);
-    const list = d.replies.map((r) => { const ld = byId(r.id); return `<button class="rp-i${r.id === sel.id ? " on" : ""}" data-act="rsel" data-id="${esc(r.id)}"><div class="r1"><span class="nm">${esc(r.name)}</span><span class="tm tn">${age(r.t)}</span></div><div class="cl">${esc(r.clinic)}</div><div class="sn">${esc(r.s)}</div>${ld && needsYou(ld) ? '<div class="wf">Waiting for you</div>' : ""}</button>`; }).join("");
+    const list = d.replies.map((r) => { const ld = byId(r.id); return `<button class="rp-i${r.id === sel.id ? " on" : ""}" data-act="rsel" data-id="${esc(r.id)}"${r.id === sel.id ? ' aria-current="true"' : ""}><div class="r1"><span class="nm">${esc(r.name)}</span><span class="tm tn">${age(r.t)}</span></div><div class="cl">${esc(r.clinic)}</div><div class="sn">${esc(r.s)}</div>${ld && needsYou(ld) ? '<div class="wf">Waiting for you</div>' : ""}</button>`; }).join("");
     const w = waitingN();
     const thread = `<div class="rp-t" data-sc="rt"><button class="rt-back" data-act="rback">${I.back}Replies</button><div class="rt-top"><div><h3>${esc(sel.name)}</h3><p>${esc(sel.role)}, ${esc(sel.clinic)}  ·  ${esc(sel.email)}</p></div></div><div class="rt-th">${sl ? threadBody(sl) : ""}</div></div>`;
     return `<div class="rp${s.rthread ? " th" : ""}"><div class="rp-l" data-sc="rl"><div class="rp-lh"><span>${d.replies.length} replies</span><span>${w ? w + " waiting for you" : "Nothing waiting for you"}</span></div>${list}</div>${thread}</div>`;
@@ -255,7 +255,7 @@ export function createBoard(h: BoardHost): Board {
 
   /* ---- numbers ---- */
   const mkn = (c: string, k: number): string => `<span class="mk${s.mark[c] === k ? " on" : ""}" role="button" tabindex="0" data-act="mk" data-c="${c}" data-k="${k}">${k}</span>`;
-  const notes = (c: string, arr: string[]): string => `<ol class="mn">${arr.map((m, i) => `<li><button class="${s.mark[c] === i + 1 ? "on" : ""}" data-act="mk" data-c="${c}" data-k="${i + 1}"><i>${i + 1}</i><span>${esc(m)}</span></button></li>`).join("")}</ol>`;
+  const notes = (c: string, arr: string[]): string => `<ol class="mn">${arr.map((m, i) => `<li><button class="${s.mark[c] === i + 1 ? "on" : ""}" data-act="mk" data-c="${c}" data-k="${i + 1}" aria-pressed="${s.mark[c] === i + 1}"><i>${i + 1}</i><span>${esc(m)}</span></button></li>`).join("")}</ol>`;
   const numbersView = (): string => {
     const n = s.data!.numbers, mx = Math.max(48, ...n.days);
     const bars = n.days.map((v, i) => { const m = n.marks.bars.findIndex((b: Mark) => b.at === i); return `<div class="col${v === 0 ? " z" : ""}${i === n.days.length - 1 ? " td" : ""}" data-day="${i}"><div class="bar" style="height:${(v / mx) * 100}%"></div>${m >= 0 ? `<span class="mkw" style="bottom:calc(${(v / mx) * 100}% + 8px)">${mkn("bars", m + 1)}</span>` : ""}<i>${esc(n.dayN[i] ?? "")}</i></div>`; }).join("");

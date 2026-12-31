@@ -18,6 +18,8 @@ export interface TopState {
   counts: Counts;
   awayOn: string | null;
   tray: boolean;
+  /** Lines of a catch-up not yet read: with nothing waiting, they keep the panel one press away. */
+  news?: number | undefined;
   canBack: boolean;
   canFwd: boolean;
   backTip: string;
@@ -42,7 +44,9 @@ export function topHtml(t: TopState): string {
     ? tw("sg-need x7-awayw", 'data-act="away-toggle"', `Away since ${t.awayOn}`)
     : c.needs > 0
       ? tc(`sg-need am${t.tray ? " on" : ""}`, 'data-act="tray"', "inbox", c.needs, c.needs === 1 ? "1 needs you" : `${c.needs} need you`)
-      : "";
+      : t.news
+        ? tc(`sg-need${t.tray ? " on" : ""}`, 'data-act="tray"', "inbox", t.news, `${t.news} while you were away`)
+        : "";
   const msg = c.messages > 0 ? tc("x7-msgw", 'data-act="open-mail"', "envelope", c.messages, plural(c.messages, "new message", "new messages")) : "";
   const me = t.space ? `<button class="sg-me" data-act="me" aria-label="Account" title="Account" aria-haspopup="menu">${personHtml(t.space.me, 28)}</button>` : "";
   return `<button class="x7-nav x7-back${t.canBack ? "" : " off"}" data-act="back" aria-label="${esc(t.backTip)}" title="${esc(t.backTip)}"${t.canBack ? "" : ' tabindex="-1" aria-disabled="true"'}>${ic("back")}</button>`
@@ -54,6 +58,7 @@ export function topHtml(t: TopState): string {
 }
 
 export interface WallState {
+  aside?: number | undefined;
   projects: Project[];
   screens: Screen[];
   screen: number;
@@ -81,6 +86,8 @@ export interface WallState {
   fileLine?: FileLine | null;
   /** the ideas card, already drawn (ideas.ts) */
   ideas?: string;
+  /** the question above the box */
+  asked?: string;
   /** Why the thing a link asked for is not on the screen. */
   lost?: string;
   /** The projects could not be read, and why, so a screen is never called empty when nothing is known. */
@@ -129,7 +136,7 @@ export function wallHtml(w: WallState): string {
       // under what the person has to do, never at the foot of an empty Home: the last talks stand over it there
       const chats = w.chatsIn && !w.down ? oldChatsHtml(w.chatsIn) : "";
       const lead = k !== 0 ? "" : (w.lost ? `<p class="x7-scre" role="status">${esc(w.lost)}</p>` : "")
-        + (w.needs != null && (!begin || w.needs > 0) ? headlineHtml({ needs: w.needs, projects: w.projects }) : "")
+        + (w.needs != null && (!begin || w.needs > 0) ? headlineHtml({ needs: w.needs, projects: w.projects, aside: w.aside }) : "")
         + (w.fileLine ? fileLineHtml(w.fileLine) : "")
         + (begin ? "" : (w.ideas ?? ""))
         + (!old ? "" : begin && !w.needs ? oldOfferHtml(old) : oldLeftHtml(old))
@@ -144,6 +151,6 @@ export function wallHtml(w: WallState): string {
 
 /** The one composer: plus, who it speaks to, the field, send. */
 export function composerHtml(placeholder: string): string {
-  return `<div class="sg-dockbar"><div class="x7-go"></div><div class="sg-comp v-box"><div class="cx-words"><textarea class="field x7-field" rows="2" placeholder="${esc(placeholder)}" aria-label="${esc(placeholder)}" autocomplete="off"></textarea></div><div class="cx-tools"><button class="ib" data-act="plus" aria-label="Add" title="Add">${ic("plus")}</button><button class="ib" data-act="open-folder" aria-label="Open a folder" title="Open a folder">${ic("folder")}</button><span class="x7-to2"></span><span class="cx-gap"></span><button class="send" data-act="send" aria-label="Send" title="Send">${ic("up")}</button></div></div></div>`;
+  return `<div class="sg-dockbar"><div class="x7-go"></div><div class="hq-at"></div><div class="sg-comp v-box"><div class="cx-words"><textarea class="field x7-field" rows="2" placeholder="${esc(placeholder)}" aria-label="${esc(placeholder)}" autocomplete="off"></textarea></div><div class="cx-tools"><button class="ib" data-act="plus" aria-label="Add" title="Add">${ic("plus")}</button><button class="ib" data-act="open-folder" aria-label="Open a folder" title="Open a folder">${ic("folder")}</button><span class="x7-to2"></span><span class="cx-gap"></span><button class="send" data-act="send" aria-label="Send" title="Send">${ic("up")}</button></div></div></div>`;
 }
 

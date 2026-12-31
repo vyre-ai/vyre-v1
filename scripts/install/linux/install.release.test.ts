@@ -610,3 +610,22 @@ test("a download that does not match the signed list installs nothing and says t
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("an update keeps the running release and the one before it, and says what it cleared", () => {
+  const dir = tmp();
+  try {
+    ["1.0.0", "1.1.0", "1.2.0"].forEach((version, i) => {
+      const at = path.join(dir, "releases", version);
+      fs.mkdirSync(at, { recursive: true });
+      fs.utimesSync(at, 1000 + i, 1000 + i);
+    });
+    fs.symlinkSync("releases/1.2.0", path.join(dir, "current"));
+    fs.writeFileSync(path.join(dir, "previous"), "releases/1.1.0\n");
+    const out = sh(SERVER, "prune_releases; room_dir(){ printf /; }; free_mb_of(){ echo 900; }; say_room 400", { VYRE_DIR: dir, TMPDIR: dir });
+    assert.equal(out.status, 0, out.stderr);
+    assert.deepEqual(fs.readdirSync(path.join(dir, "releases")).sort(), ["1.1.0", "1.2.0"]);
+    assert.match(out.stdout + out.stderr, /Cleared 500 MB of old versions; 900 MB free on the disk\./);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

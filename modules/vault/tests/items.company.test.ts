@@ -20,7 +20,7 @@ test("a company key named for a team folder lands in the Restricted Company conn
       .folder.id,
   );
   h.grant(ROB, team, "edit");
-  for (const name of ["Google_DWD", "Microsoft App", "Sso_Google_Secret"]) {
+  for (const name of ["Google_DWD", "Microsoft App", "Sso_Google_Secret", "Google_Sign_In", "Microsoft Sign In_2"]) {
     const put = (
       (await v.itemPut(h.ctx, {
         folderId: team,

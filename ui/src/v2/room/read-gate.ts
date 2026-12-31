@@ -1,6 +1,10 @@
 // A long request scrolls inside its card with the buttons in sight. While words are still below, "Read to the end" stands where Allow goes; once the last line was seen it becomes Allow. Deny always works.
 // A request that slides into the place of another (answered here or elsewhere) takes no press for a moment, so a second press meant for the one before says nothing to words nobody read.
 // Words that change inside the card hold its yes for the same moment: the press may have been on its way to the old words. No always works.
+import { holdBar } from "./hold-bar.ts";
+
+/** The items of a group card that stand open. */
+const openItems = (box: HTMLElement): HTMLElement[] => Array.from(box.querySelectorAll<HTMLElement>(".gitem[data-ver]")).filter((el) => el.querySelector(".gfull"));
 
 const rest = (box: HTMLElement): boolean => box.clientHeight > 0 && box.scrollTop + box.clientHeight < box.scrollHeight - 8;
 
@@ -13,7 +17,8 @@ const heard = (part: HTMLElement, card: HTMLElement): string => {
   return ed ? (part.textContent ?? "").replace(ed.textContent ?? "", ed.dataset["of"] ?? "") : (part.textContent ?? "");
 };
 
-export function readGate(root: HTMLElement, now: () => number): { check(): void; stop(): void } {
+/** `seen` hears of an item of a group card whose last line came into view, and in which version. */
+export function readGate(root: HTMLElement, now: () => number, later: (ms: number, fn: () => void) => () => void, seen?: (task: string, ver: string) => void): { check(): void; stop(): void } {
   /** The requests last seen in view, and when one of them took another's place. */
   let front = new Set<string>();
   const born = new Map<string, number>();
@@ -45,15 +50,49 @@ export function readGate(root: HTMLElement, now: () => number): { check(): void;
   };
   /** Cards read to their end, by their words: words that change must be read again. */
   const read = new Set<string>();
+  /** The words each box held when last looked at, and the card whose words the person just opened or folded with their own press. */
+  const held = new Map<string, string>();
+  let unfolded: { id: string; at: number; keep?: boolean } | null = null;
+  /** The open items of the group cards and the version each was last drawn in. */
+  let items = new Map<string, string>();
+  /** The first item that just opened, or changed while open, starts in view: its end is only reached by passing its words. */
+  const place = (box: HTMLElement): void => {
+    const fresh = openItems(box).find((el) => items.get(el.dataset["item"]!) !== el.dataset["ver"]);
+    if (!fresh) return;
+    const above = box.getBoundingClientRect().top - fresh.getBoundingClientRect().top;
+    if (above > 0) box.scrollTop -= above;
+  };
+  /** Being opened is not being read: an item counts once its end has been in view, and folding it before that leaves it unread. */
+  const reach = (box: HTMLElement): void => {
+    const end = box.getBoundingClientRect().bottom + 8;
+    for (const el of openItems(box)) if (el.getBoundingClientRect().bottom <= end) seen?.(el.dataset["item"]!, el.dataset["ver"]!);
+  };
   const check = (): void => {
     inView();
-    for (const box of Array.from(root.querySelectorAll<HTMLElement>(".askwords"))) {
+    const boxes = Array.from(root.querySelectorAll<HTMLElement>(".askwords"));
+    const shown = boxes.filter((b) => b.clientHeight);
+    shown.forEach(place);
+    gate(boxes);
+    shown.forEach(reach);
+    items = new Map(shown.flatMap(openItems).map((el) => [el.dataset["item"]!, el.dataset["ver"]!]));
+  };
+  const gate = (boxes: HTMLElement[]): void => {
+    for (const box of boxes) {
       const card = box.closest<HTMLElement>(".askc");
       const yes = card?.querySelector<HTMLButtonElement>('[data-answer="yes"]');
       const on = card?.querySelector<HTMLButtonElement>("[data-readon]");
       // a card folded away or out of view has no height to measure; it is looked at again when it shows
       if (!card || !yes || !on || !box.clientHeight) continue;
-      const key = (card.dataset["ask"] ?? "") + "\n" + heard(box, card);
+      const id = card.dataset["ask"] ?? "";
+      const key = id + "\n" + heard(box, card);
+      // other words in the same box: it still stands at the end of the old ones, which says nothing about these
+      if (held.has(id) && held.get(id) !== key) {
+        if (unfolded?.id === id && now() - unfolded.at < SETTLE_MS) {
+          if (unfolded.keep && read.has(held.get(id)!)) read.add(key);
+          unfolded = null;
+        } else if (!read.has(key)) box.scrollTop = 0;
+      }
+      held.set(id, key);
       if (!rest(box)) read.add(key);
       on.hidden = read.has(key);
       yes.hidden = !on.hidden;
@@ -69,12 +108,16 @@ export function readGate(root: HTMLElement, now: () => number): { check(): void;
     // "Read to the end" is held too: it would read the words for them, and Allow would stand ready
     const b = at.closest<HTMLElement>(".askc [data-act], .askc [data-readon]");
     const card = b?.closest<HTMLElement>(".askc");
-    if (!b || !card || b.dataset["act"] === "unfold") return;
+    if (!b || !card) return;
     const id = card.dataset["ask"] ?? "";
+    if (b.dataset["act"] === "unfold") return void (unfolded = { id, at: now() });
+    // a group's own presses: what they change is the person's doing. Opening and leaving out send nothing, so they are never held back
+    const tidy = b.dataset["act"] === "gopen" || b.dataset["act"] === "gleave";
+    if (tidy || b.dataset["act"] === "gread") unfolded = { id, at: now(), keep: b.dataset["act"] === "gleave" || b.getAttribute("aria-expanded") === "true" };
     look(card);
     const settling = (since: number | undefined): boolean => since !== undefined && now() - since < SETTLE_MS;
     // "Show all" changes what a card says by the person's own press, so "Read to the end" waits only after a slide
-    if (settling(born.get(id)) || (!b.hasAttribute("data-readon") && b.dataset["answer"] !== "no" && settling(changed.get(id)))) {
+    if (settling(born.get(id)) || (!b.hasAttribute("data-readon") && !tidy && b.dataset["answer"] !== "no" && settling(changed.get(id)))) {
       e.preventDefault();
       e.stopImmediatePropagation();
     } else if (b.dataset["act"] === "answer") {
@@ -89,6 +132,7 @@ export function readGate(root: HTMLElement, now: () => number): { check(): void;
     check();
   };
   const view = root.ownerDocument.defaultView;
+  const unhold = holdBar(root, later); // first, so a plain press on a held button reaches nothing below
   root.addEventListener("scroll", onScroll, true);
   root.addEventListener("click", onPress, true);
   root.addEventListener("click", onClick);
@@ -96,6 +140,7 @@ export function readGate(root: HTMLElement, now: () => number): { check(): void;
   return {
     check,
     stop() {
+      unhold();
       root.removeEventListener("scroll", onScroll, true);
       root.removeEventListener("click", onPress, true);
       root.removeEventListener("click", onClick);

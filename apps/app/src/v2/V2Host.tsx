@@ -14,6 +14,7 @@ import { captureGithubReturn } from "../../../../ui/src/v2/settings/github-retur
 import { browserStore } from "../shell/session/stored.ts";
 import { unsentBox } from "../shell/session/unsent-box.ts";
 import { keepIn } from "../../../../ui/src/v2/outbox.ts";
+import { keepFacesIn } from "../../../../ui/src/v2/faces/shapes.ts";
 import { keepDraftsIn } from "../../../../ui/src/v2/kept-words.ts";
 import { keepModelsIn } from "../../../../ui/src/v2/recent-models.ts";
 import { keepFoldersIn } from "../../../../ui/src/v2/files/folder-memory.ts";
@@ -79,6 +80,7 @@ export function V2Host({ runtime, onSignOut, onAddSpace, onSwitchSpace }: { runt
     captureGithubReturn(); // GitHub sign-in: the code in the address is read before the shell rewrites it
     keepIn(unsentBox(browserStore(), runtime.space.id, runtime.me.id));
     keepDraftsIn(unsentBox(browserStore(), runtime.space.id, runtime.me.id, "drafts"));
+    keepFacesIn(unsentBox(browserStore(), runtime.space.id, runtime.me.id, "faces"));
     keepModelsIn(unsentBox(browserStore(), runtime.space.id, runtime.me.id, "models"));
     keepFoldersIn(unsentBox(browserStore(), runtime.space.id, runtime.me.id, "folders"));
   });

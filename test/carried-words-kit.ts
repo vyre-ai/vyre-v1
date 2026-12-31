@@ -35,6 +35,9 @@ export function obey(v: Vendor): Map<string, Call[]> {
     if (calls[0] === HELD) return { hold: true };
     const results = messages.slice(at).filter((m) => m.role === "tool");
     const next = calls.flatMap(([name, args]) => [{ name: "tool_search", args: { query: name } }, { name, args }])[results.length];
+    // "$ME" in an order is the id of the chat the model is in, as its instructions say it
+    const me = /threadId (thr_[0-9a-f]+)\. This is/.exec(messages.map(text).join(" "))?.[1] ?? "";
+    if (next) next.args = JSON.parse(JSON.stringify(next.args).replaceAll("$ME", me)) as Record<string, unknown>;
     return next ? { tool: next } : { text: `TOOL RESULT ${results.length > 0 ? text(results.at(-1)!) : "none"}` };
   };
   return orders;

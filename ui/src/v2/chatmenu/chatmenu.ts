@@ -18,15 +18,27 @@ export interface ChatFacts {
   oneChat?: boolean | undefined;
   /** Whether I have muted its notifications. */
   muted?: boolean;
+  /** Set only when I may change it: whether passwords written in this chat are hidden from the AI. */
+  hiding?: 'on' | 'off';
   /** The other people in it. */
   people: Who[];
   /** People who could be added. */
   others: Who[];
   /** Set for a chat that belongs to a project: adding here adds to the project, so `add` is who is not in it yet, people first and then agents, and empty for someone who may not manage it. */
   project?: { id: string; add: Who[]; /** Whether I manage it, so may rename and archive it. */ manage?: true; /** Its own name and record, read for someone who manages it. */ name?: string; recordId?: string; /** The whole company can open it. */ open?: true; lead?: string; /** Who can open its files, when that may be said. */ files?: FilesOpen };
+  /** Whoever is added reads from now on, unless they are given everything so far: a chat of a few people. A channel, and the chat of a goal, are read whole. */
+  fromNow: boolean;
 }
 
-export type ChatAct = 'rename' | 'add' | 'remove' | 'archive' | 'delete' | 'leave' | 'join' | 'closechannel' | 'renameproject' | 'archiveproject' | 'mute' | 'unmute';
+/** One press in a list of people. `all`: they are added with everything so far. */
+export interface Pick {
+  id: string;
+  label: string;
+  sub?: string;
+  how?: 'all';
+}
+
+export type ChatAct = 'rename' | 'add' | 'remove' | 'archive' | 'delete' | 'leave' | 'join' | 'closechannel' | 'renameproject' | 'archiveproject' | 'mute' | 'unmute' | 'makeagent' | 'showai' | 'hideai';
 
 export interface MenuItem {
   k: ChatAct;
@@ -42,7 +54,7 @@ export interface Call {
 const ADD_PROJECT = 'Add people and agents';
 
 export function factsOf(row: unknown, who: { me: string; names: Record<string, string>; closed?: readonly string[] }): ChatFacts {
-  const t = (row ?? {}) as { threadId?: string; channelId?: string; kind?: string; title?: string; members?: { kind: string; id: string }[]; mayManage?: boolean; project?: { id: string; members: string[]; mayAdd: boolean; name?: string; recordId?: string; open?: boolean; lead?: string; files?: FilesOpen } };
+  const t = (row ?? {}) as { threadId?: string; channelId?: string; kind?: string; scopeType?: string; title?: string; members?: { kind: string; id: string }[]; mayManage?: boolean; project?: { id: string; members: string[]; mayAdd: boolean; name?: string; recordId?: string; open?: boolean; lead?: string; files?: FilesOpen } };
   const members = (t.members ?? []).filter((m) => m.kind === 'person').map((m) => m.id);
   const named = (id: string): Who => ({ id, name: whoName(id, who.names[id]) });
   const pool = Object.keys(who.names).filter((id) => id.startsWith('usr_') && id !== who.me);
@@ -58,9 +70,11 @@ export function factsOf(row: unknown, who: { me: string; names: Record<string, s
     joined: members.includes(who.me),
     mayManage: t.mayManage !== false,
     muted: (row as { muted?: boolean } | null)?.muted === true,
+    ...((row as { hiding?: 'on' | 'off' } | null)?.hiding ? { hiding: (row as { hiding: 'on' | 'off' }).hiding } : {}),
     people: members.filter((id) => id !== who.me).map(named),
     others: listed(pool.filter((id) => !members.includes(id))),
     ...(p ? { project: { id: p.id, add: p.mayAdd ? [...outside(pool), ...outside(agents)] : [], ...(p.mayAdd ? { manage: true as const } : {}), ...(p.recordId ? { name: p.name ?? '', recordId: p.recordId } : {}), ...(p.open ? { open: true as const } : {}), ...(p.lead ? { lead: p.lead } : {}), ...(p.files ? { files: p.files } : {}) } } : {}),
+    fromNow: t.kind !== 'channel' && t.scopeType !== 'goal',
   };
 }
 
@@ -76,9 +90,10 @@ export function actsFor(f: ChatFacts): MenuItem[] {
   const shut = whole.length ? 'Archive chat' : 'Archive';
   const own = item('rename', whole.length ? 'Rename chat' : 'Rename');
   const mute = f.muted ? item('unmute', 'Unmute') : item('mute', 'Mute');
-  if (f.channelId && !f.mayManage) return [...(f.project ? add : []), mute, last('leave', 'Leave'), ...whole];
-  if (f.channelId) return [own, ...add, ...remove, mute, last('leave', 'Leave'), last('closechannel', shut), ...whole];
-  return [...(f.oneChat ? [] : [own]), ...add, ...remove, mute, item('archive', shut), f.people.length ? last('leave', 'Leave chat') : last('delete', 'Delete chat'), ...whole];
+  const ai = f.hiding === 'on' ? [item('showai', 'Stop hiding passwords here')] : f.hiding === 'off' ? [item('hideai', 'Hide passwords here again')] : [];
+  if (f.channelId && !f.mayManage) return [...(f.project ? add : []), mute, ...ai, last('leave', 'Leave'), ...whole];
+  if (f.channelId) return [own, ...add, ...remove, mute, ...ai, last('leave', 'Leave'), last('closechannel', shut), ...whole];
+  return [...(f.oneChat ? [] : [own]), ...add, ...remove, mute, ...ai, item('makeagent', 'Make this an agent'), item('archive', shut), f.people.length ? last('leave', 'Leave chat') : last('delete', 'Delete chat'), ...whole];
 }
 
 /** Whether this person may give the chat a name: a guest never, an old shared room only when they may manage it. */
@@ -90,11 +105,12 @@ export function askFor(k: ChatAct, f: ChatFacts): { title: string; words: string
   if (k === 'leave' && f.channelId) return { title: 'Leave this chat?', words: 'The others keep it. You stop getting its messages.', yes: 'Leave' };
   if (k === 'leave') return { title: 'Leave this chat?', words: 'The others keep it. You no longer see it.', yes: 'Leave chat' };
   if (k === 'archiveproject') return { title: 'Archive this project?', words: 'It leaves your lists and can only be read. You can bring it back.', yes: 'Archive project' };
+  if (k === 'showai') return { title: 'Stop hiding passwords here?', words: 'The AI is given what is written in this chat as it is, passwords included, also what was written earlier and by others. Everyone in the chat is told.', yes: 'Stop hiding' };
   if (k === 'closechannel') return { title: 'Archive for everyone?', words: 'It closes for everyone in it. It can be brought back.', yes: 'Archive' };
   return null;
 }
 
-export function callFor(k: ChatAct, f: ChatFacts, value = ''): Call {
+export function callFor(k: ChatAct, f: ChatFacts, value = '', how = ''): Call {
   const thread = { threadId: f.threadId };
   const ch = f.channelId ? { channelId: f.channelId } : null;
   const target = f.channelId ? { kind: 'channel', id: f.channelId } : { kind: 'thread', id: f.threadId };
@@ -104,11 +120,14 @@ export function callFor(k: ChatAct, f: ChatFacts, value = ''): Call {
       return call('mute', { target, minutes: Number(value) });
     case 'unmute':
       return call('unmute', { target });
+    case 'showai':
+    case 'hideai':
+      return call('hiding', { ...thread, off: k === 'showai' });
     case 'rename':
       return ch ? call('renameChannel', { ...ch, name: value }) : call('rename', { ...thread, title: value });
     case 'add':
       if (f.project) return call('addProject', { projectId: f.project.id, principal: value, role: 'member' });
-      return ch ? call('addChannel', { ...ch, personIds: [value] }) : call('add', { ...thread, personId: value });
+      return ch ? call('addChannel', { ...ch, personIds: [value] }) : call('add', { ...thread, personId: value, ...(how === 'all' ? { fromStart: true } : {}) });
     case 'remove':
       return ch ? call('removeChannel', { ...ch, personId: value }) : call('remove', { ...thread, personId: value });
     case 'leave':
@@ -127,12 +146,22 @@ export function callFor(k: ChatAct, f: ChatFacts, value = ''): Call {
 }
 
 /** The actions that need a person picked: who is offered, and what picking them does. */
-export function pickFor(k: ChatAct, f: ChatFacts): { title: string; words: string; list: Who[] } | null {
+export function pickFor(k: ChatAct, f: ChatFacts): { title: string; words: string; list: Pick[] } | null {
+  const plain = (l: Who[]): Pick[] => l.map((p) => ({ id: p.id, label: p.name }));
   // the server mutes for one hour when not told how long, so "until I turn it back on" is said as a year
-  if (k === 'mute') return { title: 'Mute', words: 'You stop getting notifications from it.', list: [{ id: '60', name: 'For 1 hour' }, { id: '480', name: 'For 8 hours' }, { id: '1440', name: 'For 1 day' }, { id: '525600', name: 'Until I turn it back on' }] };
-  if (k === 'add' && f.project) return { title: ADD_PROJECT, words: 'They join the project and can open its chats.', list: f.project.add };
-  if (k === 'add') return { title: 'Add people', words: f.channelId ? 'They can read all of it.' : 'The chat becomes a group chat.', list: f.others };
-  if (k === 'remove') return { title: 'Remove people', words: 'Press a name to take them out. They lose this chat.', list: f.people };
+  if (k === 'mute') return { title: 'Mute', words: 'You stop getting notifications from it.', list: [{ id: '60', label: 'For 1 hour' }, { id: '480', label: 'For 8 hours' }, { id: '1440', label: 'For 1 day' }, { id: '525600', label: 'Until I turn it back on' }] };
+  if (k === 'add' && f.project) return { title: ADD_PROJECT, words: 'They join the project and can open its chats.', list: plain(f.project.add) };
+  if (k === 'add' && f.fromNow)
+    return {
+      title: 'Add people',
+      words: 'The chat becomes a group chat. Choose what they can see.',
+      list: f.others.flatMap((p): Pick[] => [
+        { id: p.id, label: `${p.name}, from now on`, sub: 'Earlier messages stay private' },
+        { id: p.id, label: `${p.name}, with everything so far`, sub: 'Everything said here is shared', how: 'all' },
+      ]),
+    };
+  if (k === 'add') return { title: 'Add people', words: f.channelId ? 'They can read all of it.' : 'They can read the whole chat.', list: plain(f.others) };
+  if (k === 'remove') return { title: 'Remove people', words: 'Press a name to take them out. They lose this chat.', list: plain(f.people) };
   return null;
 }
 
@@ -153,6 +182,10 @@ export function doneFor(k: ChatAct, f: ChatFacts, value = ''): Done {
       return { words: 'Muted.', closes: false, undo: callFor('unmute', f) };
     case 'unmute':
       return { words: 'Notifications are on again.', closes: false };
+    case 'showai':
+      return { words: 'Passwords are no longer hidden in this chat.', closes: false, undo: callFor('hideai', f) };
+    case 'hideai':
+      return { words: 'Passwords are hidden from the AI here again.', closes: false };
     case 'delete':
       return { words: 'Chat deleted.', closes: true, undo: { act: 'restore', input: thread } };
     case 'archive':

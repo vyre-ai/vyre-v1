@@ -21,6 +21,6 @@ export async function folderLine(read: Read, folderId: string, asker: string, sh
   const empty = ls !== undefined && (ls.files?.length ?? 0) + (ls.folders?.length ?? 0) === 0 ? " It is empty so far." : "";
   return (
     `This chat was started in the folder "${names.join("/")}" (folderId ${folderId}). That folder is what the person means by "here" or "this folder".${empty} ` +
-    "Its files are in your work folder when you have one; else use files_list and files_read with that folderId. What you make or save for this chat belongs in that folder: write it in your work folder, or files_create with that folderId (instead of files_create with no folder)."
+    "Its files are in your work folder when you have one; else use files_list and files_read with that folderId. What you make or save for this chat belongs in that folder: write it in your work folder, or files_create with that folderId (not their Personal folder)."
   );
 }

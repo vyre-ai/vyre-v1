@@ -29,6 +29,7 @@ type In = {
   terminalId?: string;
   session?: string;
   host?: "agent_computer" | "device";
+  computer?: string;
   agentId?: string;
   cwd?: string;
   timeoutSec?: number;
@@ -74,6 +75,7 @@ type Out = {
     "agentId": "agt_a1b2c3",
     "background": true,
     "command": "example",
+    "computer": "example",
     "cwd": "example",
     "env": {},
     "host": "agent_computer",

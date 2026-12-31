@@ -22,6 +22,7 @@ export const handlers: Handlers<HandlerCtx> = {
   "notifications.mute.list": async () => ({"mutes":[{"target":{"id":"agt_a1b2c3","kind":"person"},"until":1760000000000}]} as unknown) as never,
   "notifications.mute.set": async () => ({"until":1760000000000} as unknown) as never,
   "notifications.push.register": async () => ({"registered":true} as unknown) as never,
+  "notifications.push.server": async () => ({"server":"example","url":"example"} as unknown) as never,
   "notifications.push.unregister": async () => ({"removed":true} as unknown) as never,
   "notifications.rules.get": async () => ({"rules":{"emailBackstop":true,"mutedAgents":["agt_a1b2c3"],"mutedChannels":["chn_a1b2c3"],"mutedRecords":["rec_a1b2c3"],"workingHours":{"days":[1],"from":"09:00","to":"18:00","tz":"Asia/Karachi"}}} as unknown) as never,
   "notifications.rules.set": async () => ({"rules":{"emailBackstop":true,"mutedAgents":["agt_a1b2c3"],"mutedChannels":["chn_a1b2c3"],"mutedRecords":["rec_a1b2c3"],"workingHours":{"days":[1],"from":"09:00","to":"18:00","tz":"Asia/Karachi"}}} as unknown) as never,

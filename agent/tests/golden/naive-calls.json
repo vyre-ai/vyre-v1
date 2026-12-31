@@ -6037,6 +6037,13 @@
   "terminal_close": {
     "terminalId": "trm_a1b2c3"
   },
+  "terminal_file_get": {
+    "path": "notes/plan.md"
+  },
+  "terminal_file_put": {
+    "fileId": "fil_a1b2c3",
+    "path": "notes/plan.md"
+  },
   "terminal_get": {
     "terminalId": "trm_a1b2c3"
   },

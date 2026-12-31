@@ -140,3 +140,14 @@ test("an open folder is said to the window, and the window can send the person b
   assert.deepEqual(await said(), []);
   await s.page.close();
 });
+
+test("a file an agent makes shows in the folder that is open, without leaving it", async () => {
+  const s = await boot();
+  await s.click('.fo[data-name="Demo calls"]');
+  await s.waitFor(".cr h1");
+  await s.page.evaluate(() => (window as unknown as { __v2: { provider: { act(a: string, i: unknown): Promise<unknown> } } }).__v2.provider.act("files.place.create", { folderId: "f_calls", name: "Call notes from Mira.md" }));
+  await s.page.locator('.col [data-a="open"][data-name="Call notes from Mira.md"]').waitFor({ timeout: 3000 });
+  assert.equal(await s.page.locator(".cr h1").innerText(), "Demo calls");
+  assert.deepEqual(s.errors(), []);
+  await s.page.close();
+});

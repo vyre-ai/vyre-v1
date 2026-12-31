@@ -104,7 +104,8 @@ export interface Redacted {
 }
 
 /** Replace each secret with a marker that keeps its kind and last four characters. Never throws, whatever it is given. */
-export function redact(input: unknown): Redacted {
+/** `onHide` is told each value as it is hidden, with the rule that found it and the text on both sides of that very place, so a caller can judge what was taken out. */
+export function redact(input: unknown, onHide?: (value: string, rule: string, before: string, after: string) => void): Redacted {
   if (input === null || input === undefined || input === "") return { text: "", hits: [] };
   let out = String(input);
   const hits: string[] = [];
@@ -135,9 +136,16 @@ export function redact(input: unknown): Redacted {
         if (/^[.*$|\\]/.test(secret)) return m; // a shell or sed fragment
       }
       hits.push(name);
+      if (onHide) {
+        const at = (rest[rest.length - 2] as number) + (group ? m.lastIndexOf(secret) : 0);
+        onHide(secret, name, out.slice(0, at), out.slice(at + secret.length));
+      }
       // A private key shows nothing of itself, not even its last four characters: they are key material.
       const marker = label === "private key" ? "[private key redacted]" : `[${label} redacted …${secret.slice(-4)}]`;
-      return group ? m.replace(secret, marker) : marker;
+      if (!group) return marker;
+      // the value stands after its name: in postgres:postgres@ the first one is the user
+      const from = m.lastIndexOf(secret);
+      return m.slice(0, from) + marker + m.slice(from + secret.length);
     });
     if (out !== before) low = out.toLowerCase();
   }

@@ -24,7 +24,7 @@ test("every capability in the contract has a real handler", () => {
     .filter((c) => c.module === "notifications")
     .map((c) => c.name)
     .sort();
-  assert.equal(want.length, 25);
+  assert.equal(want.length, 26);
   assert.deepEqual(Object.keys(handlers).sort(), want);
 });
 

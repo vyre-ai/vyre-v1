@@ -30,6 +30,9 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
   let everyone: Everyone | null = null;
   let sheet: Sheet | null = null;
   let child: Child | null = null;
+  /** the chat the new agent is being made from, while the address named one */
+  const chatIn = (view: string | undefined): string => (view?.startsWith("chat:") ? view.slice(5) : "");
+  let from = chatIn(ctx.view);
   let failed = false;
   let note = "";
   let left = "";
@@ -125,7 +128,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
     const members = everyone.members;
     child =
       at === "new"
-        ? mountNew(box, ctx, { members, made: (id, title) => { const form = child; void chats.hello(id, title, () => !gone && child === form, () => go(id)); }, join: () => go("join") })
+        ? mountNew(box, ctx, { members, made: (id, title) => { const form = child; void chats.hello(id, title, () => !gone && child === form, () => go(id)); }, join: () => go("join"), from })
         : mountJoin(box, ctx, { members, back: () => go("") });
   }
 
@@ -194,6 +197,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
 
   function go(to: string, on?: Tab): void {
     drop();
+    if (to !== "new") from = "";
     at = to;
     sheet = null;
     tab = on;
@@ -392,8 +396,11 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
     update(next) {
       const moved = "id" in next && (next.id ?? "") !== at;
       ctx = { ...ctx, ...next };
+      const chat = chatIn(next.view);
+      const again = !!chat && chat !== from && (next.id ?? at) === "new";
+      if (chat) from = chat;
       const asked = next.view === "work" && !!at;
-      if (moved) go(next.id ?? "", next.view === "work" ? "work" : undefined);
+      if (moved || again) go(next.id ?? "", next.view === "work" ? "work" : undefined);
       else if (asked && !child && tab !== "work") {
         tab = "work";
         openWork();

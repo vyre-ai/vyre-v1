@@ -15,6 +15,7 @@ const ASKS: Record<string, string> = {
   "documents.make": "documents.make_widens(input)",
   "documents.make_pdf": "files.save_widens(input)",
   "mail.attachment.save": "files.save_widens(input)",
+  "terminal.file.get": "terminal.file_in_asks(input)",
   "zoom.recordings.download": "files.save_widens(input)",
   "files.copy": "files.restore_asks(input)",
   "files.restore": "files.restore_asks(input)",

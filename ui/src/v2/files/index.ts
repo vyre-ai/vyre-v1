@@ -5,7 +5,7 @@ import { fromSaved } from "../saved.ts";
 import { shape } from "../shape.ts";
 import type { Surface, SurfaceCtx } from "../surface.ts";
 import type { Peek } from "./preview.ts";
-import { COMPANY_NAME, COMPANY_ID, isDatabase, loadFind, loadFront, loadInside, loadName } from "./place.ts";
+import { COMPANY_NAME, COMPANY_ID, isDatabase, addPage, loadFind, loadFront, loadInside, loadName, readAgain } from "./place.ts";
 import { keptTable } from "./db-table.ts";
 import { loadPeople, loadPeeks, loadInsidePictures } from "./extras.ts";
 import type { Front, Inside, Node } from "./queries.ts";
@@ -214,7 +214,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
         found = r;
         draw();
       } else if (step) {
-        const r = await loadInside(ctx.data, step.id);
+        const r = await readAgain(ctx.data, step.id, folder?.nodes.length ?? 0);
         if (g !== gen) return;
         folder = r;
         draw();
@@ -239,7 +239,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
       try {
         const r = await loadInside(ctx.data, step.id, folder.next);
         if (g !== gen) return;
-        folder = { nodes: [...folder.nodes, ...r.nodes], total: r.total, ...(r.next ? { next: r.next } : {}) };
+        folder = addPage(folder, r);
       } catch {
         moreFailed = true; // said on the button, which can be pressed again
         draw();
@@ -346,10 +346,15 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
   });
   void load();
   off = ctx.data.watch("files.place.changed", {}, () => {
-    // something was made or changed: read the front again, quietly
-    if (front && !path.length && !find) {
+    // something was made or changed: read what is open again, quietly. A database table is not files
+    if (find) return;
+    if (!path.length) {
+      if (!front) return;
       changed = true;
       void load();
+    } else if (folder && !path[path.length - 1]!.id.includes("|")) {
+      changed = true;
+      void refresh();
     }
   });
 

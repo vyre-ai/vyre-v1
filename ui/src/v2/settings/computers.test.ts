@@ -78,3 +78,36 @@ test("without a license it says so instead of offering a command", async () => {
   press(el, "Add a computer");
   assert.ok(words(el).includes("this workspace needs a license"), words(el));
 });
+
+const ME = { peerId: "p_me", name: "MacBook", kind: "computer", self: true, online: true };
+const HOME = { peerId: "p_home", name: "home-server", kind: "server", self: false, online: true };
+const personal = (computers: unknown[]) => ({ "session.space": { kind: "personal" }, "settings.peers": { computers } });
+
+test("a Personal Space adds a server with the one-time line, and says what the server gets", async () => {
+  const { el, k } = await page(personal([ME]), { "settings.peer-code": { code: "VYRE-PS-abc", expiresAt: Date.now() + 1_800_000 } });
+  assert.ok(words(el).includes("Add a server that stays on"), words(el));
+  press(el, "Add a server");
+  assert.ok(words(el).includes("copy of your whole Personal Space"), words(el));
+  type(el, "svname", "home-server");
+  press(el, "sv-make");
+  await flush();
+  assert.equal(acted(k, "settings.peer-code")[0]!.nickname, "home-server");
+  assert.equal(acted(k, "settings.computer-code").length, 0);
+  const t = words(el);
+  assert.ok(t.includes("VYRE_PEER_JOIN=VYRE-PS-abc"), t);
+});
+
+test("with a server it says the Chief of Staff is always on, and removing it asks first", async () => {
+  const { el, k } = await page(personal([ME, HOME]));
+  assert.ok(words(el).includes("always on: home-server"), words(el));
+  press(el, "sv-remove");
+  assert.equal(acted(k, "settings.peer-remove").length, 0);
+  press(el, "Remove it");
+  await flush();
+  assert.deepEqual(acted(k, "settings.peer-remove"), [{ peerId: "p_home" }]);
+});
+
+test("a server that is offline is not called always on", async () => {
+  const { el } = await page(personal([ME, { ...HOME, online: false }]));
+  assert.ok(words(el).includes("home-server is offline"), words(el));
+});

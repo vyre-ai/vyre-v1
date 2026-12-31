@@ -9,12 +9,13 @@ import type { CapabilityDef } from "../../packages/contracts/src/types.ts";
 const cap = (name: string): CapabilityDef =>
   ({ name, v: 1, summary: "s", input: { type: "object" }, output: { type: "object" }, errors: [], resource: { type: "space" }, permission: null, level: "view", risk: "low", effects: "write", emits: [], idempotency: "natural", surfaces: {}, examples: [] }) as unknown as CapabilityDef;
 
-async function run(over: Partial<CtxSeed>, input: object = {}): Promise<{ seen: unknown[]; typed: unknown[]; log: AuditRow[] }> {
+async function run(over: Partial<CtxSeed>, input: object = {}): Promise<{ seen: unknown[]; typed: unknown[]; words: unknown[]; log: AuditRow[] }> {
   const s = new AccessSnapshot();
   s.putPrincipal({ id: "usr_dana", kind: "person", status: "active", name: "Dana" });
   s.putResource({ id: "spc_1", type: "space", parent_id: null, label: 0, owner_id: "usr_dana", holds: 0 });
   const seen: unknown[] = [];
   const typed: unknown[] = [];
+  const words: unknown[] = [];
   const log: AuditRow[] = [];
   const deps: InvokeDeps = {
     caps: indexCapabilities([cap("example.outer"), cap("example.inner")]),
@@ -23,6 +24,7 @@ async function run(over: Partial<CtxSeed>, input: object = {}): Promise<{ seen: 
     handler: (name) => async (ctx) => {
       seen.push(ctx.byAgent);
       typed.push(ctx.typedBy);
+      words.push(ctx.stepWord);
       if (name === "example.outer") await ctx.call("example.inner" as never, {});
       return {};
     },
@@ -34,7 +36,7 @@ async function run(over: Partial<CtxSeed>, input: object = {}): Promise<{ seen: 
     now: () => 1_000,
   };
   await createInvoke(deps)("example.outer", input, { space: "spc_1", principal: { kind: "person", id: "usr_dana" }, ...over });
-  return { seen, typed, log };
+  return { seen, typed, words, log };
 }
 const step = { automationId: "aut_1", nodeId: "n", defHash: "h" };
 
@@ -57,4 +59,10 @@ test("who only typed the words is told apart: the call and the log stay the pers
   const r = await run({ step: { ...step, typedBy: "agt_a" } });
   assert.deepEqual([r.typed, r.seen, r.log], [["agt_a", "agt_a"], [undefined, undefined], []]);
   assert.deepEqual((await run({}, { typedBy: "agt_a", step: { ...step, typedBy: "agt_a" } })).typed, [undefined, undefined]);
+});
+
+test("whose word a step is stays with the call the step makes itself, and nobody can bring it along", async () => {
+  const word = { person: "usr_dana", root: "run_1/n" };
+  assert.deepEqual((await run({ stepWord: word, step: { ...step, word } })).words, [word, undefined]);
+  assert.deepEqual((await run({ step: { ...step, word } }, { stepWord: word, word })).words, [undefined, undefined]);
 });

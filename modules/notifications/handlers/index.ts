@@ -2,7 +2,7 @@
 import { act } from "./act.ts";
 import { wordsGet, wordsSet } from "./urgent.ts";
 import { kindSetLevel } from "./kinds.ts";
-import { pushRegister, pushUnregister } from "./push.ts";
+import { pushRegister, pushServer, pushUnregister } from "./push.ts";
 import {
   awayClear,
   awayGet,
@@ -44,6 +44,7 @@ export const handlers = {
   "notifications.mute.list": muteList,
   "notifications.mute.set": muteSet,
   "notifications.push.register": pushRegister,
+  "notifications.push.server": pushServer,
   "notifications.push.unregister": pushUnregister,
   "notifications.rules.get": rulesGet,
   "notifications.rules.set": rulesSet,

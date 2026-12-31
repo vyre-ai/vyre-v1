@@ -111,7 +111,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   };
 
   const nothing = (): void => {
-    el.innerHTML = '<div class="mk-pane"><p class="mk-lead">Nothing here yet.</p></div>';
+    el.innerHTML = '<div class="mk-pane"><p class="mk-lead">Nothing here yet. It fills in as the work goes.</p></div>';
   };
 
   const render = (): void => {
@@ -178,7 +178,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       render();
       if (alive && !el.firstElementChild) {
         el.classList.add('v2', 'v2-make');
-        el.innerHTML = '<div class="mk-pane"><p class="mk-lead">Nothing here yet.</p></div>';
+        el.innerHTML = '<div class="mk-pane"><p class="mk-lead">Nothing here yet. It fills in as the work goes.</p></div>';
       }
     } catch {
       if (left()) return;

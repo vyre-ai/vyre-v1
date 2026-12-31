@@ -1,6 +1,7 @@
 // A chat turn parked at the Gate (turn.waiting { task }) goes on once the person answers: approved, with what the call answered (the Gate keeps it on the hold), or turned down. Without this the
 // turn would wait for ever, because the approval runs the held call but nothing told the engine. A host that does not hold the thread leaves it to the host that does (resume returns null).
-import { queueHeldNote } from "../held-notes.ts";
+import { chatOfHold, queueHeldNote } from "../held-notes.ts";
+import { SET_ASIDE_CODE, SET_ASIDE_WORDS } from "../../../lib/set-aside.ts";
 import { boundEngine } from "../projections.ts";
 import { noteParked, sqlWaits } from "../projections.ts";
 import type { EngineCtx } from "../projections.ts";
@@ -25,7 +26,43 @@ function turnWaits(ctx: EngineCtx, taskId: string): boolean {
   }
 }
 
+/** A turn that parked and was told "set aside" still has to hear the real answer later, so engine.hold_answered does not take it for one that went on with it. */
+const setAside = new Set<string>();
+export const wasSetAside = (taskId: string): boolean => setAside.has(taskId);
+
 export const gateResumeConsumers = {
+  /** The person set an ask aside (lib/set-aside.ts): a turn waiting on it goes on, told it was neither a no nor a yes. An agent whose turn already ended reads it at its next one. */
+  "engine.set_aside": {
+    on: ["gate.set_aside", "task.snoozed"],
+    run: async (
+      ctx: EngineCtx,
+      event: { name: string; payload: { taskId: string; holdId?: string; capName?: string; agentId?: string; actingFor?: string; aside?: boolean; blockId?: string } },
+    ): Promise<{ skipped?: string; queued?: number | null; noted?: boolean }> => {
+      const p = event.payload;
+      // a question a turn parked on is a card with no held call: its wait is under the question's own id
+      const wait = event.name === "gate.set_aside" ? p.taskId : p.aside === true ? p.blockId : undefined;
+      if (wait === undefined) return { skipped: "not_set_aside" };
+      if (turnWaits(ctx, wait)) {
+        let engine;
+        try {
+          engine = boundEngine(ctx);
+        } catch {
+          return { skipped: "engine_not_running" };
+        }
+        await openFor(ctx, wait).catch((e: unknown) =>
+          ctx.log.warn("a parked turn's thread could not be opened", { taskId: wait, error: e instanceof Error ? e.message : String(e) }),
+        );
+        setAside.add(wait);
+        return { queued: engine.resume(wait, { approved: false, result: { ok: false, content: { code: SET_ASIDE_CODE, message: SET_ASIDE_WORDS } } }) };
+      }
+      const host = engineHost();
+      if (!host || !p.holdId || !p.agentId || !p.actingFor?.startsWith("usr_")) return { skipped: "nobody_to_tell" };
+      const threadId = await chatOfHold((cap, i) => host.call(cap, i), p.holdId);
+      if (!threadId?.startsWith("thr_")) return { skipped: "no_chat" };
+      queueHeldNote(threadId, p.agentId, `The request you sent for approval (${p.capName}) is waiting. ${SET_ASIDE_WORDS}`, p.actingFor);
+      return { noted: true };
+    },
+  },
   /** A question a turn parked on was answered or taken back: the wait is over. The agent hears the answer as a message, which is the one wake (chat tellAgent), so nothing is queued here. */
   "engine.question_release": {
     on: ["block.answered", "block.withdrawn"],

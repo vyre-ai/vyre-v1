@@ -285,7 +285,7 @@ test("its page shows the steps it really has and the runs it really did, to some
   assert.doesNotMatch(el.innerHTML, /data-a="(grip|rm)"/, "nothing here saves a change to the steps, so none is offered");
   assert.deepEqual(asked.find(([c]) => c === "runs.list")?.[1], { scope: "subject", subject: { type: "automation", id: "auto_1" }, limit: 5 });
   press(el, "runs");
-  assert.match(words(el), /20 min ago Did not finish Failed .*12 December Sent 4 reminders/);
+  assert.match(words(el), /20 min ago Did not finish Failed .*12 Dec Sent 4 reminders/);
   press(el, "onerun");
   assert.match(el.innerHTML, /aria-expanded="true"/, "a past run opens on this page");
 });

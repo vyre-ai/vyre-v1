@@ -1,0 +1,34 @@
+/* A project main chat: the pill with faces, goal and progress, and the thread list that hides and comes back (vyre-chat-feel.html). */
+import assert from "node:assert/strict";
+import { after, test } from "node:test";
+import { closeBrowser, openSurface } from "../harness/browser.ts";
+
+after(() => closeBrowser());
+
+/** What this test uses of the page beyond the harness own type. */
+interface Page {
+  setDefaultTimeout(ms: number): void;
+  waitForSelector(sel: string): Promise<unknown>;
+  screenshot(o: { path: string }): Promise<unknown>;
+  $eval<T>(sel: string, fn: (e: Element) => T): Promise<T>;
+  $$eval<T>(sel: string, fn: (all: Element[]) => T): Promise<T>;
+}
+
+test("the pill says who and how far, and the thread list hides and comes back", async () => {
+  const s = await openSurface("shell", { size: { width: 1440, height: 900 }, now: "2026-12-17T09:00:00Z" });
+  const page = s.page as unknown as Page;
+  page.setDefaultTimeout(5000);
+  await page.waitForSelector(".x7-scrn");
+  await s.click(".x7-panel[data-id=\"web\"] .x7-pn");
+  await page.waitForSelector(".rm-side .rm-lst");
+  const pill = await page.$eval(".x7-cap.tw-cap", (e) => (e.textContent ?? "").replace(/\s+/g, " "));
+  assert.ok(pill.includes("New site") && pill.includes("4 of 9 tasks") && pill.includes("On pace"), pill);
+  await page.screenshot({ path: ".shots/project-pill.png" });
+  await s.click(".rm-side .rm-lst");
+  await page.waitForSelector(".rm-show");
+  assert.equal(await page.$$eval(".rm-side", (a) => a.length), 0, "the list is gone");
+  assert.equal(await page.$eval(".rm-count", (e) => e.textContent), "3 threads");
+  await page.screenshot({ path: ".shots/project-pill-hidden.png" });
+  await s.click(".rm-show");
+  await page.waitForSelector(".rm-side .rm-lst");
+});

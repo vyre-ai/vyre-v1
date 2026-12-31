@@ -6,7 +6,7 @@ import test from "node:test";
 import { createTestClock } from "../clock.ts";
 import { NotAvailableError, createLiveProvider } from "../provider/index.ts";
 import type { DataProvider } from "../provider/index.ts";
-import { asksOf, maps, projectOf } from "./live.ts";
+import { asksOf, maps, projectOf, remindersOf } from "./live.ts";
 import type { Ask, CatchUp, Hit, Project } from "./types.ts";
 
 function world(over: Record<string, (i: unknown) => unknown> = {}): { p: DataProvider; calls: Array<{ cap: string; input: unknown }> } {
@@ -103,6 +103,34 @@ test("while engine.spend.by_space cannot answer the read fails and the goal's ow
 test("a question that needs the person comes from tasks.needs_you with its goal as the project", async () => {
   const a = (await world().p.get("shell.asks")) as Ask[];
   assert.deepEqual(a.map((x) => [x.id, x.project, x.text]), [["t1", "g1", "Send version 3?"]]);
+});
+
+test("set aside asks come from every page of the person's open tasks; one that only sleeps is not among them", async () => {
+  const w = world({
+    "tasks.list": (i: unknown) =>
+      (i as { cursor?: string }).cursor
+        ? { tasks: [{ id: "old", title: "Pay the invoice?", kind: "approve", setAside: true, updatedAt: 1 }], total: 3 }
+        : { tasks: [{ id: "asleep", title: "Later", kind: "work", snoozedUntil: 9, updatedAt: 3 }, { id: "new", title: "Send it?", kind: "approve", setAside: true, updatedAt: 2 }], next: "2", total: 3 },
+  });
+  const got = (await w.p.get("shell.aside")) as Ask[];
+  assert.deepEqual(got.map((x) => x.id), ["new", "old"]);
+  const input = w.calls.find((x) => x.cap === "tasks.list")?.input as Record<string, unknown>;
+  assert.equal(input["includeSnoozed"], true, "without it the server leaves them out");
+});
+
+test("an ask that several people can answer says so, for the computer and the phone", async () => {
+  const task = (id: string, approver: unknown) => ({ task: { id, title: "Send it?", kind: "approve", state: "awaiting_approval", approver } });
+  const w = world({ "tasks.needs_you": () => ({ items: [task("all", { kind: "role", id: "admin" }), task("mine", { kind: "person", id: "usr_me" })], total: 2 }) });
+  const got = (await w.p.get("shell.asks")) as Ask[];
+  assert.deepEqual(got.map((x) => [x.id, x.shared]), [["all", true], ["mine", undefined]]);
+});
+
+test("setting an ask aside and bringing it back is neither a yes nor a no", async () => {
+  const w = world({ "tasks.snooze": () => ({}) });
+  await w.p.act("shell.aside.put", { ask: "t1" });
+  await w.p.act("shell.aside.back", { ask: "t1" });
+  assert.deepEqual(w.calls.filter((x) => x.cap === "tasks.snooze").map((x) => x.input), [{ taskId: "t1", aside: true }, { taskId: "t1", until: null }]);
+  assert.equal(w.calls.some((x) => x.cap === "tasks.act" || x.cap === "tasks.decide"), false);
 });
 
 test("approving a held act or request goes through tasks.act; a work hand-in goes through tasks.decide; a refusal from the server is not swallowed", async () => {
@@ -256,6 +284,9 @@ test("the catch-up: the digest's decisions (each undoable) first, then what chan
   assert.deepEqual(c.did.map((x) => x.text), ["Mira moved the Tuesday follow-up to 10:00"]);
   assert.deepEqual(c.changed.map((x) => x.text), ["Otto read version 3 twice"]);
   assert.deepEqual(c.asks, []);
+  const bare = world({ "home.digest": () => ({ digest: { id: "dgs_2", items: [{ kind: "finished", title: "Morning inbox", line: "Did not finish.", stuck: true }, { kind: "changed", title: "Northwind", line: "Changed by Tess." }] } }) });
+  const b = (await bare.p.get("shell.catchup")) as CatchUp;
+  assert.deepEqual([...(b.stuck ?? []), ...b.changed].map((x) => x.text), ["Morning inbox: Did not finish.", "Northwind: Changed by Tess."]);
   const none = world({ "home.digest": () => ({ digest: null }) });
   assert.equal(await none.p.get("shell.catchup"), null);
 });
@@ -516,6 +547,15 @@ test("a request for a saved key is not approved from the list: its button opens 
   assert.deepEqual([plain!.action, plain!.readIn], ["Approve", undefined]);
 });
 
+test("a warning's button says I can't, and pressing it tells the agent so", async () => {
+  const warning = { id: "t7", kind: "unblock", title: "Three emails came back", askThreadId: "thr_7", workingNotes: { warning: "mail" } };
+  const w = world({ "tasks.act": () => ({}), "tasks.needs_you": () => ({ items: [{ task: warning }] }) });
+  const [a] = (await w.p.get("shell.asks")) as Ask[];
+  assert.deepEqual([a!.action, a!.opens, a!.no], ["Open", { kind: "chat", id: "thr_7" }, { key: "cannot", label: "I can't" }]);
+  await w.p.act("shell.reject", { ask: "t7", key: "cannot", note: "I can't" });
+  assert.deepEqual(w.calls.filter((x) => x.cap === "tasks.act").map((x) => x.input), [{ taskId: "t7", action: "cannot", note: "I can't" }]);
+});
+
 test("a request with its own answers shows them and sends the one pressed: a used-up limit is raised or stopped, never approved", async () => {
   const limit = { id: "t9", kind: "unblock", title: "Ben hit their daily limit", summary: "Raise it once, or stop the work.", why: "Used 40 of 40 turns.", actions: [{ key: "resolved", label: "Raise once" }, { key: "cannot", label: "Stop", note: "optional" }] };
   const w = world({ "tasks.act": () => ({}), "tasks.needs_you": () => ({ items: [{ task: limit }, { task: { id: "t8", kind: "unblock", title: "Log in to the bank" } }, { task: { id: "t1", kind: "approve", title: "Send it?" } }] }) });
@@ -706,4 +746,15 @@ test("a chat found by a message opens at that message, with the words typed", as
   const { hitsOf } = await import("./live.ts");
   const out = hitsOf({ hits: [{ kind: "chat", id: "thr_1", title: "Plan", messageId: "msg_7", link: "vyre://thread/thr_1", score: 1 }] }, { q: "clinic logo" });
   assert.deepEqual(out[0]?.open, { kind: "chat", id: "thr_1", at: "msg_7", find: "clinic logo" });
+});
+
+test("Reminders: only the reminders among what was sent, each with the task it is about", () => {
+  assert.deepEqual(
+    remindersOf({ notifications: [
+      { id: "n1", kind: "task.reminder", title: "Reminder: Water the plants", subject: { type: "task", id: "t1" } },
+      { id: "n2", kind: "task.due", title: "Pay the rent is due", subject: { type: "task", id: "t2" } },
+      { id: "n3", kind: "task.reminder", title: "Reminder: Call the bank" },
+    ] }),
+    { items: [{ id: "n1", title: "Reminder: Water the plants", taskId: "t1" }, { id: "n3", title: "Reminder: Call the bank" }] },
+  );
 });

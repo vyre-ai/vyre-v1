@@ -11,6 +11,9 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "terminal.close": Handler<"terminal.close", X>;
   "terminal.command.allow": Handler<"terminal.command.allow", X>;
   "terminal.command.check": Handler<"terminal.command.check", X>;
+  "terminal.file.allow": Handler<"terminal.file.allow", X>;
+  "terminal.file.get": Handler<"terminal.file.get", X>;
+  "terminal.file.put": Handler<"terminal.file.put", X>;
   "terminal.get": Handler<"terminal.get", X>;
   "terminal.give_back": Handler<"terminal.give_back", X>;
   "terminal.health": Handler<"terminal.health", X>;

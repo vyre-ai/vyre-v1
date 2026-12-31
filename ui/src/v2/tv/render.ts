@@ -64,7 +64,7 @@ export function askHtml(v: View): string {
 const tvAddress = (): string => (globalThis.location?.host ? `${globalThis.location.host}/tv` : "your Vyre address followed by /tv");
 
 const codeHtml = (v: View): string =>
-  `<form class="tvr pf"><label>On the TV, open <b>${esc(tvAddress())}</b>. Then type its code</label><input name="code" data-a="code" maxlength="4" value="${esc(v.typed)}" placeholder="ABCD" aria-label="Code on the TV" autocomplete="off" spellcheck="false">${v.problem ? `<p class="nt" role="alert">${esc(v.problem)}</p>` : ""}<button type="button" class="lk" data-a="nopair">Cancel</button></form>`;
+  `<form data-closes class="tvr pf"><label>On the TV, open <b>${esc(tvAddress())}</b>. Then type its code</label><input name="code" data-a="code" maxlength="4" value="${esc(v.typed)}" placeholder="ABCD" aria-label="Code on the TV" autocomplete="off" spellcheck="false">${v.problem ? `<p class="nt" role="alert">${esc(v.problem)}</p>` : ""}<button type="button" class="lk" data-shut data-a="nopair">Cancel</button></form>`;
 
 export function footHtml(v: View): string {
   if (v.pairing) return codeHtml(v);
@@ -72,11 +72,11 @@ export function footHtml(v: View): string {
     ? `<p class="nt" role="status">${esc(v.note)}${v.canUndo ? ' <button class="lk" data-a="undo">Undo</button>' : ""}</p>`
     : "";
   if (v.adding === "message") {
-    return `<form class="tvr pf">${note}<input name="words" maxlength="200" aria-label="The words" placeholder="The words" autocomplete="off"><button class="b1" type="submit">Add</button><button type="button" class="lk" data-a="noadd">Cancel</button></form>`;
+    return `<form data-closes class="tvr pf">${note}<input name="words" maxlength="200" aria-label="The words" placeholder="The words" autocomplete="off"><button class="b1" type="submit">Add</button><button type="button" class="lk" data-shut data-a="noadd">Cancel</button></form>`;
   }
   let left = note;
   const s = v.slides[v.i];
-  if (!left && v.adding) left = '<p class="nt"><button class="lk" data-a="noadd">Cancel</button></p>';
+  if (!left && v.adding) left = '<p class="nt" data-closes><button class="lk" data-shut data-a="noadd">Cancel</button></p>';
   else if (!left && s) {
     const wait = v.paused ? ", paused" : v.slides.length > 1 ? `, ${s.seconds ?? SECONDS} seconds` : "";
     left = `<div class="pp"><button data-a="prev" aria-label="Slide before">${ic("M15 5l-7 7 7 7")}</button><button data-a="pause" aria-label="${v.paused ? "Play" : "Pause"}">${ic(v.paused ? "M8 5.5v13l10.5-6.5z" : "M9 6v12M15 6v12")}</button><button data-a="next" aria-label="Next slide">${ic("M9 5l7 7-7 7")}</button><i class="go"><i></i></i><span>${v.i + 1} of ${v.slides.length}${wait}</span></div>`;
@@ -88,7 +88,7 @@ export function footHtml(v: View): string {
       ? '<span class="onn">On your TV now <button class="lk" data-a="off">Stop</button></span>'
       : '<button class="b1" data-a="pair">Put it on a TV</button>';
   const can = v.canChange && !v.note && !v.adding && v.slides.some((x) => x.kind === "number" && x.goal !== undefined && x.figure?.known);
-  const own = v.box && v.canChange ? '<form class="tvr pf"><input name="say" maxlength="200" aria-label="Add a slide, or change this one" placeholder="Add a slide, or change this one" autocomplete="off"></form>' : "";
+  const own = v.box && v.canChange ? '<form data-closes class="tvr pf"><input name="say" maxlength="200" aria-label="Add a slide, or change this one" placeholder="Add a slide, or change this one" autocomplete="off"></form>' : "";
   return `${own}<div class="tvr">${left}<span class="sp"></span>${can ? '<button class="lk" data-a="win">Try a win</button>' : ""}${full}${tv}</div>`;
 }
 

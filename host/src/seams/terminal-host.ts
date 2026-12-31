@@ -31,6 +31,8 @@ export interface TurnPlaceShape {
   agentComputer: boolean;
   runsOn: "device" | "agent_computer" | "server" | "space";
   deviceId?: string;
+  /** The person's computers linked to this server (modules/terminal/projections.ts TurnPlace). */
+  computers?: ReadonlyArray<{ deviceId: string; name: string }>;
 }
 
 /** What the terminal module's setTerminalHost takes (modules/terminal/impl.ts TerminalHostSeam). */
@@ -47,7 +49,12 @@ export interface TerminalHostSeamShape {
   runsHere(target: Target): boolean;
   place(a: { space: string; threadId?: string; agentId: string; person: string }): Promise<TurnPlaceShape | null>;
   /** Is this computer that person's own? An agent works on it only on the word of that person (modules/terminal/device-lock.ts). */
-  ownsDevice(person: string): "yes" | "no" | "unknown" | "server";
+  ownsDevice(person: string, deviceId?: string): "yes" | "no" | "unknown" | "server";
+  /** A server only: how a command runs on a person's linked computer, and its home folder. */
+  remote?(deviceId: string, person: string): { run: ShellRun; home: string } | null;
+  putBytes?(url: string, bytes: Uint8Array): Promise<void>;
+  /** Did the person say yes to this very step, in work that words from outside may have had a hand in (daemon/check-hook.ts)? */
+  look?(step: { thread: string; agentId: string; person: string; cap: string; input: unknown; own?: boolean }): Promise<"go" | "stop" | "ask">;
   /** The Space's Vault for a #Handle.field in a command (engine-session.ts source): the vault.use check as the agent for the person, then the value. */
   values?: ValuesShape;
   /** Agent workspaces on this machine, when it can run them (modules/terminal/impl.ts WorkspaceConfig). */
@@ -70,6 +77,7 @@ export type ValuesShape = {
           | "team_agent"
           | "team_shared"
           | "team_unknown_agent"
+          | "person_cannot_see"
           | "needs_approval";
       }
   >;
@@ -155,6 +163,27 @@ export interface TerminalHostDeps {
   computerOf(person: string): string | undefined;
   /** Whose computer this daemon runs on, when it is a person's; null when that is not certain. */
   deviceOwner(): string | null;
+  /** People's own computers linked to this Space (compute-stream): a server's way to run a command on one. */
+  links?: {
+    devices(person?: string): ReadonlyArray<{ nodeId: string; deviceId: string; person: string; name?: string; home?: string }>;
+    shell(
+      nodeId: string,
+      spec: {
+        person: string;
+        command: string;
+        cwd: string;
+        env: Readonly<Record<string, string>>;
+        clean?: boolean;
+        onData(text: string): void;
+        signal: AbortSignal;
+      },
+    ): Promise<{ exitCode: number | null }>;
+    /** Whose computer this device is, as the Space registered it, linked now or not. */
+    personOf(deviceId: string): string | null;
+  };
+  /** Bytes into an upload slot of this Space, for a file brought from a person's computer. */
+  putBytes?(url: string, bytes: Uint8Array): Promise<void>;
+  look?: TerminalHostSeamShape["look"];
   /** Defaults: the environment and home folder of this process's user. */
   env?: NodeJS.ProcessEnv;
   home?: string;
@@ -253,6 +282,54 @@ export function shellArgv(env: Readonly<Record<string, string>>, command: string
   return [sh, [...(login ? ["-l"] : []), "-c", command]];
 }
 
+/** Run one command line on this computer, in its own process group so a stop reaches what it started. What the local terminal and a Space over the device link both use. */
+export function machineShell(env: Readonly<Record<string, string>>): TerminalHostSeamShape["shell"] {
+  return (a) =>
+    new Promise((resolve) => {
+      if (!fs.existsSync(a.cwd)) {
+        a.onData(`cd: no such folder: ${a.cwd}\n`);
+        resolve({ exitCode: 1 });
+        return;
+      }
+      const full = { ...env, ...a.env };
+      // a command a person said yes to reads no start-up file
+      const [sh, args] = a.clean
+        ? (["/bin/bash", ["--noprofile", "--norc", "-p", "-c", a.command]] as const)
+        : shellArgv(full, a.command);
+      const child = spawn(sh, args, {
+        cwd: a.cwd,
+        env: a.clean ? { ...full, HOME: "/nonexistent" } : full,
+        stdio: ["ignore", "pipe", "pipe"],
+        detached: true,
+      });
+      // false: the group has ended already
+      const signalGroup = (pid: number, s: NodeJS.Signals): boolean => {
+        try {
+          process.kill(-pid, s);
+          return true;
+        } catch {
+          return false;
+        }
+      };
+      const stop = (): void => {
+        const pid = child.pid;
+        if (pid !== undefined && signalGroup(pid, "SIGINT")) setTimeout(() => signalGroup(pid, "SIGKILL"), 2000).unref();
+      };
+      if (a.signal.aborted) stop();
+      else a.signal.addEventListener("abort", stop, { once: true });
+      child.stdout.setEncoding("utf8").on("data", (t: string) => a.onData(t));
+      child.stderr.setEncoding("utf8").on("data", (t: string) => a.onData(t));
+      child.on("error", (e) => {
+        a.onData(`${e.message}\n`);
+        resolve({ exitCode: 127 });
+      });
+      child.on("close", (code, signal) => {
+        a.signal.removeEventListener("abort", stop);
+        resolve({ exitCode: code ?? (signal ? 130 : null) });
+      });
+    });
+}
+
 export function createTerminalHostSeam(d: TerminalHostDeps): TerminalHostSeamShape {
   const env = commandEnv(d.env ?? process.env);
   const home = d.home ?? env["HOME"] ?? os.homedir();
@@ -266,6 +343,7 @@ export function createTerminalHostSeam(d: TerminalHostDeps): TerminalHostSeamSha
   return {
     ...(workspaces ? { workspaces } : {}),
     ...(d.values ? { values: d.values } : {}),
+    ...(d.putBytes ? { putBytes: d.putBytes } : {}),
     ...(d.dataDir ? { mark: daemonMark(d.dataDir) } : {}),
     exec(argv, x) {
       // a whole command (a yes, modules/terminal/yes-run.ts) has its own time, and may print far more than a question to tmux does
@@ -310,53 +388,7 @@ export function createTerminalHostSeam(d: TerminalHostDeps): TerminalHostSeamSha
         }
       };
     },
-    shell: (a) =>
-      new Promise((resolve) => {
-        if (!fs.existsSync(a.cwd)) {
-          a.onData(`cd: no such folder: ${a.cwd}\n`);
-          resolve({ exitCode: 1 });
-          return;
-        }
-        const full = { ...env, ...a.env };
-        // a command a person said yes to reads no start-up file
-        const [sh, args] = a.clean
-          ? (["/bin/bash", ["--noprofile", "--norc", "-p", "-c", a.command]] as const)
-          : shellArgv(full, a.command);
-        const child = spawn(sh, args, {
-          cwd: a.cwd,
-          env: a.clean ? { ...full, HOME: "/nonexistent" } : full,
-          stdio: ["ignore", "pipe", "pipe"],
-          detached: true,
-        });
-        const stop = (): void => {
-          const pid = child.pid;
-          if (pid === undefined) return;
-          try {
-            process.kill(-pid, "SIGINT");
-          } catch {
-            /* it ended */
-          }
-          setTimeout(() => {
-            try {
-              process.kill(-pid, "SIGKILL");
-            } catch {
-              /* it ended */
-            }
-          }, 2000).unref();
-        };
-        if (a.signal.aborted) stop();
-        else a.signal.addEventListener("abort", stop, { once: true });
-        child.stdout.setEncoding("utf8").on("data", (t: string) => a.onData(t));
-        child.stderr.setEncoding("utf8").on("data", (t: string) => a.onData(t));
-        child.on("error", (e) => {
-          a.onData(`${e.message}\n`);
-          resolve({ exitCode: 127 });
-        });
-        child.on("close", (code, signal) => {
-          a.signal.removeEventListener("abort", stop);
-          resolve({ exitCode: code ?? (signal ? 130 : null) });
-        });
-      }),
+    shell: machineShell(env),
     home,
     ...((): { tmuxPath?: string } => {
       const t = (env["PATH"] ?? "")
@@ -374,8 +406,40 @@ export function createTerminalHostSeam(d: TerminalHostDeps): TerminalHostSeamSha
       return t ? { tmuxPath: t } : {};
     })(),
     runsHere: (t) => t.host === "device" && device,
-    ownsDevice: (person) => {
-      if (!device) return "server";
+    ...(d.look ? { look: d.look } : {}),
+    ...(d.links && !device
+      ? {
+          remote: (deviceId: string, person: string) => {
+            // only the computer the Space registered as this person's: a colleague's, a removed one or an unknown one is not reached at all
+            if (d.links!.personOf(deviceId) !== person) return null;
+            const of = () => d.links!.devices().find((l) => l.deviceId === deviceId && l.home !== undefined);
+            const now = of();
+            if (!now) return null;
+            return {
+              home: now.home!,
+              run: async (a: Parameters<ShellRun>[0]) => {
+                const link = of();
+                if (!link) {
+                  a.onData("That computer is not connected: it is off, asleep or Vyre is closed on it.\n");
+                  return { exitCode: 1 };
+                }
+                try {
+                  return await d.links!.shell(link.nodeId, { ...a, person });
+                } catch (e) {
+                  a.onData(`${e instanceof Error ? e.message : "The command could not be run on that computer."}\n`);
+                  return { exitCode: 1 };
+                }
+              },
+            };
+          },
+        }
+      : {}),
+    ownsDevice: (person, deviceId) => {
+      if (!device) {
+        // on a server, a computer the Space registered is its person's own; one it does not know is nobody's, and remote() below reaches none such
+        const whose = deviceId === undefined ? null : (d.links?.personOf(deviceId) ?? null);
+        return whose === null ? "server" : whose === person ? "yes" : "no";
+      }
       const owner = d.deviceOwner();
       return owner === null ? "unknown" : owner === person ? "yes" : "no";
     },
@@ -389,7 +453,7 @@ export function createTerminalHostSeam(d: TerminalHostDeps): TerminalHostSeamSha
                 agentId: a.agentId,
                 kind: "message",
               })
-              .catch(() => null)) as { placement?: string; reason?: string; nodeId?: string } | null);
+              .catch(() => null)) as { placement?: string; reason?: string; nodeId?: string; deviceId?: string } | null);
       const agent = (await d.readAs(a.person, "agents.get", { agentId: a.agentId }).catch(() => null)) as {
         agent?: { hasComputer?: boolean };
       } | null;
@@ -402,8 +466,22 @@ export function createTerminalHostSeam(d: TerminalHostDeps): TerminalHostSeamSha
             : decided?.placement === "device" || device
               ? "device"
               : "space";
-      const deviceId = runsOn === "device" && device ? d.computerOf(a.person) : undefined;
+      // a server reaches the person's linked computers; a person's own daemon is the computer itself
+      const computers =
+        !device && d.links
+          ? d.links
+              .devices(a.person)
+              .filter((l) => l.home !== undefined)
+              .map((l) => ({ deviceId: l.deviceId, name: l.name ?? "computer" }))
+          : undefined;
+      const deviceId =
+        runsOn !== "device"
+          ? undefined
+          : device
+            ? d.computerOf(a.person)
+            : computers?.find((c) => c.deviceId === decided?.deviceId)?.deviceId;
       return {
+        ...(computers ? { computers } : {}),
         team: d.team,
         agentComputer: agent?.agent?.hasComputer === true,
         runsOn,

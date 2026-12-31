@@ -70,10 +70,15 @@ test("the plain text of an HTML mail is one press away and is set as text", asyn
 
 test("a load that fails says so in words and changes nothing", async () => {
   const data = sampleData();
+  const real = data.get;
   data.get = (async () => { throw new Error("boom"); }) as typeof data.get;
   const { m } = await open({ data });
   assert.match(text(m.html()), /Mail could not be loaded\. Nothing was changed\./);
   assert.doesNotMatch(m.html(), /boom/);
+  assert.match(m.html(), /data-a="reload">Try again</);
+  data.get = real;
+  await m.press("reload", {});
+  assert.doesNotMatch(text(m.html()), /could not be loaded/);
 });
 
 test("no status dot, count pill or letter tile exists in the markup, and every icon button has a label", async () => {

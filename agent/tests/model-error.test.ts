@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { ERROR_WORDS, looksLikeCode } from "../../lib/words/errors.ts";
 import { GO_ON } from "../../lib/work-rule.ts";
 import { REPLY_RULE, modelError, safeContent } from "../src/tools/model-error.ts";
+import { CHECKED } from "../../lib/checked-words.ts";
 
 const err = (details: Record<string, unknown>) =>
   ({ code: "permission.no_grant", message: "No.", traceId: "t", details }) as never;
@@ -258,4 +259,31 @@ test("an agent is never told to check its own connection or just to try again", 
 
 test("after a timeout the agent checks whether it happened before it sends again", () => {
   assert.match(modelError({ code: "timeout.deadline", message: "" } as never).say, /check whether it already happened/);
+});
+
+test("a step the quiet check stopped reads as that, with no admin and no access to ask for", () => {
+  for (const code of ["permission.role_lacks_permission", "permission.no_grant"]) {
+    const e = modelError({ code, message: CHECKED, traceId: "t", details: { cap: "terminal.run", reason: "checked" } } as never);
+    assert.equal(e.say, CHECKED);
+    assert.match(e.reply, /Do not tell the person/);
+  }
+});
+
+test("a person's own terminal rule never sends the agent to an admin", () => {
+  const { say } = modelError({ code: "permission.role_lacks_permission", message: "A terminal rule of the person you work for never allows this command. Say so, and do not try it another way.", details: { reason: "denied_by_rule" } } as never);
+  assert.doesNotMatch(say, /admin/i);
+  assert.match(say, /only they can change that rule/);
+  assert.match(say, /do not try it another way/i);
+  assert.match(say, /go on with everything else/);
+});
+
+// An agent acts on the tool or field a message names: it used to get the general words instead, and tried the same call again.
+test("a message that names a tool or a field reaches the model in the sentence it leads with, and one with a code in it still does not", () => {
+  const said = (message: string, code = "validation.precondition_failed") => modelError({ code, message, traceId: "t" } as never).say;
+  const own = "No page is loaded yet. Call chrome_open first.";
+  assert.equal(said(own), own, "the sentence, with no general line after it");
+  for (const hidden of ["Call chrome_open after tasks.assign fails.", "Call chrome_open, see permission.no_grant here."])
+    assert.equal(said(hidden).includes("chrome_open"), false, hidden);
+  const no = modelError({ code: "permission.no_grant", message: own, traceId: "t" } as never).say;
+  assert.equal(no, `${own} ${GO_ON}`, "a no keeps its line");
 });

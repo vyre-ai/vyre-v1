@@ -1,6 +1,7 @@
 // threads.list_with_state (2.0 threads and data, slice T4): the threads of a project, or of a person's chat with an agent (agent-threads.ts), one line of state each.
 // The words come from lib/thread-line.ts (a pure function). This file only gathers what that function reads: the thread's own rows here, and the engine's turns by a read of its own, one thread at a time.
 // A thread the asker may not read is left out of the list and out of the count. A read that cannot be had leaves the line a little plainer ("Otto is working"); it never fails the list.
+import { markHidingOff } from "./hiding.ts";
 import { archivedIds } from "./archive-state.ts";
 import { owedCards } from "./owed.ts";
 import { threadLine } from "../../../lib/thread-line.ts";
@@ -254,6 +255,7 @@ export async function listWithState(ctx: ChatCtx, input: ListStateInput) {
     if (said !== undefined) row["said"] = said;
     threads.push(row);
   }
+  await markHidingOff(ctx, threads);
   return {
     threads,
     total: seen.length,

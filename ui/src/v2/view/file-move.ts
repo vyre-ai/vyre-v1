@@ -19,7 +19,7 @@ export function moveChoices(list: readonly Folder[] | null): string {
   const rows = !list
     ? `<p class="grey">Looking for your folders.</p>`
     : list.map((f) => `<button class="co" data-a="moveto" data-id="${esc(f.id)}" data-name="${esc(f.name)}"><span class="cl">${esc(f.label ?? f.name)}</span></button>`).join("") || `<p class="grey">There is no other folder yet.</p>`;
-  return `<div class="ch rise" aria-label="Move to"><p class="grey">Move to</p>${rows}</div>`;
+  return `<div data-closes='.fa [data-a="moveask"]' class="ch rise" aria-label="Move to"><p class="grey">Move to</p>${rows}</div>`;
 }
 
 // Far enough for a folder in a folder in a project; a list longer than this is not one anybody reads.

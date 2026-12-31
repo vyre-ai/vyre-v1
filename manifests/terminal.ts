@@ -566,10 +566,13 @@ export default defineManifest({
           session: t.opt(
             t.str({
               maxLength: 80,
-              description: "Tab name, made when there is none. Left out: your own tab",
+              description: "Tab name; made if new. Left out: yours",
             }),
           ),
-          host: t.opt(t.enm("agent_computer", "device")),
+          host: t.opt({ ...t.enm("agent_computer", "device"), description: "device: the person's computer, only if they asked. agent_computer: yours" }),
+          computer: t.opt(
+            t.str({ maxLength: 80, description: "Their computer's name, if several" }),
+          ),
           agentId: t.opt(id.agent),
           cwd: t.opt(t.str()),
           timeoutSec: t.opt(t.int({ minimum: 1, maximum: 3600 })),
@@ -577,7 +580,7 @@ export default defineManifest({
           background: t.opt(
             t.bool({
               description:
-                "Return at once; wait_for run.node_ended with the runId",
+                "Return at once; wait_for run.node_ended",
             }),
           ),
           untilLine: t.opt(
@@ -619,6 +622,69 @@ export default defineManifest({
           "validation.not_found",
           "validation.precondition_failed",
         ],
+      },
+    ),
+    write(
+      "terminal.file.get",
+      "Bring a file from the person's computer into Files, only if they asked",
+      {
+        gate: { act: "approve", when: "terminal.file_in_asks(input)" },
+        in: {
+          path: t.str({ maxLength: 1000, description: "Path there; ~ is home" }),
+          computer: t.opt(t.str({ maxLength: 80, description: "Their computer's name, if several" })),
+          folderId: t.opt(id.folder),
+          agentId: t.opt(id.agent),
+        },
+        out: { fileId: id.file, name: t.str(), size: t.int() },
+        level: "use",
+        perm: "terminal.use",
+        tool: "terminal",
+        mcpName: "terminal_file_get",
+        agent: { planMode: "blocked", blocks: ["terminal"] },
+        idem: "key",
+        audit: "sensitive",
+        risk: "high",
+        offline: "online",
+        errors: ["permission.needs_approval", "permission.role_lacks_permission", "provider.unavailable", "validation.bad_input", "validation.precondition_failed"],
+      },
+    ),
+    write(
+      "terminal.file.put",
+      "Put a Vyre file on the person's computer as a new file (never over one), only if they asked",
+      {
+        gate: { act: "approve", when: "gate.after_outside(input)" },
+        in: {
+          fileId: id.file,
+          path: t.str({ maxLength: 1000, description: "Full path with file name; ~ is home" }),
+          computer: t.opt(t.str({ maxLength: 80, description: "Their computer's name, if several" })),
+          agentId: t.opt(id.agent),
+        },
+        out: { path: t.str(), size: t.int() },
+        level: "use",
+        perm: "terminal.use",
+        tool: "terminal",
+        mcpName: "terminal_file_put",
+        agent: { planMode: "blocked", blocks: ["terminal"] },
+        idem: "key",
+        audit: "sensitive",
+        risk: "high",
+        offline: "online",
+        errors: ["permission.needs_approval", "permission.role_lacks_permission", "provider.unavailable", "validation.bad_input", "validation.precondition_failed"],
+      },
+    ),
+    write(
+      "terminal.file.allow",
+      "Let one file be moved that an ask-first terminal rule covers (terminal.file.get and terminal.file.put ask this themselves): a person says yes, then run the same move again",
+      {
+        gate: { act: "approve", when: "gate.by_actor(input)" },
+        idem: "natural",
+        in: { direction: t.enm("get", "put"), path: t.str({ maxLength: 2000 }), computer: t.opt(t.str({ maxLength: 80 })), fileId: t.opt(id.file) },
+        out: { next: t.str() },
+        level: "use",
+        perm: "terminal.use",
+        audit: "sensitive",
+        risk: "high",
+        errors: ["permission.needs_approval", "permission.role_lacks_permission"],
       },
     ),
     write(

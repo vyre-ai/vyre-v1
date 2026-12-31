@@ -1,6 +1,6 @@
 # gate.agent_lines.set
 
-Set one line to ask first or do by itself (30-day Always allow, or the agent's rule). Money still asks, sending needs an admin
+Set one line to ask first or do by itself (Always allow until taken back, or the agent's rule). Money still asks, sending needs an admin
 
 | | |
 |---|---|

@@ -4,6 +4,9 @@
 :is(.v2-room, [data-askcard]) .ed .r { display: flex; align-items: center; gap: 10px; min-height: 34px; border-bottom: 1px solid var(--line); }
 :is(.v2-room, [data-askcard]) .ed .r > span { flex: none; width: 58px; color: var(--ink3); font-size: 13.5px; }
 :is(.v2-room, [data-askcard]) .ed .r input { flex: 1; min-width: 0; padding: 0; border: 0; outline: none; background: none; color: var(--ink); font: inherit; font-size: 15px; }
+:is(.v2-room, [data-askcard]) .ed .r[hidden], :is(.v2-room, [data-askcard]) .ed .addcc[hidden] { display: none; }
+:is(.v2-room, [data-askcard]) .ed .addcc { flex: none; min-width: 44px; height: 34px; padding: 0 8px; border: 0; border-radius: 10px; background: none; color: var(--ink3); font: inherit; font-size: 13.5px; cursor: pointer; }
+:is(.v2-room, [data-askcard]) .ed .addcc:hover { background: var(--hover); color: var(--ink2); }
 :is(.v2-room, [data-askcard]) .ed .tx { min-height: 60px; padding: 9px 0; outline: none; cursor: text; color: var(--ink); font-size: 14.5px; line-height: 1.5; overflow-wrap: anywhere; }
 :is(.v2-room, [data-askcard]) .ed .tx :is(p, ul, ol) { margin: 0; }
 :is(.v2-room, [data-askcard]) .ed .tx > :is(p, ul, ol, div) + :is(p, ul, ol, div) { margin-top: 9px; }

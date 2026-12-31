@@ -32,9 +32,17 @@ export function putMore(bar: HTMLElement, w: MoreWindow, older: Older | undefine
     if (menu) return close();
     const holder = doc.createElement('div');
     holder.innerHTML = list(); // standard-ok: moreHtml escapes every value
-    menu = holder.firstElementChild as HTMLElement;
-    menu.classList.add('x7-pm');
-    menu.removeAttribute('style');
+    const items = holder.firstElementChild as HTMLElement;
+    items.removeAttribute('style');
+    items.removeAttribute('class');
+    items.style.display = 'contents';
+    // the outer box is what Back closes (../layers.ts), by pressing More again; the menu inside keeps its own role
+    menu = doc.createElement('div');
+    menu.className = 'x7-pm';
+    menu.setAttribute('role', 'dialog');
+    menu.setAttribute('aria-label', 'More');
+    menu.dataset['closes'] = '.x7-pmb[aria-expanded="true"]';
+    menu.append(items);
     menu.addEventListener('click', (press) => {
       press.stopPropagation();
       const k = (press.target as Element).closest<HTMLElement>('[data-k]')?.dataset['k'];

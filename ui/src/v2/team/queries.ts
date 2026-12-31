@@ -157,6 +157,8 @@ export interface Queries {
 }
 export interface Actions {
   "team.draft": { in: { sentence: string }; out: Draft };
+  /** what an agent made from a chat takes over from it, for a person to read and correct */
+  "team.draft_from": { in: { threadId: string }; out: { role?: string; instructions?: string; drafted: boolean } };
   "team.create": { in: NewAgent; out: { id: string } };
   /** the new agent's first words, in the chat they are said in */
   "team.hello": { in: { id: string }; out: { threadId: string } };

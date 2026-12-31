@@ -7,6 +7,7 @@ import { readable } from "../../../../lib/hold-fold.ts";
 import { forumPostRows } from "../../../../lib/forum-post-rows.ts";
 import { visibleWords } from "../../../../lib/visible-text.ts";
 import { COMMAND_CAP, KEY_CAP, keyCommandRows } from "../../../../lib/key-command.ts";
+import { GONE, goneId } from "../../../../lib/gone-words.ts";
 import { GONE_PHRASES, HOLD_PHRASES } from "../../../../lib/hold-phrases.ts";
 import { appName, hubById } from "../../../../lib/mcp-hubs.ts";
 import type { Outward } from "../../../../lib/outward.ts";
@@ -32,6 +33,8 @@ export interface Held {
   note?: string;
   /** what the agent wants to do, in the server's words with names (a change of members) */
   wants?: string;
+  /** the name of the one thing it deletes, looked up by the server */
+  gone?: string;
   /** what the server wrote for this step, row by row, in the names people see (lib/hold-rows.ts) */
   rows?: { label: string; text: string }[];
 }
@@ -50,6 +53,7 @@ export function heldOf(blocks: readonly { type: string; data: unknown }[]): Held
     ...(Object.keys(ow).length > 0 && Array.isArray(ow["to"]) ? { outward: ow as unknown as Outward } : {}),
     ...(text(obj(d["ask"])["what"]) ? { what: text(obj(d["ask"])["what"]) } : {}),
     ...(text(d["wants"]) ? { wants: text(d["wants"]).slice(0, rows.length > 0 ? 1000 : 200) } : {}),
+    ...(text(d["gone"]) ? { gone: text(d["gone"]) } : {}),
     ...(rows.length > 0 ? { rows } : {}),
     ...(d["plain"] === true ? { plain: true as const, detail: text(d["text"]) } : {}),
     ...(text(d["note"]) ? { note: text(d["note"]).slice(0, 400) } : {}),
@@ -67,6 +71,9 @@ function outsideTool(input: Obj): { phrase: string; hub?: string; fields: Obj } 
   const words = (hub ? tool.replace(/^[A-Za-z0-9]+[_-]/, "") : tool).replace(/[_-]+/g, " ").trim().toLowerCase();
   return { phrase: hub ? `${words} in ${appName(hub.appOf(tool))}` : words, ...(hub ? { hub: hub.name } : {}), fields: obj(input["input"]) };
 }
+
+/** The app has its own words for this step and they say what it is done to. Not so for an outside tool, a name we do not know, or a step that carries only ids. */
+export const saysAll = (cap: string, input: Obj, rows: number): boolean => cap !== "engine.mcp.call" && !!(HOLD_PHRASES[cap] ?? GONE_PHRASES[cap]) && (rows > 0 || Object.keys(input).length === 0);
 
 /** "Mira wants to send an email": a known step in plain words, an outside tool or an install by what it is, any other by the words of its name. */
 export function wantsLine(agent: string, cap: string, input: Obj = {}): string {
@@ -119,6 +126,16 @@ const label = (k: string): string => {
   const w = k.replace(/[_-]+/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").trim().toLowerCase();
   return w.charAt(0).toUpperCase() + w.slice(1);
 };
+
+/** A delete on a card: which one it is when the server could not say its name, and every other word marked as the asker's own. */
+export function goneLines(held: Held, agent: string): { label: string; text: string }[] {
+  const id = goneId(held.cap, held.input);
+  const typed = excerptLines(held.input, held.cap).filter((r) => !(held.gone && GONE[held.cap]?.with?.includes(r.label.toLowerCase())));
+  return [
+    ...(held.gone || !GONE[held.cap] ? [] : [{ label: "Which one", text: `Vyre could not read its name${id ? `. Its id is ${visibleWords(id)}` : ""}` }]),
+    ...typed.map((r) => ({ label: `${r.label}, says ${agent}`, text: visibleWords(r.text) })),
+  ];
+}
 
 /** Everything an outside tool is given, and the app it runs through. */
 function outsideLines(input: Obj): { label: string; text: string }[] {

@@ -28,7 +28,9 @@ export function installHistory(app: App): void {
     }
     navState.lastVis = v;
     /* the place changed: tell the host, which puts it in the address (it was told once already when it came from the host) */
-    const place = v.wall || !focused() ? "" : placeOf(focused());
+    /* a thread beside its chat keeps the chat's address, so a reload does not put the thread in the chat's place */
+    const at = focused()?.beside ? S.stage.panes[0] : focused();
+    const place = v.wall || !at ? "" : placeOf(at);
     if (S.space && place !== app.placeState.last) {
       app.placeState.last = place;
       app.ctx.onAction({ type: "history", place });

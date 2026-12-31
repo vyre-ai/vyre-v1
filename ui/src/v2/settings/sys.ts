@@ -84,10 +84,10 @@ const TIPS: Record<string, Dyn> = {
   st3: () => 'A hold freezes everything about one piece of work, and nothing held can be deleted. Erase removes one person and says what has to stay.',
   st4: () => 'Each number has a budget. Vyre acts when one goes over.',
 };
-const grp = (label: Dyn, key: Dyn) => `<div class="sy-glab"><span>${label}</span>${ib('tip', 'info', 'About ' + label.toLowerCase(), `data-k="${key}"`)}</div>${(S.tips as Dyn)[key] ? `<div class="sy-tip">${TIPS[key]()}</div>` : ''}`;
+const grp = (label: Dyn, key: Dyn) => `<div class="sy-glab"><span>${label}</span>${ib('tip', 'info', 'About ' + label.toLowerCase(), `data-k="${key}"`)}</div>${(S.tips as Dyn)[key] ? `<div data-closes='[data-a="tip"][data-k="${key}"]' class="sy-tip">${TIPS[key]()}</div>` : ''}`;
 const ics = (key: Dyn, extra = '') => `${extra}${ib('tip', 'info', 'What this page does', `data-k="${key}"`)}`;
-const tipOf = (key: Dyn) => ((S.tips as Dyn)[key] ? `<div class="sy-tip">${TIPS[key]()}</div>` : '');
-const tools = (key: Dyn, extra = '') => `<div class="sy-tools">${extra}${ib('tip', 'info', 'What this page does', `data-k="${key}"`)}</div>${(S.tips as Dyn)[key] ? `<div class="sy-tip">${TIPS[key]()}</div>` : ''}`;
+const tipOf = (key: Dyn) => ((S.tips as Dyn)[key] ? `<div data-closes='[data-a="tip"][data-k="${key}"]' class="sy-tip">${TIPS[key]()}</div>` : '');
+const tools = (key: Dyn, extra = '') => `<div class="sy-tools">${extra}${ib('tip', 'info', 'What this page does', `data-k="${key}"`)}</div>${(S.tips as Dyn)[key] ? `<div data-closes='[data-a="tip"][data-k="${key}"]' class="sy-tip">${TIPS[key]()}</div>` : ''}`;
 /** What the account's own page of Settings does for it (ai-page.ts): this list only leads there. */
 const MANAGE: Record<string, string> = { key: 'Change the key or remove', sub: 'Sign in again or remove', address: 'Rename or remove' };
 const aiRow = (a: Dyn, i: Dyn) => {
@@ -117,11 +117,11 @@ const sheet = () => {
   const st = (sh as Dyn).stage, step = (i: Dyn, t: Dyn, extra?: Dyn) => `<div class="sy-step ${st > i ? 'done' : st === i ? 'on' : ''}"><i class="mk">${st > i ? I.check : ''}</i><span>${t}</span>${extra && st > i ? `<span class="dim">${extra}</span>` : ''}</div>`;
   const fl = sh.flow;
   const flowH = sh.err ? `<p class="sy-err">${E(sh.err)}</p>` : fl ? `${sh.href ? `<p><a href="${E(sh.href)}" target="_blank" rel="noopener noreferrer">Open the sign-in</a></p>` : ''}${fl.userCode ? `<p>Enter this code there: <b>${E(fl.userCode)}</b></p>` : ''}${fl.needsCode && st < 3 ? `<p><input class="sy-in" type="password" data-in="sheetcode" placeholder="Paste the code" value="" autocomplete="off" spellcheck="false"><button class="sy-quiet pri" data-a="sheetcode">Continue</button></p>` : ''}` : '';
-  return `<div class="sy-scrim" data-a="scrim"><div class="sy-sheet" role="dialog" tabindex="-1" aria-label="Sign in with ${name}">
+  return `<div class="sy-scrim" data-a="scrim"><div data-closes class="sy-sheet" role="dialog" aria-modal="true" tabindex="-1" aria-label="Sign in with ${name}">
     <h3>Sign in with ${name}</h3>
     <p>${name} opens its own sign-in in your browser. Vyre never sees your password.</p>${flowH}
     ${!SAMPLE && sh.err ? '' : `<div class="sy-steps">${step(0, st > 0 ? 'You approved it in the browser' : 'Waiting for you in the browser')}${step(1, 'Signed in')}${SAMPLE ? step(2, 'A test message worked', '1.2 s') : ''}</div>`}
-    <div class="sy-acts"><button class="sy-quiet plain" data-a="sheetclose">Cancel</button><button class="sy-quiet pri" data-a="sheetdone" ${st < 3 ? 'disabled style="opacity:.4"' : ''}>Done</button></div></div></div>`;
+    <div class="sy-acts"><button class="sy-quiet plain" data-shut data-a="sheetclose">Cancel</button><button class="sy-quiet pri" data-a="sheetdone" ${st < 3 ? 'disabled style="opacity:.4"' : ''}>Done</button></div></div></div>`;
 };
 
 const viewAI = () => {

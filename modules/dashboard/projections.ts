@@ -40,7 +40,9 @@ export interface Page {
   links: Link[];
 }
 
-const SCHEMA = readFileSync(new URL("./migrations/0001_dashboard.sql", import.meta.url), "utf8")
+const SCHEMA = ["0001_dashboard", "0002_heard"]
+  .map((f) => readFileSync(new URL(`./migrations/${f}.sql`, import.meta.url), "utf8"))
+  .join("\n")
   .split(/;\s*\n/)
   .map((s) => s.replace(/^\s*--.*$/gm, "").trim())
   .filter((s) => s.length > 0);

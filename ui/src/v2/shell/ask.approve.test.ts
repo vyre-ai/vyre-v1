@@ -1,4 +1,4 @@
-// What waits for your yes: the need-you card, Approve, Not now, and a used-up limit. In a real browser.
+// What waits for your yes: the need-you card, Approve, No, and a used-up limit. In a real browser.
 // @reads /ui/src/v2/shell/tests/harness-entry.ts
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
@@ -62,11 +62,11 @@ t("the need-you card says it once: no repeated line under the question, no proje
     { reads: { "shell.asks": ASKS } },
   ));
 
-t("the card says yes or not now: Approve is primary, Not now is secondary, and there is no Open button (pressing the card opens it)", () =>
+t("the card says yes or no: Approve is primary, No is secondary, and there is no Open button (pressing the card opens it)", () =>
   withShell(
     async (h) => {
       await h.page.click(".sg-need");
-      assert.deepEqual(await texts(h, '.sg-tray .dcard[data-id="t1"] .nacts button'), ["Approve", "Not now"]);
+      assert.deepEqual(await texts(h, '.sg-tray .dcard[data-id="t1"] .nacts button'), ["Approve", "No"]);
       assert.ok(await h.page.$eval('.sg-tray .dcard[data-id="t1"] .nacts button:first-child', (e) => e.classList.contains("wkp")), "Approve is the primary");
       await h.page.click('.sg-tray .dcard[data-id="t1"] .dc-t b');
       assert.deepEqual(await keys(h), ["room.calls"], "the card's body opens its project");
@@ -74,7 +74,7 @@ t("the card says yes or not now: Approve is primary, Not now is secondary, and t
     { reads: { "shell.asks": ASKS } },
   ));
 
-t("Not now says no through tasks.act (a held act) or tasks.decide (a work hand-in), and a refusal shows the server's sentence", () =>
+t("No says no through tasks.act (a held act) or tasks.decide (a work hand-in), and a refusal shows the server's sentence", () =>
   withShell(
     async (h) => {
       await h.page.click(".sg-need");
@@ -127,6 +127,16 @@ t("a single ask has no '1 of 1'", () =>
       assert.equal(await h.page.$$eval(".sg-tray .dn-pos", (e) => e.length), 0);
     },
     { reads: { "shell.asks": [ASKS[0]] } },
+  ));
+
+t("an ask that several people can answer has no cross", () =>
+  withShell(
+    async (h) => {
+      await h.page.click(".sg-need");
+      assert.equal(await h.page.$$eval('.sg-tray .dcard[data-id="t1"] [data-act="ask-aside"]', (e) => e.length), 0);
+      assert.equal(await h.page.$$eval('.sg-tray .dcard[data-id="t1"] [data-act="approve"]', (e) => e.length), 1, "it can still be answered");
+    },
+    { reads: { "shell.asks": [{ ...ASKS[0], shared: true }] } },
   ));
 
 const goes = (line: string, body: string) => ({ line, body });

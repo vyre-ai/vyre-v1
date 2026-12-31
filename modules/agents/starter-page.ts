@@ -38,6 +38,8 @@ export const EARLIER: Readonly<Record<string, "agent" | "assistant">> = {
   "70682c64377ace12": "agent", // between beta.8 and beta.10
   "da9665b4ad8c0da3": "assistant",
   "ff0946c4aab2f530": "assistant", // 2.0.1 beta.10 to beta.31
+  "1072324fad89e8ca": "agent", // to 2.0.1 beta.33
+  "c748216a9ed3880f": "assistant",
 };
 
 /** Today's two default pages as one print: the upgrade decides once for each agent and each text. */

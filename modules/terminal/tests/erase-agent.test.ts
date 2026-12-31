@@ -1,7 +1,7 @@
 // F77: erasing an agent's computer while the daemon has not yet said what runtime the Space has does not skip it: the step fails so the job tries again, and works once the host is bound.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { hostCalls, setTerminalHost } from "../impl.ts";
+import { consumers, hostCalls, setTerminalHost } from "../impl.ts";
 import { harness, reset } from "../fixtures/harness.ts";
 import { ensure } from "../projections.ts";
 
@@ -39,4 +39,20 @@ test("a person with a place on the computer and no session row is named, and the
     [{ agent_id: "agt_other", person: "usr_leo" }],
     "only this agent's place rows went",
   );
+});
+
+test("delete waits for a server that is off since a restart, and no longer once an admin removed it", async () => {
+  reset();
+  const h = harness();
+  ensure(h.db as never);
+  h.db.run("INSERT INTO terminal_node_held (node_id) VALUES (?)", "srv_off");
+  const ask = async () => {
+    throw new Error("That server is not connected.");
+  };
+  setTerminalHost({ workspaces: { idleMs: 600_000, nodes: { ask, joined: () => [], place: async () => null } } } as never);
+  await assert.rejects(erase(h.ctx, { agentId: "agt_desk", dry: false }), /not connected/);
+  (consumers["terminal.server_removed"].run as (ctx: unknown, event: unknown) => void)(h.ctx, { payload: { serverId: "srv_off" } });
+  await erase(h.ctx, { agentId: "agt_desk", dry: false });
+  assert.deepEqual(h.db.all("SELECT node_id FROM terminal_node_held"), []);
+  setTerminalHost(null);
 });

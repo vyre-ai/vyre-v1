@@ -178,7 +178,7 @@ export function drawFile(k: FileScope, hooks: { bindImage(): void; bindFrame(): 
     const rows = [...new Set(sl.b.join(" ").match(/\{\{\d+\}\}/g) ?? [])].map((m) => +m.replace(/\D/g, ""));
     return `<div class="deck"><div class="fs">${slides()
       .map(
-        (_, k) => `<button class="th${k === i ? " on" : ""}" data-a="slide" data-n="${k}" aria-label="Slide ${k + 1}"><span class="tnum tn">${k + 1}</span><span class="tth">${slideHTML(k).replace(/\{\{\d+\}\}/g, "")}</span></button>`,
+        (_, k) => `<button class="th${k === i ? " on" : ""}" data-a="slide" data-n="${k}" aria-label="Slide ${k + 1}"${k === i ? ' aria-current="true"' : ""}><span class="tnum tn">${k + 1}</span><span class="tth">${slideHTML(k).replace(/\{\{\d+\}\}/g, "")}</span></button>`,
       )
       .join("")}</div>
     <div class="big"><div class="bs">${slideHTML(i)}</div><p class="grey sm bn">${E(sl.note)}</p>${rowsFor(rows)}</div></div>`;
@@ -201,7 +201,7 @@ export function drawFile(k: FileScope, hooks: { bindImage(): void; bindFrame(): 
     return `<div class="tr" data-tr>${M.lines
       .map((l, i) => {
         const tr = tracked(l[2]);
-        return `<div class="tl${k === i ? " act" : ""}" data-a="jump" data-t="${l[0]}" data-i="${i}"><span class="tt tn">${mmss(l[0])}</span><span class="ts">${E(l[1])}</span><span class="tx">${tr.h}</span></div>${rowsFor(tr.rows)}`;
+        return `<div class="tl${k === i ? " act" : ""}" role="button" tabindex="0"${k === i ? ' aria-current="true"' : ""} data-a="jump" data-t="${l[0]}" data-i="${i}"><span class="tt tn">${mmss(l[0])}</span><span class="ts">${E(l[1])}</span><span class="tx">${tr.h}</span></div>${rowsFor(tr.rows)}`;
       })
       .join("")}</div>`;
   };
@@ -270,13 +270,13 @@ export function drawFile(k: FileScope, hooks: { bindImage(): void; bindFrame(): 
               .map((cell: Cell, ci) => {
                 const t = tracked(cell.v);
                 const sel = c && c.r === ri && c.c === ci;
-                return `<td class="${sel ? "sel " : ""}${ci && numeric ? "num " : ""}${ri === tb.rows.length - 1 && numeric ? "tot" : ""}" data-a="cell" data-r="${ri}" data-c="${ci}">${t.h}</td>`;
+                return `<td class="${sel ? "sel " : ""}${ci && numeric ? "num " : ""}${ri === tb.rows.length - 1 && numeric ? "tot" : ""}" tabindex="${sel || (!c && !ri && !ci) ? 0 : -1}" data-a="cell" data-r="${ri}" data-c="${ci}">${t.h}</td>`;
               })
               .join("") +
             "</tr>",
         )
         .join("") + "</tbody></table>";
-    return `<div class="sheet">${tabWords}<p class="say sm grey" data-say>${say}</p><div class="gw">${g}</div></div>`;
+    return `<div class="sheet">${tabWords}<p class="say sm grey" role="status" data-say>${say}</p><div class="gw">${g}</div></div>`;
   };
 
   const IMG = F.image ?? { ...IMG_FALLBACK, src: "", crop: undefined };

@@ -168,7 +168,7 @@ export interface OpenerHost {
       sessionId: string | null,
     ): void;
     /** Every session of an engine some chat would still go on in, so only the files of the others are removed (keep-sessions.ts), and the kernel clock that says how old those are. */
-    kept?: { ids(driver: string): readonly string[]; now(): number };
+    kept?: { ids(driver: string): readonly string[]; now(): number; slim?(home: string, log?: (line: string) => void): void };
     keep(threadId: string): string;
     /** Where an API key session keeps its own log between turns and restarts (agent/src/engine/store.ts). Absent: it is built from the chat every turn, as before. */
     log?: SessionStore;
@@ -664,6 +664,22 @@ function egressSampler(where: { person: string; threadId: string }, watch: Egres
   };
 }
 
+/** How full a helper may get, in tokens, before Claude Code folds its memory into a summary. Every step reads what it holds again, so a smaller memory is a cheaper step (58). A chat a person is in keeps the program's own limit. */
+export const HELPER_WINDOW = "150000";
+
+/** The spawn of a helper carries its lower limit; any other chat, or one that cannot be read, is left as it is. */
+export async function withHelperWindow(call: OpenerHost["call"], spec: LaunchSpec, who: { person: string; threadId: string }): Promise<LaunchSpec> {
+  // a one-off job of Vyre's own (oneshot_...) is not a chat: asking for it is a refused call on every such job
+  if (spec.argv[0] !== "claude" || !who.threadId.startsWith("thr_")) return spec;
+  try {
+    const got = (await call("threads.get", { threadId: who.threadId }, who.person)) as { thread?: { kind?: string } };
+    if (got.thread?.kind !== "helper") return spec;
+  } catch {
+    return spec;
+  }
+  return { ...spec, env: { ...spec.env, CLAUDE_CODE_AUTO_COMPACT_WINDOW: HELPER_WINDOW } };
+}
+
 /** The spawn as the opener hands it on: the Space's network rule set last, so nothing filled into the environment before it (a Vault item's fields) can name another. */
 export function withRule(spec: LaunchSpec, rule: EgressRule): LaunchSpec {
   return { ...spec, env: { ...spec.env, [RULE_ENV]: JSON.stringify(rule) } };
@@ -866,9 +882,12 @@ export function buildOpener(h: OpenerHost): SessionOpener {
         if (swap === undefined) refuseMissingProgram(spec.argv[0] ?? "", h.cliProbe);
         let ruled = h.egress ? withRule(spec, await ruleOf(h.egress)) : spec;
         const who = dataDir ? workOf(dataDir, spec.cwd) : null;
+        if (who) ruled = await withHelperWindow(h.call, ruled, who);
         const kept = h.sessions?.kept;
-        if (kept && dataDir && who && spec.cwd !== undefined && spec.argv[0] === "claude")
+        if (kept && dataDir && who && spec.cwd !== undefined && spec.argv[0] === "claude") {
           removeGoneSessions(engineHome(dataDir, spec.cwd), kept.now(), () => kept.ids("claude_code"), h.log);
+          kept.slim?.(engineHome(dataDir, spec.cwd), h.log);
+        }
         if (h.access && who)
           ruled = withAccess(
             ruled,

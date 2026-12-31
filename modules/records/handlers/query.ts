@@ -128,12 +128,14 @@ interface Sql {
   args: Bind[];
 }
 
+const SHAPE = '{"field": "name", "op": "eq", "value": "text"}';
+
 function compile(def: TypeDef, f: unknown): Sql {
   if (f === undefined || f === null) return { text: "1", args: [] };
-  if (typeof f !== "object") throw new StoreError("invalid", "a filter is an object");
+  if (typeof f !== "object") throw new StoreError("invalid", `A filter is an object, not a string or a number. Write one as ${SHAPE}.`);
   const x = f as Record<string, unknown>;
   const list = (v: unknown): Sql[] => {
-    if (!Array.isArray(v)) throw new StoreError("invalid", "and/or take a list of filters");
+    if (!Array.isArray(v)) throw new StoreError("invalid", `The and and or keys each take a list of filters. Write one as ${SHAPE}.`);
     return v.map((y) => compile(def, y));
   };
   const join = (parts: Sql[], op: string, empty: string): Sql =>
@@ -147,7 +149,7 @@ function compile(def: TypeDef, f: unknown): Sql {
     return { text: `(NOT COALESCE(${inner.text}, 0))`, args: inner.args };
   }
   if (typeof x["field"] !== "string" || typeof x["op"] !== "string")
-    throw new StoreError("invalid", "a filter needs field and op");
+    throw new StoreError("invalid", `A filter needs field and op, both as text. Write one as ${SHAPE}.`);
   const field = x["field"];
   const e = expr(def, field);
   const v = x["value"];
@@ -164,7 +166,7 @@ function compile(def: TypeDef, f: unknown): Sql {
       return { text: `(${e} IS NOT NULL AND ${e} ${op} ?)`, args: [bindable(v)] };
     }
     case "between": {
-      if (!Array.isArray(v) || v.length !== 2) throw new StoreError("invalid", "between takes [low, high]");
+      if (!Array.isArray(v) || v.length !== 2) throw new StoreError("invalid", "between takes value as a list of two: [low, high].");
       return { text: `(${e} >= ? AND ${e} <= ?)`, args: [bindable(v[0]), bindable(v[1])] };
     }
     case "in": {
@@ -190,7 +192,7 @@ function compile(def: TypeDef, f: unknown): Sql {
     case "notempty":
       return { text: `(${e} IS NOT NULL AND ${e} <> '')`, args: [] };
     default:
-      throw new StoreError("invalid", `unknown filter op ${String(x["op"])}`);
+      throw new StoreError("invalid", `There is no filter op ${String(x["op"])}. Set op to one of: eq, ne, lt, lte, gt, gte, between, in, contains, starts, is_null, empty, notempty.`);
   }
 }
 

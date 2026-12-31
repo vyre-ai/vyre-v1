@@ -1,0 +1,9 @@
+/* The question above Home's box (home-question.ts): one quiet strip as wide as the box. */
+.v2 .hq{display:flex;align-items:center;gap:12px;box-sizing:border-box;width:100%;padding:8px 8px 8px 14px;border:1px solid var(--line);border-radius:12px;background:var(--raised);color:var(--ink);font-size:13px;line-height:1.4}
+.v2 .hq-t{flex:1;min-width:0;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.v2 .hq-new{flex:none;border:0;border-radius:8px;padding:6px 10px;background:transparent;color:var(--ink2);font:inherit;cursor:pointer}
+.v2 .hq-new:hover{background:var(--floor);color:var(--ink)}
+.v2-shell .hq-at{width:min(720px,calc(100% - 32px))}
+.v2-shell .hq-at:empty{display:none}
+.v2-phone .cm-dock>.hq{flex:none}
+.v2-phone .hq-new{min-height:44px}

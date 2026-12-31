@@ -19,7 +19,8 @@ import {
 import type { AutoCtx, Automation, Definition, Node, TriggerRef } from "../projections.ts";
 import { openAmong } from "../shut.ts";
 import { APP_STEPS, aiAccountIssues, canView, connectedApps, senderIssues, validateDefinition } from "./defs.ts";
-import { dropReason, explainMatch } from "./triggers.ts";
+import { dropReason, eventsFor, explainMatch } from "./triggers.ts";
+import { HAPPENINGS } from "../../../lib/happenings.ts";
 import { conditionKeys, whole } from "./whole.ts";
 import type { LoggedEvent, MatchCheck } from "./triggers.ts";
 
@@ -294,6 +295,7 @@ function happened(ref: TriggerRef, ev: LoggedEvent, names: Names): string {
     const type = typeWord(names, ev.payload["type"]);
     return `${cap(an(type))} ${ev.type === "record.created" ? "was added" : ev.type === "record.deleted" ? "was deleted" : "changed"}`;
   }
+  if (ref.key === "happening") return HAPPENINGS[ev.type]?.words ?? "Something happened";
   return TRIGGERS.get(ref.key)?.title ?? cap(words(ref.key));
 }
 
@@ -417,10 +419,10 @@ export async function wouldRun(ctx: AutoCtx, input: In): Promise<unknown> {
   const a = getAutomation(ctx, input.automationId);
   if (!canView(ctx, a)) raise(ctx, "permission.not_found", "That automation is not available.");
   const def = (input.draft === true ? findDraft(ctx.db, a.id)?.definition : undefined) ?? a.definition;
-  const refs = def.triggers.filter((t) => eventsOf(t).length > 0);
+  const refs = def.triggers.filter((t) => eventsFor(t).length > 0);
   if (refs.length === 0) return { supported: false, days: 7, n: 0, of: 0, capped: false, starts: [] };
   const names = await namesFor(ctx);
-  const kinds = [...new Set(refs.flatMap(eventsOf))];
+  const kinds = [...new Set(refs.flatMap(eventsFor))];
   const { events, capped } = await eventsSince(ctx, kinds, ctx.now() - WEEK);
   const cache: TitleCache = { by: new Map() };
   let n = 0;

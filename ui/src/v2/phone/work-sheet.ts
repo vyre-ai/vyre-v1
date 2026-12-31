@@ -20,7 +20,7 @@ export function sheetPanel(r: WorkRun): VNode {
     h('div', { cls: 'wk-scrim', act: 'work-close', data: { key: 'wk-scrim' }, attrs: { 'aria-hidden': 'true' } }),
     h(
       'div',
-      { cls: 'wk-sheet', data: { key: 'wk-sheet' }, attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-label': title, tabindex: '-1' } },
+      { cls: 'wk-sheet', data: { key: 'wk-sheet' }, attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-label': title, tabindex: '-1', 'data-closes': '.v2-phone .wk-scrim' } },
       h('div', { cls: 'wk-grip', attrs: { 'aria-hidden': 'true' } }, h('i', null)),
       ...panel.children,
     ),
@@ -57,6 +57,7 @@ export function createWorkSheet(doc: Document, host: { /** dragged far enough do
       delete node.dataset['key'];
       delete node.dataset['act'];
       delete node.dataset['a'];
+      delete node.dataset['closes'];
     }
     host.appendChild(ghost);
     const sheet = ghost.querySelector<HTMLElement>('.wk-sheet');

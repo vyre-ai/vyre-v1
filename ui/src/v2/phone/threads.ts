@@ -1,7 +1,7 @@
 // A project as its list of threads, and one thread. Pure functions of the data; every value from data goes through esc().
 import { cosHtml } from '../room/cos-note.ts';
 import type { ShortName } from '../shorter.ts';
-import { sentForLine } from '../room/sent-for.ts';
+import { HIDDEN_LINE, HIDING_OFF, MODEL_SAW, sentForLine } from '../room/sent-for.ts';
 import { absentWords } from '../room/absent.ts';
 import type { Absent } from '../room/absent.ts';
 import { repliesLine } from '../room/replies.ts';
@@ -15,6 +15,8 @@ import { esc } from '../esc.ts';
 import { mdHtml } from '../md.ts';
 import { optionsIn } from '../options.ts';
 import { composer, face } from './home.ts';
+import { namedIn } from '../../../../lib/route.ts';
+import { COLOURS, faceKnown, recipe } from '../faces/shapes.ts';
 import { colleagueOf } from '../room/model.ts';
 import { workedLine } from '../room/work.ts';
 import { oldChat } from './old.ts';
@@ -66,12 +68,14 @@ const row2 = (o: { cls?: string; a: string; d?: string; lead?: string; n: string
 
 /** The bar at the top. The name is a button when there is something to press: a project's name opens its goal, a chat's name renames it. */
 export const top = (title: string, small: string, right: string, press: { goal?: string; renames?: boolean; threads?: string; up?: { thread: string; n: string } } = {}): string => {
-  const act = press.goal ? ` cap-go" data-a="goal" data-id="${E(press.goal)}" title="Open the goal"` : press.renames ? ` cap-rename" data-a="retitle" title="Rename" aria-label="Rename ${E(title)}"` : '"';
+  const sub = small && small !== title ? small : '';
+  // a chat in a project: the project's name stands over the chat's and opens the project; the chat is renamed from its menu
+  const act = press.goal && sub ? ` cap-proj" data-a="goal" data-id="${E(press.goal)}" title="Open ${E(sub)}"` : press.goal ? ` cap-go" data-a="goal" data-id="${E(press.goal)}" title="Open the goal"` : press.renames ? ` cap-rename" data-a="retitle" title="Rename" aria-label="Rename ${E(title)}"` : '"';
   // an agent's own chat opens its threads; a thread goes back to that chat
   const agent = press.threads ? ` cap-go" data-a="room" data-id="${E(press.threads)}" title="Threads"` : press.up ? ` cap-go" data-a="thread" data-id="${E(press.up.thread)}" title="Back to ${E(press.up.n)}"` : '';
   const tag = agent || press.goal || press.renames ? 'button' : 'span';
-  const sub = small && small !== title ? small : '';
-  const words = press.up ? `<small>${E(press.up.n)}</small>${I.chev}<span class="cap-t">${E(title)}</span>` : `${sub ? `<small>${E(sub)}</small>` : ''}<span class="cap-t">${E(title)}</span>${press.goal || press.threads ? I.chev : ''}`;
+  const over = press.goal && sub ? `<small><b>${E(sub)}</b>${I.chev}</small>` : sub ? `<small>${E(sub)}</small>` : '';
+  const words = press.up ? `<small>${E(press.up.n)}</small>${I.chev}<span class="cap-t">${E(title)}</span>` : `${over}<span class="cap-t">${E(title)}</span>${(press.goal && !sub) || press.threads ? I.chev : ''}`;
   return `<div class="at-top"><button class="rbtn vg vg-btn" data-a="back" aria-label="Back" title="Back">${I.back}</button><${tag} class="cap vg vg-cap${agent || act}>${words}</${tag}>${right}</div>`;
 };
 
@@ -124,15 +128,18 @@ export const cardsOf = (messages: Msg[]): CardMessage[] => messages.flatMap((m):
 /** "Worked 41 sec" over a finished answer, which opens to its steps. A phone has no pointing at a message, so it is always there. */
 function workedHtml(w: Worked, key: string, open: Record<string, boolean>): string {
   const on = !!open[key];
-  const steps = on ? `<ul class="steps">${w.steps.map((s) => `<li${s.failed ? ' class="failed"' : ''}><span>${E(s.title)}</span><small>${E(s.did)}</small></li>`).join('')}</ul>` : '';
+  const steps = on ? `<ul class="steps">${w.steps.map((s) => `<li${s.failed ? ' class="failed"' : ''}>${s.ref ? `<button type="button" class="step-open" data-act="open-ref" data-id="${E(s.ref)}" data-title="${E(s.title)}"><span>${E(s.title)}</span><small>${E(s.did)}</small></button>` : `<span>${E(s.title)}</span><small>${E(s.did)}</small>`}</li>`).join('')}</ul>` : '';
   return `<div class="work"><button class="workl" data-a="more" data-key="${E(key)}" aria-expanded="${on}">${E(workedLine(w))}</button>${steps}</div>`;
 }
-function message(m: Msg, open: Record<string, boolean>, i: number, p: People, drafts: Drafts, absent?: Absent | null, choose = false): string {
+/** The small mark after the time of your own message: two ticks once it is here, blue once somebody has said something after it. */
+const ticks = (at: 'Received' | 'Read'): string => `<span class="rm-ticks ${at.toLowerCase()}" role="img" aria-label="${at}">${I.ticks}</span>`;
+
+function message(m: Msg, open: Record<string, boolean>, i: number, p: People, drafts: Drafts, absent?: Absent | null, choose = false, read = false): string {
   switch (m.k) {
     case 'day':
       return `<div class="dy">${E(m.t)}</div>`;
     case 'fresh':
-      return '<div class="fr-gap"></div>';
+      return `<div class="fr-gap" data-fr="${E(m.id ?? String(i))}"></div>`;
     case 'since':
       return `<div class="sn-l"><span>${E(m.t)}</span></div>`;
     case 'job':
@@ -164,7 +171,7 @@ function message(m: Msg, open: Record<string, boolean>, i: number, p: People, dr
     case 'm': {
       const under = m.replies ? `<button class="ms-re${m.replies.waits ? ' ask' : ''}" data-a="thread-note" data-id="${E(m.replies.thread)}">${E(repliesLine(m.replies, m.replies.by.map((k) => (k === p.me ? 'you' : nameOf(k, p)))))}</button>` : '';
       const mk = m.id ? ` data-mk="${E(m.id)}"` : '';
-      if (m.by === 'jordan' || (p.me && m.by === p.me)) return `<div class="ms me"${mk}>${filesHtml(m.files)}${m.t ? `<div class="ms-t">${E(m.t)}</div>` : ''}<div class="ms-m">${E(m.at)}</div>${under}</div>${absent && absent.message === m.id ? absentLine(absent, p) : ''}`;
+      if (m.by === 'jordan' || (p.me && m.by === p.me)) return `<div class="ms me"${mk}>${filesHtml(m.files)}${m.t ? `<div class="ms-t">${E(m.t)}</div>` : ''}${m.passwordHidden ? (m.modelSaw ? `<details class="ms-hid"><summary>${HIDDEN_LINE}</summary><div>${MODEL_SAW} ${E(m.modelSaw)}</div></details>` : `<div class="ms-m">${HIDDEN_LINE}</div>`) : ''}<div class="ms-m">${E(m.at)}${ticks(read ? 'Read' : 'Received')}</div>${under}</div>${absent && absent.message === m.id ? absentLine(absent, p) : ''}`;
       return `<div class="ms" data-k="${E(m.by)}"${mk}><div class="ms-m">${who(m.by, 22, 'awake', p)}<b>${E(nameOf(m.by, p))}</b><span>${E(m.at)}</span>${m.sentFor ? `<span>${E(sentForLine(m.sentFor, p.me, (k) => nameOf(k, p)))}</span>` : ''}</div>${m.work ? workedHtml(m.work, 'w' + (m.id ?? i), open) : ''}<div class="ms-t md">${m.cos ? `<p>${E(m.t)}</p>` : mdHtml(m.t, { name: named(p), open: true, choose })}</div>${filesHtml(m.files)}${m.cos ? cosHtml(m.cos, open) : ''}${m.goal ? `<div class="ms-go">${startLine(drafts[m.goal] || null, m.goal)}<button class="hb-b" data-a="goal" data-id="${E(m.goal)}">Open goal</button></div>` : ''}${under}</div>`;
     }
   }
@@ -211,12 +218,26 @@ export function boxFor(t: Thread, me: string, away: ReadonlySet<string> = new Se
   return ask && hint ? { ask, hint } : null;
 }
 
+/** Who answers when nobody is named: the one written to, else the lead, else the one agent here. */
+function answers(t: Thread, to: string, p: People): string {
+  const open = t.thread.who.filter((k) => isAgent(k) && !p.closed?.includes(k));
+  const lead = t.thread.lead && !p.closed?.includes(t.thread.lead) ? t.thread.lead : '';
+  return to || lead || (open.length === 1 ? open[0] ?? '' : '');
+}
+
+/** The face in the box says who answers what is in it: an agent named in the words, else who answers anyway. A press opens the list of names. */
+export function boxFace(t: Thread, draft: string, p: People = NOBODY): string {
+  const named = t.thread.who.find((k) => isAgent(k) && !p.closed?.includes(k) && namedIn(draft, sayName(k, p)));
+  const k = named ?? answers(t, colleagueOf(t.thread.who, t.thread.people, p.me), p);
+  if (!isAgent(k)) return '';
+  const label = `Who answers: ${nameOf(k, p)}`;
+  return `<button class="cm-f" data-a="tag" data-k="${E(k)}" aria-label="${E(label)}" title="${E(label)}">${who(k, 30, 'awake', p)}</button>`;
+}
+
 /** What goes on in the box, as the computer says it (../room/composer.ts placeholderFor). */
 function placeholderFor(t: Thread, to: string, live: boolean, p: People): string {
   if (t.project.id !== 'c') return 'Message the team';
-  const open = t.thread.who.filter((k) => isAgent(k) && !p.closed?.includes(k));
-  const lead = t.thread.lead && !p.closed?.includes(t.thread.lead) ? t.thread.lead : '';
-  const who = to || lead || (open.length === 1 ? open[0] : '');
+  const who = answers(t, to, p);
   if (!who) return 'Message the team';
   const name = sayName(who, p);
   if (!to && live) return 'Tell ' + name + ' something while it works';
@@ -240,7 +261,7 @@ export function viewThread(t: Thread, open: Record<string, boolean>, draft: stri
     .map((e) => `<div class="ms me"><div class="ms-t">${E(e.text)}</div><div class="ms-m" role="status">${e.offline ? WAITING_LINE : 'Sending\u2026'}</div></div>`)
     .join('');
   const pick = optionsIn(t.messages, going !== '');
-  const pinned = a ? `<button class="pca pin" data-a="ask" data-id="${E(a.id)}" data-job="${E(t.project.id)}">${a.urgent ? '<em class="urg">Urgent</em> ' : ''}${E(a.q)}${a.urgent ? ` <span class="urg-w">${E(a.urgent.charAt(0).toUpperCase() + a.urgent.slice(1))}</span>` : ''}</button>` : '';
+  const pinned = a ? `<button class="pca pin" data-a="ask" data-id="${E(a.id)}" data-job="${E(t.project.id)}">${a.urgent ? '<em class="urg">Urgent</em> ' : ''}${E(a.q)}${a.urgent ? ` <span class="urg-w">${E(a.urgent.charAt(0).toUpperCase() + a.urgent.slice(1))}</span>` : ''}<span class="pca-d">Details</span></button>` : '';
   const d = a ? null : draftStrip(t.project.id, t.drafts ?? {}, t.messages);
   // a line that also says what Start allows can be long: it stands in the chat, so it covers no message
   const long = !!d && !!d.start && d.start.length > 0;
@@ -249,9 +270,11 @@ export function viewThread(t: Thread, open: Record<string, boolean>, draft: stri
   // one that was put away waits for nobody: its quiet line stands in the chat where it was asked, not over it
   const stands = (m: Thread['messages'][number]): boolean => m.k === 'ask' && !m.ask.answered && !away?.has(m.ask.id);
   const waiting = t.messages.flatMap((m) => (m.k === 'ask' && stands(m) ? [m.ask.id] : []));
-  const inline = t.messages.map((m, i) => (stands(m) ? '' : message(m, shown, i, p, t.drafts ?? {}, t.absent, m === pick)));
+  // what stands above somebody else's words was read
+  const answered = t.messages.findLastIndex((m) => m.k === 'm' && m.by !== (p.me ?? 'jordan'));
+  const inline = t.messages.map((m, i) => (stands(m) ? '' : message(m, shown, i, p, t.drafts ?? {}, t.absent, m === pick, i < answered)));
   const group = waiting.length ? `<div data-askgroup>${waiting.map((id) => `<div data-askcard="${E(id)}"></div>`).join('')}</div>` : '';
-  return `<div class="sc"><div class="edge"></div><div class="at pg thr"><div class="chat${short || (d && !long) ? ' has-dr' : ''}">${t.older === undefined ? '' : '<button class="ms-earlier" data-a="earlier">Show earlier messages</button>'}${talk(inline, t.messages, going)}${t.messages.length || going || a ? '' : untouched(t, p, !!d)}${long ? line : ''}<div data-asklinks></div></div></div>${top(t.of && !t.of.back ? nameOf(t.of.agent, p) : t.thread.n || (to ? nameOf(to, p) : 'Chat'), t.of ? '' : t.project.n, `${chrome ? `<button class="rbtn vg vg-btn" data-a="chromeopen" data-id="${E(chrome)}" aria-label="Chrome and terminal" title="Chrome and terminal">${I.monitor}</button>` : ''}<button class="rbtn vg vg-btn" data-a="copyctx" aria-label="Copy context" title="Copy context">${COPY_ICON}</button><button class="rbtn vg vg-btn" data-a="chatmenu" aria-label="Chat options" title="Chat options">${I.more}</button><button class="rbtn vg vg-btn" data-a="huddle" data-id="${E(t.thread.id)}" aria-label="Huddle" title="Huddle">${I.huddle}</button>`, !t.of ? { renames } : t.of.back ? { up: { thread: `c:${t.of.back}`, n: nameOf(t.of.agent, p) } } : { threads: t.of.agent })}${group ? '' : pinned}<div class="cm-dock">${group}${short ? `<button class="sh-name" data-a="shorter">Rename to ${E(short.to)}</button>` : ''}${line && !long ? line : ''}${composer(box, draft, true)}${under}</div></div>`;
+  return `<div class="sc"><div class="edge"></div><div class="at pg thr"><div class="chat${short || (d && !long) ? ' has-dr' : ''}">${t.older === undefined ? '' : '<button class="ms-earlier" data-a="earlier">Show earlier messages</button>'}${talk(inline, t.messages, going)}${t.messages.length || going || a ? '' : untouched(t, p, !!d)}${long ? line : ''}<div data-asklinks></div></div></div>${top(t.of && !t.of.back ? nameOf(t.of.agent, p) : t.thread.n || (to ? nameOf(to, p) : 'Chat'), t.of ? '' : t.project.n, `${chrome ? `<button class="rbtn vg vg-btn" data-a="chromeopen" data-id="${E(chrome)}" aria-label="Chrome and terminal" title="Chrome and terminal">${I.monitor}</button>` : ''}<button class="rbtn vg vg-btn" data-a="copyctx" aria-label="Copy context" title="Copy context">${COPY_ICON}</button><button class="rbtn vg vg-btn" data-a="chatmenu" aria-label="Chat options" title="Chat options">${I.more}</button><button class="rbtn vg vg-btn" data-a="huddle" data-id="${E(t.thread.id)}" aria-label="Huddle" title="Huddle">${I.huddle}</button>`, !t.of ? (t.project.n && t.project.id !== 'c' ? { goal: t.project.id } : { renames }) : t.of.back ? { up: { thread: `c:${t.of.back}`, n: nameOf(t.of.agent, p) } } : { threads: t.of.agent })}${group ? '' : pinned}<div class="cm-dock">${t.thread.hidingOff ? `<p class="ms-unhid" role="status">${HIDING_OFF}</p>` : ''}${group}${short ? `<button class="sh-name" data-a="shorter">Rename to ${E(short.to)}</button>` : ''}${line && !long ? line : ''}${composer(box, draft, true, t.of && faceKnown(t.of.agent) ? COLOURS[recipe(t.of.agent).colour]?.body : '', boxFace(t, draft, p))}${under}</div></div>`;
 }
 
 /** A chat read again carries codes for names and no members: keep what the screen already says. */

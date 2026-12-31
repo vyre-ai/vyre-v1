@@ -1165,9 +1165,9 @@ export default defineManifest({
           routine: t.bool(),
           askedBy: t.opt(t.obj({ person: id.user, messageIds: t.arr(id.message), at: t.ts() })),
           answeredBy: t.opt(id.user),
-          // the person whose word this work began with, though they did not type it: an answer they pressed in a chat that nothing from outside ever came into
-          beganBy: t.opt(id.user),
           routineBy: t.opt(id.user),
+          beganBy: t.opt(id.user),
+          lookBy: t.opt(id.user),
           // the goal wake-up (wakeId:attempt) the agent had last begun in this chat, empty when none
           goalWake: t.opt(t.str()),
         },
@@ -1825,6 +1825,11 @@ export default defineManifest({
         audit: "always",
         risk: "high",
       },
+    ),
+    read(
+      "engine.chats.size",
+      "What the AI programs' copies of resting chats take on the server now, and how much making them small has freed",
+      { in: {}, out: { bytes: t.int(), freed: t.int() } },
     ),
     read(
       "engine.checkpoint.get",
@@ -2813,6 +2818,14 @@ export default defineManifest({
     ),
   ],
   settings: [
+    setting(
+      "engine.chat_tool_days",
+      "space",
+      "Storage",
+      "Days a chat at rest keeps full tool output; after that only its first lines stay (0 keeps it for good)",
+      t.int({ minimum: 0, maximum: 3650 }),
+      30,
+    ),
     setting(
       "engine.space_budget",
       "space",

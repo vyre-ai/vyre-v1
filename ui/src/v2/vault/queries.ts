@@ -57,6 +57,8 @@ export interface VItem {
   learn?: string | undefined;
   /** An AI account row: how much of a limit is used */
   account?: { pct: number; right: string } | undefined;
+  /** An AI account row whose saved address carried a key: the person has to enter both again (ticket 750) */
+  retype?: boolean | undefined;
   /** What it may be used for. Absent when the server does not say; empty means anything on its hosts. */
   allow?: Allow[] | undefined;
   /** The hosts it may reach. Absent when the server does not say. */

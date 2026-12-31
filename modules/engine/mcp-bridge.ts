@@ -117,6 +117,9 @@ export interface McpWire {
   destroy(): void;
 }
 
+/** The longest line taken from a sandbox (the relay's body limit, host/src/seams/relay.ts). */
+const MAX_LINE = 32 * 1024 * 1024;
+
 /**
  * One connection from the shim: the first line is {"auth": "<token>"}, and a wrong token destroys the connection before anything is posted. Every later line is posted to the endpoint with the session
  * token as the bearer, and the replies come back as lines. When the shim ends its side, the replies still owed are written before this side ends.
@@ -143,8 +146,9 @@ export function mcpConnection(
     data(chunk) {
       if (dead) return;
       buf += chunk;
+      // searched only when this piece ends a line: a long line is not read again for every piece of it
       let i: number;
-      while ((i = buf.indexOf("\n")) >= 0) {
+      while (chunk.includes("\n") && (i = buf.indexOf("\n")) >= 0) {
         const line = buf.slice(0, i).trim();
         buf = buf.slice(i + 1);
         if (line === "") continue;
@@ -202,6 +206,12 @@ export function mcpConnection(
             settle();
           }
         })();
+      }
+      if (buf.length > MAX_LINE) {
+        // the other side is a sandbox: a line kept without end would pass the longest string there is and end the daemon
+        buf = "";
+        dead = true;
+        wire.destroy();
       }
     },
   };

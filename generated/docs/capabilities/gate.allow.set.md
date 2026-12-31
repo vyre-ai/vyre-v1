@@ -1,6 +1,6 @@
 # gate.allow.set
 
-Always allow: a rule the Gate reads, for one agent or one chat, one act and one target, with an expiry. Local changes are a person's to allow; an outward act needs an admin; money is never allowed this way
+Always allow: a rule the Gate reads, for one agent, one chat, one project or everywhere, one act and one target. It holds until it is taken back, unless days are named. Local changes are a person's to allow; an outward act needs an admin; money is never allowed this way
 
 | | |
 |---|---|
@@ -29,6 +29,8 @@ type In = {
   target: string;
   agentId?: string;
   threadId?: string;
+  projectId?: string;
+  everywhere?: boolean;
   days?: number;
   recipient?: boolean;
   keepAsking?: boolean;
@@ -47,6 +49,7 @@ type Out = {
     target: string;
     agentId?: string;
     threadId?: string;
+    projectId?: string;
     automationId?: string;
     stepId?: string;
     goalId?: string;
@@ -73,7 +76,9 @@ type Out = {
     "act": "send",
     "agentId": "agt_a1b2c3",
     "days": 1,
+    "everywhere": true,
     "keepAsking": true,
+    "projectId": "prj_a1b2c3",
     "recipient": true,
     "sender": "example",
     "target": "example",
@@ -89,6 +94,7 @@ type Out = {
       "goalId": "gol_a1b2c3",
       "id": "example",
       "kind": "standing",
+      "projectId": "prj_a1b2c3",
       "stepId": "example",
       "target": "example",
       "threadId": "thr_a1b2c3"

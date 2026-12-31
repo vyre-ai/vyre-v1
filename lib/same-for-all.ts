@@ -32,11 +32,21 @@ const VAULT_TALLY = ["personal", "shared", "space", "starred", "following"];
 const vaultTally = (l: Record<string, unknown>): boolean =>
   Object.keys(l).length === VAULT_TALLY.length && VAULT_TALLY.every((k) => typeof l[k] === "number");
 
+/**
+ * The card of a person: every member may open it and it says the same to each of them. A guest may not, and is still asked about: the look-up is noted as a read of the Space, which a guest can not see.
+ * Exactly these fields, so a new one counts as closed. Not the card of an agent: whose it is and what it is called differ by who looks.
+ */
+const CARD = new Set(["id", "kind", "name", "status", "roles", "groups", "title", "createdAt"]);
+const personCard = (l: Record<string, unknown>): boolean =>
+  l["kind"] === "person" && typeof l["id"] === "string" && l["id"].startsWith("usr_") && Object.keys(l).every((k) => CARD.has(k));
+
 /** Lists that mix the two: these lines are the same for everybody or only a tally, the others are somebody's own. */
 export const SAME_LINES: Readonly<Record<string, (line: Record<string, unknown>) => boolean>> = {
   "skills.list": (l) => l["tier"] === "builtin" || l["tier"] === "space",
   "skills.load": (l) => l["tier"] === "builtin" || l["tier"] === "space",
   "vault.items.list": vaultTally,
+  // not the list: asked who wrote on a goal, it tells about that goal
+  "access.principals.get": personCard,
   // who is in and when they work: every colleague sees that. That they muted this person's agents, or that this person asked them too often, is only this person's
   "chat.people_status": (l) => typeof l["handle"] === "string" && !("mutedUntil" in l) && typeof l["wouldGo"] === "string" && !l["wouldGo"].includes("agent messages"),
 };

@@ -4,6 +4,7 @@
 //   shared   a skill someone shared with you (or with everyone here); it applies to you only after you press Add on its card, and again after an update that can touch more
 //   Console  the admin's view: members' skill names (contents only of shared ones), Make Space-wide, install and update Space skills, and the scripts rule (off by default)
 // Two skills with one name are both kept (D27): the one that came later is renamed with its source. What a skill can touch is read from its files by lib/skill-import.ts.
+import { outsideSkills } from "./skill-words.ts";
 import { sha256Hex } from "../../../kernel/src/log/hash.ts";
 import { keyPickSends, pickBasis } from "../../../lib/skill-key-sends.ts";
 import { isSystemCall } from "../../../lib/trust.ts";
@@ -529,6 +530,7 @@ export async function skillsView(ctx: AgentsCtx, input: { skillId?: string; name
       raise(ctx, "validation.not_found", "There is no such skill, or it is not shared with you.");
     return {
       skill: {
+        ...((await outsideSkills(ctx, [o.id])).has(o.id) ? { outsideWords: o.id } : {}),
         name: o.name,
         description: o.description,
         text: o.text,
@@ -547,8 +549,10 @@ export async function skillsView(ctx: AgentsCtx, input: { skillId?: string; name
   if (r) {
     const f = parse<Files>(r["files_json"], {});
     const x = spaceExtra(ctx, str(r["name"]));
+    const id = str(r["id"]);
     return {
       skill: {
+        ...((await outsideSkills(ctx, [id])).has(id) ? { outsideWords: id } : {}),
         name: str(r["name"]),
         description: str(r["description"]),
         text: str(r["text"]),

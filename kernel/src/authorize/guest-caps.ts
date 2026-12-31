@@ -145,6 +145,8 @@ export const GUEST_CAPS: Readonly<Record<string, GuestWhat>> = Object.freeze({
   "threads.delete": "never",
   "threads.follow": "view", // follow or mute it
   "threads.get": "view", // open the chat or reply thread
+  "threads.hiding": "view", // whether passwords here are hidden from the AI: said to anyone who writes here
+  "threads.hiding_set": "never", // turning hiding off is for the people of the Space
   "threads.invite_guest": "never",
   "threads.leave": "never",
   "threads.make_channel": "never",

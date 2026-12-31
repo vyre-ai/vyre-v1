@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { followFold } from "../handlers/fold.ts";
 import { appendRows, loadRows, onThreadReload, resumeId, saveResumeId, saveCompaction } from "../cli-sessions.ts";
+import { sqlMessages } from "../projections.ts";
 import { harness, NOW, openRaw } from "../fixtures/harness.ts";
 
 function world() {
@@ -14,6 +15,8 @@ function world() {
   put("msg_1", "thr_reply", 1);
   put("msg_2", "thr_reply", 2);
   put("msg_p", "thr_parent", 7);
+  sqlMessages(h.db); // the columns that came later
+  raw.run("UPDATE engine_messages SET talk_seq = 1 WHERE id = 'msg_2'");
   raw.run("INSERT INTO engine_agent_state (thread_id, agent_id, mode, updated_at) VALUES ('thr_reply', 'agt_a', 'lead', 1), ('thr_parent', 'agt_a', 'lead', 1)");
   saveResumeId(h.db, { threadId: "thr_reply", agentId: "agt_a", driver: "claude_code" }, "sess_reply", 1);
   saveResumeId(h.db, { threadId: "thr_parent", agentId: "agt_a", driver: "claude_code" }, "sess_parent", 1);
@@ -37,10 +40,10 @@ test("a fold moves the engine's copy of each message into the parent at its new 
   try {
     const out = await followFold(w.h.ctx, w.call, { payload: { threadId: "thr_reply", fields: ["foldedInto"] } });
     assert.equal(out.length, 1);
-    assert.deepEqual(w.raw.all("SELECT id, thread_id, thread_seq, body FROM engine_messages ORDER BY id"), [
-      { id: "msg_1", thread_id: "thr_parent", thread_seq: 8, body: "moved msg_1" },
-      { id: "msg_2", thread_id: "thr_parent", thread_seq: 9, body: "moved msg_2" },
-      { id: "msg_p", thread_id: "thr_parent", thread_seq: 7, body: "old msg_p" },
+    assert.deepEqual(w.raw.all("SELECT id, thread_id, thread_seq, talk_seq, body FROM engine_messages ORDER BY id"), [
+      { id: "msg_1", thread_id: "thr_parent", thread_seq: 8, talk_seq: null, body: "moved msg_1" },
+      { id: "msg_2", thread_id: "thr_parent", thread_seq: 9, talk_seq: null, body: "moved msg_2" },
+      { id: "msg_p", thread_id: "thr_parent", thread_seq: 7, talk_seq: null, body: "old msg_p" },
     ]);
     assert.equal(resumeId(w.h.db, { threadId: "thr_reply", agentId: "agt_a", driver: "claude_code" }), null, "the old thread's session is gone");
     assert.equal(resumeId(w.h.db, { threadId: "thr_parent", agentId: "agt_a", driver: "claude_code" }), "sess_parent", "the parent's stays");

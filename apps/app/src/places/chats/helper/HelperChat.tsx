@@ -207,20 +207,23 @@ function HelperView(): ReactElement {
       }
       const down = note.data["direction"] === "down";
       const asking = note.data["kind"] === "question";
+      const beside = note.data["direction"] === "side";
       feed.push(
         <View
           key={m.messageId}
           testID={`note-${m.messageId}`}
           accessibilityLabel={
-            down ? `Follow-up from ${who}` : asking ? "Question from the helper" : "Note from the helper"
+            down ? `Follow-up from ${who}` : beside ? `Note from ${String(note.data["title"])}` : asking ? "Question from the helper" : "Note from the helper"
           }
           style={[st.noteBlock, down && st.noteDown]}
         >
           <Text style={st.briefHead}>
             {down
               ? `Follow-up from ${who}${note.data["seenAt"] !== undefined ? " · seen" : ""}`
-              : asking
-                ? `${owner} asks${note.data["state"] === "answered" ? " · answered" : ""}`
+              : beside
+                ? `From ${String(note.data["title"])}, a helper beside this one`
+                : asking
+                  ? `${owner} asks${note.data["state"] === "answered" ? " · answered" : ""}`
                 : `${owner} · ${note.data["kind"] === "result" ? "result" : "progress"}`}
           </Text>
           <Text style={st.body}>{m.body}</Text>

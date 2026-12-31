@@ -2,6 +2,7 @@
 import { UNTIL_ON } from "../../../../lib/describe-flow.ts";
 import type { SurfaceCtx } from "../surface.ts";
 import type { Message } from "./queries.ts";
+import { vakCard } from "./vak.ts";
 import { h } from "./vnode.ts";
 import type { VNode } from "./vnode.ts";
 
@@ -20,19 +21,16 @@ const press = (act: JobPress, id: string, label: string, cls: string): VNode => 
 export function jobView(m: JobMessage, face: VNode): VNode {
   const off = m.status !== undefined && m.status !== "on";
   const body = m.status === "on" ? m.body.replaceAll(UNTIL_ON, "") : m.body;
-  return h(
-    "div",
-    { cls: "askc job" + (off ? "" : " set"), data: { key: m.id } },
+  return vakCard({
+    cls: "job" + (off ? "" : " set"),
+    data: { key: m.id },
+    ...(m.by ? { by: m.by } : {}),
     face,
-    h(
-      "div",
-      null,
-      h("b", null, m.name),
-      body ? h("span", { cls: "jb" }, body) : null,
-      m.status ? h("span", { cls: "js", attrs: { role: "status" } }, SAYS[m.status]) : null,
-      h("div", { cls: "prb" }, off ? press("job-on", m.id, "Turn on", "do") : null, m.status ? press("job-test", m.id, "Test", "undo") : null, press("job-open", m.id, "Open", "undo")),
-    ),
-  );
+    title: m.name,
+    sub: "Automation",
+    body: [body ? h("span", { cls: "jb" }, body) : null, m.status ? h("span", { cls: "js", attrs: { role: "status" } }, SAYS[m.status]) : null],
+    buttons: [...(off ? [press("job-on", m.id, "Turn on", "do")] : []), ...(m.status ? [press("job-test", m.id, "Test", "undo")] : []), press("job-open", m.id, "Open", "undo")],
+  });
 }
 
 /** What a press does. Test shows its result on the job's own page, so it opens that. The message is marked on at once; the next read says what is true. */

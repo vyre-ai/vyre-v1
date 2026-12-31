@@ -2,7 +2,8 @@
 import { NEXT } from "../../../../lib/old-chat.ts";
 import { IMPORTED_PREAMBLE } from "../../../../lib/recall-intent.ts";
 import { mdNodes } from "../md.ts";
-import { h, textWithLinks } from "./vnode.ts";
+import { bubble } from "./emoji.ts";
+import { h } from "./vnode.ts";
 import type { VNode } from "./vnode.ts";
 
 /** One thing said in the old chat. `did`: what the AI used while it answered, in short. */
@@ -78,7 +79,7 @@ export const used = (did: string[]): string => did.slice(0, 3).join(", ") + (did
 
 function turnView(t: OldTurn): VNode[] {
   const mark = t.id ? { data: { "old-mk": t.id } } : {};
-  if (t.mine) return [h("div", { cls: "msg mine", ...mark }, h("div", null, h("div", { cls: "bub" }, textWithLinks(t.text))))];
+  if (t.mine) return [h("div", { cls: "msg mine", ...mark }, h("div", null, bubble(t.text)))];
   const words = t.text ? [h("div", { cls: "msg", ...mark }, h("div", { cls: "bd" }, h("div", { cls: "md" }, mdNodes(t.text))))] : [];
   return t.did.length ? [...words, quiet(used(t.did), t.text ? undefined : t.id)] : words;
 }

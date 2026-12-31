@@ -290,12 +290,13 @@ function serve(c: Socket): void {
     let req: { action?: unknown; args?: unknown };
     try {
       req = JSON.parse(line);
+      if (typeof req !== "object" || req === null) throw new Error("not a request");
     } catch {
       c.end(JSON.stringify({ ok: false, code: "bad_input", message: "not JSON" }) + "\n");
       return;
     }
     const args = (typeof req.args === "object" && req.args !== null ? req.args : {}) as Args;
-    dispatch(String(req.action ?? ""), args).then(
+    dispatch(typeof req.action === "string" ? req.action : "", args).then(
       (result) => c.end(JSON.stringify({ ok: true, result }) + "\n"),
       (e: unknown) => {
         const err = e instanceof AgentError ? e : unavailable(e instanceof Error ? e.message : "the computer failed");

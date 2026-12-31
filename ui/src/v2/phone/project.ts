@@ -5,6 +5,7 @@ import { esc } from '../esc.ts';
 import { I } from './icons.ts';
 import { nameOf, who } from './threads.ts';
 import type { Board3, BoardItem, Piece, ProjectState } from './types.ts';
+import { bottomSheet } from './sheet.ts';
 
 const E = esc;
 
@@ -62,7 +63,7 @@ function sheet(p: Piece): string {
   const m = mine(p);
   const pts = p.points.map(([a, b, f]) => `<div class="crt${f === 0 ? ' open' : ''}"><span class="cm2">${f === 1 || (f === undefined && p.state === 'done') ? I.check : ''}</span><span><b>${E(a)}</b><em>${E(b)}</em></span></div>`).join('');
   const act = p.state === 'done' ? '' : `<div class="sn"><button class="bigb${m ? '' : ' go'}" data-a="assign" data-id="${E(p.id)}" data-to="${E(m ? p.agent : me)}">${m ? 'Assign to ' + E(nameOf(p.agent)) : 'Assign to me'}</button></div>`;
-  return `<div class="bsl"><div class="scrim2 on" data-a="piecex"></div><div class="bs open tall" role="dialog" aria-label="${E(p.t)}"><div class="bs-g"><i></i></div><div class="bs-h"><button class="bk ic-only" data-a="piecex" aria-label="Back" title="Back">${I.back}</button><span></span></div><div class="bs-body"><h3 class="pt">${E(p.t)}</h3><p class="ln">${E(nameOf(p.owner ?? p.agent))} has this piece, asked by ${E(nameOf(p.by))}. <span class="${p.state === 'needs' || m ? 'am' : ''}">${E(m ? 'Yours: ' + p.stand : p.status)}.</span></p><h4>Done when</h4>${pts}<p class="hint">${E(crit(p))}.</p>${act}</div></div></div>`;
+  return bottomSheet({ close: 'piecex', label: E(p.t), tall: true, inside: `<div class="bs-g"><i></i></div><div class="bs-h"><button class="bk ic-only" data-a="piecex" aria-label="Back" title="Back">${I.back}</button><span></span></div><div class="bs-body"><h3 class="pt">${E(p.t)}</h3><p class="ln">${E(nameOf(p.owner ?? p.agent))} has this piece, asked by ${E(nameOf(p.by))}. <span class="${p.state === 'needs' || m ? 'am' : ''}">${E(m ? 'Yours: ' + p.stand : p.status)}.</span></p><h4>Done when</h4>${pts}<p class="hint">${E(crit(p))}.</p>${act}</div>` });
 }
 
 export function viewProject(d: ProjectState, pieces: Piece[], board: Board3, u: ProjectUi): string {

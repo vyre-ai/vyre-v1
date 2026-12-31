@@ -91,6 +91,7 @@ const taskRow = t.obj({
   threadId: t.opt(id.thread),
   reviewLoops: t.int({ minimum: 0 }),
   snoozedUntil: t.opt(t.ts()),
+  setAside: t.opt(t.bool()), // put down by the person with no time: not a no, and only they bring it back
   expiresAt: t.opt(t.ts({ description: "When an open request stops being decidable" })),
   relevantUntil: t.opt(
     t.ts({
@@ -142,6 +143,7 @@ const indexRow = t.obj({
   workerThread: t.opt(id.thread),
   source: t.opt(source),
   snoozedUntil: t.opt(t.ts()),
+  setAside: t.opt(t.bool()), // put down by the person with no time: not a no, and only they bring it back
   children: t.opt(t.obj({ total: t.int(), done: t.int() })),
   createdBy: t.str(),
   createdAt: t.ts(),
@@ -328,8 +330,8 @@ export default defineManifest({
       vis: "participants",
       label: "subject",
     }),
-    ev("task.snoozed", "A request was snoozed until a time", {
-      p: { taskId: id.task, until: t.nullable(t.ts()) },
+    ev("task.snoozed", "A request was snoozed until a time, or set aside", {
+      p: { taskId: id.task, until: t.nullable(t.ts()), aside: t.opt(t.bool()), blockId: t.opt(t.str()) },
       subject: ["task", "/taskId"],
       vis: "participants",
       label: "subject",
@@ -690,6 +692,7 @@ export default defineManifest({
           "task.rejected",
           "task.handled",
           "task.requested",
+          "task.snoozed",
         ],
         tool: "tasks",
         offline: "online",
@@ -822,9 +825,10 @@ export default defineManifest({
         emits: ["task.escalated"],
       },
     ),
-    write("tasks.snooze", "Snooze an open task until a time; null clears the snooze", {
+    write("tasks.snooze", "Snooze or set aside a task; until null ends it", {
+      idem: "natural",
       gate: { act: "authority", scope: "rules", when: "tasks.puts_off(input)" },
-      in: { ...target, until: t.nullable(ms()) },
+      in: { ...target, until: t.opt(t.nullable(ms())), aside: t.opt(t.bool()) },
       out: { task: taskRow },
       on: ["task", "/taskId"],
       level: "use",

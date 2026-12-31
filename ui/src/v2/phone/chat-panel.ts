@@ -34,6 +34,6 @@ export function panelHtml(f: ChatFacts, agents: string[], text: string, about: P
   const open = f.project?.files;
   const openLine = open ? `<p class="hint">${E(filesSentence(open))}</p>${open.mayLimit ? press('cmfiles', '', '', FILES_LIMIT) : ''}` : '';
   const rest = acts.filter((a) => a.k !== 'rename' && a.k !== 'add').map((a) => act(a.k)).join('');
-  const name = `<label class="pname"><input data-in="cmname" value="${E(text)}" autocomplete="off" spellcheck="false" aria-label="Name of the chat">${I.pen}</label>`;
+  const name = `<label class="pname"><input data-in="cmname" value="${E(text)}" data-old="${E(f.name)}" autocomplete="off" spellcheck="false" aria-label="Name of the chat">${I.pen}</label>`;
   return `${name}${head('In this chat', inIt.join('') + act('add', `<span class="rw-l">${I.plus}</span>`))}${head('Files here', files.join('') + openLine)}${rest ? `<div class="pn-acts">${rest}</div>` : ''}`;
 }

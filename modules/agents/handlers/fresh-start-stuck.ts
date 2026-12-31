@@ -83,7 +83,7 @@ export async function watchFreshStart(ctx: AgentsCtx, at: number, by: string, st
       "Still here tomorrow? Ask whoever looks after your server.",
     ].join("\n"),
     due: now,
-  });
+  }, []);
   setMeta(ctx.db, KEY, JSON.stringify({ ...seen, taskId }));
 }
 

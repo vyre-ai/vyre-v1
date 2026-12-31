@@ -58,6 +58,20 @@ const L_f25dbcf559: Leaf = { "t":["string"], re: new RegExp("^thr_[a-z0-9]+$") }
 const L_f9014d5635: Leaf = { "t":["integer"],"mn":1,"mx":365 };
 const L_ff62567f96: Leaf = { "t":["string"],"en":["\"added\"","\"removed\""] };
 
+function d_s_001f79b15a(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("task" in o0)) e.push(p + "/task" + ': required');
+if ("task" in o0) d_s_db0f362af7(o0["task"], p + "/task", e);
+}
+}
+}
+}
+
 function d_s_0afdad44e9(v: unknown, p: string, e: string[]): void {
 {
 const x0 = v;
@@ -80,21 +94,6 @@ if ("note" in o1) lf(o1["note"], p + '/' + i0 + "/note", e, L_1a2a392f33);
 }
 }
 }
-}
-}
-}
-}
-}
-
-function d_s_0dd78406ec(v: unknown, p: string, e: string[]): void {
-{
-const x0 = v;
-const g0 = typeOf(x0);
-const b0: string[] = []; lf(x0, p, b0, L_ede80168e0); if (b0.length) e.push(...b0);
-if (g0 === "array") {
-if (g0 === 'array') { const a0 = x0 as unknown[];
-for (let i0 = 0; i0 < a0.length; i0++) {
-d_s_e95c95f347(a0[i0], p + '/' + i0, e);
 }
 }
 }
@@ -141,20 +140,6 @@ d_s_f05a3f77df(x0, p, t0_0);
 const t0_1: string[] = [];
 lf(x0, p, t0_1, L_7b09ceb759);
 if (![t0_0, t0_1].some((x) => x.length === 0)) e.push(p + ': matches none of anyOf');
-}
-}
-
-function d_s_4f07d31683(v: unknown, p: string, e: string[]): void {
-{
-const x0 = v;
-const g0 = typeOf(x0);
-const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
-if (g0 === "object") {
-if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
-if (!("task" in o0)) e.push(p + "/task" + ': required');
-if ("task" in o0) d_s_e95c95f347(o0["task"], p + "/task", e);
-}
-}
 }
 }
 
@@ -287,7 +272,7 @@ if ("v" in o1) lf(o1["v"], p + '/' + i0 + "/v", e, L_b358976762);
 }
 }
 
-function d_s_e95c95f347(v: unknown, p: string, e: string[]): void {
+function d_s_db0f362af7(v: unknown, p: string, e: string[]): void {
 {
 const x0 = v;
 const g0 = typeOf(x0);
@@ -390,6 +375,7 @@ lf(o4[k], p + "/workingNotes" + '/' + k, e, L_446a505861);
 if ("threadId" in o0) lf(o0["threadId"], p + "/threadId", e, L_f25dbcf559);
 if ("reviewLoops" in o0) lf(o0["reviewLoops"], p + "/reviewLoops", e, L_ded8065fe9);
 if ("snoozedUntil" in o0) lf(o0["snoozedUntil"], p + "/snoozedUntil", e, L_ded8065fe9);
+if ("setAside" in o0) lf(o0["setAside"], p + "/setAside", e, L_d2db619344);
 if ("expiresAt" in o0) lf(o0["expiresAt"], p + "/expiresAt", e, L_ded8065fe9);
 if ("relevantUntil" in o0) lf(o0["relevantUntil"], p + "/relevantUntil", e, L_ded8065fe9);
 if ("createdBy" in o0) lf(o0["createdBy"], p + "/createdBy", e, L_446a505861);
@@ -460,6 +446,21 @@ if ("archived" in o0) d_s_b54fa10534(o0["archived"], p + "/archived", e);
 }
 }
 
+function d_s_f40b38007d(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_ede80168e0); if (b0.length) e.push(...b0);
+if (g0 === "array") {
+if (g0 === 'array') { const a0 = x0 as unknown[];
+for (let i0 = 0; i0 < a0.length; i0++) {
+d_s_db0f362af7(a0[i0], p + '/' + i0, e);
+}
+}
+}
+}
+}
+
 function c_tasks$act_v1_in(v: unknown, p: string, e: string[]): void {
 {
 const x0 = v;
@@ -497,7 +498,7 @@ const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b
 if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("task" in o0)) e.push(p + "/task" + ': required');
-if ("task" in o0) d_s_e95c95f347(o0["task"], p + "/task", e);
+if ("task" in o0) d_s_db0f362af7(o0["task"], p + "/task", e);
 }
 }
 }
@@ -561,7 +562,7 @@ if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("task" in o0)) e.push(p + "/task" + ': required');
 if (!("answerTaskId" in o0)) e.push(p + "/answerTaskId" + ': required');
-if ("task" in o0) d_s_e95c95f347(o0["task"], p + "/task", e);
+if ("task" in o0) d_s_db0f362af7(o0["task"], p + "/task", e);
 if ("answerTaskId" in o0) lf(o0["answerTaskId"], p + "/answerTaskId", e, L_6142a229ee);
 }
 }
@@ -611,7 +612,7 @@ if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("task" in o0)) e.push(p + "/task" + ': required');
 if (!("unblockTaskId" in o0)) e.push(p + "/unblockTaskId" + ': required');
-if ("task" in o0) d_s_e95c95f347(o0["task"], p + "/task", e);
+if ("task" in o0) d_s_db0f362af7(o0["task"], p + "/task", e);
 if ("unblockTaskId" in o0) lf(o0["unblockTaskId"], p + "/unblockTaskId", e, L_6142a229ee);
 }
 }
@@ -924,7 +925,7 @@ if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("task" in o0)) e.push(p + "/task" + ': required');
 if (!("next" in o0)) e.push(p + "/next" + ': required');
-if ("task" in o0) d_s_e95c95f347(o0["task"], p + "/task", e);
+if ("task" in o0) d_s_db0f362af7(o0["task"], p + "/task", e);
 if ("next" in o0) lf(o0["next"], p + "/next", e, L_ac79c0b1a3);
 }
 }
@@ -957,7 +958,7 @@ if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("task" in o0)) e.push(p + "/task" + ': required');
 if (!("passedTo" in o0)) e.push(p + "/passedTo" + ': required');
-if ("task" in o0) d_s_e95c95f347(o0["task"], p + "/task", e);
+if ("task" in o0) d_s_db0f362af7(o0["task"], p + "/task", e);
 if ("passedTo" in o0) d_s_f05a3f77df(o0["passedTo"], p + "/passedTo", e);
 }
 }
@@ -1259,6 +1260,7 @@ if ("threadId" in o2) lf(o2["threadId"], p + "/rows" + '/' + i1 + "/threadId", e
 if ("workerThread" in o2) lf(o2["workerThread"], p + "/rows" + '/' + i1 + "/workerThread", e, L_f25dbcf559);
 if ("source" in o2) d_s_7b77dd0be2(o2["source"], p + "/rows" + '/' + i1 + "/source", e);
 if ("snoozedUntil" in o2) lf(o2["snoozedUntil"], p + "/rows" + '/' + i1 + "/snoozedUntil", e, L_ded8065fe9);
+if ("setAside" in o2) lf(o2["setAside"], p + "/rows" + '/' + i1 + "/setAside", e, L_d2db619344);
 if ("children" in o2) {
 {
 const x5 = o2["children"];
@@ -1351,7 +1353,7 @@ const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b
 if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("tasks" in o0)) e.push(p + "/tasks" + ': required');
-if ("tasks" in o0) d_s_0dd78406ec(o0["tasks"], p + "/tasks", e);
+if ("tasks" in o0) d_s_f40b38007d(o0["tasks"], p + "/tasks", e);
 if ("next" in o0) lf(o0["next"], p + "/next", e, L_446a505861);
 if ("total" in o0) lf(o0["total"], p + "/total", e, L_5585f7c65b);
 }
@@ -1383,7 +1385,7 @@ if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("tasks" in o0)) e.push(p + "/tasks" + ': required');
 if (!("counts" in o0)) e.push(p + "/counts" + ': required');
-if ("tasks" in o0) d_s_0dd78406ec(o0["tasks"], p + "/tasks", e);
+if ("tasks" in o0) d_s_f40b38007d(o0["tasks"], p + "/tasks", e);
 if ("counts" in o0) {
 {
 const x1 = o0["counts"];
@@ -1447,7 +1449,7 @@ if (g2 === "object") {
 if (g2 === 'object') { const o2 = x2 as Record<string, unknown>;
 if (!("task" in o2)) e.push(p + "/items" + '/' + i1 + "/task" + ': required');
 if (!("reason" in o2)) e.push(p + "/items" + '/' + i1 + "/reason" + ': required');
-if ("task" in o2) d_s_e95c95f347(o2["task"], p + "/items" + '/' + i1 + "/task", e);
+if ("task" in o2) d_s_db0f362af7(o2["task"], p + "/items" + '/' + i1 + "/task", e);
 if ("reason" in o2) lf(o2["reason"], p + "/items" + '/' + i1 + "/reason", e, L_8b56ff17a1);
 if ("handledBy" in o2) lf(o2["handledBy"], p + "/items" + '/' + i1 + "/handledBy", e, L_446a505861);
 if ("yourTurn" in o2) lf(o2["yourTurn"], p + "/items" + '/' + i1 + "/yourTurn", e, L_d2db619344);
@@ -1603,7 +1605,7 @@ if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("parent" in o0)) e.push(p + "/parent" + ': required');
 if (!("children" in o0)) e.push(p + "/children" + ': required');
-if ("parent" in o0) d_s_e95c95f347(o0["parent"], p + "/parent", e);
+if ("parent" in o0) d_s_db0f362af7(o0["parent"], p + "/parent", e);
 if ("children" in o0) {
 {
 const x1 = o0["children"];
@@ -1730,7 +1732,7 @@ if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("task" in o0)) e.push(p + "/task" + ': required');
 if (!("next" in o0)) e.push(p + "/next" + ': required');
-if ("task" in o0) d_s_e95c95f347(o0["task"], p + "/task", e);
+if ("task" in o0) d_s_db0f362af7(o0["task"], p + "/task", e);
 if ("next" in o0) lf(o0["next"], p + "/next", e, L_164d2bfaf1);
 }
 }
@@ -1745,7 +1747,6 @@ const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b
 if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("taskId" in o0)) e.push(p + "/taskId" + ': required');
-if (!("until" in o0)) e.push(p + "/until" + ': required');
 if ("taskId" in o0) lf(o0["taskId"], p + "/taskId", e, L_6142a229ee);
 if ("until" in o0) {
 {
@@ -1757,6 +1758,7 @@ lf(x1, p + "/until", t1_1, L_7b09ceb759);
 if (![t1_0, t1_1].some((x) => x.length === 0)) e.push(p + "/until" + ': matches none of anyOf');
 }
 }
+if ("aside" in o0) lf(o0["aside"], p + "/aside", e, L_d2db619344);
 }
 }
 }
@@ -1845,7 +1847,7 @@ if (g2 === 'object') { const o2 = x2 as Record<string, unknown>;
 if (!("task" in o2)) e.push(p + "/items" + '/' + i1 + "/task" + ': required');
 if (!("why" in o2)) e.push(p + "/items" + '/' + i1 + "/why" + ': required');
 if (!("askedAt" in o2)) e.push(p + "/items" + '/' + i1 + "/askedAt" + ': required');
-if ("task" in o2) d_s_e95c95f347(o2["task"], p + "/items" + '/' + i1 + "/task", e);
+if ("task" in o2) d_s_db0f362af7(o2["task"], p + "/items" + '/' + i1 + "/task", e);
 if ("why" in o2) lf(o2["why"], p + "/items" + '/' + i1 + "/why", e, L_446a505861);
 if ("askedAt" in o2) lf(o2["askedAt"], p + "/items" + '/' + i1 + "/askedAt", e, L_ded8065fe9);
 if ("lookDone" in o2) {
@@ -1914,7 +1916,7 @@ if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("task" in o0)) e.push(p + "/task" + ': required');
 if (!("next" in o0)) e.push(p + "/next" + ': required');
-if ("task" in o0) d_s_e95c95f347(o0["task"], p + "/task", e);
+if ("task" in o0) d_s_db0f362af7(o0["task"], p + "/task", e);
 if ("next" in o0) lf(o0["next"], p + "/next", e, L_719bef9ab6);
 }
 }
@@ -2518,6 +2520,8 @@ lf(x1, p + "/until", t1_1, L_7b09ceb759);
 if (![t1_0, t1_1].some((x) => x.length === 0)) e.push(p + "/until" + ': matches none of anyOf');
 }
 }
+if ("aside" in o0) lf(o0["aside"], p + "/aside", e, L_d2db619344);
+if ("blockId" in o0) lf(o0["blockId"], p + "/blockId", e, L_446a505861);
 }
 }
 }
@@ -2610,51 +2614,51 @@ if ("sourceId" in o0) lf(o0["sourceId"], p + "/sourceId", e, L_446a505861);
 
 export const validators: Record<string, { in: Check; out: Check }> = {
   "tasks.act@1": { in: c_tasks$act_v1_in, out: c_tasks$act_v1_out },
-  "tasks.agent_on_it@1": { in: c_tasks$agent_on_it_v1_in, out: d_s_4f07d31683 },
-  "tasks.archive@1": { in: c_tasks$archive_v1_in, out: d_s_4f07d31683 },
+  "tasks.agent_on_it@1": { in: c_tasks$agent_on_it_v1_in, out: d_s_001f79b15a },
+  "tasks.archive@1": { in: c_tasks$archive_v1_in, out: d_s_001f79b15a },
   "tasks.ask@1": { in: c_tasks$ask_v1_in, out: c_tasks$ask_v1_out },
-  "tasks.assign@1": { in: c_tasks$assign_v1_in, out: d_s_4f07d31683 },
+  "tasks.assign@1": { in: c_tasks$assign_v1_in, out: d_s_001f79b15a },
   "tasks.block@1": { in: c_tasks$block_v1_in, out: c_tasks$block_v1_out },
   "tasks.by_key@1": { in: c_tasks$by_key_v1_in, out: c_tasks$by_key_v1_out },
   "tasks.changes@1": { in: d_s_6fbfd139dc, out: c_tasks$changes_v1_out },
   "tasks.clock@1": { in: c_tasks$clock_v1_in, out: c_tasks$clock_v1_out },
   "tasks.count_needs_you@1": { in: c_tasks$count_needs_you_v1_in, out: c_tasks$count_needs_you_v1_out },
-  "tasks.create@1": { in: c_tasks$create_v1_in, out: d_s_4f07d31683 },
+  "tasks.create@1": { in: c_tasks$create_v1_in, out: d_s_001f79b15a },
   "tasks.decide@1": { in: c_tasks$decide_v1_in, out: c_tasks$decide_v1_out },
   "tasks.delegate@1": { in: c_tasks$delegate_v1_in, out: c_tasks$delegate_v1_out },
   "tasks.delete@1": { in: c_tasks$delete_v1_in, out: c_tasks$delete_v1_out },
-  "tasks.dependencies.add@1": { in: d_s_2a0f2a62f5, out: d_s_4f07d31683 },
-  "tasks.dependencies.remove@1": { in: d_s_2a0f2a62f5, out: d_s_4f07d31683 },
+  "tasks.dependencies.add@1": { in: d_s_2a0f2a62f5, out: d_s_001f79b15a },
+  "tasks.dependencies.remove@1": { in: d_s_2a0f2a62f5, out: d_s_001f79b15a },
   "tasks.digest@1": { in: d_s_53cbc8f17b, out: c_tasks$digest_v1_out },
-  "tasks.done_when@1": { in: c_tasks$done_when_v1_in, out: d_s_4f07d31683 },
-  "tasks.escalate@1": { in: c_tasks$escalate_v1_in, out: d_s_4f07d31683 },
-  "tasks.followers.add@1": { in: d_s_2974a4c718, out: d_s_4f07d31683 },
-  "tasks.followers.remove@1": { in: d_s_2974a4c718, out: d_s_4f07d31683 },
-  "tasks.get@1": { in: c_tasks$get_v1_in, out: d_s_4f07d31683 },
+  "tasks.done_when@1": { in: c_tasks$done_when_v1_in, out: d_s_001f79b15a },
+  "tasks.escalate@1": { in: c_tasks$escalate_v1_in, out: d_s_001f79b15a },
+  "tasks.followers.add@1": { in: d_s_2974a4c718, out: d_s_001f79b15a },
+  "tasks.followers.remove@1": { in: d_s_2974a4c718, out: d_s_001f79b15a },
+  "tasks.get@1": { in: c_tasks$get_v1_in, out: d_s_001f79b15a },
   "tasks.held_revise@1": { in: c_tasks$held_revise_v1_in, out: c_tasks$held_revise_v1_out },
   "tasks.history@1": { in: c_tasks$history_v1_in, out: c_tasks$history_v1_out },
   "tasks.index@1": { in: c_tasks$index_v1_in, out: c_tasks$index_v1_out },
-  "tasks.links.add@1": { in: d_s_584a30adf4, out: d_s_4f07d31683 },
-  "tasks.links.remove@1": { in: d_s_584a30adf4, out: d_s_4f07d31683 },
+  "tasks.links.add@1": { in: d_s_584a30adf4, out: d_s_001f79b15a },
+  "tasks.links.remove@1": { in: d_s_584a30adf4, out: d_s_001f79b15a },
   "tasks.list@1": { in: c_tasks$list_v1_in, out: c_tasks$list_v1_out },
   "tasks.my_work@1": { in: c_tasks$my_work_v1_in, out: c_tasks$my_work_v1_out },
   "tasks.needs_you@1": { in: c_tasks$needs_you_v1_in, out: c_tasks$needs_you_v1_out },
   "tasks.plan@1": { in: c_tasks$plan_v1_in, out: c_tasks$plan_v1_out },
-  "tasks.release@1": { in: c_tasks$release_v1_in, out: d_s_4f07d31683 },
-  "tasks.restore@1": { in: c_tasks$restore_v1_in, out: d_s_4f07d31683 },
+  "tasks.release@1": { in: c_tasks$release_v1_in, out: d_s_001f79b15a },
+  "tasks.restore@1": { in: c_tasks$restore_v1_in, out: d_s_001f79b15a },
   "tasks.rev@1": { in: c_tasks$rev_v1_in, out: c_tasks$rev_v1_out },
   "tasks.review@1": { in: c_tasks$review_v1_in, out: c_tasks$review_v1_out },
-  "tasks.snooze@1": { in: c_tasks$snooze_v1_in, out: d_s_4f07d31683 },
+  "tasks.snooze@1": { in: c_tasks$snooze_v1_in, out: d_s_001f79b15a },
   "tasks.still_answer@1": { in: c_tasks$still_answer_v1_in, out: c_tasks$still_answer_v1_out },
   "tasks.still_needed@1": { in: c_tasks$still_needed_v1_in, out: c_tasks$still_needed_v1_out },
   "tasks.submit@1": { in: c_tasks$submit_v1_in, out: c_tasks$submit_v1_out },
-  "tasks.take@1": { in: c_tasks$take_v1_in, out: d_s_4f07d31683 },
-  "tasks.transition@1": { in: c_tasks$transition_v1_in, out: d_s_4f07d31683 },
-  "tasks.unarchive@1": { in: c_tasks$unarchive_v1_in, out: d_s_4f07d31683 },
-  "tasks.update@1": { in: c_tasks$update_v1_in, out: d_s_4f07d31683 },
+  "tasks.take@1": { in: c_tasks$take_v1_in, out: d_s_001f79b15a },
+  "tasks.transition@1": { in: c_tasks$transition_v1_in, out: d_s_001f79b15a },
+  "tasks.unarchive@1": { in: c_tasks$unarchive_v1_in, out: d_s_001f79b15a },
+  "tasks.update@1": { in: c_tasks$update_v1_in, out: d_s_001f79b15a },
   "tasks.withdraw@1": { in: c_tasks$withdraw_v1_in, out: c_tasks$withdraw_v1_out },
-  "tasks.working_notes.delete@1": { in: c_tasks$working_notes$delete_v1_in, out: d_s_4f07d31683 },
-  "tasks.working_notes.set@1": { in: c_tasks$working_notes$set_v1_in, out: d_s_4f07d31683 },
+  "tasks.working_notes.delete@1": { in: c_tasks$working_notes$delete_v1_in, out: d_s_001f79b15a },
+  "tasks.working_notes.set@1": { in: c_tasks$working_notes$set_v1_in, out: d_s_001f79b15a },
 };
 
 export const eventValidators: Record<string, Check> = {

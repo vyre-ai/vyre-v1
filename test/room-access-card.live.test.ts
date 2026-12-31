@@ -67,9 +67,9 @@ test("access an agent asks for is given on the card by the one who may decide, a
     await until(() => (again.changed(), /the folder Quagga papers/.test(textOf(again.cards()[0]!)) ? true : null));
     await ok(d, "files.folder.delete", { folderId: folder, idempotencyKey: "a1-delete" });
     await until(async () => (await press(again, "Allow"), /That folder was deleted/.test(again.text()) ? true : null));
-    assert.equal(again.cards().length, 1, "it can still be denied");
+    assert.equal(again.cards().length, 1, "it can still be refused");
     assert.equal(await given("manage"), false);
-    await press(again, "Deny");
+    await press(again, "Don't allow");
     await until(() => (/Access not given: Quagga papers/.test(again.text()) ? true : null));
     assert.equal(await given("manage"), false);
 
@@ -81,7 +81,7 @@ test("access an agent asks for is given on the card by the one who may decide, a
     await ok(d, "files.folder.delete", { folderId: folder, idempotencyKey: "a1-delete2" });
     await ok(d, "files.folder.purge", { folderId: folder });
     await until(async () => (await press(last, "Allow"), /That folder was deleted/.test(last.text()) ? true : null));
-    await press(last, "Deny");
+    await press(last, "Don't allow");
     await until(() => (/Access not given: Okapi papers/.test(last.text()) ? true : null));
 
     hers.changed();

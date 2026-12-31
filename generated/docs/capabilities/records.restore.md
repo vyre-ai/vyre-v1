@@ -11,7 +11,7 @@ Restore a record from Trash
 | Grant level | edit |
 | Risk | medium |
 | Resource | record (/recordId) |
-| Gate | none |
+| Gate | authority (access) when records.back_asks(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |

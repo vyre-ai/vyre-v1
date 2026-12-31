@@ -4,6 +4,8 @@
 import type { TurnEngine } from "../../../agent/src/turn-engine/engine.ts";
 import { queueHeldNote } from "../held-notes.ts";
 import type { EngineCtx } from "../projections.ts";
+import { dropWord, keptWord, oneWord } from "../word.ts";
+import type { Word } from "../word.ts";
 
 interface Wake {
   threadId: string;
@@ -95,7 +97,7 @@ export function together(ctx: EngineCtx, write: () => void): void {
 }
 
 /** Start the agent with these notes, unless a turn of it for this person is about to begin: that one is given them. */
-export function start(ctx: EngineCtx, engine: TurnEngine, w: Wake, about: string, notes: readonly string[]): void {
+export function start(ctx: EngineCtx, engine: TurnEngine, w: Wake, about: string, notes: readonly string[], word?: Word): void {
   const next = ctx.db.all(
     "SELECT 1 AS x FROM engine_thread_queue WHERE thread_id = ? AND agent_id = ? AND from_principal = ? AND state = 'queued' AND routine = 0 AND steer = 0",
     w.threadId,
@@ -104,7 +106,7 @@ export function start(ctx: EngineCtx, engine: TurnEngine, w: Wake, about: string
   );
   if (next.length === 0 && answered(ctx, w)) return;
   for (const note of notes) queueHeldNote(w.threadId, w.agentId, note, w.personId);
-  if (next.length === 0) engine.wake(w.threadId, w.agentId, { about, from: w.personId });
+  if (next.length === 0) engine.wake(w.threadId, w.agentId, { about, from: w.personId, word });
 }
 
 /** The name a note for a Forum post waits under: it is new work, so whether the person may give it is asked again when the agent is turned on (startHeldWaits). */
@@ -162,7 +164,10 @@ export async function onWaitEnded(
       wake.threadId,
       ctx.now(),
     );
-    if (answer === "start") start(ctx, engine, wake, `wait:${runId}`, [note]);
+    if (answer === "start") {
+      start(ctx, engine, wake, `wait:${runId}`, [note], keptWord(ctx.db, runId));
+      dropWord(ctx.db, runId);
+    }
     else hold(ctx, wake, runId, note);
   });
   return answer === "start" ? [runId] : [];
@@ -200,7 +205,9 @@ export async function startHeldWaits(
         w,
         `wait:${rows.at(-1)!.run_id}`,
         rows.map((r) => r.note),
+        oneWord(rows.map((r) => keptWord(ctx.db, r.run_id))),
       );
+      for (const r of held) dropWord(ctx.db, r.run_id);
       started.push(w.threadId);
     });
   }

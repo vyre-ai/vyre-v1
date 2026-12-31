@@ -62,6 +62,6 @@ export async function ownAsk(call: LiveCall, threadId: string, messages: Message
   return Promise.all(
     [...open.values()]
       .sort((a, b) => a.createdAt - b.createdAt)
-      .map(async (t): Promise<Message> => ({ k: "ask", id: "ask:" + t.id, day: "", at: "", ts: t.createdAt, by: await askerOf(call, t.source.id), question: "Waiting for your OK", what: "", yes: "Allow", no: "Deny", task: t.id })),
+      .map(async (t): Promise<Message> => ({ k: "ask", id: "ask:" + t.id, day: "", at: "", ts: t.createdAt, by: await askerOf(call, t.source.id), question: "Waiting for your OK", what: "", yes: "Allow", no: "Don't allow", task: t.id })),
   );
 }

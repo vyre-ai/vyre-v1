@@ -15,7 +15,7 @@ export interface Step {
 
 const CHEV = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>`;
 
-const arrow = (menu: string | undefined, label: string): string =>
+export const arrow = (menu: string | undefined, label: string): string =>
   menu
     ? `<button class="x7-sep x7-arrow" data-act="path-menu" data-id="${esc(menu)}" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(label)}" title="${esc(label)}">${CHEV}</button>`
     : `<span class="x7-sep" aria-hidden="true">${CHEV}</span>`;

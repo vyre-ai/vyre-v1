@@ -66,3 +66,25 @@ test("after an absence: a capped agent message, a join and a record change, by n
   await h.call("home.mark_digest_seen", { digestId: d.id }, alice);
   assert.equal((await h.call("home.digest", {}, alice)).digest, null, "it resets once seen");
 });
+
+test("a routine is one line, its latest run: a failure a later run made good is not told", async () => {
+  const h = harness();
+  quiet(h);
+  const run = (n: number, status: string, at: number) => ({ id: hex("run", n), kind: "routine", name: "Morning inbox", owner: alice.id, startedBy: alice.id, status, startedAt: at, endedAt: at, subject: { type: "automation", id: "aut_1" } });
+  h.callee("runs.list", () => ({ runs: [run(1, "failed", NOW - 5 * HOUR), run(2, "succeeded", NOW - HOUR)] }));
+  await h.call("home.away_digest", { since: NOW - 6 * HOUR }, alice);
+  const d = (await h.call("home.digest", {}, alice)).digest;
+  const told = d.items.filter((i: { kind: string }) => i.kind === "routine");
+  assert.equal(told.length, 1);
+  assert.equal(told[0].at, NOW - HOUR);
+  assert.deepEqual(told[0].subject, { type: "automation", id: "aut_1" });
+});
+
+test("a failed routine is marked stuck, so the catch-up can list it first", async () => {
+  const h = harness();
+  quiet(h);
+  h.callee("runs.list", () => ({ runs: [{ id: hex("run", 1), kind: "routine", name: "Morning inbox", owner: alice.id, startedBy: alice.id, status: "failed", startedAt: NOW - HOUR, endedAt: NOW - HOUR }] }));
+  await h.call("home.away_digest", { since: NOW - 6 * HOUR }, alice);
+  const d = (await h.call("home.digest", {}, alice)).digest;
+  assert.equal(d.items.find((i: { kind: string }) => i.kind === "routine").stuck, true);
+});

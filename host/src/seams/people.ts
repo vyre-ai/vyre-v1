@@ -39,6 +39,7 @@ import { routinesFor, type RoutineOn } from "./left-routines.ts";
 import { namesFor, type OwnedName } from "./owned-names.ts";
 import { belongsToOnePerson, givenToOthers } from "../../../lib/agent-home.ts";
 import { shownRole } from "../../../lib/seat.ts";
+import { keysGiven, wasGiven } from "../daemon/agent-keys.ts";
 import type { AccessSnapshot } from "../../../kernel/src/authorize/snapshot.ts";
 import type { Keyring } from "./keyring.ts";
 import { signedInDevice } from "../daemon/signed-in.ts";
@@ -745,6 +746,8 @@ export function createPeopleExtras(
     agents: {
       directory,
       chatSees,
+      // an agent's page lists exactly the keys it was given
+      keysOf: (agent: string): string[] => keysGiven(d.db, (key) => wasGiven(d.access(), agent, key, d.now())).map((h) => h.replace(/^#/, "")),
       // a mail or server alarm asks as its owner, through the reads their own screens make
       mailboxSees: async (id: string, mailboxId: string): Promise<boolean> =>
         (await d.reads?.("mail.mailbox.get", { mailboxId }, { principal: { kind: "person", id } })) === true,

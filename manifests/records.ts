@@ -514,6 +514,7 @@ export default defineManifest({
       errors: ["permission.on_hold"],
     }),
     write("records.restore", "Restore a record from Trash", {
+      gate: { act: "authority", scope: "access", when: "records.back_asks(input)" },
       in: target,
       out: { record: recordRow },
       on: ["record", "/recordId"],

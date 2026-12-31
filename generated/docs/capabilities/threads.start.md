@@ -95,6 +95,7 @@ type Out = {
       }>;
     createdAt: number;
     closedAt?: number;
+    hidingOff?: boolean;
     projectId?: string;
     reach?: "project" | "people";
     closedBy?: string;
@@ -202,6 +203,7 @@ type Out = {
       "foldedInto": "thr_a1b2c3",
       "folderId": "fld_a1b2c3",
       "following": true,
+      "hidingOff": true,
       "joinedAt": {},
       "kind": "chat",
       "lastMessageAt": 1760000000000,

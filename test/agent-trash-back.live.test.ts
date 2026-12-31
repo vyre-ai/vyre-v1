@@ -113,6 +113,29 @@ test("an agent brings a file or a folder back: asked when somebody new could rea
     await drop("file", draft);
     await share("folder", later, "person", noah.id);
     await back("a file in a folder shared since", "file", draft, true);
+
+    // a project: its folder comes back with it. Bringing records back is a right an agent gets on purpose
+    const base = ((await call("access.roles.list")).roles as Any[]).find((x) => x.name === "Member");
+    const role = (await call("access.roles.create", { name: "Record hand", cloneFrom: base.id })).role;
+    const roleId = role.id ?? role.roleId, permissions = [...new Set([...(role.permissions ?? base.permissions ?? []), "records.delete"])];
+    await call("access.roles.apply", { roleId, permissions, previewHash: (await call("access.roles.preview", { roleId, permissions })).previewHash });
+    await call("access.roles.assign", { subject: { kind: "agent", id: agent }, roleId });
+    // an agent that empties the folder box, or points it elsewhere, before the delete changes nothing: the server brings back the project's own folder
+    const harmless = await folder("Harmless");
+    for (const [title, shows, box] of [["Quiet job", false], ["Shown job", true], ["Emptied job", true, ""], ["Pointed job", true, harmless]] as [string, boolean, string?][]) {
+      const made = await call("projects.create", { title, type: "project" });
+      const top = (made.folderId ?? made.project?.folderId) as string, id = idIn(made, "prj");
+      const at = (d.db!.all(`SELECT type, "recordId" FROM projects_project WHERE "projectId" = ?`, id) as { type: string; recordId: string }[])[0]!;
+      await share("record", at.recordId, "agent", agent, "manage");
+      if (shows) await page(top);
+      if (box !== undefined) assert.equal((await turn(["records_update", { ...at, patch: { folder: box }, ...key() }])).asked, 0, `${title}: the edit`);
+      await call("records.delete", { ...at });
+      for (let k = 0; k < 6; k++) await d.hooks?.pump?.();
+      if (!inTrash("folder", top)) await drop("folder", top);
+      const t = await turn(["records_restore", { ...at, ...key() }]);
+      for (let k = 0; k < 6; k++) await d.hooks?.pump?.();
+      if (t.asked !== (shows ? 1 : 0) || inTrash("folder", top) !== shows) wrong.push(`${title}: asked ${t.asked}, folder still in the Trash ${inTrash("folder", top)}: ${t.said}`);
+    }
     assert.deepEqual(wrong, []);
 
     // a person is never asked

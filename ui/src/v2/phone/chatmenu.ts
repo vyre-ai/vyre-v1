@@ -8,6 +8,7 @@ import { shape } from '../shape.ts';
 import { panelHtml, type PanelAbout } from './chat-panel.ts';
 import { limitCall } from '../files-open.ts';
 import { chromeIdOf } from './chrome.ts';
+import { bottomSheet } from './sheet.ts';
 
 export interface MenuUi {
   /** The screen it was opened on; it is drawn nowhere else. */
@@ -28,7 +29,7 @@ export interface MenuUi {
   undone?: () => Promise<void>;
 }
 
-const row = (a: string, d: string, label: string, danger = false): string => `<button class="rw${danger ? ' cm-bad' : ''}" data-a="${a}" ${d}><span class="rw-t"><b>${E(label)}</b></span></button>`;
+const row = (a: string, d: string, label: string, danger = false, sub = ''): string => `<button class="rw${danger ? ' cm-bad' : ''}" data-a="${a}" ${d}><span class="rw-t"><b>${E(label)}</b>${sub ? `<small>${E(sub)}</small>` : ''}</span></button>`;
 
 function body(m: MenuUi, about: PanelAbout): { title: string; html: string } {
   const f = m.facts;
@@ -39,9 +40,9 @@ function body(m: MenuUi, about: PanelAbout): { title: string; html: string } {
     return { title: f.name || 'Chat', html: `<p class="hint big" role="status">${E(m.done.words)}</p>${then}${undo}<button class="ak-go" data-a="cmx">Done</button>` };
   }
   const k = m.step === '' || m.step === 'done' ? null : m.step;
-  if (k === 'rename') return { title: 'Rename', html: `<div class="fld"><input data-in="cmname" value="${E(m.text)}" autocomplete="off" aria-label="Name"><button class="go2" data-a="cmsave">Save</button></div>` };
+  if (k === 'rename') return { title: 'Rename', html: `<div class="fld"><input data-in="cmname" value="${E(m.text)}" data-old="${E(f.name)}" autocomplete="off" aria-label="Name"><button class="go2" data-a="cmsave">Save</button></div>` };
   const pick = k ? pickFor(k, f) : null;
-  if (pick) return { title: pick.title, html: `<p class="hint">${E(pick.words)}</p>${pick.list.map((p) => row('cmwho', `data-id="${E(p.id)}"`, p.name)).join('')}` };
+  if (pick) return { title: pick.title, html: `<p class="hint">${E(pick.words)}</p>${pick.list.map((p) => row('cmwho', `data-id="${E(p.id)}"${p.how ? ` data-how="${p.how}"` : ''}`, p.label, false, p.sub)).join('')}` };
   const q = k ? askFor(k, f) : null;
   if (q) return { title: q.title, html: `<p class="hint big">${E(q.words)}</p><button class="ak-go" data-a="cmyes">${E(q.yes)}</button><button class="ak-else" data-a="cmx">Cancel</button>` };
   const chrome = m.chrome ? row('chromeopen', `data-id="${E(m.chrome)}"`, 'Chrome and terminal') : '';
@@ -58,7 +59,7 @@ export function viewChatMenu(m: MenuUi | null, at: string, about: PanelAbout = {
   const head = b.title
     ? `<div class="bs-g"><i></i></div><div class="bs-h"><b>${E(b.title)}</b><button class="dn ic-only" data-a="cmx" aria-label="Close" title="Close">${I.x}</button></div>`
     : '<button class="bs-g" data-a="cmx" aria-label="Close" title="Close"><i></i></button>';
-  return `<div class="bsl"><div class="scrim2 on" data-a="cmx"></div><div class="bs open" role="dialog" aria-label="${b.title ? 'Chat options' : 'About this chat'}">${head}<div class="bs-body"${m.busy ? ' aria-busy="true"' : ''}>${err}${b.html}</div></div></div>`;
+  return bottomSheet({ close: 'cmx', label: b.title ? 'Chat options' : 'About this chat', inside: `${head}<div class="bs-body"${m.busy ? ' aria-busy="true"' : ''}>${err}${b.html}</div>` });
 }
 
 /** The agents a chat's own row names, whether as members or as its agents. */
@@ -78,6 +79,9 @@ export function askRename(h: Pick<Host, 'u' | 'D' | 'ctx' | 'render'>, at: strin
     h.render();
   }, () => undefined);
 }
+
+/** Whether the sheet has a name field open: under the title, or the Rename step. */
+export const namesNow = (m: MenuUi): boolean => m.title === true || m.step === 'rename';
 
 const words = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
@@ -108,14 +112,14 @@ export function makeChatMenuClick(h: Host): (e: MouseEvent) => void {
 
   const send = async (c: Call): Promise<void> => void (await h.ctx().data.act('chatmenu.' + c.act, c.input));
 
-  const run = async (m: MenuUi, k: ChatAct, value = ''): Promise<void> => {
+  const run = async (m: MenuUi, k: ChatAct, value = '', how = ''): Promise<void> => {
     if (m.busy || !m.facts) return;
     const facts = m.facts;
     m.busy = true;
     m.err = '';
     render();
     try {
-      await send(callFor(k, facts, value));
+      await send(callFor(k, facts, value, how));
       m.done = doneFor(k, facts, value);
       m.step = 'done';
       const shown = h.D.thread;
@@ -132,7 +136,8 @@ export function makeChatMenuClick(h: Host): (e: MouseEvent) => void {
   const saveName = async (m: MenuUi): Promise<boolean> => {
     const name = m.text.trim();
     const facts = m.facts;
-    if (!m.title || !facts || !name || name === facts.name || saving.has(m)) return true;
+    // only a name field that is on the screen, and not one Save is already sending
+    if (!namesNow(m) || !facts || !name || name === facts.name || m.busy || saving.has(m)) return true;
     saving.add(m);
     try {
       await send(callFor('rename', facts, name));
@@ -166,7 +171,8 @@ export function makeChatMenuClick(h: Host): (e: MouseEvent) => void {
   };
 
   const close = (): void => {
-    if (u.menu?.title) void saveName(u.menu);
+    // a press outside the sheet keeps the typed name, as leaving the title does
+    if (u.menu && namesNow(u.menu)) void saveName(u.menu);
     const gone = u.menu?.done?.closes === true;
     u.menu = null;
     render();
@@ -241,7 +247,7 @@ export function makeChatMenuClick(h: Host): (e: MouseEvent) => void {
     if (a === 'cmfiles') return void limitFiles(m);
     if (a === 'cmthen') return void also(m);
     if (a === 'cmyes' && step) return void run(m, step);
-    if (a === 'cmwho' && step) return void run(m, step, b.dataset['id'] ?? '');
+    if (a === 'cmwho' && step) return void run(m, step, b.dataset['id'] ?? '', b.dataset['how'] ?? '');
     if (a === 'cmsave' && m.text.trim()) return void run(m, 'rename', m.text.trim());
     if (a === 'cmact' && m.facts) {
       // a name half typed is saved first, then the line that was pressed
@@ -255,6 +261,10 @@ export function makeChatMenuClick(h: Host): (e: MouseEvent) => void {
       }
       const k = b.dataset['k'] as ChatAct;
       m.err = '';
+      if (k === 'makeagent') {
+        close();
+        return void h.ctx().onOpen({ kind: 'team', id: 'new', view: `chat:${m.facts.threadId}` });
+      }
       if (k !== 'rename' && !askFor(k, m.facts) && !pickFor(k, m.facts)) return void run(m, k);
       m.step = k;
       m.text = m.facts.name;

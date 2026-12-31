@@ -3,6 +3,7 @@ import type { Dyn } from "./dyn.ts";
 import { esc as E } from "./esc.ts";
 import type { Surface } from "../surface.ts";
 import { keyWhoHtml, whoUnsaid } from "../key-who.ts";
+import { PROVIDERS } from "../aisignin/providers.ts";
 import { homeWords } from "../../../../client/src/computer-words.ts";
 void (null as unknown as Surface);
 
@@ -27,21 +28,27 @@ function keyField(k: Dyn, ph: Dyn, val: Dyn, go: Dyn, on: Dyn) {
   return `<div class="sr-fld"><input data-k="${k}" type="password" autocomplete="off" spellcheck="false" placeholder="${ph}" value=""><button class="sr-kb${on ? ' on' : ''}" data-a="${go}" title="Use it" aria-label="Use it">${I.up}</button></div>${keyWhoHtml(ST.may, ST.aiWho, 'aiwho')}`;
 }
 
+/** Where a key is made: one link for each maker a pasted key is recognised for. */
+function keyWhere() {
+  const links = [PROVIDERS.claude, PROVIDERS.gpt, PROVIDERS.gemini, PROVIDERS.grok].map((p) => `<a href="${E(p.keys!)}" target="_blank" rel="noopener">${E(p.maker)}</a>`);
+  return `<p class="sr-g">Get a key from ${links.slice(0, -1).join(', ')} or ${links[links.length - 1]}.</p>`;
+}
+
 function askNoAI() {
   const err = ST.aiErr ? `<p class="sr-g">${E(ST.aiErr)}</p>` : '';
-  if (!AIS.length) return `<h1 class="sr-one${arr('ai')}">Connect your AI.</h1><div class="sr-act"><button class="sr-btn" data-a="aiplan">Sign in with Claude or ChatGPT</button><button class="sr-w q${ST.aiKey ? ' on' : ''}" data-a="aikey">A key</button></div>${ST.aiKey ? keyField('aikey', 'Paste an AI key', ST.aiText, 'aikeygo', ST.aiText.trim() && !whoUnsaid(ST.may, ST.aiWho)) : ''}${err}`;
-  return `<h1 class="sr-one${arr('ai')}">No AI account found.</h1><div class="sr-act"><button class="sr-btn" data-a="useai" data-v="Claude Max">Sign in with Claude</button><button class="sr-w q" data-a="useai" data-v="ChatGPT Plus">ChatGPT</button><button class="sr-w q${ST.aiKey ? ' on' : ''}" data-a="aikey">A key</button></div>${ST.aiKey ? keyField('aikey', 'Paste an AI key', ST.aiText, 'aikeygo', ST.aiText.trim() && !whoUnsaid(ST.may, ST.aiWho)) : ''}${err}`;
+  if (!AIS.length) return `<h1 class="sr-one${arr('ai')}">Connect your AI.</h1><div class="sr-act"><button class="sr-btn" data-a="aiplan">Sign in with Claude or ChatGPT</button><button class="sr-w q${ST.aiKey ? ' on' : ''}" data-a="aikey" aria-expanded="${!!ST.aiKey}">A key</button></div>${ST.aiKey ? keyField('aikey', 'Paste an AI key', ST.aiText, 'aikeygo', ST.aiText.trim() && !whoUnsaid(ST.may, ST.aiWho)) + keyWhere() : ''}${err}`;
+  return `<h1 class="sr-one${arr('ai')}">No AI account found.</h1><div class="sr-act"><button class="sr-btn" data-a="useai" data-v="Claude Max">Sign in with Claude</button><button class="sr-w q" data-a="useai" data-v="ChatGPT Plus">ChatGPT</button><button class="sr-w q${ST.aiKey ? ' on' : ''}" data-a="aikey" aria-expanded="${!!ST.aiKey}">A key</button></div>${ST.aiKey ? keyField('aikey', 'Paste an AI key', ST.aiText, 'aikeygo', ST.aiText.trim() && !whoUnsaid(ST.may, ST.aiWho)) + keyWhere() : ''}${err}`;
 }
 
 function askAI() {
   const found = ST.aiFound && !ST.aiPick;
-  const pn = ST.aiPanel ? `<div class="sr-pn">${AIS.map((v: Dyn) => `<button class="sr-w${v === ST.ai ? ' on' : ''}" data-a="aipick" data-v="${v}">${v}</button>`).join('')}<button class="sr-w${ST.aiKey ? ' on' : ''}" data-a="aikey">A key</button></div>${ST.aiKey ? keyField('aikey', 'Paste an AI key', ST.aiText, 'aikeygo', ST.aiText.trim() && !whoUnsaid(ST.may, ST.aiWho)) : ''}` : '';
+  const pn = ST.aiPanel ? `<div class="sr-pn"${ST.aiKey ? '' : ' data-closes=\'[data-a="aiother"]\''}>${AIS.map((v: Dyn) => `<button class="sr-w${v === ST.ai ? ' on' : ''}" data-a="aipick" data-v="${v}" aria-pressed="${v === ST.ai}">${v}</button>`).join('')}<button class="sr-w${ST.aiKey ? ' on' : ''}" data-a="aikey" aria-expanded="${!!ST.aiKey}">A key</button></div>${ST.aiKey ? keyField('aikey', 'Paste an AI key', ST.aiText, 'aikeygo', ST.aiText.trim() && !whoUnsaid(ST.may, ST.aiWho)) : ''}` : '';
   return `<h1 class="sr-one${arr('ai')}">${found ? 'Found' : 'Thinking with'} ${E(ST.ai)}.<span class="sr-tk">${I.tick}</span>${ib('aiother', IC.swap, 'Use something else')}</h1>${pn}${ST.aiErr ? `<p class="sr-g">${E(ST.aiErr)}</p>` : ''}`;
 }
 
 function askTeam() {
   if (!TEAM.mira) return '';
-  const nm = (k: Dyn) => `<button class="sr-w${ST.teamOpen === k ? ' on' : ''}" data-a="team" data-k="${k}">${TEAM[k]![0]}</button>`;
+  const nm = (k: Dyn) => `<button class="sr-w${ST.teamOpen === k ? ' on' : ''}" data-a="team" data-k="${k}" aria-expanded="${ST.teamOpen === k}">${TEAM[k]![0]}</button>`;
   const open = ST.teamOpen ? `<p class="sr-g">${ST.teamOpen === 'mira' ? E(TEAM.mira![1]!.replace(/^leads\. /, '')) : E(TEAM[ST.teamOpen]![0] + ' ' + TEAM[ST.teamOpen]![1])}</p>` : '';
   return `<div class="sr-fc${ST.seen.has('team-f') || ST.fresh ? ' seen' : ''}">${['mira', 'sage', 'otto', 'rook'].map((k: Dyn) => face(k, 52, ST.teamOpen === k ? 'awake' : 'idle')).join('')}</div>
     <h1 class="sr-one${arr('team')}">${nm('mira')} leads, with ${nm('sage')}, ${nm('otto')} and ${nm('rook')}.</h1>${open}`;
@@ -66,7 +73,7 @@ function askAccess() {
 
 function askLimits() {
   if (!DEMO) return '';
-  const w = (k: Dyn, label: Dyn) => `<button class="sr-w${ST.panel === 'l:' + k ? ' on' : ''}" data-a="lim" data-k="${k}">${E(label)}</button>`;
+  const w = (k: Dyn, label: Dyn) => `<button class="sr-w${ST.panel === 'l:' + k ? ' on' : ''}" data-a="lim" data-k="${k}" aria-expanded="${ST.panel === 'l:' + k}">${E(label)}</button>`;
   return `<h1 class="sr-one${arr('limits')}">Up to ${w('spend', ST.lim.spend)}, ${w('emails', ST.lim.emails + ' emails')} a day, ${w('ask', ASKLBL[ST.lim.ask] || ST.lim.ask)}.</h1>${limPanel()}
     <div class="sr-act"><button class="sr-btn" data-a="go">Go</button></div><p class="sr-g">Rehearses first: 5 emails to you.</p>`;
 }
@@ -74,8 +81,15 @@ function askLimits() {
 function viewEmpty() {
   const on = ST.draft.trim().length > 0;
   return `<div class="sr-in mid">${topH(false)}<div class="sr-col"><h1 class="sr-one big">What do you want done?</h1>
-    <div class="sr-cmpw"><div class="sr-cmp">${HB.found.length ? ib('folder', IC.folder, 'Choose a folder') : ''}<input data-k="goal" type="text" autocomplete="off" spellcheck="false" placeholder="${E(PHS[ST.phI % PHS.length])}" value="${E(ST.draft)}"><span class="sr-ai" title="${ST.aiFound ? (DEMO ? 'Found on this Mac' : 'Connected') : DEMO ? 'No AI account found yet' : 'No AI account'}">${ST.aiFound ? E(AI) : 'No AI account'}</span><button class="sr-send${on ? '' : ' off'}" data-a="send" title="Send" aria-label="Send">${I.up}</button></div>
+    <div class="sr-cmpw"><div class="sr-cmp">${HB.found.length ? ib('folder', IC.folder, 'Choose a folder') : ''}<input data-k="goal" type="text" autocomplete="off" spellcheck="false" placeholder="${E(PHS[ST.phI % PHS.length])}" value="${E(ST.draft)}">${aiLabel()}<button class="sr-send${on ? '' : ' off'}" data-a="send" title="Send" aria-label="Send">${I.up}</button></div>
     <div class="sr-ex">${EXAMPLES.map((x: Dyn, i: Dyn) => `<button data-a="example" data-i="${i}">${E(x)}</button>`).join('')}</div></div></div></div>`;
+}
+
+/** The AI the goal will think with, at the end of the box. A real Space with none gets the way to add one. */
+function aiLabel() {
+  if (ST.aiFound) return `<span class="sr-ai" title="${DEMO ? 'Found on this Mac' : 'Connected'}">${E(AI)}</span>`;
+  if (DEMO) return `<span class="sr-ai" title="No AI account found yet">No AI account</span>`;
+  return `<button class="sr-ai sr-w q" data-a="aiplan" title="Add an AI account">No AI account</button>`;
 }
 
 function viewSaid() {
@@ -153,12 +167,12 @@ function viewLater() {
       ? `<div class="sr-fld"><input data-k="orgname" type="text" autocomplete="off" spellcheck="false" placeholder="Its name" value="${E(O.name)}"><button class="sr-kb on" data-a="orgnext" title="Next" aria-label="Next">${I.up}</button></div>`
       : `<div class="sr-fld"><input data-k="orgmail" type="text" autocomplete="off" spellcheck="false" placeholder="Emails, separated by commas" value="${E(O.emails)}"><button class="sr-kb${O.emails.trim() ? ' on' : ''}" data-a="orgsend" title="Send" aria-label="Send">${I.up}</button></div>
          <p class="sr-g">Members see what is shared with everyone. <button class="sr-w q" data-a="orglink">Copy a link instead</button></p>`) : '';
-    r2 = row(IC.people, `Make an <button class="sr-w${O.open ? ' on' : ''}" data-a="org">organization</button>, add people.`, f);
+    r2 = row(IC.people, `Make an <button class="sr-w${O.open ? ' on' : ''}" data-a="org" aria-expanded="${!!O.open}">organization</button>, add people.`, f);
   }
   let r3;
   if (!LATER) r3 = '';
   else if (V.done) r3 = row(IC.server, `${E(V.done)}${tickH}`);
-  else r3 = row(IC.server, `Keep it running <button class="sr-w${V.open ? ' on' : ''}" data-a="srv">when ${homeWords().this} sleeps</button>.`, V.open ? `<div class="sr-pn"><button class="sr-w" data-a="srvpick" data-v="computer">Another computer of yours</button><button class="sr-w" data-a="srvpick" data-v="server">${E(LATER.server)}</button></div><p class="sr-g">Until then, automations wait. Nothing is lost.</p>` : '');
+  else r3 = row(IC.server, `Keep it running <button class="sr-w${V.open ? ' on' : ''}" data-a="srv" aria-expanded="${!!V.open}">when ${homeWords().this} sleeps</button>.`, V.open ? `<div class="sr-pn" data-closes='[data-a="srv"]'><button class="sr-w" data-a="srvpick" data-v="computer">Another computer of yours</button><button class="sr-w" data-a="srvpick" data-v="server">${E(LATER.server)}</button></div><p class="sr-g">Until then, automations wait. Nothing is lost.</p>` : '');
   const r4 = !LATER ? '' : (L as Dyn).nodisk ? row(IC.disk, 'Okay, not now.') : (L as Dyn).disk ? row(IC.disk, `Opened Storage.${tickH}`) : row(IC.disk, `${E(LATER.disk)} <button class="sr-w" data-a="ldisk">Add storage</button>?`, '', ib('lno', IC.x, 'Not now', 'data-k="disk"'));
   return `<div class="sr-in mid">${topH(false)}<div class="sr-col wide"><div class="sr-ld">${r0}${r1}${r2}${r3}${r4}</div></div></div>`;
 }
@@ -182,7 +196,7 @@ function viewJoin() {
   const all = MSG.map((m: Dyn) => ({ a: m[0], n: m[1], t: m[2], x: m[3], p: m[0] === 'jordan' })).concat(j.sent.map((x: Dyn) => ({ a: 'priya', n: YOU, t: 'Now', x, p: true, nw: true })));
   const msgs = all.map((m: Dyn) => `<div class="sr-m${m.nw ? ' new' : ''}">${m.p ? person(m.a, 30) : face(m.a, 30, 'idle')}<div><div class="who"><b>${m.n}</b>${m.t}</div><div class="tx">${E(m.x)}</div></div></div>`).join('');
   const toName = TEAM[rec]![0] + (rec === 'mira' ? ', lead' : '');
-  const opts = j.toOpen ? `<div class="sr-pn">${['mira', 'sage', 'otto', 'rook'].map((k: Dyn) => `<button class="sr-w${rec === k ? ' on' : ''}" data-a="to" data-k="${k}">${TEAM[k]![0]}${k === 'mira' ? ', lead' : ''}</button>`).join('')}</div>` : '';
+  const opts = j.toOpen ? `<div class="sr-pn" data-closes='[data-a="toopen"]'>${['mira', 'sage', 'otto', 'rook'].map((k: Dyn) => `<button class="sr-w${rec === k ? ' on' : ''}" data-a="to" data-k="${k}" aria-pressed="${rec === k}">${TEAM[k]![0]}${k === 'mira' ? ', lead' : ''}</button>`).join('')}</div>` : '';
   return `<div class="sr-in">${topH(false, SPACE)}<div class="sr-col top"><h1 class="sr-one sm">${E(BY)} added you to <span style="white-space:nowrap"><button class="sr-w" data-a="goal">${E(CARD?.title || SPACE)}</button>.</span></h1>
     ${CARD ? `<div class="sr-cap"><div class="n"><b>${E(CARD.done)}</b>of ${E(CARD.of)} booked, on pace</div>${rise(150, 46)}</div>` : ''}
     <div class="sr-ms">${msgs}</div>${opts}

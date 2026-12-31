@@ -142,6 +142,20 @@ export function settleOwn(db: Db, turnId: string, now: number): void {
   );
 }
 
+/** The turn that started a background task, "" when this chat never saw it start. */
+export function turnOfTask(db: Db, threadId: string, t: { id: string; taskId: string }): string {
+  ensure(db);
+  const r = db.all(
+    "SELECT turn_id FROM engine_own_subagent WHERE thread_id = ? AND (call_id = ? OR (? <> '' AND task_id = ?)) ORDER BY (call_id = ?) DESC LIMIT 1",
+    threadId,
+    t.id,
+    t.taskId,
+    t.taskId,
+    t.id,
+  )[0] as Row | undefined;
+  return typeof r?.["turn_id"] === "string" ? r["turn_id"] : "";
+}
+
 /**
  * A background task of the engine, at any time: it started, it is on a step, it ended (agent/src/drivers/cli/claude.ts). `id` is the call that started it. Its row is found by that id, else by the engine's own
  * task id. An end of a helper that was stopped, or whose process ended, is stopped; one that failed is failed; else done with the words it returned. Returns true when this ended a row.

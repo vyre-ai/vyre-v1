@@ -13,7 +13,7 @@ import http from "node:http";
 import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { bootFreshSpace, claimOnEdge, edge, dismissOnboarding, ownAgent } from "./real-app-harness.test.ts";
+import { bootFreshSpace, claimOnEdge, edgeOld, dismissOnboarding, ownAgent } from "./real-app-harness.test.ts";
 import { guardCrashes } from "./crash-guard.ts";
 import { vendor } from "../../../fixtures/model-vendor.ts";
 
@@ -199,7 +199,7 @@ export async function walk(
   if (priorOptions === undefined) delete process.env["NODE_OPTIONS"];
   else process.env["NODE_OPTIONS"] = priorOptions;
   const relay = await relayTo(space.url, latency, startDelay);
-  const web = await edge(dist, relay.url);
+  const web = await edgeOld(dist, relay.url);
   const browser = await chromium.launch({ executablePath: exe, args: ["--no-sandbox"] });
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
@@ -209,7 +209,7 @@ export async function walk(
   fs.mkdirSync(shots, { recursive: true });
   try {
     // signing in and setting up go straight to the daemon: only the walk under test pays the delay
-    const d = await edge(dist, space.url);
+    const d = await edgeOld(dist, space.url);
     direct = d;
     await page.goto(claimOnEdge(space.claim!, d.origin), { waitUntil: "load" });
     await page.getByTestId("claim-name").fill("Chat Owner");

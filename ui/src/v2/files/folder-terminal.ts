@@ -9,7 +9,7 @@ import { noteLeft } from "../coming.ts";
 import { esc } from "../esc.ts";
 import { goOn } from "../go-on.ts";
 import type { SurfaceCtx } from "../surface.ts";
-import { ago } from "../team/when.ts";
+import { ago } from "../ago.ts";
 import { TERM } from "./folder-head.ts";
 
 const FEW = 5;
@@ -38,7 +38,7 @@ export function createTerminalChats(o: { ctx: () => SurfaceCtx; changed: () => v
 
   const row = (s: SessionSource, now: number): string => {
     const at = modifiedAt(s.updatedAt);
-    const line = [sessionApp(s.provider).name, at ? ago(at, now) : ""].filter(Boolean).join(" \u00b7 ");
+    const line = [sessionApp(s.provider).name, at ? ago(at, now, { short: true }) : ""].filter(Boolean).join(" \u00b7 ");
     const open = asked === s.sessionKey;
     const confirm = open
       ? `<div class="fct" role="group" aria-label="Bring this chat in"><p>Bring it into Vyre? Its words are saved on your server, and your Assistant reads it and answers once. It cannot change files in this folder yet.</p><button class="pw" data-t="bring"${busy ? " disabled" : ""}>${busy ? "Bringing it in" : "Bring it in"}</button>${busy ? "" : `<button class="lk" data-t="no">Cancel</button>`}${said ? `<p class="ds7" role="status">${esc(said)}</p>` : ""}</div>`

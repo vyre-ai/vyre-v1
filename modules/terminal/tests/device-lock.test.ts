@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { handlers } from "../impl.ts";
+import { bindLook } from "../device-lock.ts";
 import { bindDeviceOwner, bindHost, bindPlace } from "../projections.ts";
 import type { TermCtx } from "../projections.ts";
 import { asked, codeOf, fakeHost, harness, reset } from "../fixtures/harness.ts";
@@ -56,6 +57,76 @@ test("an answer the person pressed runs there; one somebody else pressed does no
   // pressed in a chat that had read something from outside: theirs, and not their word
   assert.deepEqual(await why(run(agent(answer({ kind: "message", routine: false, answeredBy: "usr_dana" })))), NOT_ASKED);
   assert.equal(host.count("run"), 1);
+});
+
+test("their work, with words from outside before it: nothing runs without their yes to that very step", async () => {
+  const { host, agent } = setup();
+  const maybe = answer({ kind: "message", routine: false, answeredBy: "usr_dana", lookBy: "usr_dana" });
+  bindLook(null);
+  assert.deepEqual(await why(run(agent(maybe))), NOT_ASKED);
+  const seen: unknown[] = [];
+  let verdict: "go" | "stop" | "ask" = "go";
+  bindLook(async (s) => (seen.push([s.cap, s.person, s.thread, (s.input as { command?: string }).command]), verdict));
+  assert.equal(await why(run(agent(maybe))), "ran");
+  assert.deepEqual(seen, [["terminal.run", "usr_dana", "thr_chat", "echo hi"]], "asked once for one call");
+  verdict = "stop";
+  assert.deepEqual(await why(run(agent(maybe))), ["permission.role_lacks_permission", "checked"]);
+  verdict = "ask";
+  assert.deepEqual(await why(run(agent(maybe))), NOT_ASKED);
+  assert.equal(host.count("run"), 1);
+  bindLook(null);
+});
+
+test("the person's own job: every way to put words in on their computer is looked at once, and what does not pass is told apart", async () => {
+  const { host, agent } = setup();
+  const mine = (): TermCtx => agent(asked("usr_dana"));
+  const seen: unknown[] = [];
+  let verdict: "go" | "stop" | "ask" = "go";
+  bindLook(async (s) => (seen.push([s.cap, s.own]), verdict));
+  const terminalId = String((await run(mine()))["terminalId"]);
+  assert.deepEqual(seen, [["terminal.run", true]], "asked once for one call");
+  const open = (over: object = {}): Promise<unknown> => h["terminal.open"]!(mine(), { host: "device", deviceId: "dev_mac", idempotencyKey: `k${++n}`, ...over });
+  verdict = "stop";
+  assert.deepEqual(await why(run(mine())), ["permission.role_lacks_permission", "checked"]);
+  assert.deepEqual(await why(h["terminal.input"]!(mine(), { terminalId, data: "ls\n" })), ["permission.role_lacks_permission", "checked"]);
+  assert.deepEqual(await why(h["terminal.keys"]!(mine(), { terminalId, keys: ["Enter"] })), ["permission.role_lacks_permission", "checked"]);
+  verdict = "ask";
+  assert.deepEqual(await why(run(mine())), ["permission.role_lacks_permission", "not_checked"]);
+  bindLook(null);
+  assert.deepEqual(await why(run(mine())), ["permission.role_lacks_permission", "not_checked"], "nobody to look: it stays shut");
+  assert.equal(host.count("run"), 1);
+  // an empty tab, reading and stopping carry no words in
+  assert.equal(await why(open()), "ran");
+  assert.equal(await why(h["terminal.read"]!(mine(), { terminalId })), "ran");
+});
+
+test("from a server: a command on the person's linked computer is judged by which computer it is", async () => {
+  const { host, agent } = setup();
+  bindDeviceOwner((p, deviceId) => (deviceId === undefined ? "server" : deviceId === "dev_mac" && p === "usr_dana" ? "yes" : "no"));
+  let verdict: "go" | "stop" = "go";
+  bindLook(async () => verdict);
+  assert.equal(await why(run(agent(asked("usr_dana")))), "ran");
+  verdict = "stop";
+  assert.deepEqual(await why(run(agent(asked("usr_dana")))), ["permission.role_lacks_permission", "checked"]);
+  assert.deepEqual(await why(run(agent(asked("usr_ravi"), "usr_ravi"))), NOT_THEIRS);
+  assert.equal(host.count("run"), 1);
+  bindLook(null);
+});
+
+test("a file taken from the person's computer or put on it is looked at like a command", async () => {
+  const { agent } = setup();
+  const seen: unknown[] = [];
+  let verdict: "go" | "stop" = "stop";
+  bindLook(async (s) => (seen.push([s.cap, (s.input as { path?: string }).path, s.own]), verdict));
+  const get = (): Promise<unknown> => h["terminal.file.get"]!(agent(asked("usr_dana")), { path: "~/a.txt", idempotencyKey: `k${++n}` });
+  const put = (): Promise<unknown> => h["terminal.file.put"]!(agent(asked("usr_dana")), { fileId: "fil_a", path: "~/b.txt", idempotencyKey: `k${++n}` });
+  assert.deepEqual(await why(get()), ["permission.role_lacks_permission", "checked"]);
+  assert.deepEqual(await why(put()), ["permission.role_lacks_permission", "checked"]);
+  assert.deepEqual(seen, [["terminal.file.get", "~/a.txt", true], ["terminal.file.put", "~/b.txt", true]]);
+  // let through, it is past the lock and goes on to the computer (this stand-in takes no files)
+  verdict = "go";
+  assert.equal(((await why(put())) as [string, unknown])[1], "computer_off");
+  bindLook(null);
 });
 
 test("a routine that is the person's own word runs there while they are away; one that is not does not", async () => {

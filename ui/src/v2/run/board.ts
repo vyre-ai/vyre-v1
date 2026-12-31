@@ -119,7 +119,7 @@ const timeline = (S: State, loops: Loop[], sel: { l: string; i: number } | null)
       l.ticks
         .map(
           (t, i) =>
-            `<button class="rn-tk${t.bad ? ' bad' : ''}${sel && sel.l === l.id && sel.i === i ? ' on' : ''}" style="left:${(t.x * 100).toFixed(3)}%" data-a="tick" data-l="${E(l.id)}" data-i="${i}" aria-label="${E(l.tl)}, ${E(t.day)} ${E(t.t)}. ${E(t.text)}"></button>`,
+            `<button class="rn-tk${t.bad ? ' bad' : ''}${sel && sel.l === l.id && sel.i === i ? ' on' : ''}" style="left:${(t.x * 100).toFixed(3)}%" data-a="tick" data-l="${E(l.id)}" data-i="${i}" aria-pressed="${!!sel && sel.l === l.id && sel.i === i}" aria-label="${E(l.tl)}, ${E(t.day)} ${E(t.t)}. ${E(t.text)}"></button>`,
         )
         .join('') +
       `<i class="rn-nw"></i></div></div>`;

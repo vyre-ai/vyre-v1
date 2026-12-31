@@ -1,8 +1,10 @@
 // One handler per gate capability (10). Parking, rules and reads live in hold.ts; release, deny, expire and the sweep in approve.ts.
+import { holdTimeList, holdTimeSet } from "./hold-time.ts";
 import type { GateCtx } from "../projections.ts";
 import { inTurn } from "./same-card.ts";
 import { deny, expire, release } from "./approve.ts";
 import { leftAdd, leftClear, leftDone, leftList } from "./left.ts";
+import { check } from "./check.ts";
 import { judge } from "./judge.ts";
 import { matterFree, matterSettle, matterTake } from "./matter.ts";
 import { keysList, keysRelease } from "./keys.ts";
@@ -11,6 +13,7 @@ import {
   allowList,
   allowRemove,
   allowSet,
+  allowUsed,
   grantsAsk,
   grantsGiveBack,
   grantsGoal,
@@ -28,8 +31,10 @@ export const handlers = {
   "gate.allow.list": allowList,
   "gate.allow.remove": allowRemove,
   "gate.allow.set": allowSet,
+  "gate.allow.used": allowUsed,
   "gate.agent_lines.get": linesGet,
   "gate.agent_lines.set": linesSet,
+  "gate.check": check,
   "gate.deny": deny,
   "gate.matter.free": matterFree,
   "gate.matter.settle": matterSettle,
@@ -42,6 +47,8 @@ export const handlers = {
   "gate.grants.goal": grantsGoal,
   "gate.grants.give_back": grantsGiveBack,
   "gate.holds.chat": holdsChat,
+  "gate.hold_time.list": holdTimeList,
+  "gate.hold_time.set": holdTimeSet,
   "gate.holds.get": holdsGet,
   "gate.judge": judge,
   "gate.keys.list": keysList,

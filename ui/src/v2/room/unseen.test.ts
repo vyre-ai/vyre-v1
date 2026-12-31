@@ -109,7 +109,7 @@ test("tools an agent has off are turned on from the chat, and the card goes", as
   assert.match(textOf(card), /Turn on Mira's tools\?.*Mira could not send mail\./s);
   assert.doesNotMatch(textOf(card), /Pressing Done/);
   const buttons = findAll(card, (v) => v.tag === "button" && v.attrs?.["hidden"] === undefined);
-  assert.deepEqual(buttons.map(textOf), ["", "Turn on"], "the cross that puts it away, and the one answer");
+  assert.deepEqual(buttons.map(textOf), ["", "Turn on"], "the cross that sets it aside on top, and the one answer");
   await room.act("answer", turnOn(card).data as Record<string, string>);
   await settle();
   assert.deepEqual(calls.find((c) => c.cap === "tasks.transition")?.input, { taskId: "tk_on", to: "done" });

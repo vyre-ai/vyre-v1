@@ -25,7 +25,7 @@ const NOT_IN_FRONT: Record<string, string> = {
   "engine.models.list": "a list of models, nothing of the chat",
   "engine.providers.list": "a list of AI companies, nothing of the chat",
   "engine.incident.open": "a report about a turn, for whoever may edit the Space's incidents",
-  "engine.review.mark": "a review of a sampled turn, for whoever holds ai.incidents",
+  "engine.review.mark": "asks isInChat itself, with the answer for a turn that does not exist",
   "engine.spend.agent_gate": "only the server asks, checked inside",
   "engine.spend.ask_raise": "only the budget door, checked inside",
   "engine.spend.charge": "only the budget door, checked inside",

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { SECTIONS } from "../src/console/shell/sections.ts";
-import { bootFreshSpace, claimOnEdge, edge, dismissOnboarding } from "./real-app-harness.test.ts";
+import { bootFreshSpace, claimOnEdge, edgeOld, dismissOnboarding } from "./real-app-harness.test.ts";
 import { openConsolePage } from "./console-nav.ts";
 import { PAGES } from "../src/places/settings/model.ts";
 
@@ -33,7 +33,7 @@ export async function runFreshPages(
   const exe = process.env["CHROME_BIN"] || chromium.executablePath();
   assert.ok(fs.existsSync(exe), `Chromium is required at ${exe}`);
   const space = await bootFreshSpace(undefined, true);
-  const web = await edge(dist, space.url);
+  const web = await edgeOld(dist, space.url);
   const browser = await chromium.launch({ executablePath: exe, args: ["--no-sandbox"] });
   const shots = path.join(process.env["VYRE_CONSOLE_PAGES_SHOTS"] ?? "/tmp/vyre-console-fresh-shots", titles[0]!);
   fs.mkdirSync(shots, { recursive: true });

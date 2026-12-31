@@ -6,6 +6,7 @@ import type { ChatRow } from '../shell/chat-list.ts';
 import { findPage } from './chat-find.ts';
 import type { Host } from './click.ts';
 import type { FindResult, ThreadRow, Threads } from './types.ts';
+import { NOT_DONE } from './watched.ts';
 
 /** A row with its Archive button, which is off to the right until the row is slid or the button has the keyboard. */
 export const swipeRow = (row: string, id: string, name: string, open: boolean): string =>
@@ -71,6 +72,28 @@ export const cardSwipe = (html: string, id: string, name: string, project: strin
 /** Home's archived projects, under the cards. */
 export const goneProjects = (rows: readonly { id: string; title: string }[], open: boolean): string =>
   archivedFoot(rows.map((p) => backRow(`<button class="row2" data-a="room" data-id="${E(p.id)}"><span class="r2t"><b>${E(p.title)}</b></span></button>`, p.id, p.title)), open);
+
+/** Home's asks that were set aside, under the cards: one quiet line, and each with its way back. */
+export const asideRows = (rows: readonly { id: string; title: string }[], open: boolean): string =>
+  rows.length ? `<button class="sw-foot" data-a="asidelist" aria-expanded="${open}">Set aside, ${rows.length}</button>${open ? rows.map((a) => `<div class="sw-was sw-ask"><span>${E(a.title)}</span><button class="sw-back" data-a="askback" data-id="${E(a.id)}" aria-label="Bring back ${E(a.title)}">Bring back</button></div>`).join('') : ''}` : '';
+
+/** Bring an ask back: it waits among the others again. Once it is back it leaves the shelf, even when the lists can not be read again. */
+export async function askBack(h: Host, id: string): Promise<void> {
+  const { u, D, render } = h;
+  const { data } = h.ctx();
+  let back = false;
+  try {
+    await data.act('phone.askBack', { ask: id });
+    back = true;
+    D.aside = (D.aside ?? []).filter((a) => a.id !== id);
+    const [aside, asks] = await Promise.all([data.get('phone.aside', {}), data.get('phone.asks', {})]);
+    D.aside = aside as typeof D.aside;
+    D.asks = asks as typeof D.asks;
+  } catch (e) {
+    u.oops = back ? 'It is back in Needs you. The list here could not be read again.' : ((e as { sentence?: string }).sentence ?? NOT_DONE);
+  }
+  render();
+}
 
 /** Archive the project of a card (`id` is the card's), or bring a project back (`id` is the project's). */
 export async function archiveProject(h: Host, id: string, back: boolean): Promise<void> {

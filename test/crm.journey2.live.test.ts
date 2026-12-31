@@ -84,9 +84,8 @@ test("journey 4, Team with several locations: each location is its own account o
         90_000,
       );
       // the second location: another key, another tenant of the same app, asked for the same way
-      const { bringInByChat, trustAssistant } = await import("./support/crm-journey-kit.ts");
+      const { bringInByChat } = await import("./support/crm-journey-kit.ts");
       const paris = await vaultItemOf(s, "Ledger", " Paris");
-      await trustAssistant(s, paris.id, first.agentId);
       await bringInByChat(s, first.agentId, ledgerKnow(paris.handle, { account: "Paris", tenant: "b" }), paris);
       await until(
         "Paris arrives",

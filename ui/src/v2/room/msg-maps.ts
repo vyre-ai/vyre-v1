@@ -15,9 +15,9 @@ const obj = (x: unknown): Record<string, unknown> => (x && typeof x === "object"
 const str = (x: unknown): string => (typeof x === "string" ? x : "");
 
 /** What has happened to a message since it was said: hearts, a pin, an edit, the message it answers. */
-export const afterOf = (r: Row): { hearts?: string[]; pinned?: true; edited?: true; replyTo?: string } => {
+export const afterOf = (r: Row): { hearts?: string[]; pinned?: true; edited?: true; replyTo?: string; passwordHidden?: true; modelSaw?: string } => {
   const hearts = (r.reactions ?? []).find((x) => x.emoji === "heart")?.by;
-  return { ...(hearts?.length ? { hearts: [...hearts] } : {}), ...(r.pinned ? { pinned: true as const } : {}), ...(r.editedAt ? { edited: true as const } : {}), ...(r.replyTo ? { replyTo: r.replyTo } : {}) };
+  return { ...(hearts?.length ? { hearts: [...hearts] } : {}), ...(r.pinned ? { pinned: true as const } : {}), ...(r.editedAt ? { edited: true as const } : {}), ...(r.replyTo ? { replyTo: r.replyTo } : {}), ...(r.passwordHidden ? { passwordHidden: true as const, ...(str(r.modelSaw) ? { modelSaw: str(r.modelSaw) } : {}) } : {}) };
 };
 
 /** A press on one message: the thread and the message, and what the capability answers is read again with the thread. */

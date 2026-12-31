@@ -5,6 +5,7 @@
 import { waitsWhileAway } from "./away.ts";
 import { moreReaders, taskReaders } from "./task-readers.ts";
 import { nameTaken } from "./name-taken.ts";
+import { outwardOf } from "../../../lib/outward.ts";
 import { actOf, cut, getHold, holdsWhere, raise, saveHold, sha, withAbout } from "../projections.ts";
 import type { Assignee, GateCtx, Hold } from "../projections.ts";
 import { isHostService, isTrustedService } from "../../../lib/trust.ts";
@@ -93,6 +94,8 @@ function settle(ctx: GateCtx, h: Hold, state: "approved" | "denied" | "expired",
   h.decidedBy = by;
   delete h.sendingAt;
   saveHold(ctx.db, h);
+  // nothing went, so there is nothing to learn from: the first wording is not kept
+  if (state !== "approved") ctx.db.run("UPDATE gate_holds SET first_words = NULL WHERE id = ?", h.id);
 }
 
 // The person the agent works for. A call only a person may make is held as that person's own, with the agent as the one who asked, and nobody stands in actingFor: without this the answer names no person,
@@ -294,7 +297,7 @@ async function askerGone(ctx: GateCtx, h: Hold): Promise<boolean> {
 export async function release(ctx: GateCtx, input: In): Promise<unknown> {
   const h = await linkedHold(ctx, input.holdId, input.taskId);
   if (h.state !== "held")
-    raise(ctx, "validation.precondition_failed", `This hold is ${h.state} already.`, {
+    raise(ctx, "validation.precondition_failed", h.endedWhy === undefined ? `This hold is ${h.state} already.` : `Not needed any more. ${h.endedWhy}`, {
       reason: "not_held",
       state: h.state,
     });
@@ -439,6 +442,7 @@ export async function release(ctx: GateCtx, input: In): Promise<unknown> {
   saveHold(ctx.db, h);
   await noteLeaves(ctx, h, result);
   emitGate(ctx, "gate.approved", h, { by: claims.by, forPerson: claims.forPerson ?? undefined });
+  await learnFromEdit(ctx, h);
   await resumeRun(ctx, h);
   return { result: mayHearResult(h, claims.by) ? (result ?? null) : null };
 }
@@ -475,7 +479,7 @@ async function noteLeaves(ctx: GateCtx, h: Hold, result: unknown): Promise<void>
 export async function deny(ctx: GateCtx, input: In): Promise<unknown> {
   const h = await linkedHold(ctx, input.holdId, input.taskId);
   if (h.state !== "held")
-    raise(ctx, "validation.precondition_failed", `This hold is ${h.state} already.`, {
+    raise(ctx, "validation.precondition_failed", h.endedWhy === undefined ? `This hold is ${h.state} already.` : `Not needed any more. ${h.endedWhy}`, {
       reason: "not_held",
       state: h.state,
     });
@@ -517,9 +521,26 @@ async function learnFromDenial(ctx: GateCtx, h: Hold, note: string | undefined):
   }
 }
 
+/** A person changed a draft and sent it: memory keeps how they write (memory.corrections.record, as the person, when their switch is on). Once, at the send; a failing memory never holds the send up. */
+async function learnFromEdit(ctx: GateCtx, h: Hold): Promise<void> {
+  const first = (ctx.db.all("SELECT first_words FROM gate_holds WHERE id = ?", h.id) as { first_words: string | null }[])[0]?.first_words;
+  if (typeof first !== "string") return;
+  ctx.db.run("UPDATE gate_holds SET first_words = NULL WHERE id = ?", h.id);
+  const agent = h.principal.kind === "agent" ? h.principal : h.askedBy;
+  const sent = outwardOf(h.capName, h.input)?.body;
+  if (!ctx.call || agent?.kind !== "agent" || !sent || ctx.principal.kind !== "person") return;
+  try {
+    await ctx.call("memory.corrections.record", { agentId: agent.id, how: "edit", was: first, now: sent, ...(h.threadId ? { threadId: h.threadId } : {}), ref: h.id });
+  } catch {
+    // it went; the lesson is a courtesy
+    ctx.log?.warn("gate.edit_lesson_failed", { holdId: h.id });
+  }
+}
+
 /** A hold closed by the system, for example when its requester left: the call is dropped and never sent. Used by rejectAllOf. */
 export async function dropHold(ctx: GateCtx, h: Hold, note: string): Promise<void> {
   settle(ctx, h, "denied", ctx.principal.id);
+  h.endedWhy = note;
   await cancelSchedules(ctx, h);
   saveHold(ctx.db, h);
   if (ctx.call) {
@@ -549,7 +570,7 @@ export async function expire(ctx: GateCtx, input: In): Promise<unknown> {
   // the server stopped while it ended this one: its timer runs again and does the rest
   if (h.state === "expired" && isTrustedService(ctx.principal)) return dropped(ctx, h);
   if (h.state !== "held")
-    raise(ctx, "validation.precondition_failed", `This hold is ${h.state} already.`, {
+    raise(ctx, "validation.precondition_failed", h.endedWhy === undefined ? `This hold is ${h.state} already.` : `Not needed any more. ${h.endedWhy}`, {
       reason: "not_held",
       state: h.state,
     });

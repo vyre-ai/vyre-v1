@@ -157,7 +157,7 @@ export function createMsgActions(d: MsgDeps): MsgActions {
     mcopy: (m) => void d.ctx().copy?.(m.text),
     msglink: (m) => {
       const link = messageAddress(here(), m.id);
-      if (link) void d.ctx().copy?.(link);
+      if (link) { void d.ctx().copy?.(link); state.notice = "Copied the link."; }
       else state.notice = "There is no address to give yet.";
     },
     heart,

@@ -6,7 +6,7 @@ import type { Harness } from "../fixtures/harness.ts";
 import { g24dHandlers as g } from "../handlers/g24d.ts";
 import { post } from "../handlers/post.ts";
 import { start, startSeated } from "../handlers/thread.ts";
-import { handlers } from "../impl.ts";
+import { handlers, hostCalls } from "../impl.ts";
 import { membersOf } from "../projections.ts";
 
 const INTAKE = "agt_intake";
@@ -167,4 +167,16 @@ test("a task being made gets its chat, though the door does not know the task ye
   assert.equal((await start(ctx, input)).thread["threadId"], made.thread["threadId"]);
   says = { effect: "deny", reason: "no_grant" };
   await assert.rejects(async () => start(ctx, input), "a closed task keeps its chat");
+});
+
+test("a message sent by a button or an answer on a card is told from a typed one, and only for the person who sent it", async () => {
+  const hn = world();
+  const threadId = await chat(hn);
+  const say = async (idempotencyKey?: string): Promise<string> =>
+    String((await post(hn.ctx, { threadId, body: "yes", ...(idempotencyKey ? { idempotencyKey } : {}) })).message["messageId"]);
+  const pressed = (ctx: Harness["ctx"], messageId: string): boolean => hostCalls["chat.pressed"](ctx, { messageId }).pressed;
+  const [button, card, typed, bare] = [await say("pick_1"), await say("answer_blk_1"), await say("k1"), await say()];
+  assert.deepEqual([button, card, typed, bare].map((id) => pressed(hn.ctx, id)), [true, true, false, false]);
+  const other = { ...hn.ctx, principal: { ...hn.ctx.principal, id: "usr_else" } } as Harness["ctx"];
+  assert.equal(pressed(other, button), false);
 });

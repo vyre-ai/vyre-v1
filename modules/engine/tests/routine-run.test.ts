@@ -90,7 +90,7 @@ test("a watcher's run wakes its agent in the thread the message came in, with th
   );
   assert.deepEqual(
     w.woken,
-    [{ threadId: "thr_intake", agentId: ROUTINE.agentId, o: { about: "run:run_w1", routine: true, from: OWNER } }],
+    [{ threadId: "thr_intake", agentId: ROUTINE.agentId, o: { about: "run:run_w1", routine: true, from: OWNER, word: undefined } }],
     "a routine's turn, for its owner",
   );
   const notes = takeHeldNotes("thr_intake", ROUTINE.agentId);
@@ -471,4 +471,20 @@ test("an alarm written from outside words marks its chat before the agent wakes;
     );
     assert.equal(w.woken.length, 1);
   }
+});
+
+test("a chat where an agent's own timer went off, or an agent pressed Run now, is kept as such; a person's timer and a watcher are not", async () => {
+  const own = async (routine: Record<string, unknown>, event: { requestedBy: string; byAgent?: unknown }): Promise<number> => {
+    const h = harness();
+    const w = world({ ...base, "agents.routines.list": () => ({ routines: [{ ...ROUTINE, channelId: "chn_intake", ...routine }] }) });
+    const { requestedBy, ...rest } = event;
+    const payload = { agentId: ROUTINE.agentId, routineId: ROUTINE.routineId, runId: "run_w1", ownerId: OWNER, requestedBy };
+    assert.deepEqual(await onRoutineRun(h.ctx, w.host, w.engine, w.open, { payload, ...rest }), ["run_w1"]);
+    return h.ctx.db.all("SELECT 1 AS x FROM engine_routine_own WHERE thread_id = 'thr_intake'").length;
+  };
+  const setBy = { kind: "agent", id: "agt_greeter" };
+  assert.equal(await own({ setBy }, { requestedBy: "schedule" }), 1);
+  assert.equal(await own({}, { requestedBy: OWNER, byAgent: { agentId: "agt_greeter" } }), 1);
+  assert.equal(await own({}, { requestedBy: "schedule" }), 0);
+  assert.equal(await own({ setBy }, { requestedBy: "watch:msg_lead1" }), 0);
 });

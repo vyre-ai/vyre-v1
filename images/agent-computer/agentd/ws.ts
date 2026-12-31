@@ -135,7 +135,13 @@ export function acceptWebSocket(req: IncomingMessage, socket: Duplex, head: Buff
           const binary = partsOpcode === 0x2;
           parts = [];
           partsLen = 0;
-          onMessage(binary ? new Uint8Array(whole) : whole.toString("utf8"), binary);
+          // A message a server cannot handle ends that connection, never the process: what is thrown here has nowhere else to go.
+          try {
+            onMessage(binary ? new Uint8Array(whole) : whole.toString("utf8"), binary);
+          } catch {
+            shut(1008);
+            return;
+          }
         }
         continue;
       }

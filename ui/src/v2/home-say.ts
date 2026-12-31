@@ -15,6 +15,7 @@ export interface HomeSayIn {
   text: string;
   key: string;
   files?: File[];
+  answering?: string;
 }
 export interface HomeSaid {
   sent: boolean;
@@ -27,8 +28,8 @@ export interface HomeSaid {
 export const homeSayMap: LiveMap = {
   cap: "chat.to_assistant",
   input: async (i, _call, client) => {
-    const { text, key, files } = i as HomeSayIn;
-    const say = { body: text, idempotencyKey: key, ...called(text, client) };
+    const { text, key, files, answering } = i as HomeSayIn;
+    const say = { body: text, idempotencyKey: key, ...(answering ? { answering } : {}), ...called(text, client) };
     return files?.length && client ? { ...say, attachments: await storeOnce(client, files, key) } : say;
   },
   out: (raw) => {

@@ -35,6 +35,7 @@ export function installRender(app: App): void {
       counts: S.counts,
       awayOn: S.awayOn,
       tray: S.tray,
+      news: S.catchup ? S.catchup.did.length + S.catchup.changed.length + (S.catchup.stuck?.length ?? 0) : 0,
       canBack: b != null,
       canFwd: f != null,
       backTip: b != null ? "Back to " + (app.nav.list[b]?.title ?? "") : "Back",
@@ -62,6 +63,7 @@ export function installRender(app: App): void {
   room.observe(sg);
   room.observe(sg.querySelector(".sg-floor")!);
   app.renderWall = () => {
+    app.readAside();
     const sc = flIn.querySelector<HTMLElement>(".x7-screens");
     const left = sc ? sc.scrollLeft : 0;
     /* the field being typed in keeps the focus and the place in the words */
@@ -69,7 +71,7 @@ export function installRender(app: App): void {
     const typing = [".x7-newname", ".x7-olddone", ".id-miss textarea"].find((c) => at?.matches(c));
     const day = !!at?.matches(".x7-mday") && flIn.contains(at); // a day has no place in the words
     const [from, to] = typing && at ? [at.selectionStart, at.selectionEnd] : [null, null];
-    setHtml(flIn, wallHtml({ hello: S.hello, projects: S.projects, screens: S.screens, screen: S.screen, openAsk: S.openAsk, checklist: S.checklist, checklistOpen: S.checklistOpen, naming: S.naming && { ...S.naming, shared: S.shared }, lost: S.lost, fileLine: files.read(), ideas: idea.html(), made: S.made, old: S.old, chatsIn: S.chatsIn, archived: S.archived, archivedOpen: S.archivedOpen, missed: S.missed, now: app.ctx.now(), dashboard: S.dashboard, tasks: app.ctx.older !== undefined, needs: S.read.projects && S.read.needs ? S.counts.needs : null, down: S.read.failed ? (navigator.onLine === false ? "offline" : "failed") : null }));
+    setHtml(flIn, wallHtml({ aside: S.aside.length, hello: S.hello, projects: S.projects, screens: S.screens, screen: S.screen, openAsk: S.openAsk, checklist: S.checklist, checklistOpen: S.checklistOpen, naming: S.naming && { ...S.naming, shared: S.shared }, lost: S.lost, fileLine: files.read(), ideas: idea.html(), made: S.made, old: S.old, chatsIn: S.chatsIn, archived: S.archived, archivedOpen: S.archivedOpen, missed: S.missed, now: app.ctx.now(), dashboard: S.dashboard, tasks: app.ctx.older !== undefined, needs: S.read.projects && S.read.needs ? S.counts.needs : null, down: S.read.failed ? (navigator.onLine === false ? "offline" : "failed") : null }));
     paintTiles(flIn, S.projects);
     chatsSeen(app);
     const next = flIn.querySelector<HTMLElement>(".x7-screens");
@@ -88,6 +90,7 @@ export function installRender(app: App): void {
   };
   /** The need-you panel, the search palette and the history list sit over the frame; drawn after everything else. */
   app.renderLayers = () => {
+    app.readAside();
     const layer = (html: string): void => {
       const from = sg.children.length;
       addHtml(sg, "beforeend", html);
@@ -98,6 +101,7 @@ export function installRender(app: App): void {
     const own = at instanceof HTMLInputElement && at.matches(".sg-tray .x7-own") ? { id: at.dataset["ask"] ?? "", from: at.selectionStart, to: at.selectionEnd } : undefined;
     /* the words a person opened on a card stay open, at the line they were reading */
     const opened = Array.from(sg.querySelectorAll<HTMLElement>(".sg-tray .x7-goes[open]")).map((n) => ({ id: n.closest<HTMLElement>(".dcard")?.dataset["id"], top: n.querySelector("div")?.scrollTop ?? 0 }));
+    const folded = Array.from(sg.querySelectorAll<HTMLElement>(".sg-tray .x7-fold[open]")).map((n) => n.dataset["fold"]);
     const reading = document.activeElement?.matches(".sg-tray .x7-goes summary") ? document.activeElement.closest<HTMLElement>(".dcard")?.dataset["id"] : undefined;
     const had = sg.querySelector<HTMLElement>(".x7-winm");
     const wat = had ? Array.from(had.querySelectorAll("button")).indexOf(document.activeElement as HTMLButtonElement) : -1;
@@ -106,7 +110,7 @@ export function installRender(app: App): void {
     sg.querySelectorAll("[data-layer]").forEach((n) => n.remove());
     drawPath(app);
     if (S.tray) {
-      layer(trayHtml({ asks: S.catchup ? S.catchup.asks : S.asks, projects: S.projects, dark: S.theme === "dark", away: !!S.awayOn, catchup: S.catchup, undone: S.undone, now: app.ctx.now(), picked: S.picked, typed: S.typed, missed: S.missed }));
+      layer(trayHtml({ asks: S.asks, projects: S.projects, dark: S.theme === "dark", away: !!S.awayOn, catchup: S.catchup, undone: S.undone, now: app.ctx.now(), picked: S.picked, typed: S.typed, missed: S.missed, aside: S.aside, asideOpen: S.asideOpen }));
       /* words being written on a card stay under the hand, with the caret where it was */
       if (own) {
         const again = sg.querySelector<HTMLInputElement>(`.sg-tray .x7-own[data-ask="${CSS.escape(own.id)}"]`);
@@ -114,6 +118,7 @@ export function installRender(app: App): void {
         again?.setSelectionRange(own.from, own.to);
       }
       if (day) sg.querySelector<HTMLElement>(".sg-tray .x7-mday")?.focus();
+      for (const n of Array.from(sg.querySelectorAll<HTMLDetailsElement>(".sg-tray .x7-fold"))) if (folded.includes(n.dataset["fold"])) n.open = true;
       for (const n of Array.from(sg.querySelectorAll<HTMLDetailsElement>(".sg-tray .x7-goes"))) {
         const id = n.closest<HTMLElement>(".dcard")?.dataset["id"], was = opened.find((o) => o.id === id);
         if (was) {
@@ -129,6 +134,7 @@ export function installRender(app: App): void {
       if (p) layer(moreHtml(moreWindow(p), app.ctx.older, x, y));
     }
     if (S.menu && typeof S.menu === "object" && "add" in S.menu) layer(addMenuHtml(S.menu.add.x, S.menu.add.y, S.dashboard, S.screensKept));
+    sg.querySelector(".x7-scrn .add")?.setAttribute("aria-expanded", String(!!S.menu && typeof S.menu === "object" && "add" in S.menu));
     if (S.menu && typeof S.menu === "object" && "unread" in S.menu) layer(unreadMenuHtml(S.menu.unread.rows, S.menu.unread.x, S.menu.unread.y));
     if (S.menu && typeof S.menu === "object" && "folders" in S.menu) layer(folderMenuHtml(S.menu.folders.x, S.menu.folders.y, ic("folder"), S.menu.folders.up));
     if (S.menu && typeof S.menu === "object" && "nav" in S.menu) layer(navHtml(S.menu.nav.x, S.menu.nav.y));

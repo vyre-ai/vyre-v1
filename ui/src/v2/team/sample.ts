@@ -115,6 +115,12 @@ export const sample: SampleSet = {
   "team.post": ok,
   "team.join_line": { url: "https://northwind.example/mcp", claudeCode: "claude mcp add --transport http vyre https://northwind.example/mcp" },
   "team.draft": (i) => ({ role: "Developer", team: "Dev", instructions: `Reviews changes and fixes bugs. ${(i as { sentence: string }).sentence}`, drafted: true, similar: [] }),
+  "team.draft_from": (i) => {
+    const { threadId } = i as { threadId: string };
+    if (threadId === "gone") throw Object.assign(new Error("gone"), { sentence: "That chat is not here any more." });
+    if (threadId === "unread") return { drafted: false };
+    return { role: "Looks after the shop", instructions: "## How it is built\nTwo containers and a database.\n\n## Rules\nAsk before a deploy.", drafted: true };
+  },
   "team.create": (i, h) => {
     const n = i as { name: string; role: string; team?: string };
     const w = world(h);

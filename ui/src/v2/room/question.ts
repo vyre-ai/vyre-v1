@@ -4,7 +4,7 @@ import { takes } from "./answers.ts";
 import { folderAsk, folderLine, folderView } from "./folder.ts";
 import type { Message, Question, Signin } from "./queries.ts";
 import { signinView } from "./signin.ts";
-import { iconButton, type CardState } from "./view.ts";
+import type { CardState } from "./view.ts";
 import { h } from "./vnode.ts";
 import type { VNode } from "./vnode.ts";
 
@@ -46,12 +46,12 @@ export function questionMessage(block: { id: string; data?: unknown; state?: str
   const { mode, words } = takes(d);
   const open = (block.state ?? "waiting") === "waiting";
   const signin = signinOf(d);
-  const said = open ? "" : d["putAway"] === true ? "Put away, not answered." : d["withdrawn"] === true ? "Nobody needs to answer this any more." : saidOf(d);
+  const said = open ? "" : d["putAway"] === true ? "Set aside, not answered." : d["withdrawn"] === true ? "Nobody needs to answer this any more." : saidOf(d);
   const command = commandOf(d);
   return {
     ...base, k: "ask", id: "q:" + block.id, by, question: str(d["prompt"]), what: "", yes: "", no: "",
     ...(open ? {} : { answered: "yes" as const, yes: said }),
-    q: { block: block.id, mode, options: optionsOf(d), other: words, ...(signin ? { signin } : {}), ...(command ? { command } : {}) },
+    q: { block: block.id, mode, options: optionsOf(d), other: words, ...(signin ? { signin } : {}), ...(command ? { command } : {}), ...(str(d["taskId"]) ? { task: str(d["taskId"]) } : {}) },
   };
 }
 
@@ -69,13 +69,8 @@ export function plainAnswer(text: string, rows: Row[]): string {
 /** On a card that shows in the chat above: where it was asked, one press away. */
 export const threadLink = (thread: string): VNode => h("button", { cls: "qfrom", act: "thread", data: { id: thread }, attrs: { type: "button" } }, "Asked in a thread");
 
-/** Every question card, whichever kind, has the cross: it puts the card away without answering. */
+/** The card of a question: a sign-in, a command and a folder have one of their own. */
 export function questionView(s: CardState, a: Ask, q: Question, face: VNode | string | null): VNode {
-  const card = cardOf(s, a, q, face);
-  return { ...card, children: [...card.children, iconButton("qaway", "Put away", "close", { cls: "qaway", data: { id: a.id } })] };
-}
-
-function cardOf(s: CardState, a: Ask, q: Question, face: VNode | string | null): VNode {
   if (q.signin) return signinView(s, a, q.signin, face);
   if (q.command) return commandView(s, a, q.command, face);
   if (s.folders && folderAsk(q)) return folderView(s, a, q, face);

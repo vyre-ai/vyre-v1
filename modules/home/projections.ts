@@ -94,6 +94,8 @@ export interface DigestItem {
   subject?: ResourceRef;
   at?: number;
   undo?: { cap: string; input: unknown };
+  /** The work did not finish, so the catch-up lists it first. */
+  stuck?: boolean;
 }
 export interface Digest {
   id: string;

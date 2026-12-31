@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { makeBundle, wipe } from "../../../client/src/crypto/keys.ts";
-import { bootFreshSpace, dismissOnboarding, edge } from "./real-app-harness.test.ts";
+import { bootFreshSpace, dismissOnboarding, edgeOld } from "./real-app-harness.test.ts";
 
 const PASSWORD = "correct horse battery staple 9";
 export const OUT = process.env["VYRE_TEST_CAPTURE_DIR"] ?? "shots-evidence/records-sharing";
@@ -47,7 +47,7 @@ export async function recordsSharingSpace(t: any, body: (c: RsCtx) => Promise<vo
   }
 
   const space = await bootFreshSpace();
-  const web = await edge(dist, space.url);
+  const web = await edgeOld(dist, space.url);
   const browser = await chromium.launch({ executablePath: exe, args: ["--no-sandbox"] });
   fs.mkdirSync(OUT, { recursive: true });
   try {

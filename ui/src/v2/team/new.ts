@@ -6,6 +6,7 @@ import { COLOURS } from "../faces/shapes.ts";
 import { bigFace, face } from "./face.ts";
 import type { SurfaceCtx } from "../surface.ts";
 import { nameFor } from "./live.ts";
+import { keptThing } from "../kept-words.ts";
 import { readModels } from "./model.ts";
 import { modelLabels } from "./profile.ts";
 import type { Draft, Member, Model, NewAgent } from "./queries.ts";
@@ -64,18 +65,23 @@ function faceOf(x: Person, members: readonly Member[]): string {
   return faceSeed(newFace(x.seed, members.map((m) => m.face), colour));
 }
 
-export function mountNew(box: HTMLElement, ctx: SurfaceCtx, o: { members: readonly Member[]; made(id: string, name: string): void; join(): void }): Child {
+export function mountNew(box: HTMLElement, ctx: SurfaceCtx, o: { members: readonly Member[]; made(id: string, name: string): void; join(): void; from?: string }): Child {
   const ac = new AbortController();
   let gone = false;
-  let step: 1 | 2 = 1;
-  let x: Person | null = null;
+  // where the person was with this new agent, so leaving the page or a reload loses nothing
+  const unsent = keptThing<{ step: 1 | 2; x: Person | null; kept: string }>("new-agent");
+  const was = unsent.get();
+  let step: 1 | 2 = was?.step ?? 1;
+  let x: Person | null = was?.x ?? null;
   let busy = false;
   let error = "";
   /** the Space refused the add, so the button offers it again */
   let failed = false;
   /** the sentence being read, or the one a failed draft left behind */
-  let kept = "";
+  let kept = was?.kept ?? "";
   let menu: "team" | "share" | "model" | null = null;
+  /** the chat this agent is made from, or "" for one described in a sentence */
+  const from = o.from ?? "";
   /** read when the list is first opened */
   let models: Model[] | "failed" | undefined;
 
@@ -92,6 +98,41 @@ export function mountNew(box: HTMLElement, ctx: SurfaceCtx, o: { members: readon
     if (!at) return;
     setText(at, text);
     at.hidden = !text;
+  }
+
+  /** Before the page of an agent made from a chat: the chat is being read, or could not be. */
+  function reading(): string {
+    const retry = error ? `<button class="b1" data-a="retry">Try again</button>` : "";
+    const wait = error ? "" : `<p class="qt" role="status">Reading that chat.</p>`;
+    return `<div class="nw0"><span class="slp">${face("new", 104, "resting")}</span><h1 class="say2">Make this an agent.</h1>${alert()}${retry}${wait}</div>`;
+  }
+
+  async function readChat(): Promise<void> {
+    if (busy) return;
+    busy = true;
+    error = "";
+    draw();
+    try {
+      const d = await ctx.data.act("team.draft_from", { threadId: from }) as { role?: string; instructions?: string; drafted: boolean };
+      if (gone) return;
+      const role = d.role ?? "";
+      const name = role ? suggestName(role, o.members.map((m) => m.name), role) : "";
+      x = { seed: "", name, role, team: "", colour: "", instructions: d.instructions ?? "", onlyMe: true, model: "", drafted: d.drafted, similar: [], said: "", key: newKey(ctx.now()) };
+      x.seed = nameFor(x);
+      busy = false;
+      go(2);
+    } catch (e) {
+      if (gone) return;
+      busy = false;
+      error = sentenceOf(e);
+      draw('[data-a="retry"]');
+    }
+  }
+
+  /** What the agent takes over, in a box that keeps its lines. */
+  function takeover(p: Person): string {
+    const unread = p.drafted ? "Read it over and correct what is wrong." : "No AI could read that chat, so write it here.";
+    return `<p class="bt">What it takes over</p><p class="ds">${unread}</p><textarea class="tk" rows="14" maxlength="20000" aria-label="What it takes over" placeholder="How it works, what broke before, your rules.">${esc(p.instructions)}</textarea>`;
   }
 
   function first(): string {
@@ -159,15 +200,21 @@ export function mountNew(box: HTMLElement, ctx: SurfaceCtx, o: { members: readon
   function page(p: Person): string {
     const ed = (k: "role" | "instructions", label: string, cls: string): string =>
       `<span class="ed${cls}" contenteditable="plaintext-only" spellcheck="false" data-e="${k}" role="textbox" aria-label="${label}">${esc(p[k])}</span>`;
-    const inst = p.instructions ? `<p class="bt">Instructions</p><div><p>${ed("instructions", "Instructions", "")}</p></div>` : "";
+    const inst = p.instructions && !from ? `<p class="bt">Instructions</p><div><p>${ed("instructions", "Instructions", "")}</p></div>` : "";
     const field = `<input class="nm2" value="${esc(p.name)}" maxlength="${MAX_NAME}" placeholder="Name" aria-label="Name" spellcheck="false" autocomplete="off" enterkeyhint="done"${busy ? " readonly" : ""}>`;
-    const acts = `<div class="acts go"><button class="b1" data-a="add"${busy ? " disabled" : ""}>${esc(addLabel(p))}</button><button class="lk sm" data-a="again">Back</button></div>`;
-    return `<div class="on mk"><aside><span class="big">${bigFace(faceOf(p, o.members), 220, "awake")}</span></aside><div class="pg">${field}<h1 class="say2"><span class="nl"${jobIsName(p) ? " hidden" : ""}><bdi class="who">${esc(shownName(p))}</bdi>, </span>${ed("role", "Role", " ink")}.</h1>${alert()}${acts}<p class="bt">Colour</p>${swatches(p)}<p class="colr">${esc(colourLine(p))}</p><div class="set"><p class="bt">Team</p><p>${word("team", p.team || "No team")}</p><p class="bt">Thinks with</p><p>${word("model", modelWord(p))}</p><p class="bt">Shared with</p><div><p>${word("share", p.onlyMe ? "Only you" : "Everyone here")}</p><p class="ds">${p.onlyMe ? "You can share it later" : "One agent for everyone here. Private chats and notes stay private"}</p></div>${inst}</div>${similar(p)}</div></div>`;
+    const acts = `<div class="acts go"><button class="b1" data-a="add"${busy ? " disabled" : ""}>${esc(addLabel(p))}</button>${from ? "" : `<button class="lk sm" data-a="again">Back</button>`}</div>`;
+    const job = from
+      ? `<input class="nm3" value="${esc(p.role)}" placeholder="What it does" aria-label="What it does" autocomplete="off">`
+      : `<h1 class="say2"><span class="nl"${jobIsName(p) ? " hidden" : ""}><bdi class="who">${esc(shownName(p))}</bdi>, </span>${ed("role", "Role", " ink")}.</h1>`;
+    return `<div class="on mk"><aside><span class="big">${bigFace(faceOf(p, o.members), 220, "awake")}</span></aside><div class="pg">${field}${job}${from ? takeover(p) : ""}${alert()}${acts}<p class="bt">Colour</p>${swatches(p)}<p class="colr">${esc(colourLine(p))}</p><div class="set"><p class="bt">Team</p><p>${word("team", p.team || "No team")}</p><p class="bt">Thinks with</p><p>${word("model", modelWord(p))}</p><p class="bt">Shared with</p><div><p>${word("share", p.onlyMe ? "Only you" : "Everyone here")}</p><p class="ds">${p.onlyMe ? "You can share it later" : from ? "One agent for everyone here. They will see what it took over from that chat" : "One agent for everyone here. Private chats and notes stay private"}</p></div>${inst}</div>${similar(p)}</div></div>`;
   }
+
+  const stash = (): void => unsent.set(x || kept ? { step, x, kept } : null);
 
   function draw(focus?: string): void {
     if (gone) return;
-    box.innerHTML = step === 1 || !x ? first() : page(x); // standard-ok: face() draws from a hash of the name, and every text in the markup goes through esc()
+    stash();
+    box.innerHTML = step === 1 || !x ? (from ? reading() : first()) : page(x); // standard-ok: face() draws from a hash of the name, and every text in the markup goes through esc()
     const word = menu ? q(`.w[data-k="${menu}"]`) : null;
     if (word && x) {
       const m = box.ownerDocument.createElement("div");
@@ -264,10 +311,10 @@ export function mountNew(box: HTMLElement, ctx: SurfaceCtx, o: { members: readon
   async function add(): Promise<void> {
     const p = x;
     if (!p || busy) return;
-    const why = refused(p.name);
+    const why = refused(p.name) || (p.role.trim() ? "" : "Say what it does.");
     if (why) {
       showError(why);
-      q(".nm2")?.focus();
+      q(refused(p.name) ? ".nm2" : ".nm3")?.focus();
       return;
     }
     busy = true;
@@ -278,6 +325,7 @@ export function mountNew(box: HTMLElement, ctx: SurfaceCtx, o: { members: readon
     const input: NewAgent = { name: p.name, role: p.role, face: faceOf(p, o.members), ...(p.team ? { team: p.team } : {}), ...(p.instructions ? { instructions: p.instructions } : {}), ...(p.onlyMe ? { onlyMe: true } : {}), ...(p.model ? { model: p.model } : {}), key: p.key };
     try {
       const made = (await ctx.data.act("team.create", input)) as { id: string };
+      unsent.set(null);
       if (!gone) o.made(made.id, input.name);
     } catch (e) {
       if (gone) return;
@@ -302,6 +350,7 @@ export function mountNew(box: HTMLElement, ctx: SurfaceCtx, o: { members: readon
     const a = b.dataset["a"];
     const k = b.dataset["k"];
     if (a === "idea") void need(b.dataset["t"] ?? "");
+    else if (a === "retry" && from) void readChat();
     else if (a === "retry") void need(q<HTMLInputElement>(".need")?.value || kept);
     else if (a === "conn") o.join();
     else if (a === "again" && !busy) back();
@@ -332,11 +381,14 @@ export function mountNew(box: HTMLElement, ctx: SurfaceCtx, o: { members: readon
     const t = e.target as HTMLElement;
     if (t.matches(".nm2")) named((t as HTMLInputElement).value);
     else if (t.matches(".need")) kept = (t as HTMLInputElement).value;
+    else if (x && t.matches(".tk")) x.instructions = (t as HTMLTextAreaElement).value;
+    else if (x && t.matches(".nm3")) x.role = (t as HTMLInputElement).value.trim();
     else if (x && t.matches(".ed")) {
       // an emptied line keeps what it said before; leaving the field puts it back on the screen
       const text = (t.textContent ?? "").trim();
       if (text) x[t.dataset["e"] === "role" ? "role" : "instructions"] = text;
     }
+    stash();
   });
   on("focusout", (e) => {
     const t = e.target as HTMLElement;
@@ -360,7 +412,8 @@ export function mountNew(box: HTMLElement, ctx: SurfaceCtx, o: { members: readon
   });
 
   draw();
-  typeHere();
+  if (from) void readChat();
+  else typeHere();
   return {
     say(text) {
       if (busy) return true;

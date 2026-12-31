@@ -1,5 +1,6 @@
 // What a CLI engine is sent for one turn. A resumed engine session already holds what it said and was told, so it gets only what happened in the thread since its own last reply;
 // a fresh one (no session to resume, or a switch from another engine) gets the recent thread. The canonical transcript (agent/src/transcript) decides when to roll a session over.
+import { SET_ASIDE_CODE } from "../../../../lib/set-aside.ts";
 import { IMPORTED_PREAMBLE } from "../../../../lib/recall-intent.ts";
 import { contextPrompt, speaker } from "../../turn-engine/context.ts";
 import type { TurnContext } from "../../turn-engine/context.ts";
@@ -51,7 +52,8 @@ export function defaultPrompt(
       !r.approved && typeof (r.result.content as { message?: unknown } | null)?.message === "string"
         ? ` The answer: ${inQuotes((r.result.content as { message: string }).message, 1100)}`
         : "";
-    parts.push(`(${r.toolName} was ${r.approved ? "approved" : "declined"}.${why}${r.approved ? "" : ` ${GO_ON}`})`);
+    const aside = (r.result.content as { code?: unknown } | null | undefined)?.code === SET_ASIDE_CODE;
+    parts.push(`(${r.toolName} was ${r.approved ? "approved" : aside ? "set aside" : "declined"}.${why}${r.approved || aside ? "" : ` ${GO_ON}`})`);
   }
   if (input.handover) {
     // the same turn, going on after the computer it started on went away: what is done stays done

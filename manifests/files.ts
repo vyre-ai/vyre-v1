@@ -917,7 +917,7 @@ export default defineManifest({
     ),
     create(
       "files.create",
-      'Create a file from text (content.text), base64 or an uploaded blob, in a folder; with no folder it goes in the person\'s own files. A name already taken becomes "name (2)" for an agent. A direct write holds at most 256 KB: split larger content into several files',
+      'Create a file from text (content.text), base64 or an uploaded blob, in a folder; for the person\'s own files, give the folderId of the personal root from files.tree. A name already taken becomes "name (2)" for an agent. A direct write holds at most 256 KB: split larger content into several files',
       {
         gate: { act: "authority", scope: "agents", when: "files.policy_file(input)" },
         in: {

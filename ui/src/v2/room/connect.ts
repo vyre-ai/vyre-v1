@@ -2,6 +2,7 @@
 // What is typed is kept like a missing key (needs.ts): in `secrets` and in the box itself, never in the drawn tree, a message or a log, and dropped when the card closes.
 import { safeHref } from "../esc.ts";
 import type { SurfaceCtx } from "../surface.ts";
+import { withTask } from "./away.ts";
 import { createFollows } from "./follow.ts";
 import { both } from "./hold.ts";
 import type { ConnectNeed, ConnectTold, Message } from "./queries.ts";
@@ -27,6 +28,8 @@ const optionOf = (s: CardState, a: Ask, n: ConnectNeed) => {
 
 export interface Connects {
   read(ask: Ask): void;
+  /** Reads it again now. */
+  load(ask: Ask): Promise<void>;
   /** Connects it, asks an admin, or says not now. Returns the words to show when nothing was sent. */
   answer(ask: Ask, yes: boolean): Promise<string | null>;
   /** A choice, another key than the saved one, or `again` to open a card that was put off. Without a key it is Enter in a box. */
@@ -60,7 +63,8 @@ export function createConnects(ctx: SurfaceCtx, state: CardState, nameOf: (id: s
     if (n.state === "connected") return close(ask, `${n.title} is connected`);
     if (n.state === "later") return close(ask, `${n.title} is not connected`, n.again);
     if (n.state === "gone") return close(ask, undefined);
-    state.holds[id] = { question: ask.question, what: "", to: [], rows: [], connect: n };
+    state.holds[id] = withTask({ question: ask.question, what: "", to: [], rows: [], connect: n }, n, `connect ${n.title}`);
+    if (n.aside) forget(id);
     delete state.checking[id];
     repaint();
   };
@@ -95,6 +99,7 @@ export function createConnects(ctx: SurfaceCtx, state: CardState, nameOf: (id: s
     return send(ask, "room.connect.give", { ...to, ...(saved ? { saved } : { values: values.filter((v) => v.value).map(({ key, value }) => ({ key, value })) }) });
   };
   return {
+    load: (ask) => of(ask).load(),
     read(ask) {
       const id = ask.task ?? "";
       if (follows.has(id)) return;
@@ -139,7 +144,7 @@ const sentTo = (n: ConnectNeed, hosts: string[]): VNode | null => (hosts.length 
 export function connectView(s: CardState, a: Ask, n: ConnectNeed, who: string, admin: string, face: VNode): VNode {
   const button = (cls: string, act: string, data: Record<string, string>, text: string): VNode =>
     h("button", { cls, act, data: { id: a.id, ...data }, attrs: { type: "button", ...(n.trying ? { disabled: "true" } : {}) } }, text);
-  const no = button("undo", "answer", { answer: "no" }, "Not now");
+  const no = button("undo", "answer", { answer: "no" }, "No");
   const yes = (text: string): VNode => button("do", "answer", { answer: "yes" }, n.trying ? "Checking the key" : text);
   const card = (...body: (VNode | null)[]): VNode => h("div", { cls: "askc", data: { ask: a.id } }, face, h("div", { cls: "qbody cn" }, h("b", null, `Connect ${n.title}`), n.reason ? h("span", null, n.reason) : null, body));
   if (n.state === "admin") return card(h("span", null, "Only admins can connect services in this Space."), h("div", { cls: "prb" }, yes(admin ? `Ask ${admin}` : "Ask an admin"), no));

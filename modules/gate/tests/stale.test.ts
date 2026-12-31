@@ -1,10 +1,10 @@
-// A held act nobody answered expires as Not sent: after 7 days, or when its chat or task closed. The call is never sent, the task closes, and the agent hears the denial with the plain reason.
+// A held act nothing needs any more leaves as Not sent: when its chat or task closed. The call is never sent, the task closes, and the agent hears the denial with the plain reason.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { harness } from "../fixtures/db.ts";
 import { as, bot, parkInput } from "../fixtures/seed.ts";
-import { NOTE_CHAT, NOTE_STALE, NOTE_TASK, STALE_MS, expireStaleHolds } from "../handlers/stale.ts";
-import { findHold, saveHold } from "../projections.ts";
+import { NOTE_CHAT, NOTE_TASK, expireStaleHolds } from "../handlers/stale.ts";
+import { findHold } from "../projections.ts";
 import { consumers } from "../impl.ts";
 
 const svc = { id: "svc_host", kind: "service" as const };
@@ -21,29 +21,15 @@ const park = (h: ReturnType<typeof harness>, n: number, over: Record<string, unk
     as(bot),
   );
 
-test("an approval that waited 7 days expires as Not sent, with its task closed and the agent told; a newer one stays", async () => {
+test("an ask nobody answered is still waiting weeks later: time alone never says yes or no", async () => {
   const h = harness();
   h.callee("threads.open_state", () => ({ exists: true, closed: false }));
   h.callee("tasks.get", () => ({ task: { state: "todo" } }));
   const old = await park(h, 1, { threadId: "thr_1" });
-  h.advance(6 * DAY);
-  const fresh = await park(h, 2, { threadId: "thr_1" });
-  h.advance(DAY + 1000);
-  assert.deepEqual(await expireStaleHolds(h.ctxFor(null, svc)), { dropped: 1 });
-  assert.equal(findHold(h.db, old.holdId)!.state, "denied");
-  assert.equal(findHold(h.db, fresh.holdId)!.state, "held");
-  assert.deepEqual(
-    h.callsTo("tasks.withdraw").map((c) => [c.input.taskId, c.input.note]),
-    [[old.taskId, NOTE_STALE]],
-  );
-  const told = h.events.find((e) => e.name === "gate.denied");
-  assert.deepEqual(
-    [told?.payload["holdId"], told?.payload["note"]],
-    [old.holdId, NOTE_STALE],
-    "the denial that wakes the parked turn carries the plain reason",
-  );
-  assert.equal(STALE_MS, 7 * DAY);
-  assert.ok(!/gate|hold/i.test(NOTE_STALE + NOTE_CHAT + NOTE_TASK), "no internal words in what people and agents read");
+  h.advance(30 * DAY);
+  assert.deepEqual(await expireStaleHolds(h.ctxFor(null, svc)), { dropped: 0 });
+  assert.equal(findHold(h.db, old.holdId)!.state, "held");
+  assert.ok(!/gate|hold/i.test(NOTE_CHAT + NOTE_TASK), "no internal words in what people and agents read");
 });
 
 test("an approval whose chat was closed or gone, or whose task was closed, expires at once", async () => {
@@ -101,24 +87,6 @@ test("a request that is put away does not run out, and has its full time again o
   assert.deepEqual(await h.call("gate.expire", { holdId: a.holdId }, svc), { outcome: "away" });
   assert.deepEqual(await expireStaleHolds(h.ctxFor(null, svc)), { dropped: 0 });
   assert.equal(findHold(h.db, a.holdId)!.state, "held");
-  snoozedUntil = undefined;
-  assert.deepEqual(await expireStaleHolds(h.ctxFor(null, svc)), { dropped: 0 }, "brought back: the 7 days start again");
-  h.advance(8 * DAY);
-  assert.deepEqual(await expireStaleHolds(h.ctxFor(null, svc)), { dropped: 1 });
-});
-
-test("a request put away is spared by the 7-day clean-up, also when its own limit is longer than that", async () => {
-  const h = harness();
-  h.callee("threads.open_state", () => ({ exists: true, closed: false }));
-  h.callee("tasks.get", () => ({ task: { state: "todo", snoozedUntil: Number.MAX_SAFE_INTEGER } }));
-  const a = await park(h, 1, { threadId: "thr_1" });
-  const held = findHold(h.db, a.holdId)!;
-  held.rule.afterHours = 400;
-  held.expiresAt = held.createdAt + 400 * 3_600_000;
-  saveHold(h.db, held);
-  h.advance(8 * DAY);
-  assert.deepEqual(await expireStaleHolds(h.ctxFor(null, svc)), { dropped: 0 });
-  assert.equal(findHold(h.db, a.holdId)!.state, "held");
 });
 
 test("a request brought back gets its full time from that moment, not what was left of the old limit", async () => {
@@ -133,4 +101,15 @@ test("a request brought back gets its full time from that moment, not what was l
   assert.deepEqual(await run(null), [a.holdId]);
   const after = findHold(h.db, a.holdId)!;
   assert.equal(after.expiresAt, before.expiresAt - 60_000 + before.rule.afterHours * 3_600_000);
+});
+
+test("a card set aside says so for the agent that made the call, and the call keeps waiting", async () => {
+  const h = harness();
+  h.callee("tasks.get", () => ({ task: { state: "todo" } }));
+  const a = await park(h, 1, { threadId: "thr_1" });
+  const ctx = h.ctxFor(null, svc);
+  const said: [string, unknown][] = [];
+  await consumers["gate.put_back"].run({ ...ctx, emit: (name: string, _s: string, p: unknown) => void said.push([name, p]) } as never, { payload: { taskId: a.taskId, until: 1, aside: true } });
+  assert.deepEqual(said.map(([n, p]) => [n, (p as { holdId: string; agentId?: string }).holdId, (p as { agentId?: string }).agentId]), [["gate.set_aside", a.holdId, bot.id]]);
+  assert.equal(findHold(h.db, a.holdId)!.state, "held");
 });

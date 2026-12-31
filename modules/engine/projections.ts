@@ -14,6 +14,7 @@ import { mintUuid } from "../../lib/ids.ts";
 import type { TurnEngine } from "../../agent/src/turn-engine/engine.ts";
 import { LEASE_TTL_MS } from "../../agent/src/turn-engine/lease.ts";
 import type { LeaseRow, LeaseStore } from "../../agent/src/turn-engine/lease.ts";
+import { wordAfter } from "./word.ts";
 import type { NewItem, QueueStore } from "../../agent/src/turn-engine/queue.ts";
 import type { MessageStore, WaitRow, WaitStore } from "../../agent/src/turn-engine/stores.ts";
 import { UNTOLD_LIKE } from "../../agent/src/turn-engine/journal.ts";
@@ -47,7 +48,7 @@ export interface EngineCtx {
   /** The chat the caller works in, set by the server for an agent's tool call (never by the agent). */
   thread?: string | undefined;
   /** What started the turn this call was made in, stamped by the tool layer (never by the agent). */
-  turn?: { kind: string; messageId?: string | undefined; authorKind?: string | undefined; authorId?: string | undefined } | undefined;
+  turn?: { kind: string; row?: number | undefined; messageId?: string | undefined; authorKind?: string | undefined; authorId?: string | undefined } | undefined;
   depth?: number | undefined;
   forwarded?: boolean | undefined;
   /** Which door the call came through, set by the host ("engine" for the turn engine's own calls). */
@@ -195,6 +196,9 @@ const SCHEMA = [
   "0041_keep_steps.sql",
   "0042_own_command.sql",
   "0043_own_answer.sql",
+  "0044_named_key.sql",
+  "0045_answer_talk.sql",
+  "0046_word.sql",
 ]
   .map((f) => readFileSync(new URL(`./migrations/${f}`, import.meta.url), "utf8"))
   .join("\n")
@@ -227,6 +231,8 @@ export function ensure(db: Db): void {
     db.all("SELECT stop_reason FROM engine_thread_queue WHERE thread_id = ?", "probe");
     db.all("SELECT message_id FROM engine_typed_message WHERE thread_id = ?", "probe");
     db.all("SELECT own FROM engine_pressed_message WHERE thread_id = ?", "probe");
+    db.all("SELECT word_look FROM engine_thread_queue WHERE thread_id = ?", "probe");
+    db.all("SELECT word_look FROM engine_word WHERE id = ?", "probe");
     db.all("SELECT call_id FROM engine_own_subagent WHERE thread_id = ?", "probe");
     db.all("SELECT undo_sha FROM engine_rewind WHERE thread_id = ?", "probe");
     db.all("SELECT state FROM engine_rewind WHERE thread_id = ?", "probe");
@@ -244,6 +250,8 @@ export function ensure(db: Db): void {
     db.all("SELECT agent_id FROM engine_hello WHERE agent_id = ?", "probe");
     db.all("SELECT told_base FROM engine_keep WHERE thread_id = ?", "probe");
     db.all("SELECT command FROM engine_own_subagent WHERE thread_id = ?", "probe");
+    db.all("SELECT item FROM engine_named_key WHERE thread = ?", "probe");
+    db.all("SELECT talk_seq FROM engine_messages WHERE id = ?", "probe");
   } catch {
     // a database that has most of the tables (an older build) runs the whole list again: an ALTER that was already applied says "duplicate column" and is not a failure
     for (const stmt of SCHEMA) {
@@ -294,6 +302,7 @@ function messageOf(r: Row): StoredMessage {
     mentions: JSON.parse(str(r["mentions"])) as RouteMention[],
     depth: num(r["depth"]),
     body: str(r["body"]),
+    ...(r["talk_seq"] == null ? {} : { talkSeq: num(r["talk_seq"]) }),
   };
 }
 
@@ -324,8 +333,8 @@ export function sqlMessages(db: Db, now: () => number = Date.now): MessageStore 
       for (let attempt = 0; ; attempt++) {
         try {
           db.run(
-            `INSERT INTO engine_messages (id, thread_id, thread_seq, author_kind, author_id, mentions, depth, body, at)
-             VALUES (?, ?, (SELECT COALESCE(MAX(thread_seq), 0) + 1 FROM engine_messages WHERE thread_id = ?), ?, ?, ?, ?, ?, ?)`,
+            `INSERT INTO engine_messages (id, thread_id, thread_seq, author_kind, author_id, mentions, depth, body, at, talk_seq)
+             VALUES (?, ?, (SELECT COALESCE(MAX(thread_seq), 0) + 1 FROM engine_messages WHERE thread_id = ?), ?, ?, ?, ?, ?, ?, ?)`,
             msg.id,
             msg.threadId,
             msg.threadId,
@@ -335,6 +344,7 @@ export function sqlMessages(db: Db, now: () => number = Date.now): MessageStore 
             msg.depth,
             msg.body,
             at,
+            msg.talkSeq ?? null,
           );
           break;
         } catch (e) {
@@ -435,6 +445,7 @@ export function sqlQueue(db: Db, now: () => number): QueueStore {
     );
   return {
     enqueue(item: NewItem) {
+      const word = item.word ?? (item.after ? wordAfter(db, item.threadId, item.after) : undefined);
       for (let attempt = 0; ; attempt++) {
         const next = num(
           rows(
@@ -445,8 +456,8 @@ export function sqlQueue(db: Db, now: () => number): QueueStore {
         );
         try {
           db.run(
-            `INSERT INTO engine_thread_queue (thread_id, qseq, kind, message_id, agent_id, from_principal, priority, state, enqueued_at, routine, steer, own_clock, about, ask_id)
-             VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?)`,
+            `INSERT INTO engine_thread_queue (thread_id, qseq, kind, message_id, agent_id, from_principal, priority, state, enqueued_at, routine, steer, own_clock, about, ask_id, word_by, word_root, word_look)
+             VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             item.threadId,
             next,
             item.kind,
@@ -460,6 +471,9 @@ export function sqlQueue(db: Db, now: () => number): QueueStore {
             item.ownClock ? 1 : 0,
             item.about ?? null,
             item.ask ?? null,
+            word?.person ?? null,
+            word?.root ?? null,
+            word?.look ? 1 : 0,
           );
           return { ...item, qseq: next, state: "queued" };
         } catch (e) {

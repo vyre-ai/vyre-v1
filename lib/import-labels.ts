@@ -11,7 +11,7 @@ const IS_TALK = new RegExp(`^(?:${TALK})$`, "i");
 const SURE = /^(?:password|passwd|passcode|passphrase|pin)$/i;
 const LOGIN = /^(?:log ?in|credentials?)$/i;
 const WORDS =
-  "(?<![A-Za-z])(?:password|passwd|passcode|passphrase|pass|pwd|pw|pin|(?:api|access|secret|private|signing|encryption|auth|service|license)[ _-]?key|(?:access|refresh|auth|api|bearer|bot)[ _-]?token|client[ _-]?secret|secret|token|(?<=[A-Za-z0-9][_-])key|passwords|(?:api|access)[ _-]?keys|tokens|log ?in|credentials?)(?![A-Za-z0-9])";
+  "(?<![A-Za-z])(?:password|passwd|passcode|passphrase|pass|pwd|pw|pin|(?:api|access|secret|private|signing|encryption|auth|service|license|admin|master|deploy)[ _-]?key|session[ _-]?cookie|(?<=[A-Za-z0-9][_-])cookie|(?:access|refresh|auth|api|bearer|bot)[ _-]?token|client[ _-]?secret|secret|token|(?<=[A-Za-z0-9][_-])key|passwords|(?:api|access)[ _-]?keys|tokens|log ?in|credentials?)(?![A-Za-z0-9])";
 const LABEL = new RegExp(WORDS, "gi");
 const LABEL_LAST = new RegExp(`${WORDS}$`, "i");
 
@@ -22,6 +22,8 @@ const after = (p: string): RegExp => new RegExp(p, "iy");
 const SET = after(`${MARK}(?:[ \\t](?:for|of|to)[ \\t][^:=|,.\\n]{1,40}|[ \\t][([][^()[\\]|\\n]{1,40}[)\\]]${MARK})?${S}(?:(?:is|are)${S})?(?:=>|:=|[:=]|->|→)(?!//)\\*{0,3}${S}(${MARK})`);
 /** "the token is x" */
 const IS = after(`${MARK}[ \\t]{1,8}is[ \\t]{1,8}(?:now[ \\t]{1,8})?(${MARK})`);
+/** "set CRON_SECRET to x" */
+const TO = after(`${MARK}[ \\t]{1,8}to[ \\t]{1,8}(${MARK})`);
 /** "password - x", "| password | x |", "with password x" */
 const LOOSE = after(`${MARK}(?:[ \\t]{1,8}[-–—][ \\t]{1,8}|${S}\\|${S}|[ \\t]{1,8})(${MARK})`);
 /** "Login: name / x" */
@@ -97,6 +99,8 @@ function behind(line: string, label: string, start: number, end: number): Value 
   }
   const is = read(IS);
   if (is) return said(is) ? is : like(is, 6);
+  const to = like(read(TO), 8);
+  if (to) return to;
   const loose = read(LOOSE);
   if (!loose) return undefined;
   const flag = /(?:^|[\s`"'])--(?:[a-z0-9]{1,20}-){0,3}$/i.test(line.slice(Math.max(0, start - 70), start));

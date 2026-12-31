@@ -9,7 +9,7 @@ import { ensureExtra } from "../handlers/extra/schema.ts";
 import { routineRunOf } from "../handlers/routine-run.ts";
 
 const T = "thr_r", A = "agt_dex", ME = "usr_maya";
-function world(o: { word?: "hand" | "asked"; outside?: boolean; owner?: string; linked?: boolean; broken?: boolean } = {}) {
+function world(o: { word?: "hand" | "asked"; outside?: boolean; owner?: string; linked?: boolean; broken?: boolean; event?: boolean } = {}) {
   const h = harness();
   ensure(h.ctx.db);
   ensureExtra(h.ctx.db);
@@ -25,7 +25,7 @@ function world(o: { word?: "hand" | "asked"; outside?: boolean; owner?: string; 
     if (o.broken) throw new Error("not now");
     if (cap === "gate.text.outside") return { outside: o.outside ? (i as { ids: string[] }).ids : [] };
     assert.deepEqual([cap, i], ["host.hook.call.agents.routine_word", { input: { routineId: "rtn_1" } }]);
-    return o.word ? { word: o.word } : {};
+    return o.word ? { word: o.word, ...(o.event ? { event: true } : {}) } : {};
   };
   const ask = () => extraHandlers["engine.turn.asked_by"]({ ...h.ctx, principal: { kind: "agent", id: A }, actingFor: ME, thread: T, depth: 1, call } as unknown as EngineCtx, {});
   return { h, qseq, ask };
@@ -36,6 +36,11 @@ test("the turn of a routine that is the person's own word says whose it is, and 
   assert.deepEqual(out, { kind: "wake", routine: true, goalWake: "", routineBy: ME });
   assert.deepEqual(contractErrors("engine.turn.asked_by", "out", out), []);
   assert.equal((await world({ word: "asked" }).ask()).routineBy, ME);
+});
+
+test("a routine something from outside starts is the person's work, and its steps are looked at first", async () => {
+  assert.deepEqual(await world({ word: "hand", event: true }).ask(), { kind: "wake", routine: true, goalWake: "", lookBy: ME });
+  assert.equal((await world({ word: "asked", event: true, outside: true }).ask() as { lookBy?: string }).lookBy, undefined);
 });
 
 test("nobody's: a routine that is not their word, one of somebody else, one no run is known for, one that can not be read", async () => {

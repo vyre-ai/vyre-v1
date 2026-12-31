@@ -366,6 +366,7 @@ export function cellButton(body: HTMLElement, ri: number, ci: number): HTMLEleme
 export function drawPop(title: string, src: SourceContent, onClose: () => void): HTMLElement {
   const p = el("div", "tb-pop");
   p.setAttribute("role", "dialog");
+  p.setAttribute("data-closes", "");
   p.setAttribute("aria-label", title || "Source");
   p.tabIndex = -1;
   p.append(el("b", "tb-pt", title || "Source"));
@@ -378,6 +379,7 @@ export function drawPop(title: string, src: SourceContent, onClose: () => void):
     row.append(a);
   }
   const x = el("button", "tb-pb", "Close");
+  x.setAttribute("data-shut", "");
   x.type = "button";
   x.title = "Close";
   x.setAttribute("aria-label", "Close");

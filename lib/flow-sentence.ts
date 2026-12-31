@@ -2,6 +2,7 @@
 // shows on top, so a person knows what an Automation does without opening its steps. Built by code from the saved steps, never from a description someone typed: what it says is what the definition does.
 // lib/describe-flow.ts tells the same definition step by step (the card in chat); this file says it once.
 // DECISION: the sentence names what starts it and the steps that DO something (send, write, ask). Steps that only read, decide or wait are left out; more than three doing steps reads "..., and 4 more steps".
+import { happeningOf } from "./happenings.ts";
 import { parseCron } from "./clock.ts";
 import { idLike, plainKindTitle } from "./words/steps.ts";
 
@@ -170,6 +171,14 @@ function whenOf(t: SentenceTrigger, names: SentenceNames): string {
       return cronWords(c["cron"]);
     case "manual":
       return "When someone runs it by hand";
+    case "happening": {
+      const news = happeningOf(f)?.is.words;
+      if (!news) return "When something happens";
+      const only = (isRec(f["where"]) ? Object.entries(f["where"]) : [])
+        .slice(0, 2)
+        .map(([k, v]) => `its ${words(k).toLowerCase()} is ${valueName(names, undefined, k, v)}`);
+      return `When ${news.charAt(0).toLowerCase()}${news.slice(1)}${only.length ? ` and ${only.join(" and ")}` : ""}`;
+    }
     case "webhook":
       return "When a web request arrives";
     case "email_received":

@@ -14,6 +14,9 @@ import type { VNode } from "./vnode.ts";
 export const SIDE_AT = 1000;
 export const SIDE_PX = 268;
 
+/** The shortcut that hides the list of threads, as this computer writes it. */
+export const LIST_KEY = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "") ? "⌘\\" : "Ctrl+\\";
+
 function row(s: RoomState, t: Thread): VNode {
   return h("div", { cls: "rm-sw" }, open(s, t), t.fixed ? null : archiveButton(t));
 }
@@ -23,9 +26,9 @@ function open(s: RoomState, t: Thread): VNode {
   const asks = t.status === "needs";
   return h(
     "button",
-    { cls: "rm-srow" + (cur ? " cur" : "") + (asks ? " needs" : ""), act: "thread", data: { id: t.id }, attrs: { type: "button", id: "rm-side-" + t.id, ...(cur ? { "aria-current": "true" } : {}) } },
+    { cls: "rm-srow" + (cur ? " cur" : "") + (asks ? " needs" : ""), act: "beside", data: { id: t.id }, attrs: { type: "button", id: "rm-side-" + t.id, ...(cur ? { "aria-current": "true" } : {}) } },
     h("b", null, t.name),
-    faceStack(s, t.faces, 16),
+    faceStack(s, t.faces, 20),
     h("span", { cls: asks ? "st ask" : "st" }, asks && t.question ? t.question : t.state),
   );
 }
@@ -68,7 +71,7 @@ export function sideView(s: RoomState): VNode {
       "div",
       { cls: "rm-sh" },
       h("button", { cls: "rm-shb", act: "side-threads", attrs: { type: "button", id: "rm-side-threads", "aria-expanded": String(!s.threadsFolded) } }, h("span", null, s.threadsFolded ? "Threads, " + (g.needs.length + g.active.length + g.done.length) : "Threads"), icon("down")),
-      iconButton("thread-new", "New thread", "plus"),
+      h("span", { cls: "rm-shr" }, iconButton("list-toggle", "Hide threads", "side", { cls: "rm-lst", attrs: { title: "Hide threads (" + LIST_KEY + ")" } }), iconButton("thread-new", "New thread", "plus")),
     ),
     // folded, a thread that needs you or holds something unread still shows
     s.threadsFolded ? [...g.needs, ...g.active, ...g.done].filter((t) => t.status === "needs" || (t.unread ?? 0) > 0).map((t) => row(s, t)) : openList(s, g),
@@ -108,7 +111,7 @@ export function kidsView(s: RoomState, messageId: string): VNode | null {
       const who = t.lead ?? t.faces[0];
       return h(
         "button",
-        { cls: "rm-kid" + (t.status === "done" ? " dn" : ""), act: "thread", data: { id: t.id }, attrs: { type: "button" } },
+        { cls: "rm-kid" + (t.status === "done" ? " dn" : ""), act: "beside", data: { id: t.id }, attrs: { type: "button" } },
         t.status === "done" || !who ? icon("check") : face(s, who, 20),
         h("b", null, t.name),
         h("span", { cls: t.status === "needs" ? "ask" : "" }, t.status === "needs" && t.question ? t.question : t.state),

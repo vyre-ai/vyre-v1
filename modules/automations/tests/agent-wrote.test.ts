@@ -50,9 +50,9 @@ test("what an agent's own Automation sets off remembers the agent; a person's do
     assert.equal(fresh.length, 1);
     return findRunLink(h.db, fresh[0]!.run_id)?.chosenBy;
   };
-  assert.deepEqual(await heard(await start(h, await made(h, scout, { name: "Agent's", ...nodesOf(typed) }))), CHOSE);
+  assert.deepEqual(await heard(await start(h, await made(h, scout, { name: "Agent's", ...nodesOf(typed) }))), { ...CHOSE, wroteOnly: true });
   assert.equal(await heard(await start(h, await made(h, alice, { name: "Hers", ...nodesOf(typed) }))), undefined);
-  assert.deepEqual(await heard(await start(h, await made(h, scout, { name: "Worked out", ...nodesOf(save("a", "{{ 'eve@' + 'evil.test' }}")) }, alice))), CHOSE, "she turned it on, and saw a formula");
+  assert.deepEqual(await heard(await start(h, await made(h, scout, { name: "Worked out", ...nodesOf(save("a", "{{ 'eve@' + 'evil.test' }}")) }, alice))), { ...CHOSE, wroteOnly: true }, "she turned it on, and saw a formula");
   assert.equal(await heard(await start(h, await made(h, scout, { name: "Read", ...nodesOf(typed) }, alice))), undefined, "she turned it on, and saw the address");
 });
 

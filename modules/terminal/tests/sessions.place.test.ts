@@ -380,6 +380,7 @@ test("the daemon's machine is used when nothing is bound in the process, a host 
     home: "/Users/dana",
     runsHere: (t) => t.host === "device",
     ownsDevice: () => "yes",
+    look: async (s) => (s.own === true ? "go" : "ask"),
     place: async (a) => {
       asked.push(a.person);
       return PERSONAL_HERE;
@@ -435,4 +436,72 @@ test("a terminal the call names is checked at Use by the handler, now that the c
   );
   assert.equal(g.code, "permission.role_lacks_permission", "a grant does not open a person's own terminal to a run");
   assert.equal(host.calls.filter((c) => c.op === "run" && c.terminalId === ravis).length, 0);
+});
+
+test("a server with the person's computers linked: the named one, the only one or the chat's one is used; a wrong or missing name is answered with the names; none connected says so", async () => {
+  const two = [
+    { deviceId: "dev_mac", name: "Dana's MacBook" },
+    { deviceId: "dev_mini", name: "Office mini" },
+  ];
+  const team = (computers: typeof two, deviceId?: string): TurnPlace => ({ team: true, agentComputer: true, runsOn: "space", computers, ...(deviceId ? { deviceId } : {}) });
+  const go = async (place: TurnPlace, input: Record<string, unknown>) => {
+    const { host, hn } = setup(place);
+    const agent: TermCtx = { ...hn.as(AGENT, "usr_dana", "run_1"), thread: "thr_chat", call: askedFor("usr_dana") };
+    const f = await failure(() => call(agent, "terminal.run", { command: "echo hi", idempotencyKey: idem(), ...input }));
+    return { f, opened: opened(host) };
+  };
+  assert.deepEqual((await go(team([two[0]!]), { host: "device" })).opened, [{ host: "device", deviceId: "dev_mac" }]);
+  assert.deepEqual((await go(team(two), { computer: "office MINI" })).opened, [{ host: "device", deviceId: "dev_mini" }]);
+  assert.deepEqual((await go(team(two, "dev_mini"), { host: "device" })).opened, [{ host: "device", deviceId: "dev_mini" }]);
+  const which = await go(team(two), { host: "device" });
+  assert.deepEqual([which.f.reason, which.opened], ["which_computer", []]);
+  assert.match(which.f.message, /"Dana's MacBook", "Office mini"/);
+  const wrong = await go(team(two), { computer: "Laptop" });
+  assert.match(wrong.f.message, /No connected computer is called "Laptop"/);
+  const none = await go(team([]), { host: "device" });
+  assert.deepEqual([none.f.reason, none.opened], ["computer_off", []]);
+  const both = await go(team(two), { computer: "Office mini", host: "agent_computer" });
+  assert.equal(both.f.code, "validation.bad_input");
+});
+
+test("a command on a linked computer goes through the lock: a turn nobody asked for starts nothing there", async () => {
+  const { host, hn } = setup({ team: true, agentComputer: true, runsOn: "space", computers: [{ deviceId: "dev_mac", name: "Mac" }] });
+  const agent: TermCtx = { ...hn.as(AGENT, "usr_dana", "run_1"), thread: "thr_chat" };
+  const f = await failure(() => call(agent, "terminal.run", { command: "echo hi", host: "device", idempotencyKey: idem() }));
+  assert.equal(f.reason, "not_asked");
+  assert.deepEqual(opened(host), []);
+});
+
+test("a file from the person's computer is filed in Files only on their word, and goes to the computer a command would", async () => {
+  const computers = [{ deviceId: "dev_mac", name: "Mac" }];
+  const { host, hn } = setup({ team: true, agentComputer: true, runsOn: "space", computers });
+  const reached: unknown[] = [];
+  host.host.machine = (target) => {
+    reached.push(target);
+    return {
+      home: "/Users/dana",
+      run: async (a) => {
+        a.onData(a.command.includes("wc -c") ? "3\n" : Buffer.from("abc").toString("base64"));
+        return { exitCode: 0 };
+      },
+    };
+  };
+  const nobody: TermCtx = { ...hn.as(AGENT, "usr_dana", "run_1"), thread: "thr_chat" };
+  const refused = await failure(() => call(nobody, "terminal.file.get", { path: "~/a.txt", idempotencyKey: idem() }));
+  assert.equal(refused.reason, "not_asked");
+  assert.deepEqual(reached, []);
+  const filed: Array<{ cap: string; input: unknown }> = [];
+  const said = askedFor("usr_dana");
+  const agent: TermCtx = {
+    ...nobody,
+    call: async (cap, input) => {
+      if (!cap.startsWith("files.")) return said!(cap, input);
+      if (cap === "files.tree") return { roots: [{ key: "personal", folderId: "fol_dana" }] };
+      filed.push({ cap, input });
+      return { file: { fileId: "fil_1", name: "a.txt" } };
+    },
+  };
+  assert.deepEqual(await call(agent, "terminal.file.get", { path: "~/a.txt", idempotencyKey: idem() }), { fileId: "fil_1", name: "a.txt", size: 3 });
+  assert.deepEqual(reached, [{ host: "device", deviceId: "dev_mac" }]);
+  assert.deepEqual([filed[0]!.cap, filed[0]!.input], ["files.create", { folderId: "fol_dana", name: "a.txt", content: { base64: "YWJj" }, idempotencyKey: (filed[0]!.input as { idempotencyKey: string }).idempotencyKey }]);
 });

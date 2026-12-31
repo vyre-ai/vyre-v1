@@ -43,3 +43,14 @@ export async function restartClocksOfTask(ctx: GateCtx, taskId: string): Promise
   }
   return back;
 }
+
+/** The card was set aside: each call held on it says so, for the agent that made it. Nothing is answered and the call stays held. */
+export function tellSetAside(ctx: GateCtx, taskId: string): string[] {
+  const told: string[] = [];
+  for (const h of holdsWhere(ctx.db, "state = 'held'")) {
+    if (h.taskId !== taskId) continue;
+    ctx.emit("gate.set_aside", `task/${taskId}`, { holdId: h.id, taskId, capName: h.capName, ...(h.principal.kind === "agent" ? { agentId: h.principal.id } : {}), ...(h.actingFor ? { actingFor: h.actingFor } : {}) });
+    told.push(h.id);
+  }
+  return told;
+}

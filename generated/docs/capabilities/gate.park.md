@@ -49,11 +49,13 @@ type In = {
       agentId?: string;
       person?: string;
       threadId?: string;
+      wroteOnly?: boolean;
     };
     wrote?: {
       agentId?: string;
       person?: string;
       threadId?: string;
+      wroteOnly?: boolean;
     };
     once?: string;
   };
@@ -172,7 +174,8 @@ type Out = {
       "chosen": {
         "agentId": "example",
         "person": "example",
-        "threadId": "example"
+        "threadId": "example",
+        "wroteOnly": true
       },
       "defHash": "example",
       "filled": true,
@@ -181,7 +184,8 @@ type Out = {
       "wrote": {
         "agentId": "example",
         "person": "example",
-        "threadId": "example"
+        "threadId": "example",
+        "wroteOnly": true
       }
     },
     "threadId": "thr_a1b2c3"

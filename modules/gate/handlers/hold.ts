@@ -2,6 +2,7 @@
 // the hold lists, and the two things the module does on its own: recover() after a crash and rejectAllOf() when a person leaves.
 // gate.park is called by the invoke pipeline with the payload hash it computed; the Gate stores it with the decision id, writes both onto the task as reserved working notes
 // (tasks.working_notes.set decision_id and payload_hash, once each) and sets two timers: gate.expire at the timeout and one approval.backstop notification at the backstop hour.
+import { holdSeconds } from "./hold-time.ts";
 import { keySends, keySendWords, SENDS_SHOWN, type KeySend } from "../../../lib/skill-key-sends.ts";
 import { offerAfter } from "./offer.ts";
 import { ownNameOf } from "./hold-own.ts";
@@ -19,6 +20,7 @@ import { holdSentence, holdShort, holdTitle } from "../../../lib/hold-words.ts";
 import { PLACE_CAPS } from "../../../lib/hold-places.ts";
 import { placeOf, placeRows } from "./hold-places.ts";
 import { agentChange, noAccountNamed } from "./hold-agent.ts";
+import { goneName } from "./hold-gone.ts";
 import { holdRows, readAsOne } from "./hold-rows.ts";
 import { nameOf, readerNames } from "./reader-names.ts";
 import { fewNames, givenTo, taskReaders, type TaskReaders } from "./task-readers.ts";
@@ -453,6 +455,7 @@ export async function park(ctx: GateCtx, input: In): Promise<unknown> {
   // the names too: a yes is for these readers, and is not carried out for more (approve.ts)
   const readers = input.closedWords === true ? await taskReaders(ctx, input.capName, input.input, input.threadId, asker).catch(() => ({ names: ["people we could not check just now"] })) : undefined;
   const kept = input.closedWords === true ? { ...rule, closedWords: true, ...(readers ? { readers: readers.names, ...(readers.openers ? { openers: readers.openers } : {}) } : {}) } : rule;
+  const after = outsideRead(ctx, input.threadId) === "" ? kept : { ...kept, outside: true };
   const approver = ask ? { kind: "person" as const, id: principal.id } : approverFor(rule.approvers, asker);
   if (input.capName === "agents.delete_for_good" && approver.kind === "person") await refuseUselessErase(ctx, input.input, approver.id);
   if (principal.kind === "agent" && !ask && approver.kind === "person") await refuseTakenName(ctx, input.capName, input.input, approver.id);
@@ -512,6 +515,11 @@ export async function park(ctx: GateCtx, input: In): Promise<unknown> {
   // a new project or task: every field of it, in names
   const rows = plain ? undefined : await holdRows(ctx, told.capName, told.input, { approver, maker: input.actingFor ?? principal.id, self: principal });
   if (rows) names.rows = rows;
+  // the question about the rest of a job is not about this one thing, so it never carries its name
+  if (!plain && !input.rest) {
+    const gone = await goneName(ctx, told.capName, told.input, [approver, ...(asker ? [{ kind: "person", id: asker }] : [])]);
+    if (gone) names.gone = gone;
+  }
   const routine = input.capName === "agents.routine.save";
   if (routine) {
     names.now = ctx.now();
@@ -558,7 +566,7 @@ export async function park(ctx: GateCtx, input: In): Promise<unknown> {
     state: "held",
     summary,
     approver,
-    rule: kept,
+    rule: after,
     createdAt: now,
     expiresAt,
     backstopAt,
@@ -723,7 +731,8 @@ export async function holdsList(ctx: GateCtx, input: In): Promise<unknown> {
       mayHandle(ctx, h),
   );
   const p = page(all, input.cursor, input.limit);
-  return clean({ holds: p.rows.map(holdOut), next: p.next, total: p.total });
+  const reader = ctx.actingFor ?? ctx.principal.id;
+  return clean({ holds: p.rows.map((h) => ({ ...holdOut(h), holdSeconds: holdSeconds(ctx, reader, h.capName, h.act) })), next: p.next, total: p.total });
 }
 
 /** System: the answer of an approved call, handed to the engine once and cleared. A hold past its expiry keeps nothing. */
@@ -747,7 +756,7 @@ export async function holdsGet(ctx: GateCtx, input: In): Promise<unknown> {
   const h = getHold(ctx, input.holdId);
   if (h.taskId === "" || !mayHandle(ctx, h)) raise(ctx, "permission.not_found", "That hold is not available.");
   const offer = offerAfter(ctx, h);
-  return { hold: holdOut(h), ...(offer ? { offer } : {}) };
+  return { hold: { ...holdOut(h), holdSeconds: holdSeconds(ctx, ctx.actingFor ?? ctx.principal.id, h.capName, h.act) }, ...(offer ? { offer } : {}) };
 }
 
 // ---- rules ----

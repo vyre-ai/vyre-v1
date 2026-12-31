@@ -3,7 +3,7 @@ import { shape } from "../shape.ts";
 import { esc } from "../esc.ts";
 import type { SurfaceData } from "../surface.ts";
 import type { Did, Job, Jobs } from "./queries.ts";
-import { ago } from "./when.ts";
+import { ago } from "../ago.ts";
 
 // few at first, so that the Forum half is seen too
 const FIRST = 5;
@@ -68,11 +68,11 @@ export function sums(name: string, w: Work): string {
 const again = (what: string, k: string): string => `<p class="bd" role="alert">${what} could not be read. <button class="lk" data-a="work-again" data-k="${k}">Try again</button></p>`;
 const older = (k: string): string => `<button class="lk sm mo" data-a="work-more" data-k="${k}">Show more</button>`;
 const row = (a: string, id: string, title: string, line: string, place: string, at: number, now: number): string =>
-  `<button class="thr" data-a="${a}" data-id="${esc(id)}" data-title="${esc(title)}"><span class="tx2"><b>${esc(title)}</b><span>${esc(line)}</span></span><span class="rd">${esc(place)}</span><time>${esc(ago(at, now))}</time></button>`;
+  `<button class="thr" data-a="${a}" data-id="${esc(id)}" data-title="${esc(title)}"><span class="tx2"><b>${esc(title)}</b><span>${esc(line)}</span></span><span class="rd">${esc(place)}</span><time>${esc(ago(at, now, { short: true }))}</time></button>`;
 
 /** A job opens the chat it was done in. One without a chat has nothing to open, so it is no button. */
 const job = (j: Job, now: number): string =>
-  j.thread ? row("chat", j.thread, j.title, j.line, "", j.at, now) : `<div class="thr still"><span class="tx2"><b>${esc(j.title)}</b><span>${esc(j.line)}</span></span><span class="rd"></span><time>${esc(ago(j.at, now))}</time></div>`;
+  j.thread ? row("chat", j.thread, j.title, j.line, "", j.at, now) : `<div class="thr still"><span class="tx2"><b>${esc(j.title)}</b><span>${esc(j.line)}</span></span><span class="rd"></span><time>${esc(ago(j.at, now, { short: true }))}</time></div>`;
 
 function post(p: Did["did"][number], names: Record<string, string>, now: number): string {
   const place = p.place === "me" ? "Only you" : p.place === "everyone" ? "Everyone" : p.place === "topic" ? (p.topic ?? "A topic") : (names[p.projectId ?? ""] ?? "A project");

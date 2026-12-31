@@ -3,9 +3,12 @@
 import type { LocalFacts } from "./local.ts";
 import type { ToolDef } from "./types.ts";
 
-const DELETE = /\b(rm|rmdir|unlink|shred|trash)\b|\bfind\b[^|;&]*-delete\b|\bgit\s+clean\b/;
-// a path that is not inside the work folder: absolute, the home folder, or one that climbs out with ..
-const OUTSIDE = /(^|\s)(\/(?!work\/)\S*|~\S*|\$HOME\S*|\S*\.\.\/\S*|\.\.)(?=\s|$)/;
+const DELETE =
+  /\b(rm|rmdir|unlink|shred|trash|rimraf|rmtree|rmSync|rmdirSync|unlinkSync)\b|\bfind\b[^|;&]{0,2000}-delete\b|\bgit\b[^|;&]{0,2000}\sclean\b|\brsync\b[^|;&]{0,2000}\s--del/;
+// a path that is not inside the work folder: absolute, the home folder, or one that climbs out with .., in quotes or not
+const OUTSIDE = /(^|[\s"'=({,\\])(\/(?!work\/)|~|\$\{?HOME)|(^|[\s"'=({,\\/])\.\.(?=[/\s"';&|)]|$)/;
+// a cd with no folder goes to the home folder
+const GOES_HOME = /(^|[;&|(\n])[ \t]*cd[ \t]*(?=$|[;&|)\n])/;
 const SYSTEM = /^\/(etc|usr|bin|sbin|var|boot|sys|proc|dev|root|lib|lib64|opt|System|Library|Applications)(\/|$)/;
 
 /** Whether a folder given as the place to work is outside what a tool may be locked to: a climb out with .. or a system folder. */
@@ -21,6 +24,8 @@ export function localFacts(t: Pick<ToolDef, "name" | "local">, input: unknown): 
   const facts: LocalFacts = {};
   if (leavesWorkFolder(o.cwd)) facts.outsideLockedFolder = true;
   const cmd = typeof o.command === "string" ? o.command : "";
-  if (DELETE.test(cmd) && OUTSIDE.test(cmd)) facts.deletesOutsideWork = true;
+  const from = typeof o.cwd === "string" ? o.cwd : "";
+  if (DELETE.test(cmd) && (OUTSIDE.test(cmd) || OUTSIDE.test(from) || GOES_HOME.test(cmd)))
+    facts.deletesOutsideWork = true;
   return facts;
 }

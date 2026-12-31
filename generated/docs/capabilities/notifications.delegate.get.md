@@ -1,6 +1,6 @@
 # notifications.delegate.get
 
-My standing approvals delegate chain (delegate, next delegate, role)
+Who approves when I cannot, and next after them
 
 | | |
 |---|---|

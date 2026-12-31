@@ -3,7 +3,7 @@
 import { TEST_START } from "../clock.ts";
 import { connectChat, sampleConnect } from "./sample-connect.ts";
 import { asOne, rowsOf } from "./turns.ts";
-import { longHold, longHoldChat } from "./sample-holds.ts";
+import { laterAsk, longHold, longHoldChat } from "./sample-holds.ts";
 import { headFor } from "./model.ts";
 import type { Block, Composer, AccessNeed, KeyNeed, Message, Person, RawHold, RoomHead, Running, Thread, ThreadView } from "./queries.ts";
 import type { SurfaceCtx } from "../surface.ts";
@@ -104,6 +104,9 @@ function viewOf(t: RawThread, thread: Thread): ThreadView {
   const mine = messages.filter((m) => m.k === "m" && m.by === ME);
   const lastMine = mine[mine.length - 1];
   if (lastMine && lastMine.k === "m") lastMine.seenBy = thread.faces.slice(0, 2);
+  // the newest reply of this chat saved something, so the memory mark can be seen
+  const told = messages.filter((m) => m.k === "m" && m.by !== ME).at(-1);
+  if (t.id === "v3" && told?.k === "m") told.saved = { from: 0, to: 2 };
   if (t.state === "needsYou" && t.question)
     messages.push({ k: "ask", id: t.id + "-ask", day, at: "now", by: t.faces[0] ?? "mira", question: t.question, what: "Nothing goes out until you approve.", yes: "Approve", no: "Not yet", ...(t.id === "v3" ? { price: "Sending costs about $3." } : {}), ...(t.id === "replies" ? { task: "tk_dana" } : {}) });
   if (t.id === "followup") messages.push({ k: "ask", id: "followup-key", day, at: "now", by: "mira", question: "Waiting for your OK", what: "", yes: "Allow", no: "Deny", task: "tk_key" });
@@ -192,6 +195,21 @@ export function createSampleData(): SampleData {
     return v;
   };
   const copy = <T,>(x: T): T => structuredClone(x);
+  const putAway = new Set<unknown>();
+  /** requests whose answer a test makes fail (room.hold.fail) */
+  const failing = new Set<unknown>();
+  /** requests a test ended, with why (room.hold.end) */
+  const ended = new Map<unknown, string>();
+  /** what a test changed about a waiting request (room.hold.change) */
+  const reworded = new Map<unknown, { data?: Record<string, unknown> | undefined; digest?: string | undefined }>();
+  const heldNow = (task: unknown): RawHold | null => {
+    let raw = longHold(task, ME);
+    const change = reworded.get(task);
+    if (raw && change) raw = { ...raw, ...(change.digest ? { digest: change.digest } : {}), blocks: raw.blocks.map((b) => ({ ...b, data: { ...(b.data as Record<string, unknown>), ...change.data } })) };
+    const why = ended.get(task);
+    if (raw && why !== undefined) return { ...raw, closed: true, ended: "not_needed", endedWhy: why };
+    return raw && putAway.has(task) ? { ...raw, snoozedUntil: Date.UTC(2100, 0, 1) } : raw;
+  };
   const snapshot = (v: ThreadView): ThreadView => copy(v);
   const needsYou = (): boolean => threads.some((t) => t.status === "needs");
 
@@ -215,7 +233,7 @@ export function createSampleData(): SampleData {
       case "room.brief":
         return "# A chat, from Vyre\n\n## The job\n> The sample has no real chat to copy.";
       case "room.hold":
-        return i["task"] === "tk_dana" ? copy(DANA_HOLD) : i["task"] === "tk_key" ? copy(KEY_HOLD) : longHold(i["task"]);
+        return i["task"] === "tk_dana" ? copy(DANA_HOLD) : i["task"] === "tk_key" ? copy(KEY_HOLD) : heldNow(i["task"]);
       case "room.need.access":
         return copy(ask);
       case "room.need.key":
@@ -269,6 +287,8 @@ export function createSampleData(): SampleData {
         if (!m || !model) return null;
         return { model: model.id, effort: "high" };
       }
+      case "room.kept":
+        return [{ id: "fact_demo", text: "Demo calls are booked on weekday mornings.", at: 1, thread: "v3" }];
       case "room.ai.models":
         return copy(i["account"] === "openai" ? [{ id: "openai/gpt-5", name: "GPT-5" }, { id: "openai/gpt-5-mini", name: "GPT-5 mini" }] : COMPOSER.models);
       case "room.ai.used":
@@ -416,10 +436,33 @@ export function createSampleData(): SampleData {
               notify();
               return { ok: true };
             }
+            case "room.hold.put_away":
+            case "room.hold.bring_back":
+              if (a === "room.hold.put_away") putAway.add(i["task"]);
+              else putAway.delete(i["task"]);
+              notify();
+              return { ok: true };
+            // samples only: what the Gate does when nobody has to answer any more
+            case "room.hold.change":
+              reworded.set(i["task"], { data: i["data"] as Record<string, unknown> | undefined, digest: i["digest"] as string | undefined });
+              notify();
+              return { ok: true };
+            case "room.hold.end":
+              ended.set(i["task"], String(i["why"] ?? ""));
+              notify();
+              return { ok: true };
+            case "room.hold.add":
+              view(i["thread"]).messages.push(laterAsk(String(i["thread"]), String(i["name"])));
+              notify();
+              return { ok: true };
+            case "room.hold.fail":
+              failing.add(i["task"]);
+              return { ok: true };
             case "room.answer": {
               const v = view(i["thread"]);
               const m = v.messages.find((x) => x.id === i["ask"]);
               if (!m || m.k !== "ask") return { ok: false };
+              if (failing.has(m.task)) throw new Error("The mail server did not take it.");
               m.answered = i["answer"] === "yes" ? "yes" : "no";
               v.messages.push({ k: "note", id: "n" + ++n, day: "Today", at: "now", by: m.by, text: m.answered === "yes" ? "You approved: " + m.question : "You said not yet: " + m.question, facts: { why: m.what, used: "Your answer", allowedBy: "You", checked: "Nothing else was waiting on it" } });
               refresh(v.thread);
@@ -488,6 +531,7 @@ export function createSampleData(): SampleData {
               if (i["effort"]) picked.effort = String(i["effort"]);
               return { ok: true };
             case "room.lead":
+            case "room.mark":
               return { ok: true };
             case "room.viewing":
               return { ok: true };
@@ -502,6 +546,7 @@ export function createSampleData(): SampleData {
             case "room.project.make":
               return { projectId: "atlas" };
             case "room.goal.start":
+            case "room.unkeep":
             case "room.pause":
             case "room.resume":
             case "room.retry":
@@ -518,8 +563,8 @@ export function createSampleData(): SampleData {
   return sample;
 }
 
-const QUERY_NAMES = ["room.waits", "room.running", "room.crew", "room.work", "room.forward_to", "chatmenu.chat", "room.goal", "room.record", "room.channel", "room.team", "room.old_chats", "room.filecount", "room.goalcount", "room.goalstates", "room.files_open", "room.project.threads", "room.hold", "room.need.key", "room.need.connect", "room.connect.told", "room.need.access", "room.hold.key", "room.hold.bind", "room.hold.text", "room.live", "room.pause", "room.head", "room.threads", "room.thread", "room.old_full", "room.brief", "room.brain", "room.wrote", "room.ai.models", "room.ai.used", "room.full", "room.folder_notes", "room.composer", "room.people", "room.last", "room.skills"];
-const ACTION_NAMES = ["chatmenu.archive", "chatmenu.unarchive", "room.message.heart", "room.message.edit", "room.message.delete", "room.message.pin", "room.message.unpin", "room.message.task", "room.message.forward", "room.lead", "room.key.give", "room.key.no", "room.connect.give", "room.connect.ask", "room.connect.again", "room.access.give", "room.access.no", "room.brain.set", "room.compact", "room.old_chat.continue", "room.project.propose", "room.project.make", "room.send", "room.home.say", "room.talk.session", "room.talk.end", "room.read_aloud", "room.aside.ask", "room.aside.keep", "room.aside.close", "room.now", "room.background", "room.running.stop", "room.unqueue", "room.unsay", "room.stop", "room.warm", "room.crew.stop", "room.answer", "room.thread.new", "room.thread.fork", "room.thread.continue", "room.seen", "room.viewing", "room.retry", "room.run_on_server", "room.untrash", "room.run_here", "room.pause", "room.resume", "room.goal.start", "chatmenu.rename"];
+const QUERY_NAMES = ["room.kept", "room.waits", "room.running", "room.crew", "room.work", "room.forward_to", "chatmenu.chat", "room.goal", "room.record", "room.channel", "room.team", "room.managers", "room.old_chats", "room.filecount", "room.goalcount", "room.goalstates", "room.files_open", "room.project.threads", "room.hold", "room.need.key", "room.need.connect", "room.connect.told", "room.need.access", "room.hold.key", "room.hold.bind", "room.hold.text", "room.live", "room.pause", "room.head", "room.threads", "room.thread", "room.old_full", "room.brief", "room.brain", "room.wrote", "room.ai.models", "room.ai.used", "room.full", "room.folder_notes", "room.composer", "room.people", "room.last", "room.skills"];
+const ACTION_NAMES = ["room.hold.put_away", "room.hold.bring_back", "room.unkeep", "chatmenu.archive", "chatmenu.unarchive", "room.message.heart", "room.message.edit", "room.message.delete", "room.message.pin", "room.message.unpin", "room.message.task", "room.message.forward", "room.lead", "room.mark", "room.key.give", "room.key.no", "room.connect.give", "room.connect.ask", "room.connect.again", "room.access.give", "room.access.no", "room.brain.set", "room.compact", "room.old_chat.continue", "room.project.propose", "room.project.make", "room.send", "room.home.say", "room.talk.session", "room.talk.end", "room.read_aloud", "room.aside.ask", "room.aside.keep", "room.aside.close", "room.now", "room.background", "room.running.stop", "room.unqueue", "room.unsay", "room.stop", "room.warm", "room.crew.stop", "room.answer", "room.thread.new", "room.thread.fork", "room.thread.continue", "room.seen", "room.viewing", "room.retry", "room.run_on_server", "room.untrash", "room.run_here", "room.pause", "room.resume", "room.goal.start", "chatmenu.rename", "room.hold.end", "room.hold.change", "room.hold.add", "room.hold.fail"];
 
 /** The same answers as a SampleSet, for the shared harness and provider (ui/src/v2/provider). One state per page load. */
 export const sample: Record<string, (input: unknown) => Promise<unknown>> = (() => {

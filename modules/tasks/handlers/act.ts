@@ -8,6 +8,7 @@ import { namesFor } from "./card-names.ts";
 import { byId } from "./person-named.ts";
 import { refuseHandover } from "./read-words.ts";
 import { shownDigest } from "../shown.ts";
+import { isShared, withoutAway } from "../own-away.ts";
 import { isTrustedService } from "../../../lib/trust.ts";
 import { valueWithoutKeys } from "../../../host/src/ctx/pasted-vault.ts";
 import {
@@ -42,6 +43,7 @@ import {
   guardGateSlots,
   guardPersonOnly,
   keptFrom,
+  putAway,
   submitTarget,
   checkOutside,
   mayStartWaiting,
@@ -174,6 +176,16 @@ export async function act(ctx: TasksCtx, input: In): Promise<unknown> {
   return decide(ctx, { ...input, ...clean({ note, answer, edits }) });
 }
 
+const DAY = 86_400_000;
+
+function later(ctx: TasksCtx, t: Task, key: string): unknown {
+  if (ctx.principal.kind !== "person")
+    raise(ctx, "validation.precondition_failed", "Only a person puts this away for later.", { reason: "wrong_actor" });
+  const until = ctx.now() + DAY;
+  if (putAway(ctx, t, until)) touchAndTell(ctx, ctx.db, "task.snoozed", t, { until }, { type: "snoozed", by: ctx.principal.id });
+  return { task: out(ctx, t), result: { action: key } };
+}
+
 async function decide(ctx: TasksCtx, input: In): Promise<unknown> {
   const t = getTask(ctx, input.taskId);
   if (!visibleTo(ctx, t)) raise(ctx, "permission.not_found", "That task is not available.");
@@ -227,6 +239,14 @@ async function decide(ctx: TasksCtx, input: In): Promise<unknown> {
       input.digest === undefined ? "Open this and read it, then allow it. Nothing was sent." : "This changed since you read it, so nothing was sent. Read it again, then allow it.",
       { reason: "changed" },
     );
+  // "Later" on a question that several people can answer keeps it for the others: hidden from this one until tomorrow
+  const holder = actionableSlot(t.state);
+  if (key === "dismiss" && holder && isShared(t[holder])) {
+    // refused here: falling through would be the old Later, which puts it away for everybody
+    if (!actionableByMe(ctx, t))
+      raise(ctx, "validation.precondition_failed", "Only the person this task is waiting on can snooze it.", { reason: "wrong_actor" });
+    return later(ctx, t, key);
+  }
   const asked = chatAsk(t);
   // a plan sent back is finished as a request: the agent hears why and proposes again, as a new task
   // a held act or request that is not approved ends there (Canceled, shown as "Not approved"): there is no work to go back to, and it leaves Needs you
@@ -465,6 +485,7 @@ export async function delegate(ctx: TasksCtx, input: In): Promise<unknown> {
   delete t.takenBy;
   delete t.takenAt;
   delete t.snoozedUntil;
+  t.workingNotes = withoutAway(t.workingNotes);
   const note = typeof input.note === "string" && input.note.trim() ? input.note.trim() : undefined;
   touchAndTell(ctx, ctx.db, "task.delegated", t, { from, to, passedTo }, clean({ type: "delegated", by: from, note }));
   await syncThread(ctx, t);

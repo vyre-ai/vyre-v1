@@ -2,6 +2,8 @@
 // seventh state: the task keeps the state it had, so Put back is one write and the task is exactly where it was. A marked task leaves Needs you, My work, the long list, the counts and the clock;
 // tasks.get, a search and the Archived list still show it, with who put it away, when and why.
 // Archiving never strands whoever is waiting: a held act is rejected, a task a Run waits on is canceled, and a task another open task waits on is canceled, each through the path that tells the waiter.
+import { actionableSlot } from "../projections.ts";
+import { isShared } from "../own-away.ts";
 import { together } from "../../../lib/together.ts";
 import { isTrustedService } from "../../../lib/trust.ts";
 import {
@@ -77,6 +79,10 @@ export async function archive(ctx: TasksCtx, input: In): Promise<unknown> {
   if (t.archived !== undefined) return { task: out(ctx, t) }; // archived already: the first reason stands
   const no = cannotArchive(ctx, t);
   if (no) refuse(ctx, no.message, no.reason);
+  // archiving hides it for everyone, so a request several people are asked is only for its maker to archive
+  const holder = actionableSlot(t.state);
+  if (!server && t.kind !== "work" && holder && isShared(t[holder]) && t.createdBy !== ctx.principal.id)
+    refuse(ctx, "Others are asked this too. Press Later to hide it for yourself.", "wrong_actor");
   const safe = await withKeysKept(ctx, input, ["why"]);
   if (safe) return archive(ctx, safe);
   putAway(ctx, t, { code: "hand", why: String(input.why ?? "") });

@@ -34,7 +34,7 @@ export default defineManifest({
   capabilities: [
     read("dashboard.get", "The Dashboard page you see: your own draft if you have one, else the company's", {
       ...M,
-      out: { page: t.opt(page), mine: t.bool(), draftAt: t.opt(t.ts()), canPublish: t.bool(), zone: t.str() },
+      out: { page: t.opt(page), mine: t.bool(), draftAt: t.opt(t.ts()), canPublish: t.bool(), zone: t.str(), answered: t.opt(t.arr(t.str(), { description: "Connected apps you already answered about on the map" })) },
     }),
     write("dashboard.save", "Keep your own draft of the Dashboard page; nobody else sees it", {
       ...M,
@@ -48,6 +48,15 @@ export default defineManifest({
       gate: { act: "authority", scope: "data", when: "gate.persons_draft(input)" },
       out: { ok: t.bool() },
       errors: ["permission.no_grant"],
+    }),
+    write("dashboard.answer", "Note that you have answered about a connected app on the map, so it is not asked again", {
+      ...M,
+      in: { connectionId: t.str({ minLength: 1, maxLength: 80 }) },
+      gate: { act: "authority", scope: "data", when: "gate.persons_draft(input)" },
+      out: { ok: t.bool() },
+      errors: ["permission.no_grant"],
+      // a person's own "not this one": an agent is never offered it
+      agent: false,
     }),
     write("dashboard.publish", "Make your draft everyone's Dashboard page; only for who manages the Space", {
       ...M,

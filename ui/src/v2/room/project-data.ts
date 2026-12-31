@@ -26,7 +26,7 @@ export async function loadProject(data: SurfaceData, id: string): Promise<Projec
   if (!str(record["name"])) return null;
   // a project open to the whole company still reads for somebody taken out of its main chat: only the chat says so
   let shut = false;
-  const [channel, team, files, filesOpen, goals, states] = await Promise.all([
+  const [channel, team, files, filesOpen, goals, states, managers] = await Promise.all([
     str(record["channelId"]) ? data.get("room.channel", { channelId: record["channelId"] }).catch((e: unknown) => ((shut = refusesMe(e)), null)) : null,
     ask(data, "room.team", { projectId }),
     str(record["folderId"]) ? ask(data, "room.filecount", { folderId: record["folderId"] }) : null,
@@ -34,6 +34,7 @@ export async function loadProject(data: SurfaceData, id: string): Promise<Projec
     // only who runs the project is told how many goals it has; anyone else is refused, and is offered nothing
     ask(data, "room.goalcount", { projectId }),
     ask(data, "room.goalstates", { projectId }),
+    ask(data, "room.managers", { projectId }),
   ]);
   const ch = obj(channel);
   const agents = Array.isArray(team) ? (team as string[]) : [];
@@ -45,11 +46,21 @@ export async function loadProject(data: SurfaceData, id: string): Promise<Projec
     lead,
     team: lead && !agents.includes(lead) ? [lead, ...agents] : agents,
     files: typeof files === "number" ? files : null,
+    ...(str(record["mark"]) ? { mark: str(record["mark"]) } : {}),
+    ...(Array.isArray(managers) ? { managers: managers as string[] } : {}),
     ...(shut ? { shut: true as const } : {}),
     ...(filesOpen ? { filesOpen: filesOpen as FilesOpen } : {}),
     ...(offersGoal(goals as number | null, states as { status: string }[] | null) ? { noGoal: true as const } : {}),
     ...(str(record["folderId"]) ? { folderId: str(record["folderId"]) } : {}),
   };
+}
+
+/** Another icon for the project. A refusal leaves the old one. */
+export async function chooseMark(data: SurfaceData, state: RoomState, mark: string): Promise<void> {
+  const id = state.project?.id;
+  if (!id) return;
+  await data.act("room.mark", { project: id, mark });
+  if (state.project?.id === id) state.project = { ...state.project, mark };
 }
 
 /** Who answers in a project. Its main chat decides; the goal and the record only speak when that chat could not be read: an agent they still name may no longer lead it. */

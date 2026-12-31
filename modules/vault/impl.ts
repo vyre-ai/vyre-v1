@@ -8,6 +8,7 @@ import type { Handler } from "../../host/src/invoke.ts";
 import * as h from "./handlers/index.ts";
 import * as u from "./handlers/use.ts";
 import * as pr from "./handlers/providers.ts";
+import * as lk from "./handlers/leftover-keys.ts";
 import * as mh from "./handlers/mine-host.ts";
 import * as g from "./handlers/g20.ts";
 import * as sk from "./handlers/space-key.ts";
@@ -70,6 +71,8 @@ export const handlers: Record<string, Handler> = {
   "vault.watch_run": (ctx, i) => watchRun(ctx, i),
   "vault.key_expiry.sweep": (ctx) => keyExpirySweep(ctx),
   "vault.text_check": (ctx, i) => textCheck(ctx, i),
+  "vault.leftover_keys.list": (ctx) => lk.leftoverList(ctx),
+  "vault.leftover_keys.wipe": (ctx, i) => lk.leftoverWipe(ctx, i),
   "providers.catalog": (ctx, i) => pr.catalog(ctx, i),
   "providers.list": (ctx, i) => pr.list(ctx, i),
   "providers.own_people": (ctx, i) => pr.ownPeople(ctx, i),

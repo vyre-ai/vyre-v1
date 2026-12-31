@@ -60,15 +60,36 @@ function value(input: unknown): Value {
   return { known: true, value: Math.round((whole * Math.min(days, 22)) / 22), sentence: say, ...(n === "payments" ? { currency: "USD" } : {}) };
 }
 
+// which connected apps the sample person has answered about
+const answered: string[] = [];
 export const sample: SampleSet = {
   "session.principals": () => [
     { id: "agent_ads", name: "Ads agent", kind: "agent" }, { id: "agent_leads", name: "Leads agent", kind: "agent" }, { id: "agent_mail", name: "Mail agent", kind: "agent" },
     { id: "agent_calls", name: "Calls agent", kind: "agent" }, { id: "p_admin", name: "Admin", kind: "person" },
   ],
-  "dashboard.page": (): PageAnswer => ({ page: draft ?? shared, mine: draft !== null, ...(draft ? { draftAt } : {}), canPublish: true, zone: "Asia/Bangkok" }),
+  "dashboard.page": (): PageAnswer => ({ page: draft ?? shared, mine: draft !== null, ...(draft ? { draftAt } : {}), canPublish: true, answered, zone: "Asia/Bangkok" }),
   "dashboard.numbers": () => numbers,
   "dashboard.things": () => THINGS,
+  "dashboard.apps": () => [{ connectionId: "con_stripe", connector: "stripe", title: "Stripe", state: "active" }],
+  "dashboard.answer": (input) => {
+    answered.push((input as { connectionId: string }).connectionId);
+    return { ok: true };
+  },
+  "dashboard.draft": () => ({
+    actions: [["GET", "/v1/customers"], ["POST", "/v1/customers"], ["GET", "/v1/customers/{id}"], ["DELETE", "/v1/customers/{id}"], ["GET", "/v1/invoices"], ["POST", "/v1/invoices/{id}/send"], ["GET", "/v1/balance"]].map(([method, path]) => ({ method, path })),
+    refused: [],
+  }),
   "dashboard.count": (input) => ({ count: COUNTS[(input as { type: string }).type] ?? 0 }),
+  "dashboard.fields": () => THINGS.map((t) => ({ key: t.list, fields: t.links.map((l) => l.to) })),
+  "dashboard.reshape": (input) => {
+    type Op = { op: string; type: string; def: { title: string; plural?: string; to?: string } };
+    for (const { op, type, def } of (input as { ops: Op[] }).ops) {
+      const t = THINGS.find((x) => x.list === type)!;
+      if (op === "type.update") Object.assign(t, { one: def.title, many: def.plural });
+      else t.links.push({ to: def.to!, via: def.title });
+    }
+    return { applied: 1 };
+  },
   "dashboard.value": value,
   "dashboard.save": (input) => {
     draft = (input as { page: Page }).page;

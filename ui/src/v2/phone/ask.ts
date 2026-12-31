@@ -92,6 +92,7 @@ export function viewAsk(d: Asks, u: AskUi, clock: () => number = () => 0): strin
   const no = pk === a.no;
   const asked = a.steps ? 'What should change?' : 'Why not?';
   const why = no ? `<div class="ak-say"><input ${box} type="text" placeholder="${asked} (optional)" value="${E(note)}" autocomplete="off" aria-label="${asked}"></div>` : '';
+  const reply = a.reply === 'none' ? '' : '<button class="ak-else" data-a="say">Reply</button>';
   const bar = a.missed
     ? missedBar(a.id, a.missed, u, off)
     : a.keys
@@ -106,7 +107,9 @@ export function viewAsk(d: Asks, u: AskUi, clock: () => number = () => 0): strin
     ? words
     : u.say
       ? `${words}<button class="ak-else" data-a="sayno">Back to the choices</button>`
-      : `${why}<button class="ak-go" data-a="approve" data-id="${E(a.id)}"${off}>${E(a.no === undefined ? 'Allow' : (a.ch[pk]?.[0] ?? 'Allow'))}</button>${a.reply === 'none' ? '' : '<button class="ak-else" data-a="say">Reply</button>'}`;
+      : `${why}<button class="ak-go" data-a="approve" data-id="${E(a.id)}"${off}>${E(a.no === undefined ? 'Allow' : (a.ch[pk]?.[0] ?? 'Allow'))}</button>${reply}`;
+  // neither a yes nor a no: it waits on Home until it is brought back. Your own work has only Done: nobody asks you anything there
+  const aside = a.kind && !a.shared && !(a.only && !a.later) && !a.start && !a.missed && !u.say ? `<button class="ak-else" data-a="askaside" data-id="${E(a.id)}"${off}>Set aside</button>` : '';
   return `<div class="sc"><div class="ak">${top(`${pos} of ${d.total}`, list.length > 1)}
     <div class="ak-body">${a.by ? `<div class="ak-by" data-k="${E(a.by)}">${face(a.by, 28, 'needs')}<span><b>${E(a.byName ?? nameOf(a.by))}</b>${a.jobN ? `, ${E(a.jobN)}` : ''}</span></div>` : a.start || a.missed ? `<div class="ak-by"><span><b>${E(a.jobN)}</b></span></div>` : ''}
       <h2 class="ak-q">${a.urgent ? '<em class="urg">Urgent</em> ' : ''}${a.see && !a.open ? `<button class="ak-see" data-a="asksee" data-id="${E(a.id)}" title="Open the chat">${E(a.q)}</button>` : E(a.q)}</h2>
@@ -120,5 +123,5 @@ export function viewAsk(d: Asks, u: AskUi, clock: () => number = () => 0): strin
       ${a.more.length || Object.keys(a.reach).length ? `<div class="ak-ln"><span></span><span class="r">${a.more.length ? `<button data-a="ui" data-f="more" class="${u.more ? 'on' : ''}" aria-expanded="${u.more}">More</button>` : ''}${Object.keys(a.reach).length ? `<button data-a="ui" data-f="how" class="${u.how ? 'on' : ''}" aria-expanded="${u.how}">Why am I seeing this</button>` : ''}</span></div>` : ''}
       ${u.more ? `<ul class="ak-more">${a.more.map((t) => `<li>${E(t)}</li>`).join('')}</ul>` : ''}
       ${u.how ? reach(a) : ''}
-    </div><div class="ak-bar">${bar}</div></div></div>`;
+    </div><div class="ak-bar">${reply && aside && bar.endsWith(reply) ? `${bar.slice(0, -reply.length)}<div class="ak-two">${reply}${aside}</div>` : bar + aside}</div></div></div>`;
 }

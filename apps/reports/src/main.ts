@@ -60,7 +60,15 @@ export async function start(
       chunks.push(c);
     });
     req.on("end", () => {
-      const url = new URL(req.url ?? "/", "http://service.invalid");
+      // An address that is none ("//") throws here, and a throw in this callback ends the process (ticket 705).
+      let url: URL;
+      try {
+        url = new URL(req.url ?? "/", "http://service.invalid");
+      } catch {
+        res.writeHead(400);
+        res.end();
+        return;
+      }
       const headers: Record<string, string> = {};
       for (const [k, v] of Object.entries(req.headers)) if (typeof v === "string") headers[k] = v;
       const forwarded = s.trustProxy ? (headers["x-forwarded-for"] ?? "").split(",")[0]?.trim() : "";

@@ -86,6 +86,8 @@ export interface IncomingMessage {
   minutes?: number | undefined;
   /** Keep the message in the chat's record but wake nobody: a helper's result while the others still work (the lead answers once, after the last one). */
   hold?: boolean | undefined;
+  /** An agent's answer: the message its work began with. It is read in that message's talk, and whoever it calls goes on there. */
+  began?: { id: string; seq: number } | undefined;
   /** Words typed on Home, or the job they became (home-turn.ts). */
   about?: string | undefined;
 }
@@ -94,10 +96,20 @@ export interface StoredMessage {
   id: string;
   threadId: string;
   threadSeq: number;
+  /** An agent's answer: the threadSeq of the message its work began with. It places the answer in a talk (talkPlace), however late it came. */
+  talkSeq?: number;
   author: Author;
   mentions: RouteMention[];
   depth: number;
   body: string;
+}
+
+/** Whose word a piece of work is, and what they began it with: their message, routine or goal. */
+export interface Word {
+  person: string;
+  root: string;
+  /** Words from outside may have had a hand in it (a bare yes after a mail, a routine a mail starts): each serious step is looked at first (gate.check). */
+  look?: true;
 }
 
 export interface QueueItem {
@@ -130,8 +142,10 @@ export interface QueueItem {
   ownClock?: boolean;
   /** The one thing a wake is for (brake.ts). */
   about?: string;
-  /** A wake that goes on with earlier work: the message that work began with, however many cards came in between. */
+  /** Work that goes on from earlier work (a wake after a card, an agent called by an answer): the message that work began with, however many steps came in between. */
   ask?: string;
+  /** Whose word this row is, when it is not to be read from its message (modules/engine/word.ts). */
+  word?: Word;
 }
 
 export interface TurnRow {

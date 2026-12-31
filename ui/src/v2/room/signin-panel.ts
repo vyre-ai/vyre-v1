@@ -36,6 +36,7 @@ export function openSigninPanel(o: { data: SurfaceData; signin: Signin; at: { th
   const name = term ? "Terminal" : "Browser";
   const root = make("div", "v2-signin");
   root.setAttribute("role", "dialog");
+  root.setAttribute("data-closes", "");
   root.setAttribute("aria-label", name);
   const body = make("div", "si-body");
   const note = make("p", "si-note", "Opening");
@@ -87,6 +88,7 @@ export function openSigninPanel(o: { data: SurfaceData; signin: Signin; at: { th
   const again = button("si-again", "Take over again", () => take());
   again.hidden = true;
   x.setAttribute("aria-label", "Close");
+  x.setAttribute("data-shut", "");
   const kb = button("si-kb", "Keyboard", () => keys?.keyboard());
   const head = make("div", "si-head");
   head.append(make("b", "si-name", name), ...(term ? [] : [kb]), done, x);

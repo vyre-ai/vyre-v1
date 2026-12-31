@@ -134,9 +134,10 @@ export function attach(app: App, a: Actions): () => void {
       if (S.pal || S.menu || S.tray) {
         const wins = S.menu === "windows";
         const arrow = typeof S.menu === "object" && S.menu && "path" in S.menu ? S.menu.path.key : null;
+        /* a catch-up is read only when its panel was open: closing a menu says nothing about it */
+        const seen = S.tray ? S.catchup?.id : undefined;
+        if (S.tray) S.catchup = null;
         app.closeLayers();
-        const seen = S.catchup?.id;
-        S.catchup = null;
         if (seen) void app.tell("shell.catchup.seen", { id: seen });
         app.renderTop();
         app.renderStage();
@@ -189,7 +190,7 @@ export function attach(app: App, a: Actions): () => void {
   };
   /* the drag handle between two windows: the widths are remembered per window */
   let drag: { l: HTMLElement; r: HTMLElement; lw: number; rw: number; left: number } | null = null;
-  const onDown = (e: PointerEvent): void => {
+  const onDown = (e: Event): void => {
     const d = (e.target as HTMLElement).closest<HTMLElement>(".x7-div");
     if (!d) return;
     const l = d.previousElementSibling as HTMLElement | null, r = d.nextElementSibling as HTMLElement | null;
@@ -203,10 +204,20 @@ export function attach(app: App, a: Actions): () => void {
   };
   const onMove = (e: PointerEvent): void => {
     if (!drag) return;
-    const total = drag.lw + drag.rw, lw = Math.max(280, Math.min(total - 280, e.clientX - drag.left));
-    drag.l.style.flexGrow = ((lw / total) * 2).toFixed(3);
-    drag.r.style.flexGrow = (((total - lw) / total) * 2).toFixed(3);
+    share(drag, e.clientX - drag.left);
+  };
+  const share = (d: { l: HTMLElement; r: HTMLElement; lw: number; rw: number }, want: number): void => {
+    const total = d.lw + d.rw, lw = Math.max(280, Math.min(total - 280, want));
+    d.l.style.flexGrow = ((lw / total) * 2).toFixed(3);
+    d.r.style.flexGrow = (((total - lw) / total) * 2).toFixed(3);
     app.notch.fit();
+  };
+  /* the same handle with the keyboard: the arrows move it a little */
+  const onSplit = (e: KeyboardEvent): void => {
+    if (!(e.target as HTMLElement).matches(".x7-div") || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+    onDown(e);
+    if (drag) share(drag, drag.lw + (e.key === "ArrowLeft" ? -40 : 40));
+    onUp();
   };
   const onUp = (): void => {
     if (!drag) return;
@@ -236,6 +247,7 @@ export function attach(app: App, a: Actions): () => void {
   root.addEventListener("click", onClick);
   root.addEventListener("click", onGround);
   root.addEventListener("keydown", onKey);
+  root.addEventListener("keydown", onSplit);
   root.addEventListener("input", onInput);
   root.addEventListener("pointerdown", onDown);
   root.addEventListener("contextmenu", onContext);
@@ -262,6 +274,7 @@ export function attach(app: App, a: Actions): () => void {
     root.removeEventListener("click", onClick);
     root.removeEventListener("click", onGround);
     root.removeEventListener("keydown", onKey);
+    root.removeEventListener("keydown", onSplit);
     root.removeEventListener("input", onInput);
     root.removeEventListener("pointerdown", onDown);
     root.removeEventListener("contextmenu", onContext);

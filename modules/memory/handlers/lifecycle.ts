@@ -32,7 +32,12 @@ type Page = { cursor?: string; limit?: number };
 const scopeOf = (f: Fact) => ({ layer: f.layer, ownerRef: f.ownerRef, agentId: f.agentId, projectId: f.projectId });
 
 /** May the caller see this fact: a personal fact only its owner, a shared one by access on its layer, and inside a chat only what everyone there may see (makeAccess). */
-export async function canSee(_ctx: MemCtx, access: Access, f: Fact): Promise<boolean> {
+/** What a deleted message took away is for people only: an agent does not find it, read it or bring it back. */
+export const keptFromAgent = (ctx: Pick<MemCtx, "principal">, f: Pick<Fact, "state">): boolean =>
+  ctx.principal.kind === "agent" && f.state === "source_removed";
+
+export async function canSee(ctx: MemCtx, access: Access, f: Fact): Promise<boolean> {
+  if (keptFromAgent(ctx, f)) return false;
   return access.can(f.layer, f.ownerRef, f.agentId, f.projectId, "view", f.audience);
 }
 
@@ -94,7 +99,7 @@ export function untrash(ctx: MemCtx, f: Fact, from: "trash" | "archive", who: Wh
     row?.["prev_valid_to"] === null || row?.["prev_valid_to"] === undefined ? null : num(row["prev_valid_to"]);
   const now = ctx.now();
   ctx.db.run(
-    "UPDATE memory_facts SET status = ?, valid_to = ?, closed_at = ?, trashed_at = NULL, trash_reason = NULL, trashed_by = NULL, prev_status = NULL, prev_valid_to = NULL, merged_into = NULL, archived_at = NULL, archived_by = NULL, touched_at = ? WHERE id = ?",
+    "UPDATE memory_facts SET status = ?, valid_to = ?, closed_at = ?, trashed_at = NULL, trash_reason = NULL, trashed_by = NULL, prev_status = NULL, prev_valid_to = NULL, merged_into = NULL, archived_at = NULL, archived_by = NULL, touched_at = ?, state = NULLIF(state, 'source_removed') WHERE id = ?",
     status,
     validTo,
     status === "current" || status === "proposed" ? null : f.closedAt,
@@ -149,6 +154,7 @@ export async function restore(ctx: MemCtx, input: { factId?: string; pageId?: st
   }
   const f = loadFact(ctx, input.factId as string);
   if (!f) raise(ctx, "validation.not_found", "There is no such fact.", { factId: input.factId });
+  if (keptFromAgent(ctx, f)) raise(ctx, "validation.not_found", "There is no such fact.", { factId: input.factId });
   const archived = f.archivedAt !== null;
   const own = f.layer === "person" && f.ownerRef === actorOf(ctx);
   // the same as for a page: hidden is not there, before anything is said about Trash or Archive
@@ -193,6 +199,7 @@ export async function trashSearch(
   const pool: Fact[] = [];
   for (const r of rowsOf(ctx.db, sql, ...args)) {
     const f = readFact(ctx, r);
+    if (keptFromAgent(ctx, f)) continue;
     // An admin reads Archive without opening anyone's personal memory: the owner's own rows are the only personal ones listed.
     if (f.layer === "person") {
       if (!(await access.can(f.layer, f.ownerRef, f.agentId, f.projectId, "view"))) continue;

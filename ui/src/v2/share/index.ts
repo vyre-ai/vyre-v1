@@ -35,6 +35,8 @@ export function openShare(o: {
   const { resource, name, link } = o.what;
   const data = (): SurfaceCtx["data"] => o.ctx().data;
   const box = o.host.ownerDocument.createElement("dialog");
+  box.setAttribute("role", "dialog");
+  box.setAttribute("data-closes", "");
   box.className = "v2 v2-share"; // the colours come with it, wherever it is put
   box.dataset["theme"] = o.ctx().theme;
   box.setAttribute("aria-label", `Share ${name}`);
@@ -68,7 +70,7 @@ export function openShare(o: {
   };
   function html(): string {
     const head = `<h2>${esc(`Share ${name}`)}</h2><p class="sub">Choose who can open it. You can change this any time.</p>`;
-    const foot = `<div class="ft">${link && o.ctx().copy ? '<button class="bt" data-s="link">Copy link</button>' : ""}<span></span><button class="bt" data-s="close">${changed ? "Done" : "Cancel"}</button></div>`;
+    const foot = `<div class="ft">${link && o.ctx().copy ? '<button class="bt" data-s="link">Copy link</button>' : ""}<span></span><button class="bt" data-shut data-s="close">${changed ? "Done" : "Cancel"}</button></div>`;
     const alert = failed ? `<p class="bad" role="alert">${esc(failed)}</p>` : "";
     if (!shares) return head + (alert || shape("rows", 3)) + foot;
     const why = shares.canShare ? (shares.fromFolder ? "Some get in through its folder. Change that on the folder." : "") : "Only the owner can change who sees it.";

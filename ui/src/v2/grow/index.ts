@@ -78,7 +78,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       if (!heard) return;
       el.classList.add('v2', 'v2-grow');
       el.dataset['theme'] = ctx.theme;
-      el.innerHTML = '<div class="gw-pane"><p class="gw-none">Nothing here yet.</p></div>';
+      el.innerHTML = '<div class="gw-pane"><p class="gw-none">Nothing here yet. It fills in as the work goes.</p></div>';
       return;
     }
     const v = ctx.view === 'team' ? 'team' : 'agent';
@@ -101,7 +101,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       render();
       if (alive && !el.firstElementChild) {
         el.classList.add('v2', 'v2-grow');
-        el.innerHTML = '<div class="gw-pane"><p class="gw-lead">Nothing here yet.</p></div>';
+        el.innerHTML = '<div class="gw-pane"><p class="gw-lead">Nothing here yet. It fills in as the work goes.</p></div>';
       }
       off = ctx.data.watch('grow.board', {}, (v) => {
         g = (v ?? null) as Grow | null;

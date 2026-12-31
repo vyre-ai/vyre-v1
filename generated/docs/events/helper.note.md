@@ -19,7 +19,7 @@ A note went between a helper and the agent that started it
 ```ts
 type Payload = {
   helperThreadId: string;
-  direction: "up" | "down";
+  direction: "up" | "down" | "side";
   kind: "followup" | "progress" | "question" | "result";
   messageId: string;
 };

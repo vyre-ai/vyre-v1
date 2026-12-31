@@ -77,6 +77,11 @@ test("a listener is told which agent made a change, for whom and in which chat; 
   );
 });
 
+test("a listener is told when the server made a change in answer to something else, and not when a person or an agent did", async () => {
+  const got = await handed([row(1, { origin: "user" }), row(2, { origin: "hook" }), row(3, { origin: "mcp" }), row(4, {}), row(5, { origin: "schedule" }), row(6, { origin: "engine" }), row(7, { actor: "agt_scout", on_behalf: "usr_dana", origin: "engine" })], () => undefined);
+  assert.deepEqual(got.map((e) => e.byServer), [undefined, true, undefined, undefined, true, true, undefined]);
+});
+
 test("the chats of changes are kept for the newest ones only", () => {
   const chats = createEventChats(2);
   chats.note(["evt_1", "evt_2", "evt_3"], "thr_a");

@@ -560,6 +560,8 @@ export interface ChosenBy {
   agentId?: string | undefined;
   person?: string | undefined;
   threadId?: string | undefined;
+  /** it only wrote a step somewhere before this Run: no agent was at work, so a line this Run posts begins the count of answers anew */
+  wroteOnly?: true | undefined;
   /** what it had read in that chat by then. It can name private things, so it never leaves the server */
   reads?: { type: string; id: string | null; person: string; unseen?: Unseen }[] | undefined;
 }

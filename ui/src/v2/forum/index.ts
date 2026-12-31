@@ -15,6 +15,7 @@ import { inputs } from "./input.ts";
 import { hint, missedOut, openers } from "./says.ts";
 import { createNow } from "./now.ts";
 import { callList } from "./call.ts";
+import { keptWords } from "../kept-words.ts";
 import type { Surface, SurfaceCtx } from "../surface.ts";
 import { waySayer } from "../shell/path-say.ts";
 
@@ -84,6 +85,10 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
   // what is typed is published where it was typed, so each page keeps its own words and files; only the front one's are in the box
   const drafts = new Map<string, { text: string; files: Picked[] }>();
   const here = (): To => ({ at: v.at, scope: v.who.scope });
+  // the words, not the files, also outlive a reload: kept until the send that carries them is saved
+  const unsent = keptWords("forum");
+  const keep = (): void => void unsent.set(keyOf(here()), field.value);
+  field.addEventListener("input", keep);
   const inFront = (to: To): boolean => keyOf(to) === keyOf(here());
   const move = (at: string, scope: string): void => {
     // another project's list is not this one's
@@ -95,7 +100,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
     drafts.set(was, { text: field.value, files: picked });
     const kept = drafts.get(keyOf(here()));
     drafts.delete(keyOf(here()));
-    field.value = kept?.text ?? "";
+    field.value = kept?.text ?? unsent.get(keyOf(here())) ?? "";
     picked = kept?.files ?? [];
   };
   const find = el.querySelector(".f-find") as HTMLElement, search = find.querySelector("input") as HTMLInputElement;
@@ -241,6 +246,8 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
   /** What the box of a page holds, in front or kept for later. */
   const boxAt = (to: To): Held => (inFront(to) ? { text: field.value, files: picked } : (drafts.get(keyOf(to)) ?? { text: "", files: [] }));
   const setBox = (to: To, text: string, files: Picked[]): void => {
+    // an emptied box is a send on its way, so what is kept stays until it ends
+    if (text) unsent.set(keyOf(to), text);
     if (!inFront(to)) return void drafts.set(keyOf(to), { text, files });
     field.value = text;
     picked = files;
@@ -268,6 +275,9 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
         rise(row, g.at && box.hidden ? el : box.hidden ? body : box);
       },
       ended: (g) => {
+        // a send that failed puts its words back right after this
+        const place = keyOf({ at: g.at, scope: g.scope });
+        if (unsent.get(place) === g.text) unsent.delete(place);
         v.sending = v.sending!.filter((x) => x !== g);
         draw();
       },
@@ -340,6 +350,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
   el.addEventListener("keydown", key);
 
   const names = (): Promise<void> => readNames(ctx.data, known, v.who);
+  field.value = unsent.get(keyOf(here())) ?? "";
   draw();
   const offNames = ctx.data.watch("session.principals", {}, () => { void names().then(() => draw()); });
   void names().then(() => { void rail.start(); return show(); });

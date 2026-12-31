@@ -103,7 +103,7 @@ export function viewKnow(v: View, bar: string): string {
   const old = all.filter((x) => isRe(x) && !need.includes(x));
   const head3 = (t: string) => `<div class="kg"><span>${t}</span></div>`;
   const tabs = ([["all", "All"], ["skills", "Skills"], ["connectors", "Connectors"]] as const)
-    .map(([k, t]) => `<button class="tb${tab === k ? " on" : ""}" data-a="tab" data-id="${k}">${t}</button>`).join("");
+    .map(([k, t]) => `<button class="tb${tab === k ? " on" : ""}" role="tab" aria-selected="${tab === k}" data-a="tab" data-id="${k}">${t}</button>`).join("");
   const nS = `<button class="pw" data-a="tab" data-id="skills">${cnt(v, "skill")} ${cnt(v, "skill") === 1 ? "skill" : "skills"}</button>`;
   const nC = `<button class="pw" data-a="tab" data-id="connectors">${cnt(v, "connector")} ${cnt(v, "connector") === 1 ? "connector" : "connectors"}</button>`;
   return `<div class="kh">${esc(v.place.org || "This Space")} follows ${nS} and has ${nC}: ${cntKind(v, "app")} ${cntKind(v, "app") === 1 ? "app" : "apps"} its agents learned and ${cntKind(v, "connection")} MCP ${cntKind(v, "connection") === 1 ? "server" : "servers"}.</div>
@@ -169,7 +169,7 @@ export function itemPage(v: View, it: Item, part = ""): string {
   const shareAsk = v.askShare === it.id ? `<div class="ask2"><p>${esc(it.by.name)} wrote this. Sharing something an agent wrote with everyone here needs your yes once.</p><div class="acts">${btn("yesshare", "Share with everyone", it.id, "pri")}${btn("notyet", "Not yet", it.id)}</div></div>` : "";
   const peer = it.peer || "";
   const sendTo = v.sendTo === it.id ? `<div class="ask2"><p>${esc(peer)} keeps it in step with yours, so every change you make reaches them. Or they take their own copy, which stays as it is today.</p><div class="acts">${btn("keepstep", "Keep in step", it.id, "pri")}${btn("owncopy", "Their own copy", it.id)}</div></div>` : "";
-  const reachBtns = (["me:only you", "people:these people", "project:this project", "everyone:everyone here"] as const).map((x) => { const [r, t] = x.split(":") as [string, string]; return `<button class="pw${it.reach === r ? " cur" : ""}" data-a="reach" data-id="${esc(it.id)}" data-v="${r}">${t}</button>`; }).join(", ");
+  const reachBtns = (["me:only you", "people:these people", "project:this project", "everyone:everyone here"] as const).map((x) => { const [r, t] = x.split(":") as [string, string]; return `<button class="pw${it.reach === r ? " cur" : ""}" data-a="reach" data-id="${esc(it.id)}" data-v="${r}" aria-pressed="${it.reach === r}">${t}</button>`; }).join(", ");
   const sent = v.sentTo && v.sentTo.id === it.id ? ` ${esc(v.sentTo.text)}` : peer ? ` ${pw("sendto", "Send it to " + peer, it.id)}.` : "";
   const who = `<p class="wh">${esc(whoSays(it))} Change to ${reachBtns}.${sent}</p>${shareAsk}${sendTo}${it.projectCopy ? `<p class="wh dim">${esc(it.projectCopy)}. ${pw("dif", "See the difference", it.id + ":proj")}.</p>${v.diff[it.id + ":proj"] ? diffBox("Write two lines that answer what they said", "Write one line, then the booking link") : ""}` : ""}<div class="ags">${agentsLine(it)}</div>`;
   const recent = (it.recent || []).map((r) => `<button class="lg" data-a="ledger" data-id="${esc(r.ref)}"><span>${esc(r.when)}</span><span>${esc(r.who)}: ${esc(r.what)}</span><span class="dim">${r.ok ? "worked" : "failed"}</span></button>`).join("");

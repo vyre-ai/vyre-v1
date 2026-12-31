@@ -69,6 +69,7 @@ type Out = {
       };
       paidBy?: string;
       filledBy?: string;
+      terminal?: boolean;
       depth: number;
       attachments: Array<string>;
       reactions: Array<{
@@ -79,6 +80,8 @@ type Out = {
       editedAt?: number;
       createdAt: number;
       enc?: number;
+      passwordHidden?: boolean;
+      modelSaw?: string;
       mentions?: Array<{
           kind: "person" | "agent";
           id: string;
@@ -137,7 +140,9 @@ type Out = {
           }
         ],
         "messageId": "msg_a1b2c3",
+        "modelSaw": "example",
         "paidBy": "usr_a1b2c3",
+        "passwordHidden": true,
         "pinned": true,
         "reactions": [
           {
@@ -162,6 +167,7 @@ type Out = {
             "state": "running"
           }
         ],
+        "terminal": true,
         "threadId": "thr_a1b2c3",
         "threadSeq": 1,
         "via": {

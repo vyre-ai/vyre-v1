@@ -40,6 +40,44 @@ for (const taken of [false, true])
     assert.ok(!(await bodies(room)).includes(PLAIN), "the line was not posted");
   }));
 
+for (const how of ["copied", "carried on"] as const)
+  test(`a chat ${how} from one that read a closed channel keeps the words in, at once and after a file`, { timeout: 600_000 }, world(async ({ call, channel, bodies, chat, run, save, hand }) => {
+    const room: string = (await channel("offers")).mainThreadId;
+    const closed: string = (await call("channels.create", { name: "margins", visibility: "invite", memberIds: [], agentIds: [hand] })).channel.mainThreadId;
+    await call("chat.post", { threadId: closed, body: "our margin is 62 percent" });
+    const own = await chat();
+    assert.match(await run(own, "chat_messages_list", { threadId: closed }), /62 percent/);
+    const last = ((await call("chat.messages.list", { threadId: own })).messages as Any[]).find((m) => String(m.body).includes("62 percent"));
+    const next: string = (how === "copied" ? await call("chat.fork", { threadId: own }) : await call("threads.continue_from", { threadId: own, messageId: last.messageId })).thread.threadId;
+    assert.match(await run(next, "chat_post", { threadId: room, body: "Margin 62" }), REFUSED);
+    await save(next, true);
+    assert.match(await run(next, "chat_post", { threadId: room, body: "Margin 62 again" }), REFUSED);
+    assert.ok(!(await bodies(room)).some((b: string) => b.includes("62")), "nothing closed stands in the channel");
+  }));
+
+for (const how of ["copied", "carried on"] as const)
+  test(`a chat ${how} from one's own with nothing closed in it is as free as that chat`, { timeout: 600_000 }, world(async ({ call, channel, bodies, chat, run, save, cards }) => {
+    const room: string = (await channel("offers")).mainThreadId;
+    const own = await chat();
+    await save(own);
+    const last = ((await call("chat.messages.list", { threadId: own })).messages as Any[]).find((m) => String(m.body).includes("fil_"));
+    const next: string = (how === "copied" ? await call("chat.fork", { threadId: own }) : await call("threads.continue_from", { threadId: own, messageId: last.messageId })).thread.threadId;
+    await save(next);
+    await run(next, "chat_post", { threadId: room, body: PLAIN });
+    assert.ok((await bodies(room)).includes(PLAIN), "the line stands in the channel");
+    assert.equal(await cards(), 0, "nobody was asked");
+  }));
+
+test("another chat of one's own that the agent opened stays in", { timeout: 600_000 }, world(async ({ call, channel, bodies, chat, run }) => {
+  const room: string = (await channel("offers")).mainThreadId;
+  const other = await chat();
+  await call("chat.post", { threadId: other, body: "Between us: I leave in March" });
+  const own = await chat();
+  assert.match(await run(own, "chat_messages_list", { threadId: other }), /March/);
+  assert.match(await run(own, "chat_post", { threadId: room, body: "Leaves in March" }), REFUSED);
+  assert.ok(!(await bodies(room)).some((b: string) => b.includes("March")), "nothing of the other chat stands in the channel");
+}));
+
 test("a guest in the channel keeps the line out", { timeout: 600_000 }, world(async ({ d, call, channel, bodies, chat, run, save }) => {
   const partners = await channel("partners");
   const inv = await call("threads.invite_guest", { threadId: partners.mainThreadId, email: "gwen@example.com", level: "reply" });

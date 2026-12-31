@@ -63,6 +63,9 @@ test("a long request read to its end must be read again when its last line chang
   assert.equal(await s.allow(), true, "read, so Allow stands");
   await s.change("a", hold(long("We are three weeks late."), "d2"), "three weeks late");
   assert.equal(await s.allow(), false);
+  assert.equal(await s.scrolled(), 0, "the new words are read from their beginning");
+  await s.toEnd();
+  assert.equal(await s.allow(), true, "read again, so Allow is back");
   await s.close();
 });
 

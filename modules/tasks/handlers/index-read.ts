@@ -15,6 +15,7 @@ import {
 } from "../projections.ts";
 import { GATE_PERSON_ONLY, knowsWords, PRIVATE_TITLE } from "../request-words.ts";
 import type { Assignee, Task, TaskKind, TaskSource, TaskState, TasksCtx } from "../projections.ts";
+import { awayKey } from "../own-away.ts";
 
 type In = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 type Raw = Record<string, unknown>;
@@ -161,6 +162,11 @@ export async function index(ctx: TasksCtx, input: In): Promise<unknown> {
     children.set(p, c);
   }
   const idx = openIndex(ctx.db);
+  // what the reader put away for themselves (own-away.ts); the path is bound, never written into the query
+  const path = `$."${awayKey(who.actingFor ?? who.id)}"`;
+  const ownAway = new Map(
+    (ctx.db.all("SELECT id, json_extract(working_notes, ?) AS until FROM tasks_meta WHERE CASE WHEN json_valid(working_notes) THEN json_extract(working_notes, ?) END IS NOT NULL", path, path) as { id: string; until: string }[]).map((r) => [r.id, Number(r.until)] as const),
+  );
   const out: unknown[] = [];
   let doneThisWeek = 0;
   let done = 0;
@@ -182,7 +188,7 @@ export async function index(ctx: TasksCtx, input: In): Promise<unknown> {
       me(String(r["taken_by"] ?? ""));
     const t = direct && !open ? null : t0;
     if (scope === "mine" && !direct && !(t !== null && (involved(t, wr) || actionableByMe(ctx, t)))) continue;
-    if (snoozedOnly && !(open && num(r["snoozed_until"]) !== undefined && Number(r["snoozed_until"]) > clock)) continue;
+    if (snoozedOnly && !(open && Math.max(Number(r["snoozed_until"] ?? 0), ownAway.get(String(r["id"])) ?? 0) > clock)) continue;
     if (scope === "given" && (assigned.id === who.id || (wr.id !== who.id && String(r["created_by"]) !== wr.id)))
       continue;
     const part = direct || me(String(r["created_by"])) || followers.some(me);
@@ -194,7 +200,8 @@ export async function index(ctx: TasksCtx, input: In): Promise<unknown> {
       if (!wantDone || done >= MAX_DONE) continue;
       done += 1;
     } else if (wantDone) continue;
-    const snoozed = num(r["snoozed_until"]);
+    const mine = ownAway.get(String(r["id"]));
+    const snoozed = mine === undefined ? num(r["snoozed_until"]) : Math.max(mine, num(r["snoozed_until"]) ?? 0);
     const archivedAt = num(r["archived_at"]);
     if (open && snoozed !== undefined && snoozed > clock && !snoozedOnly && archivedAt === undefined) continue;
     if (out.length >= MAX_ROWS) continue;

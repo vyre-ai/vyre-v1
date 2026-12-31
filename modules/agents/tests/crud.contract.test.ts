@@ -43,8 +43,8 @@ const withMarket = async (hn: Harness) => {
 const mine = registry.capabilities.filter((c) => c.module === "agents");
 const h = handlers as unknown as Record<string, (ctx: Harness["ctx"], input: any) => Promise<any>>;
 
-test("the handler table covers exactly the 132 capabilities of the agents manifest", () => {
-  assert.equal(mine.length, 132); // skills.key_sends (where a saved key would go); agents.look.get, set, run, mark and missed (the ideas on Home); agents.role_line.replace (the server takes job words off an old teammate); agents.fresh_start.run (every agent and chat goes); agents.set_chief (Chief of Staff); agents.fresh_start.move_files (the files people kept move out first); agents.fresh_start.preview (what a fresh start would take); agents.line (who made a helper, for one money limit with its maker); agents.exists (a TV draws only a real agent); agents.outside.give_back; agents.instruction.list, agents.instruction.remove, agents.team.set and agents.draft (team page); agents.delete_for_good, agents.delete_preview and agents.trash.list (F77); 109 and agents.routine.fire (P1 step 4); 105 with the nine of install-from-link and agent skills (wip/l-install); agents.people_summary and agents.pause_person (l-consolidate), then 68, agents.config.may_save (l-agenttoml), the eight Connections of l-connections, agents.assistant_of (l-meetings) and the fifteen skill scopes of l-skills2, agents.instruction.append (lessons), agents.share_class (the Space browser)
+test("the handler table covers exactly the 133 capabilities of the agents manifest", () => {
+  assert.equal(mine.length, 133); // agents.draft_from_chat (make an agent from a chat); skills.key_sends (where a saved key would go); agents.look.get, set, run, mark and missed (the ideas on Home); agents.role_line.replace (the server takes job words off an old teammate); agents.fresh_start.run (every agent and chat goes); agents.set_chief (Chief of Staff); agents.fresh_start.move_files (the files people kept move out first); agents.fresh_start.preview (what a fresh start would take); agents.line (who made a helper, for one money limit with its maker); agents.exists (a TV draws only a real agent); agents.outside.give_back; agents.instruction.list, agents.instruction.remove, agents.team.set and agents.draft (team page); agents.delete_for_good, agents.delete_preview and agents.trash.list (F77); 109 and agents.routine.fire (P1 step 4); 105 with the nine of install-from-link and agent skills (wip/l-install); agents.people_summary and agents.pause_person (l-consolidate), then 68, agents.config.may_save (l-agenttoml), the eight Connections of l-connections, agents.assistant_of (l-meetings) and the fifteen skill scopes of l-skills2, agents.instruction.append (lessons), agents.share_class (the Space browser)
   assert.deepEqual(Object.keys(h).sort(), mine.map((c) => c.name).sort());
   for (const c of mine) assert.equal(typeof h[c.name], "function", c.name);
 });
@@ -1338,6 +1338,14 @@ const scenarios: Scenario[] = [
   { cap: "agents.look.mark", hn: personal, run: (hn) => h["agents.look.mark"]!(hn.ctx, { ideaId: "ida_none", mark: "knew" }), expect: "validation.not_found" },
   { cap: "agents.look.missed", hn: personal, run: (hn) => h["agents.look.missed"]!(hn.ctx, { text: "The bank was closed." }) },
   { cap: "agents.look.missed", hn: personal, run: (hn) => h["agents.look.missed"]!(hn.ctx, { text: "  " }), expect: "validation.bad_input" },
+  {
+    cap: "agents.draft_from_chat",
+    setup: (hn) => {
+      hn.world.handlers["chat.messages.list"] = () => ({ messages: [{ threadSeq: 1, kind: "text", body: "deploy with make ship" }], hasMore: false });
+    },
+    run: (hn) => h["agents.draft_from_chat"]!(hn.ctx, { threadId: "thr_old" }),
+  },
+  { cap: "agents.draft_from_chat", run: (hn) => h["agents.draft_from_chat"]!({ ...hn.ctx, principal: { kind: "agent", id: "agt_x" } } as never, { threadId: "thr_old" }), expect: "permission.no_grant" },
 ];
 
 test("every path through every capability: answers match the schema, errors are declared, events are declared and match their schemas", async () => {

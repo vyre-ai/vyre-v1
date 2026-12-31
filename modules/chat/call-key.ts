@@ -2,7 +2,8 @@
 // Here the key is saved in the same step as what the call made (together()), so there is no in between.
 import { createHash } from "node:crypto";
 import { canonical } from "../../lib/canonical.ts";
-import { askerOf, raise } from "./projections.ts";
+import { PICKED } from "../../lib/choices.ts";
+import { askerOf, ensure, raise } from "./projections.ts";
 import type { ChatCtx } from "./projections.ts";
 
 const KEEP_MS = 30 * 24 * 3600 * 1000;
@@ -53,4 +54,16 @@ export function callKey<T extends Record<string, unknown>>(
       );
     },
   };
+}
+
+/** Did this person send that message by pressing a button an agent offered, or by answering a card? The press names itself in the key; the words are an agent's. Told only to the check before a serious step. */
+export function pressedBy(ctx: ChatCtx, input: { messageId: string }): { pressed: boolean } {
+  ensure(ctx.db);
+  const rows = ctx.db.all(
+    "SELECT key FROM chat_call_key WHERE caller >= ? AND caller < ? AND cap = 'chat.post' AND json_extract(made, '$.messageId') = ?",
+    `${ctx.principal.id}|`,
+    `${ctx.principal.id}}`,
+    input.messageId,
+  ) as { key: string }[];
+  return { pressed: rows.some((r) => r.key.startsWith(PICKED) || r.key.startsWith("answer_")) };
 }

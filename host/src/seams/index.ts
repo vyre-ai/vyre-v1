@@ -240,6 +240,10 @@ export interface PushSendMessage {
   device: string;
   platform: string;
   token: string;
+  /** the key an iPhone made for this server; the words are locked with it */
+  key?: string;
+  /** the notification this is about */
+  id?: string;
   /** the only text of a push */
   title: string;
   deepLink: string;
@@ -254,6 +258,8 @@ export interface PushSendMessage {
 export interface PushTransportDeps {
   /** the real APNs/FCM sender; omitted until the push keys are in the Vault */
   send?: (msg: PushSendMessage) => Promise<"ok" | "gone">;
+  /** the push service and this server's public key, for a phone to take its ticket; omitted: no push service is set */
+  service?: { url: string; server: string };
   /** milliseconds since the person last used a computer; omitted: unknown */
   computerIdleMs?: (person: string) => Promise<number | undefined>;
   /** whether this device still has a live session of this person; a throw means it cannot be told */
@@ -278,6 +284,7 @@ export function createPushPort(deps: PushTransportDeps = {}): PushPortSeam {
   return {
     send: (msg) =>
       deps.send ? deps.send(msg) : Promise.reject(new Error("No push transport is configured on this server.")),
+    ...(deps.service ? { service: deps.service } : {}),
     ...(deps.computerIdleMs ? { computerIdleMs: deps.computerIdleMs } : {}),
     ...(deps.signedIn ? { signedIn: deps.signedIn } : {}),
     ...(deps.spaceName ? { spaceName: deps.spaceName } : {}),

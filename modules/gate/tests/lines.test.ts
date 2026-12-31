@@ -30,7 +30,7 @@ test("a new agent asks before anything leaves, and one press each way changes wh
   await set(h, "send", false);
   const after = (await lines(h))["send"]!;
   assert.equal(after.asks, false);
-  assert.ok(after.until, "it says when it ends");
+  assert.equal(after.until, undefined, "it stays until taken back");
   assert.equal(await freed(h), true);
   await set(h, "send", true);
   assert.equal((await lines(h))["send"]!.asks, true);

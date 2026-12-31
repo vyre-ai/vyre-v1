@@ -12,10 +12,12 @@ const HALTED = new Set(["Failed", "Missed", "Stuck", "Stopped"]);
 export interface Headline {
   needs: number;
   projects: Project[];
+  /** How many asks are set aside: with nothing else waiting, this is the way to them. */
+  aside?: number | undefined;
 }
 
 /** The part you can act on is the part you can press. It only says "moving" when every unfinished project is. */
-export function headlineHtml({ needs, projects }: Headline): string {
+export function headlineHtml({ needs, projects, aside = 0 }: Headline): string {
   const open = projects.filter((p) => p.trend !== "Done");
   /* "everything else" is what does not wait for the person */
   const rest = needs > 0 ? open.filter((p) => !p.ask && p.trend !== "Needs you") : open;
@@ -25,7 +27,7 @@ export function headlineHtml({ needs, projects }: Headline): string {
     return `<h1 class="x7-say"><button data-act="tray">${esc(COUNT[needs] ?? `${needs} things`)}</button> ${needs === 1 ? "needs" : "need"} you.${more}</h1>`;
   }
   const all = open.length === 1 ? "Your project is moving." : `All ${open.length} projects are moving.`;
-  return `<h1 class="x7-say">Nothing needs you.${moving ? ` <span>${all}</span>` : ""}</h1>`;
+  return `<h1 class="x7-say">Nothing needs you.${moving ? ` <span>${all}</span>` : ""}${aside > 0 ? ` <button class="x7-asidew" data-act="tray">${aside} set aside</button>` : ""}</h1>`;
 }
 
 const DID: Record<FileLine["state"], string> = { working: "is working on", changed: "changed", answered: "answered about", failed: "could not finish on" };

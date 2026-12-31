@@ -91,6 +91,7 @@ interface RunRow {
   startedAt: number;
   endedAt?: number;
   summary?: string;
+  subject?: { type: string; id: string };
 }
 interface TaskRow {
   id: string;
@@ -109,19 +110,28 @@ interface EventRow {
 
 const line = (r: RunRow, fallback: string): string => r.summary ?? fallback;
 
-async function runItems(ctx: HomeCtx, since: number, until: number): Promise<DigestItem[]> {
+/** `brief` is the While you were away list: one line for a routine, its latest run, so a failure a later run made good is gone; the line opens the routine. See all keeps every run. */
+async function runItems(ctx: HomeCtx, since: number, until: number, brief = false): Promise<DigestItem[]> {
   const out: DigestItem[] = [];
   const got = (await ctx.call!("runs.list", { scope: "mine", since, limit: 500 })) as { runs?: RunRow[] } | null;
+  const ended = (r: RunRow): number => r.endedAt ?? r.startedAt;
+  const which = (r: RunRow): string => `${r.subject?.id ?? ""}|${r.name ?? ""}`;
+  const latest = new Map<string, number>();
+  for (const r of got?.runs ?? []) {
+    if (r.kind === "routine" && (r.status === "succeeded" || r.status === "failed") && ended(r) <= until) latest.set(which(r), Math.max(latest.get(which(r)) ?? 0, ended(r)));
+  }
   for (const r of got?.runs ?? []) {
     const at = r.endedAt ?? r.startedAt;
     if (at > until || r.status === "queued" || r.status === "running" || r.status === "waiting") continue;
     const subject = { type: "run", id: r.id };
     if (r.kind === "routine") {
+      if (brief && at < (latest.get(which(r)) ?? 0)) continue;
       out.push({
         kind: "routine",
         title: r.name ?? "Routine",
         line: line(r, r.status === "succeeded" ? "Done." : "Did not finish."),
-        subject,
+        ...(r.status === "succeeded" ? {} : { stuck: true }),
+        subject: brief && r.subject?.type === "automation" ? r.subject : subject,
         at,
       });
     } else if (r.status !== "succeeded") {
@@ -201,6 +211,7 @@ async function noticeItems(ctx: HomeCtx, person: string, since: number, until: n
         kind: "notice",
         title: n.title,
         line: NOTICE_LINE[n.kind] ?? "While you were away.",
+        ...(n.kind === "run.failed" ? { stuck: true } : {}),
         ...(n.subject ? { subject: n.subject } : {}),
         at: n.at,
       }),
@@ -228,7 +239,7 @@ export async function awayDigest(ctx: HomeCtx, input: In): Promise<unknown> {
   const have = idemFind(ctx.db, key);
   if (have && findDigest(ctx.db, have)) return { digestId: have, items: findDigest(ctx.db, have)!.items.length };
   const happened = [
-    ...(await runItems(ctx, since, until)),
+    ...(await runItems(ctx, since, until, true)),
     ...(await followItems(ctx, since, until)),
     ...(await noticeItems(ctx, person, since, until)),
   ];

@@ -7,6 +7,13 @@ const COMPANY_KEY = /^#?(google_dwd|microsoft_app|sso_(google|microsoft|okta)[a-
 
 export const isCompanyKey = (handle: string): boolean => COMPANY_KEY.test(handle);
 
+/**
+ * The OAuth client people connect their own Google or Microsoft mail through. Not a company key (who may use it is unchanged), but it is filed in the same locked folder: in an ordinary shared folder,
+ * whoever made a folder of the expected name first could change or delete the admin's app.
+ */
+const SIGN_IN_APP = /^#?(google|microsoft)_sign_in(_\d+)?(\.[a-z0-9_]+)?$/i;
+export const isFiledLocked = (handle: string): boolean => isCompanyKey(handle) || SIGN_IN_APP.test(handle);
+
 /** The handle a Vault item of this name gets (the Vault's own rule: runs of other characters become one underscore). */
 const handleOfName = (name: string): string =>
   `#${

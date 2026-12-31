@@ -4,6 +4,7 @@
 // A chat is judged by its own rule too: access answers by role and does not know who sits in it, so a chat the reader may not enter is "none" whatever access says.
 import { threadBy } from "../projections.ts";
 import type { ChatCtx } from "../projections.ts";
+import { markHidden } from "./hidden-mark.ts";
 import { canSpeak } from "./may-read.ts";
 
 const RESOURCE_OF: Readonly<Record<string, string>> = {
@@ -83,7 +84,7 @@ export function hideShutNames<M extends { blocks?: unknown }>(ctx: ChatCtx, mess
 /** Copies of the messages with the reader's level attached to each link card that names a thing. The stored blocks are never touched. */
 export async function attachReach<M extends { blocks?: unknown }>(ctx: ChatCtx, stored: readonly M[]): Promise<M[]> {
   // judged here by the chat's own rule, so it holds also when access cannot be asked
-  const messages = hideShutNames(ctx, stored);
+  const messages = await markHidden(ctx, hideShutNames(ctx, stored));
   const want = new Map<string, { type: string; id: string }>();
   for (const m of messages) {
     for (const b of (Array.isArray(m.blocks) ? m.blocks : []) as Block[]) {

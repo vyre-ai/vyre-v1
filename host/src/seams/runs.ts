@@ -6,6 +6,7 @@
 // Skip records a skipped step and goes on. Substitute goes on with the configured output. Neither runs the effect again. Route goes to the named step when it exists,
 // and only for a listed error code when codes is set. Stop, a missing route, and a code that is not listed fail the run.
 // Parallel and Loop are coordinators. Each lane and each iteration is its own child Run. Inner nodes are not on the parent plan.
+import { agentStarted } from "../../../lib/run-origin.ts";
 import { registry } from "../../../generated/registry.ts";
 import { sha256Hex } from "../../../kernel/src/log/hash.ts";
 import { namedAtStart } from "./run-looked.ts";
@@ -43,10 +44,12 @@ interface PlanLink {
   principal: { kind: "person" | "agent" | "service"; id: string };
   payload?: unknown;
   automationId: string;
+  /** who the Run was started by, when an agent was behind it */
+  origin?: string;
   scope?: Scope;
   depth?: number;
   /** the agent that filled in what started this Run */
-  chosenBy?: { agentId?: string; person?: string; threadId?: string; reads?: { type: string; id: string | null; person: string }[] };
+  chosenBy?: { agentId?: string; person?: string; threadId?: string; wroteOnly?: true; reads?: { type: string; id: string | null; person: string }[] };
   /** a test of a definition: always held to the save check */
   test?: boolean;
 }
@@ -57,6 +60,8 @@ interface Plan {
   wrote?: Record<string, NonNullable<PlanLink["chosenBy"]>>;
   /** the steps an agent wrote, also after a person's yes: only for whose words a message holds */
   typedBy?: Record<string, string>;
+  /** the message steps that are a person's own word, each with whose */
+  words?: Record<string, { person: string; root: string; look?: true }>;
   /** this version was saved after the save check existed */
   checked?: boolean;
   /** a person wrote every step and no agent started the Run */
@@ -344,6 +349,9 @@ function childSlice(by: Map<string, GNode>, scope: Scope): GNode[] {
   return walkUntil(by, lane.entry, laneStop(by, container));
 }
 
+// the key is taken off, not set to undefined: a step is passed on to capabilities that check every key it holds
+const withoutWroteOnly = <T extends { wroteOnly?: true }>({ wroteOnly: _, ...rest }: T): Omit<T, "wroteOnly"> => rest;
+
 export function createRunsHost(d: {
   call: HostCall;
   /** The type of a thing access knows, by its id: what started a Run is noted as something it read. */
@@ -582,13 +590,17 @@ export function createRunsHost(d: {
               typeof p.link.origin === "string" && p.link.origin.startsWith("agent:") ? "agent_run" : p.link.trigger,
             defHash,
             ...(p.byPerson === true ? { byPerson: true } : {}),
+            // "agent_run" above, but no agent is at work: a job an agent wrote set this off
+            ...(p.link.origin?.startsWith("agent:") && !agentStarted(p.link.origin) ? { wroteOnly: true } : {}),
             ...(p.unkept === true ? { unkept: true } : {}),
             // a Run of a version saved before the save check existed reads an unknown name as empty, as it always did; tests and anything saved since are held to the check
             strict: p.link.test === true || p.checked === true,
             ...(typeof p.link.depth === "number" ? { depth: p.link.depth } : {}),
-            ...(p.link.chosenBy ? { chosenBy: p.link.chosenBy } : {}),
+            // an agent that starts or repeats this Run itself is at work, whatever an older Run said
+            ...(p.link.chosenBy ? { chosenBy: agentStarted(p.link.origin) ? withoutWroteOnly(p.link.chosenBy) : p.link.chosenBy } : {}),
             ...(wrote ? { wrote } : {}),
             ...(p.typedBy?.[node.id] ? { typedBy: p.typedBy[node.id] } : {}),
+            ...(p.words?.[node.id] ? { word: p.words[node.id] } : {}),
             ...(read ? { read } : {}),
             ...(p.definition.ai && (p.definition.ai.keyId || p.definition.ai.backupKeyId)
               ? { ai: p.definition.ai }

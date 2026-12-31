@@ -78,6 +78,7 @@ type Out = {
         id: string;
       };
       snoozedUntil?: number;
+      setAside?: boolean;
       children?: {
         total: number;
         done: number;
@@ -165,6 +166,7 @@ type Out = {
           "id": "usr_a1b2c3",
           "kind": "person"
         },
+        "setAside": true,
         "snoozedUntil": 1760000000000,
         "source": {
           "id": "run_a1b2c3",

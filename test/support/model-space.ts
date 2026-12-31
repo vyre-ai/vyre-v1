@@ -34,9 +34,9 @@ const DEVICE = { deviceName: "Mac", deviceClass: "desktop" };
 const KEYS = { personKeyByPassword: "cGVyc29uLWJ5LXBhc3N3b3Jk", publicKey: "cHVibGljLWtleQ==", privateKeyWrapped: "cHJpdmF0ZS13cmFwcGVk", spaceKeys: [{ epoch: 1, wrapped: "c3BhY2Uta2V5LTE=" }] };
 const caddy = { ok: true, status: 200, headers: { get: () => null }, text: async () => '{"apps":{"http":{}}}' };
 /** A fresh team Space: claimed by dana (the owner), signed in, the Vault unlocked. */
-async function fresh(extra: Record<string, unknown>, fn: (d: Daemon, owner: Who, dir: string) => Promise<void>): Promise<void> {
+async function fresh(extra: Record<string, unknown>, fn: (d: Daemon, owner: Who, dir: string, restart: () => Promise<Daemon>) => Promise<void>): Promise<void> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vyre-only-"));
-  const d = await startDaemon({
+  const boot = (): Promise<Daemon> => startDaemon({
     config: loadConfig(["--data-dir", dir, "--port", "0", "--space", "spc_only", "--space-name", "Space", "--space-kind", "team", "--address", "team.example.com"], {}, "1.2.3"),
     codeRoot: CODE_ROOT,
     platform: fakePlatform({ os: "linux", hostname: "only", free: 80e9, commands: { [`findmnt -n -o SOURCE --target ${dir}`]: { stdout: "/dev/mapper/vyre\n" }, "lsblk -s -n -o TYPE /dev/mapper/vyre": { stdout: "crypt\ndisk\n" }, "docker info --format {{.ServerVersion}}": { stdout: "27.1.1\n" } } }),
@@ -44,13 +44,23 @@ async function fresh(extra: Record<string, unknown>, fn: (d: Daemon, owner: Who,
     intervals: { fast: 3_600_000, slow: 3_600_000, encryption: 3_600_000, commands: 3_600_000, hooks: 3_600_000 },
     ...extra,
   });
+  let d = await boot();
+  const unlocked = async (token: string): Promise<void> => {
+    const r = await fetch(`${d.url}/local/vault/key/unlock`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify({ key: Buffer.alloc(32, 5).toString("base64") }) });
+    assert.equal(r.status, 204);
+  };
   try {
     const code = decodeURIComponent(new URL(d.claim!.url).pathname.split("/").pop() ?? "");
     assert.equal((await req(d, null, "identity.claim_owner", { code, spaceId: "spc_only", username: "dana", displayName: "Dana", password: PASSWORD, ...DEVICE, keys: KEYS })).status, 200);
     const token = (await req(d, null, "identity.sign_in", { username: "dana", password: PASSWORD, ...DEVICE })).data.session.token;
-    const unlock = await fetch(`${d.url}/local/vault/key/unlock`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify({ key: Buffer.alloc(32, 5).toString("base64") }) });
-    assert.equal(unlock.status, 204);
-    await fn(d, await me(d, "owner dana", token), dir);
+    await unlocked(token);
+    // the same server again, on the same files: everything kept only in memory is gone
+    await fn(d, await me(d, "owner dana", token), dir, async () => {
+      await d.stop();
+      d = await boot();
+      await unlocked(token);
+      return d;
+    });
   } finally {
     await d.stop();
     fs.rmSync(dir, { recursive: true, force: true });
@@ -59,7 +69,7 @@ async function fresh(extra: Record<string, unknown>, fn: (d: Daemon, owner: Who,
 const assistantOf = (d: Daemon, who: Who): Promise<string> => ownAgent((cap, input) => ok(d, who.token, cap, input));
 
 /** A fresh Space whose owner has a stand-in OpenAI account on their assistant: model turns are real, only the vendor is local. */
-export async function modelled(fn: (d: Daemon, owner: Who, lead: string, v: Awaited<ReturnType<typeof vendor>>, dir: string) => Promise<void>): Promise<void> {
+export async function modelled(fn: (d: Daemon, owner: Who, lead: string, v: Awaited<ReturnType<typeof vendor>>, dir: string, restart: () => Promise<Daemon>) => Promise<void>): Promise<void> {
   const v = await vendor();
   v.models.length = 0;
   v.models.push("gpt-6.1-sol");
@@ -69,11 +79,11 @@ export async function modelled(fn: (d: Daemon, owner: Who, lead: string, v: Awai
   globalThis.fetch = (u, i) => realFetch(String(u instanceof Request ? u.url : u).startsWith("https://api.openai.com") ? String(u).replace("https://api.openai.com", v.base) : u, i);
   const KEY = "sk-test-fixture-0123456789abcdef"; // secret-scan: fake
   try {
-    await fresh({ now: () => Date.now(), vault: { secret: async () => KEY, signRs256: async () => "" } }, async (d, owner, dir) => {
+    await fresh({ now: () => Date.now(), vault: { secret: async () => KEY, signRs256: async () => "" } }, async (d, owner, dir, restart) => {
       const lead = await assistantOf(d, owner);
       const provider = (await ok(d, owner.token, "providers.add", { providerKey: "openai", connection: "api_key", apiKey: KEY, scope: "mine" })).provider.id;
       await ok(d, owner.token, "providers.set_space_use", { providerId: provider, allow: true });
-      await fn(d, owner, lead, v, dir);
+      await fn(d, owner, lead, v, dir, restart);
     });
   } finally {
     globalThis.fetch = realFetch;

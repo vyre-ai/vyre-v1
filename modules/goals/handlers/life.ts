@@ -71,9 +71,9 @@ export async function tryCall<T = Obj>(ctx: GoalsCtx, cap: string, input: unknow
     return undefined;
   }
 }
-async function must<T = Obj>(ctx: GoalsCtx, cap: string, input: unknown): Promise<T> {
+async function must<T = Obj>(ctx: GoalsCtx, cap: string, input: unknown, opts?: { madeFrom?: readonly string[] }): Promise<T> {
   if (!ctx.call) throw new Error(`${cap} cannot be reached from here`);
-  return (await ctx.call(cap, input)) as T;
+  return (await ctx.call(cap, input, opts)) as T;
 }
 
 // ---- the plan's tasks, kept here so a list of goals needs no call per goal ----
@@ -376,7 +376,7 @@ async function ownFolder(ctx: GoalsCtx, parentId: string, g: Goal, after?: strin
     if (there.some((f) => f.name !== name && f.name.toLowerCase() === name.toLowerCase())) continue;
     try {
       const idempotencyKey = `goal-folder:${g.id}${after ? `:after:${after}` : ""}${n === 1 ? "" : `:${n}`}`;
-      return (await must<{ folder?: { folderId?: string } }>(ctx, "files.folder.create", { parentId, name, idempotencyKey })).folder?.folderId;
+      return (await must<{ folder?: { folderId?: string } }>(ctx, "files.folder.create", { parentId, name, idempotencyKey }, { madeFrom: [g.id] })).folder?.folderId;
     } catch (e) {
       if (!nameSpent(e)) return undefined;
     }

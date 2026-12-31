@@ -1662,6 +1662,14 @@ export type AgentsDraftOut = {
       role?: string;
     }>;
 };
+export type AgentsDraftFromChatIn = {
+  threadId: string;
+};
+export type AgentsDraftFromChatOut = {
+  role?: string;
+  instructions?: string;
+  drafted: boolean;
+};
 export type AgentsErasedIn = Record<string, unknown>;
 export type AgentsErasedOut = {
   agents: Array<{
@@ -9277,6 +9285,7 @@ export type ChatAsksOfOut = {
         }>;
       createdAt: number;
       closedAt?: number;
+      hidingOff?: boolean;
       projectId?: string;
       reach?: "project" | "people";
       closedBy?: string;
@@ -9448,6 +9457,7 @@ export type ChatEditOut = {
     };
     paidBy?: string;
     filledBy?: string;
+    terminal?: boolean;
     depth: number;
     attachments: Array<string>;
     reactions: Array<{
@@ -9458,6 +9468,8 @@ export type ChatEditOut = {
     editedAt?: number;
     createdAt: number;
     enc?: number;
+    passwordHidden?: boolean;
+    modelSaw?: string;
     mentions?: Array<{
         kind: "person" | "agent";
         id: string;
@@ -9521,6 +9533,7 @@ export type ChatForkOut = {
       }>;
     createdAt: number;
     closedAt?: number;
+    hidingOff?: boolean;
     projectId?: string;
     reach?: "project" | "people";
     closedBy?: string;
@@ -9555,7 +9568,7 @@ export type ChatForkOut = {
 };
 export type ChatHandoffIn = {
   threadId: string;
-  toAgentId: string;
+  toAgentId?: string;
   note: string;
   idempotencyKey?: string;
 };
@@ -9602,6 +9615,7 @@ export type ChatHandoffOut = {
       }>;
     createdAt: number;
     closedAt?: number;
+    hidingOff?: boolean;
     projectId?: string;
     reach?: "project" | "people";
     closedBy?: string;
@@ -9643,6 +9657,7 @@ export type ChatHelperNoteIn = {
       key: string;
       label: string;
     }>;
+  to?: string;
 };
 export type ChatHelperNoteOut = {
   messageId: string;
@@ -9740,6 +9755,7 @@ export type ChatHelperStartOut = {
       }>;
     createdAt: number;
     closedAt?: number;
+    hidingOff?: boolean;
     projectId?: string;
     reach?: "project" | "people";
     closedBy?: string;
@@ -9836,6 +9852,7 @@ export type ChatHistoryPageOut = {
       };
       paidBy?: string;
       filledBy?: string;
+      terminal?: boolean;
       depth: number;
       attachments: Array<string>;
       reactions: Array<{
@@ -9846,6 +9863,8 @@ export type ChatHistoryPageOut = {
       editedAt?: number;
       createdAt: number;
       enc?: number;
+      passwordHidden?: boolean;
+      modelSaw?: string;
       mentions?: Array<{
           kind: "person" | "agent";
           id: string;
@@ -9882,6 +9901,14 @@ export type ChatHistorySearchOut = {
       link: string;
       score: number;
     }>;
+};
+export type ChatHomeQuestionIn = Record<string, unknown>;
+export type ChatHomeQuestionOut = {
+  question?: {
+    messageId: string;
+    text: string;
+    agentName: string;
+  };
 };
 export type ChatHookLineIn = {
   threadId: string;
@@ -9965,6 +9992,7 @@ export type ChatMessageGetOut = {
     };
     paidBy?: string;
     filledBy?: string;
+    terminal?: boolean;
     depth: number;
     attachments: Array<string>;
     reactions: Array<{
@@ -9975,6 +10003,8 @@ export type ChatMessageGetOut = {
     editedAt?: number;
     createdAt: number;
     enc?: number;
+    passwordHidden?: boolean;
+    modelSaw?: string;
     mentions?: Array<{
         kind: "person" | "agent";
         id: string;
@@ -10048,6 +10078,7 @@ export type ChatMessagesListOut = {
       };
       paidBy?: string;
       filledBy?: string;
+      terminal?: boolean;
       depth: number;
       attachments: Array<string>;
       reactions: Array<{
@@ -10058,6 +10089,8 @@ export type ChatMessagesListOut = {
       editedAt?: number;
       createdAt: number;
       enc?: number;
+      passwordHidden?: boolean;
+      modelSaw?: string;
       mentions?: Array<{
           kind: "person" | "agent";
           id: string;
@@ -10167,6 +10200,7 @@ export type ChatOpenAsChatOut = {
       }>;
     createdAt: number;
     closedAt?: number;
+    hidingOff?: boolean;
     projectId?: string;
     reach?: "project" | "people";
     closedBy?: string;
@@ -10294,6 +10328,7 @@ export type ChatPinsListOut = {
       };
       paidBy?: string;
       filledBy?: string;
+      terminal?: boolean;
       depth: number;
       attachments: Array<string>;
       reactions: Array<{
@@ -10304,6 +10339,8 @@ export type ChatPinsListOut = {
       editedAt?: number;
       createdAt: number;
       enc?: number;
+      passwordHidden?: boolean;
+      modelSaw?: string;
       mentions?: Array<{
           kind: "person" | "agent";
           id: string;
@@ -10429,6 +10466,7 @@ export type ChatPostOut = {
     };
     paidBy?: string;
     filledBy?: string;
+    terminal?: boolean;
     depth: number;
     attachments: Array<string>;
     reactions: Array<{
@@ -10439,6 +10477,8 @@ export type ChatPostOut = {
     editedAt?: number;
     createdAt: number;
     enc?: number;
+    passwordHidden?: boolean;
+    modelSaw?: string;
     mentions?: Array<{
         kind: "person" | "agent";
         id: string;
@@ -10873,6 +10913,7 @@ export type ChatStartOut = {
       }>;
     createdAt: number;
     closedAt?: number;
+    hidingOff?: boolean;
     projectId?: string;
     reach?: "project" | "people";
     closedBy?: string;
@@ -10959,6 +11000,7 @@ export type ChatThreadOut = {
       }>;
     createdAt: number;
     closedAt?: number;
+    hidingOff?: boolean;
     projectId?: string;
     reach?: "project" | "people";
     closedBy?: string;
@@ -11012,6 +11054,7 @@ export type ChatToAssistantIn = {
       kind: "person" | "agent";
       id: string;
     }>;
+  answering?: string;
   idempotencyKey: string;
 };
 export type ChatToAssistantOut = {
@@ -11056,6 +11099,7 @@ export type ChatToAssistantOut = {
     };
     paidBy?: string;
     filledBy?: string;
+    terminal?: boolean;
     depth: number;
     attachments: Array<string>;
     reactions: Array<{
@@ -11066,6 +11110,8 @@ export type ChatToAssistantOut = {
     editedAt?: number;
     createdAt: number;
     enc?: number;
+    passwordHidden?: boolean;
+    modelSaw?: string;
     mentions?: Array<{
         kind: "person" | "agent";
         id: string;
@@ -14149,6 +14195,12 @@ export type ContactsSuppressionRemoveIn = {
 export type ContactsSuppressionRemoveOut = {
   removed: boolean;
 };
+export type DashboardAnswerIn = {
+  connectionId: string;
+};
+export type DashboardAnswerOut = {
+  ok: boolean;
+};
 export type DashboardDiscardIn = Record<string, unknown>;
 export type DashboardDiscardOut = {
   ok: boolean;
@@ -14177,6 +14229,7 @@ export type DashboardGetOut = {
   draftAt?: number;
   canPublish: boolean;
   zone: string;
+  answered?: Array<string>;
 };
 export type DashboardPublishIn = {
   draftAt?: number;
@@ -15167,6 +15220,11 @@ export type EngineAccountsListOut = {
       capCents?: number | null;
       why?: string;
     }>;
+};
+export type EngineChatsSizeIn = Record<string, unknown>;
+export type EngineChatsSizeOut = {
+  bytes: number;
+  freed: number;
 };
 export type EngineCheckpointGetIn = {
   threadId?: string;
@@ -16652,8 +16710,9 @@ export type EngineTurnAskedByOut = {
     at: number;
   };
   answeredBy?: string;
-  beganBy?: string;
   routineBy?: string;
+  beganBy?: string;
+  lookBy?: string;
   goalWake?: string;
 };
 export type EngineTurnEnqueueIn = {
@@ -20509,6 +20568,7 @@ export type GateAllowListOut = {
       target: string;
       agentId?: string;
       threadId?: string;
+      projectId?: string;
       automationId?: string;
       stepId?: string;
       goalId?: string;
@@ -20527,6 +20587,8 @@ export type GateAllowSetIn = {
   target: string;
   agentId?: string;
   threadId?: string;
+  projectId?: string;
+  everywhere?: boolean;
   days?: number;
   recipient?: boolean;
   keepAsking?: boolean;
@@ -20540,12 +20602,42 @@ export type GateAllowSetOut = {
     target: string;
     agentId?: string;
     threadId?: string;
+    projectId?: string;
     automationId?: string;
     stepId?: string;
     goalId?: string;
     expiresAt?: number;
     broad?: boolean;
   };
+};
+export type GateAllowUsedIn = {
+  threadId?: string;
+};
+export type GateAllowUsedOut = {
+  used: Array<{
+      ruleId: string;
+      agentId: string;
+      threadId?: string;
+      act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "authority" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
+      cap: string;
+      target?: string;
+      usedAt: number;
+    }>;
+};
+export type GateCheckIn = {
+  threads: Array<string>;
+  person: string;
+  agentId: string;
+  capability: string;
+  step: string;
+  passes: boolean;
+  clean: boolean;
+  line: string;
+  lock?: boolean;
+};
+export type GateCheckOut = {
+  verdict: "go" | "stop" | "ask";
+  saidYes?: boolean;
 };
 export type GateDenyIn = {
   holdId: string;
@@ -20664,11 +20756,13 @@ export type GateGrantsTakeIn = {
       agentId?: string;
       person?: string;
       threadId?: string;
+      wroteOnly?: boolean;
     };
     wrote?: {
       agentId?: string;
       person?: string;
       threadId?: string;
+      wroteOnly?: boolean;
     };
     once?: string;
   };
@@ -20678,6 +20772,7 @@ export type GateGrantsTakeIn = {
     person: string;
     threads: Array<string>;
   };
+  unmarked?: boolean;
   never?: {
     person: string;
     threads: Array<string>;
@@ -20711,6 +20806,21 @@ export type GateGrantsTakeOut = {
   granted: boolean;
   spent?: Array<string>;
 };
+export type GateHoldTimeListIn = Record<string, unknown>;
+export type GateHoldTimeListOut = {
+  times: Array<{
+      cap: string;
+      seconds: number;
+      setAt: number;
+    }>;
+};
+export type GateHoldTimeSetIn = {
+  cap: string;
+  seconds?: number;
+};
+export type GateHoldTimeSetOut = {
+  ok: boolean;
+};
 export type GateHoldsChatIn = {
   holdId: string;
 };
@@ -20741,6 +20851,11 @@ export type GateHoldsGetOut = {
       kind: "person" | "agent" | "actor" | "service";
       id: string;
     };
+    threadId?: string;
+    ended?: "yes" | "no" | "not_needed";
+    endedWhy?: string;
+    group?: string;
+    holdSeconds?: number;
   };
   offer?: {
     agentId: string;
@@ -20778,6 +20893,11 @@ export type GateHoldsListOut = {
         kind: "person" | "agent" | "actor" | "service";
         id: string;
       };
+      threadId?: string;
+      ended?: "yes" | "no" | "not_needed";
+      endedWhy?: string;
+      group?: string;
+      holdSeconds?: number;
     }>;
   next?: string;
   total?: number;
@@ -20934,11 +21054,13 @@ export type GateParkIn = {
       agentId?: string;
       person?: string;
       threadId?: string;
+      wroteOnly?: boolean;
     };
     wrote?: {
       agentId?: string;
       person?: string;
       threadId?: string;
+      wroteOnly?: boolean;
     };
     once?: string;
   };
@@ -21050,6 +21172,7 @@ export type GateTaintMarkOut = {
 };
 export type GateTextOutsideIn = {
   ids: Array<string>;
+  toLeaveOut?: boolean;
 };
 export type GateTextOutsideOut = {
   outside: Array<string>;
@@ -25548,6 +25671,7 @@ export type HomeActivityOut = {
         cap: string;
         input: unknown;
       };
+      stuck?: boolean;
     }>;
   next?: string;
   total?: number;
@@ -25607,6 +25731,7 @@ export type HomeDigestOut = {
           cap: string;
           input: unknown;
         };
+        stuck?: boolean;
       }>;
     seenAt?: number;
     builtBy: string;
@@ -25682,6 +25807,7 @@ export type HomeWriteDigestIn = {
         cap: string;
         input: unknown;
       };
+      stuck?: boolean;
     }>;
   builtBy: string;
   idempotencyKey: string;
@@ -36952,9 +37078,15 @@ export type NotificationsPushRegisterIn = {
   device: string;
   platform: "ios" | "android" | "mac" | "windows" | "web";
   token: string;
+  key?: string;
 };
 export type NotificationsPushRegisterOut = {
   registered: boolean;
+};
+export type NotificationsPushServerIn = Record<string, unknown>;
+export type NotificationsPushServerOut = {
+  url?: string;
+  server?: string;
 };
 export type NotificationsPushUnregisterIn = {
   device: string;
@@ -43326,6 +43458,7 @@ export type SettingsFloorSetOut = {
     source: "default" | "space" | "person";
     floorable: boolean;
     floor?: unknown;
+    changedAt?: number;
   };
 };
 export type SettingsGetIn = {
@@ -43342,6 +43475,7 @@ export type SettingsGetOut = {
     source: "default" | "space" | "person";
     floorable: boolean;
     floor?: unknown;
+    changedAt?: number;
   };
 };
 export type SettingsKitGetIn = Record<string, unknown>;
@@ -43387,6 +43521,7 @@ export type SettingsListOut = {
       source: "default" | "space" | "person";
       floorable: boolean;
       floor?: unknown;
+      changedAt?: number;
     }>;
 };
 export type SettingsPagesIn = Record<string, unknown>;
@@ -43426,6 +43561,7 @@ export type SettingsResetOut = {
     source: "default" | "space" | "person";
     floorable: boolean;
     floor?: unknown;
+    changedAt?: number;
   };
 };
 export type SettingsResetSpaceIn = {
@@ -43442,6 +43578,7 @@ export type SettingsResetSpaceOut = {
     source: "default" | "space" | "person";
     floorable: boolean;
     floor?: unknown;
+    changedAt?: number;
   };
 };
 export type SettingsSearchIn = {
@@ -43470,6 +43607,7 @@ export type SettingsSetOut = {
     source: "default" | "space" | "person";
     floorable: boolean;
     floor?: unknown;
+    changedAt?: number;
   };
   previous: unknown;
 };
@@ -43488,6 +43626,7 @@ export type SettingsSetSpaceOut = {
     source: "default" | "space" | "person";
     floorable: boolean;
     floor?: unknown;
+    changedAt?: number;
   };
   previous: unknown;
 };
@@ -45341,6 +45480,7 @@ export type SkillsLoadOut = {
     text?: string;
     hash?: string;
     own?: boolean;
+    outsideWords?: string;
   };
 };
 export type SkillsMembersIn = Record<string, unknown>;
@@ -48687,6 +48827,7 @@ export type TasksActOut = {
     threadId?: string;
     reviewLoops: number;
     snoozedUntil?: number;
+    setAside?: boolean;
     expiresAt?: number;
     relevantUntil?: number;
     createdBy: string;
@@ -48770,6 +48911,7 @@ export type TasksAgentOnItOut = {
     threadId?: string;
     reviewLoops: number;
     snoozedUntil?: number;
+    setAside?: boolean;
     expiresAt?: number;
     relevantUntil?: number;
     createdBy: string;
@@ -48853,6 +48995,7 @@ export type TasksArchiveOut = {
     threadId?: string;
     reviewLoops: number;
     snoozedUntil?: number;
+    setAside?: boolean;
     expiresAt?: number;
     relevantUntil?: number;
     createdBy: string;
@@ -48939,6 +49082,7 @@ export type TasksAskOut = {
     threadId?: string;
     reviewLoops: number;
     snoozedUntil?: number;
+    setAside?: boolean;
     expiresAt?: number;
     relevantUntil?: number;
     createdBy: string;
@@ -49026,6 +49170,7 @@ export type TasksAssignOut = {
     threadId?: string;
     reviewLoops: number;
     snoozedUntil?: number;
+    setAside?: boolean;
     expiresAt?: number;
     relevantUntil?: number;
     createdBy: string;
@@ -49108,6 +49253,7 @@ export type TasksBlockOut = {
     threadId?: string;
     reviewLoops: number;
     snoozedUntil?: number;
+    setAside?: boolean;
     expiresAt?: number;
     relevantUntil?: number;
     createdBy: string;
@@ -49277,6 +49423,7 @@ export type TasksCreateOut = {
     threadId?: string;
     reviewLoops: number;
     snoozedUntil?: number;
+    setAside?: boolean;
     expiresAt?: number;
     relevantUntil?: number;
     createdBy: string;
@@ -49360,6 +49507,7 @@ export type TasksDecideOut = {
     threadId?: string;
     reviewLoops: number;
     snoozedUntil?: number;
+    setAside?: boolean;
     expiresAt?: number;
     relevantUntil?: number;
     createdBy: string;
@@ -49447,6 +49595,7 @@ export type TasksDelegateOut = {
     threadId?: string;
     reviewLoops: number;
     snoozedUntil?: number;
+    setAside?: boolean;
     expiresAt?: number;
     relevantUntil?: number;
     createdBy: string;
@@ -49539,6 +49688,7 @@ export type TasksDependenciesAddOut = {
     threadId?: string;
     reviewLoops: number;
     snoozedUntil?: number;
+    setAside?: boolean;
     expiresAt?: number;
     relevantUntil?: number;
     createdBy: string;
@@ -49621,6 +49771,7 @@ export type TasksDependenciesRemoveOut = {
     threadId?: string;
     reviewLoops: number;
     snoozedUntil?: number;
+    setAside?: boolean;
     expiresAt?: number;
     relevantUntil?: number;
     createdBy: string;
@@ -49713,6 +49864,7 @@ export type TasksDoneWhenOut = {
     threadId?: string;
     reviewLoops: number;
     snoozedUntil?: number;
+    setAside?: boolean;
     expiresAt?: number;
     relevantUntil?: number;
     createdBy: string;
@@ -49795,6 +49947,7 @@ export type TasksEscalateOut = {
     threadId?: string;
     reviewLoops: number;
     snoozedUntil?: number;
+    setAside?: boolean;
     expiresAt?: number;
     relevantUntil?: number;
     createdBy: string;
@@ -49877,6 +50030,7 @@ export type TasksFollowersAddOut = {
     threadId?: string;
     reviewLoops: number;
     snoozedUntil?: number;
+    setAside?: boolean;
     expiresAt?: number;
     relevantUntil?: number;
     createdBy: string;
@@ -49959,6 +50113,7 @@ export type TasksFollowersRemoveOut = {
     threadId?: string;
     reviewLoops: number;
     snoozedUntil?: number;
+    setAside?: boolean;
     expiresAt?: number;
     relevantUntil?: number;
     createdBy: string;
@@ -50040,6 +50195,7 @@ export type TasksGetOut = {
     threadId?: string;
     reviewLoops: number;
     snoozedUntil?: number;
+    setAside?: boolean;
     expiresAt?: number;
     relevantUntil?: number;
     createdBy: string;
@@ -50146,6 +50302,7 @@ export type TasksIndexOut = {
         id: string;
       };
       snoozedUntil?: number;
+      setAside?: boolean;
       children?: {
         total: number;
         done: number;
@@ -50219,6 +50376,7 @@ export type TasksLinksAddOut = {
     threadId?: string;
     reviewLoops: number;
     snoozedUntil?: number;
+    setAside?: boolean;
     expiresAt?: number;
     relevantUntil?: number;
     createdBy: string;
@@ -50302,6 +50460,7 @@ export type TasksLinksRemoveOut = {
     threadId?: string;
     reviewLoops: number;
     snoozedUntil?: number;
+    setAside?: boolean;
     expiresAt?: number;
     relevantUntil?: number;
     createdBy: string;
@@ -50395,6 +50554,7 @@ export type TasksListOut = {
       threadId?: string;
       reviewLoops: number;
       snoozedUntil?: number;
+      setAside?: boolean;
       expiresAt?: number;
       relevantUntil?: number;
       createdBy: string;
@@ -50480,6 +50640,7 @@ export type TasksMyWorkOut = {
       threadId?: string;
       reviewLoops: number;
       snoozedUntil?: number;
+      setAside?: boolean;
       expiresAt?: number;
       relevantUntil?: number;
       createdBy: string;
@@ -50570,6 +50731,7 @@ export type TasksNeedsYouOut = {
         threadId?: string;
         reviewLoops: number;
         snoozedUntil?: number;
+        setAside?: boolean;
         expiresAt?: number;
         relevantUntil?: number;
         createdBy: string;
@@ -50692,6 +50854,7 @@ export type TasksPlanOut = {
     threadId?: string;
     reviewLoops: number;
     snoozedUntil?: number;
+    setAside?: boolean;
     expiresAt?: number;
     relevantUntil?: number;
     createdBy: string;
@@ -50779,6 +50942,7 @@ export type TasksReleaseOut = {
     threadId?: string;
     reviewLoops: number;
     snoozedUntil?: number;
+    setAside?: boolean;
     expiresAt?: number;
     relevantUntil?: number;
     createdBy: string;
@@ -50860,6 +51024,7 @@ export type TasksRestoreOut = {
     threadId?: string;
     reviewLoops: number;
     snoozedUntil?: number;
+    setAside?: boolean;
     expiresAt?: number;
     relevantUntil?: number;
     createdBy: string;
@@ -50948,6 +51113,7 @@ export type TasksReviewOut = {
     threadId?: string;
     reviewLoops: number;
     snoozedUntil?: number;
+    setAside?: boolean;
     expiresAt?: number;
     relevantUntil?: number;
     createdBy: string;
@@ -50979,7 +51145,8 @@ export type TasksReviewOut = {
 };
 export type TasksSnoozeIn = {
   taskId: string;
-  until: number | null;
+  until?: number | null;
+  aside?: boolean;
 };
 export type TasksSnoozeOut = {
   task: {
@@ -51031,6 +51198,7 @@ export type TasksSnoozeOut = {
     threadId?: string;
     reviewLoops: number;
     snoozedUntil?: number;
+    setAside?: boolean;
     expiresAt?: number;
     relevantUntil?: number;
     createdBy: string;
@@ -51120,6 +51288,7 @@ export type TasksStillNeededOut = {
         threadId?: string;
         reviewLoops: number;
         snoozedUntil?: number;
+        setAside?: boolean;
         expiresAt?: number;
         relevantUntil?: number;
         createdBy: string;
@@ -51213,6 +51382,7 @@ export type TasksSubmitOut = {
     threadId?: string;
     reviewLoops: number;
     snoozedUntil?: number;
+    setAside?: boolean;
     expiresAt?: number;
     relevantUntil?: number;
     createdBy: string;
@@ -51295,6 +51465,7 @@ export type TasksTakeOut = {
     threadId?: string;
     reviewLoops: number;
     snoozedUntil?: number;
+    setAside?: boolean;
     expiresAt?: number;
     relevantUntil?: number;
     createdBy: string;
@@ -51379,6 +51550,7 @@ export type TasksTransitionOut = {
     threadId?: string;
     reviewLoops: number;
     snoozedUntil?: number;
+    setAside?: boolean;
     expiresAt?: number;
     relevantUntil?: number;
     createdBy: string;
@@ -51460,6 +51632,7 @@ export type TasksUnarchiveOut = {
     threadId?: string;
     reviewLoops: number;
     snoozedUntil?: number;
+    setAside?: boolean;
     expiresAt?: number;
     relevantUntil?: number;
     createdBy: string;
@@ -51564,6 +51737,7 @@ export type TasksUpdateOut = {
     threadId?: string;
     reviewLoops: number;
     snoozedUntil?: number;
+    setAside?: boolean;
     expiresAt?: number;
     relevantUntil?: number;
     createdBy: string;
@@ -51655,6 +51829,7 @@ export type TasksWorkingNotesDeleteOut = {
     threadId?: string;
     reviewLoops: number;
     snoozedUntil?: number;
+    setAside?: boolean;
     expiresAt?: number;
     relevantUntil?: number;
     createdBy: string;
@@ -51739,6 +51914,7 @@ export type TasksWorkingNotesSetOut = {
     threadId?: string;
     reviewLoops: number;
     snoozedUntil?: number;
+    setAside?: boolean;
     expiresAt?: number;
     relevantUntil?: number;
     createdBy: string;
@@ -52725,6 +52901,38 @@ export type TerminalCommandCheckIn = {
 export type TerminalCommandCheckOut = {
   ok: boolean;
 };
+export type TerminalFileAllowIn = {
+  direction: "get" | "put";
+  path: string;
+  computer?: string;
+  fileId?: string;
+};
+export type TerminalFileAllowOut = {
+  next: string;
+};
+export type TerminalFileGetIn = {
+  path: string;
+  computer?: string;
+  folderId?: string;
+  agentId?: string;
+  idempotencyKey: string;
+};
+export type TerminalFileGetOut = {
+  fileId: string;
+  name: string;
+  size: number;
+};
+export type TerminalFilePutIn = {
+  fileId: string;
+  path: string;
+  computer?: string;
+  agentId?: string;
+  idempotencyKey: string;
+};
+export type TerminalFilePutOut = {
+  path: string;
+  size: number;
+};
 export type TerminalGetIn = {
   terminalId: string;
 };
@@ -53155,6 +53363,7 @@ export type TerminalRunIn = {
   terminalId?: string;
   session?: string;
   host?: "agent_computer" | "device";
+  computer?: string;
   agentId?: string;
   cwd?: string;
   timeoutSec?: number;
@@ -53305,6 +53514,7 @@ export type ThreadsAddAgentOut = {
       }>;
     createdAt: number;
     closedAt?: number;
+    hidingOff?: boolean;
     projectId?: string;
     reach?: "project" | "people";
     closedBy?: string;
@@ -53388,6 +53598,7 @@ export type ThreadsAgentConfigureOut = {
       }>;
     createdAt: number;
     closedAt?: number;
+    hidingOff?: boolean;
     projectId?: string;
     reach?: "project" | "people";
     closedBy?: string;
@@ -53470,6 +53681,7 @@ export type ThreadsAgentCreateOut = {
       }>;
     createdAt: number;
     closedAt?: number;
+    hidingOff?: boolean;
     projectId?: string;
     reach?: "project" | "people";
     closedBy?: string;
@@ -53555,6 +53767,7 @@ export type ThreadsAgentSettingsSetOut = {
       }>;
     createdAt: number;
     closedAt?: number;
+    hidingOff?: boolean;
     projectId?: string;
     reach?: "project" | "people";
     closedBy?: string;
@@ -53676,6 +53889,7 @@ export type ThreadsCloseOut = {
       }>;
     createdAt: number;
     closedAt?: number;
+    hidingOff?: boolean;
     projectId?: string;
     reach?: "project" | "people";
     closedBy?: string;
@@ -53757,6 +53971,7 @@ export type ThreadsContinueFromOut = {
       }>;
     createdAt: number;
     closedAt?: number;
+    hidingOff?: boolean;
     projectId?: string;
     reach?: "project" | "people";
     closedBy?: string;
@@ -53865,6 +54080,7 @@ export type ThreadsGetOut = {
       }>;
     createdAt: number;
     closedAt?: number;
+    hidingOff?: boolean;
     projectId?: string;
     reach?: "project" | "people";
     closedBy?: string;
@@ -53908,6 +54124,25 @@ export type ThreadsGivenToOut = {
       ownerId?: string;
       youMayRemove: boolean;
     }>;
+};
+export type ThreadsHidingIn = {
+  threadId: string;
+};
+export type ThreadsHidingOut = {
+  hides: boolean;
+  space: boolean;
+  locked: boolean;
+  mayTurn: boolean;
+};
+export type ThreadsHidingSetIn = {
+  threadId: string;
+  off: boolean;
+};
+export type ThreadsHidingSetOut = {
+  hides: boolean;
+  space: boolean;
+  locked: boolean;
+  mayTurn: boolean;
 };
 export type ThreadsInviteGuestIn = {
   threadId: string;
@@ -53979,6 +54214,7 @@ export type ThreadsListOut = {
         }>;
       createdAt: number;
       closedAt?: number;
+      hidingOff?: boolean;
       projectId?: string;
       reach?: "project" | "people";
       closedBy?: string;
@@ -54067,6 +54303,7 @@ export type ThreadsListWithStateOut = {
         }>;
       createdAt: number;
       closedAt?: number;
+      hidingOff?: boolean;
       projectId?: string;
       reach?: "project" | "people";
       closedBy?: string;
@@ -54148,6 +54385,7 @@ export type ThreadsMainOut = {
       }>;
     createdAt: number;
     closedAt?: number;
+    hidingOff?: boolean;
     projectId?: string;
     reach?: "project" | "people";
     closedBy?: string;
@@ -54289,6 +54527,7 @@ export type ThreadsMembersAddOut = {
       }>;
     createdAt: number;
     closedAt?: number;
+    hidingOff?: boolean;
     projectId?: string;
     reach?: "project" | "people";
     closedBy?: string;
@@ -54368,6 +54607,7 @@ export type ThreadsMembersRemoveOut = {
       }>;
     createdAt: number;
     closedAt?: number;
+    hidingOff?: boolean;
     projectId?: string;
     reach?: "project" | "people";
     closedBy?: string;
@@ -54446,6 +54686,7 @@ export type ThreadsMoveOut = {
       }>;
     createdAt: number;
     closedAt?: number;
+    hidingOff?: boolean;
     projectId?: string;
     reach?: "project" | "people";
     closedBy?: string;
@@ -54532,6 +54773,7 @@ export type ThreadsOutsideAgentAddOut = {
       }>;
     createdAt: number;
     closedAt?: number;
+    hidingOff?: boolean;
     projectId?: string;
     reach?: "project" | "people";
     closedBy?: string;
@@ -54615,6 +54857,7 @@ export type ThreadsOutsideAgentRemoveOut = {
       }>;
     createdAt: number;
     closedAt?: number;
+    hidingOff?: boolean;
     projectId?: string;
     reach?: "project" | "people";
     closedBy?: string;
@@ -54724,6 +54967,7 @@ export type ThreadsRemoveAgentOut = {
       }>;
     createdAt: number;
     closedAt?: number;
+    hidingOff?: boolean;
     projectId?: string;
     reach?: "project" | "people";
     closedBy?: string;
@@ -54801,6 +55045,7 @@ export type ThreadsReopenOut = {
       }>;
     createdAt: number;
     closedAt?: number;
+    hidingOff?: boolean;
     projectId?: string;
     reach?: "project" | "people";
     closedBy?: string;
@@ -54878,6 +55123,7 @@ export type ThreadsRestoreOut = {
       }>;
     createdAt: number;
     closedAt?: number;
+    hidingOff?: boolean;
     projectId?: string;
     reach?: "project" | "people";
     closedBy?: string;
@@ -54956,6 +55202,7 @@ export type ThreadsSetAgentRepliesOut = {
       }>;
     createdAt: number;
     closedAt?: number;
+    hidingOff?: boolean;
     projectId?: string;
     reach?: "project" | "people";
     closedBy?: string;
@@ -55034,6 +55281,7 @@ export type ThreadsSetFolderOut = {
       }>;
     createdAt: number;
     closedAt?: number;
+    hidingOff?: boolean;
     projectId?: string;
     reach?: "project" | "people";
     closedBy?: string;
@@ -55112,6 +55360,7 @@ export type ThreadsSetModeOut = {
       }>;
     createdAt: number;
     closedAt?: number;
+    hidingOff?: boolean;
     projectId?: string;
     reach?: "project" | "people";
     closedBy?: string;
@@ -55190,6 +55439,7 @@ export type ThreadsSetPlanModeOut = {
       }>;
     createdAt: number;
     closedAt?: number;
+    hidingOff?: boolean;
     projectId?: string;
     reach?: "project" | "people";
     closedBy?: string;
@@ -55270,6 +55520,7 @@ export type ThreadsSetReachOut = {
       }>;
     createdAt: number;
     closedAt?: number;
+    hidingOff?: boolean;
     projectId?: string;
     reach?: "project" | "people";
     closedBy?: string;
@@ -55384,6 +55635,7 @@ export type ThreadsStartOut = {
       }>;
     createdAt: number;
     closedAt?: number;
+    hidingOff?: boolean;
     projectId?: string;
     reach?: "project" | "people";
     closedBy?: string;
@@ -55468,6 +55720,7 @@ export type ThreadsUpdateOut = {
       }>;
     createdAt: number;
     closedAt?: number;
+    hidingOff?: boolean;
     projectId?: string;
     reach?: "project" | "people";
     closedBy?: string;
@@ -56456,7 +56709,7 @@ export type VaultItemGetOut = {
   uses?: Array<{
       id: string;
       name: string;
-      kind: "site" | "automation";
+      kind: "site" | "automation" | "project";
     }>;
   fields: Array<{
       key: string;
@@ -56825,6 +57078,20 @@ export type VaultKeyUsedIn = {
 };
 export type VaultKeyUsedOut = {
   ok: boolean;
+};
+export type VaultLeftoverKeysListIn = Record<string, unknown>;
+export type VaultLeftoverKeysListOut = {
+  keys: Array<{
+      itemId: string;
+      name: string;
+      removedAt: number;
+    }>;
+};
+export type VaultLeftoverKeysWipeIn = {
+  itemIds: Array<string>;
+};
+export type VaultLeftoverKeysWipeOut = {
+  wiped: number;
 };
 export type VaultLetterLoginsSaveIn = {
   messageId: string;
@@ -57755,6 +58022,7 @@ export interface CapMap {
   "agents.delete_for_good": { in: AgentsDeleteForGoodIn; out: AgentsDeleteForGoodOut };
   "agents.delete_preview": { in: AgentsDeletePreviewIn; out: AgentsDeletePreviewOut };
   "agents.draft": { in: AgentsDraftIn; out: AgentsDraftOut };
+  "agents.draft_from_chat": { in: AgentsDraftFromChatIn; out: AgentsDraftFromChatOut };
   "agents.erased": { in: AgentsErasedIn; out: AgentsErasedOut };
   "agents.exists": { in: AgentsExistsIn; out: AgentsExistsOut };
   "agents.fresh_start.move_files": { in: AgentsFreshStartMoveFilesIn; out: AgentsFreshStartMoveFilesOut };
@@ -58010,6 +58278,7 @@ export interface CapMap {
   "chat.helpers.list": { in: ChatHelpersListIn; out: ChatHelpersListOut };
   "chat.history.page": { in: ChatHistoryPageIn; out: ChatHistoryPageOut };
   "chat.history.search": { in: ChatHistorySearchIn; out: ChatHistorySearchOut };
+  "chat.home_question": { in: ChatHomeQuestionIn; out: ChatHomeQuestionOut };
   "chat.hook_line": { in: ChatHookLineIn; out: ChatHookLineOut };
   "chat.hook_resolve": { in: ChatHookResolveIn; out: ChatHookResolveOut };
   "chat.make_task": { in: ChatMakeTaskIn; out: ChatMakeTaskOut };
@@ -58245,6 +58514,7 @@ export interface CapMap {
   "contacts.suppression.import": { in: ContactsSuppressionImportIn; out: ContactsSuppressionImportOut };
   "contacts.suppression.list": { in: ContactsSuppressionListIn; out: ContactsSuppressionListOut };
   "contacts.suppression.remove": { in: ContactsSuppressionRemoveIn; out: ContactsSuppressionRemoveOut };
+  "dashboard.answer": { in: DashboardAnswerIn; out: DashboardAnswerOut };
   "dashboard.discard": { in: DashboardDiscardIn; out: DashboardDiscardOut };
   "dashboard.get": { in: DashboardGetIn; out: DashboardGetOut };
   "dashboard.publish": { in: DashboardPublishIn; out: DashboardPublishOut };
@@ -58324,6 +58594,7 @@ export interface CapMap {
   "email_builder.versions": { in: EmailBuilderVersionsIn; out: EmailBuilderVersionsOut };
   "engine.account.resolve": { in: EngineAccountResolveIn; out: EngineAccountResolveOut };
   "engine.accounts.list": { in: EngineAccountsListIn; out: EngineAccountsListOut };
+  "engine.chats.size": { in: EngineChatsSizeIn; out: EngineChatsSizeOut };
   "engine.checkpoint.get": { in: EngineCheckpointGetIn; out: EngineCheckpointGetOut };
   "engine.checkpoint.set": { in: EngineCheckpointSetIn; out: EngineCheckpointSetOut };
   "engine.compact": { in: EngineCompactIn; out: EngineCompactOut };
@@ -58570,6 +58841,8 @@ export interface CapMap {
   "gate.allow.list": { in: GateAllowListIn; out: GateAllowListOut };
   "gate.allow.remove": { in: GateAllowRemoveIn; out: GateAllowRemoveOut };
   "gate.allow.set": { in: GateAllowSetIn; out: GateAllowSetOut };
+  "gate.allow.used": { in: GateAllowUsedIn; out: GateAllowUsedOut };
+  "gate.check": { in: GateCheckIn; out: GateCheckOut };
   "gate.deny": { in: GateDenyIn; out: GateDenyOut };
   "gate.effective_rule": { in: GateEffectiveRuleIn; out: GateEffectiveRuleOut };
   "gate.expire": { in: GateExpireIn; out: GateExpireOut };
@@ -58578,6 +58851,8 @@ export interface CapMap {
   "gate.grants.goal": { in: GateGrantsGoalIn; out: GateGrantsGoalOut };
   "gate.grants.set": { in: GateGrantsSetIn; out: GateGrantsSetOut };
   "gate.grants.take": { in: GateGrantsTakeIn; out: GateGrantsTakeOut };
+  "gate.hold_time.list": { in: GateHoldTimeListIn; out: GateHoldTimeListOut };
+  "gate.hold_time.set": { in: GateHoldTimeSetIn; out: GateHoldTimeSetOut };
   "gate.holds.chat": { in: GateHoldsChatIn; out: GateHoldsChatOut };
   "gate.holds.get": { in: GateHoldsGetIn; out: GateHoldsGetOut };
   "gate.holds.list": { in: GateHoldsListIn; out: GateHoldsListOut };
@@ -59396,6 +59671,7 @@ export interface CapMap {
   "notifications.mute.list": { in: NotificationsMuteListIn; out: NotificationsMuteListOut };
   "notifications.mute.set": { in: NotificationsMuteSetIn; out: NotificationsMuteSetOut };
   "notifications.push.register": { in: NotificationsPushRegisterIn; out: NotificationsPushRegisterOut };
+  "notifications.push.server": { in: NotificationsPushServerIn; out: NotificationsPushServerOut };
   "notifications.push.unregister": { in: NotificationsPushUnregisterIn; out: NotificationsPushUnregisterOut };
   "notifications.rules.get": { in: NotificationsRulesGetIn; out: NotificationsRulesGetOut };
   "notifications.rules.set": { in: NotificationsRulesSetIn; out: NotificationsRulesSetOut };
@@ -60062,6 +60338,9 @@ export interface CapMap {
   "terminal.close": { in: TerminalCloseIn; out: TerminalCloseOut };
   "terminal.command.allow": { in: TerminalCommandAllowIn; out: TerminalCommandAllowOut };
   "terminal.command.check": { in: TerminalCommandCheckIn; out: TerminalCommandCheckOut };
+  "terminal.file.allow": { in: TerminalFileAllowIn; out: TerminalFileAllowOut };
+  "terminal.file.get": { in: TerminalFileGetIn; out: TerminalFileGetOut };
+  "terminal.file.put": { in: TerminalFilePutIn; out: TerminalFilePutOut };
   "terminal.get": { in: TerminalGetIn; out: TerminalGetOut };
   "terminal.give_back": { in: TerminalGiveBackIn; out: TerminalGiveBackOut };
   "terminal.health": { in: TerminalHealthIn; out: TerminalHealthOut };
@@ -60105,6 +60384,8 @@ export interface CapMap {
   "threads.follow": { in: ThreadsFollowIn; out: ThreadsFollowOut };
   "threads.get": { in: ThreadsGetIn; out: ThreadsGetOut };
   "threads.given_to": { in: ThreadsGivenToIn; out: ThreadsGivenToOut };
+  "threads.hiding": { in: ThreadsHidingIn; out: ThreadsHidingOut };
+  "threads.hiding_set": { in: ThreadsHidingSetIn; out: ThreadsHidingSetOut };
   "threads.invite_guest": { in: ThreadsInviteGuestIn; out: ThreadsInviteGuestOut };
   "threads.leave": { in: ThreadsLeaveIn; out: ThreadsLeaveOut };
   "threads.list": { in: ThreadsListIn; out: ThreadsListOut };
@@ -60214,6 +60495,8 @@ export interface CapMap {
   "vault.items.match": { in: VaultItemsMatchIn; out: VaultItemsMatchOut };
   "vault.key_expiry.sweep": { in: VaultKeyExpirySweepIn; out: VaultKeyExpirySweepOut };
   "vault.key_used": { in: VaultKeyUsedIn; out: VaultKeyUsedOut };
+  "vault.leftover_keys.list": { in: VaultLeftoverKeysListIn; out: VaultLeftoverKeysListOut };
+  "vault.leftover_keys.wipe": { in: VaultLeftoverKeysWipeIn; out: VaultLeftoverKeysWipeOut };
   "vault.letter_logins.save": { in: VaultLetterLoginsSaveIn; out: VaultLetterLoginsSaveOut };
   "vault.login.check": { in: VaultLoginCheckIn; out: VaultLoginCheckOut };
   "vault.policy.get": { in: VaultPolicyGetIn; out: VaultPolicyGetOut };
@@ -61704,6 +61987,13 @@ export type GateRuleChangedPayload = {
   agentId?: string;
   by: string;
 };
+export type GateSetAsidePayload = {
+  holdId: string;
+  taskId: string;
+  capName: string;
+  agentId?: string;
+  actingFor?: string;
+};
 export type GitBranchChangedPayload = {
   folderId: string;
   branch: string;
@@ -61852,6 +62142,7 @@ export type GoalStatusChangedPayload = {
   from: "draft" | "planning" | "active" | "waiting" | "stuck" | "paused" | "done" | "missed" | "stopped";
   to: "draft" | "planning" | "active" | "waiting" | "stuck" | "paused" | "done" | "missed" | "stopped";
   reason?: string;
+  quiet?: boolean;
 };
 export type GoalStepDonePayload = {
   goalId: string;
@@ -61950,7 +62241,7 @@ export type HealthResumedPayload = {
 };
 export type HelperNotePayload = {
   helperThreadId: string;
-  direction: "up" | "down";
+  direction: "up" | "down" | "side";
   kind: "followup" | "progress" | "question" | "result";
   messageId: string;
 };
@@ -62653,8 +62944,18 @@ export type MessageReceivedPayload = {
     threadId: string;
     messageId: string;
   };
+  writtenIn?: {
+    threadId: string;
+    agentId: string;
+    row: number;
+  };
   pressed?: boolean;
   ownAnswer?: boolean;
+  word?: {
+    person: string;
+    root: string;
+    look?: boolean;
+  };
   poke?: {
     agentId: string;
     by: string;
@@ -63835,6 +64136,7 @@ export type SiteTablePromotedPayload = {
   type: string;
 };
 export type SkillAddedPayload = {
+  skillId: string;
   name: string;
   tier: "space" | "agent";
   agentId?: string;
@@ -64371,6 +64673,8 @@ export type TaskSentBackPayload = {
 export type TaskSnoozedPayload = {
   taskId: string;
   until: number | null;
+  aside?: boolean;
+  blockId?: string;
 };
 export type TaskTakenPayload = {
   taskId: string;
@@ -65153,6 +65457,7 @@ export interface EventMap {
   "gate.requested": GateRequestedPayload;
   "gate.revised": GateRevisedPayload;
   "gate.rule_changed": GateRuleChangedPayload;
+  "gate.set_aside": GateSetAsidePayload;
   "git.branch_changed": GitBranchChangedPayload;
   "git.committed": GitCommittedPayload;
   "git.initialized": GitInitializedPayload;

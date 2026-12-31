@@ -17,21 +17,25 @@ import type { HomeSaid } from "../home-say.ts";
 
 /** The notice above the bar: one line, a button when there is something to do, and a way to put it away. */
 export function notice(app: App, text: string, action?: { act: string; k?: string; label: string }): void {
-  app.sg.querySelector(".x7-askn")?.remove();
+  clearAskNotice(app);
   // a refusal whose next step a press can do gets that button (lib/words/next-step.ts)
   const press = action ? undefined : pressIn(text);
   const way = action ?? (press ? { act: "next-press", k: press.kind, label: press.label } : undefined);
   const button = way ? `<button class="x7-askn-b" data-act="${esc(way.act)}"${way.k ? ` data-k="${esc(way.k)}"` : ""}>${esc(way.label)}</button>` : "";
-  addHtml(app.sg, "beforeend", `<div class="x7-askn" role="status"><span>${esc(press?.text ?? text)}</span>${button}<button class="ib" data-act="askn-x" aria-label="Dismiss" title="Dismiss">${ic("close")}</button></div>`);
+  addHtml(app.sg, "beforeend", noticeHtml(press?.text ?? text, button, "askn-x"));
 }
-export const clearAskNotice = (app: App): void => void app.sg.querySelector(".x7-askn")?.remove();
+/** The one notice line: words, a button if there is one, and close. A reminder is the same line with its own class (reminders.ts). */
+export const noticeHtml = (text: string, button: string, closes: string, o: { cls?: string; attrs?: string } = {}): string =>
+  `<div class="x7-askn${o.cls ?? ""}" role="status"${o.attrs ?? ""}><span>${esc(text)}</span>${button}<button class="ib" data-act="${closes}" aria-label="Dismiss" title="Dismiss">${ic("close")}</button></div>`;
+/* a reminder is not this notice: another message never takes it away */
+export const clearAskNotice = (app: App): void => void app.sg.querySelector(".x7-askn:not(.x7-remind)")?.remove();
 
 export function installAsk(app: App): void {
   const { ctx, field } = app;
   const myId = async (): Promise<string> => (await app.get("session.me").catch(() => null))?.id ?? "";
   /** Words from Home start a talk of their own; the answer says where they landed. */
   const sayHome = async (e: Unsent): Promise<HomeSaid> => {
-    const said = homeSaid(await ctx.data.act("shell.home.say", { text: e.text, key: e.key }));
+    const said = homeSaid(await ctx.data.act("shell.home.say", { text: e.text, key: e.key, ...(e.answering ? { answering: e.answering } : {}) }));
     e.thread = said.threadId;
     return said;
   };
@@ -70,6 +74,7 @@ export function installAsk(app: App): void {
   let filesGoing = false;
   /** Files cannot be written down to go later: they stay in the box until your Assistant has them. */
   const askWithFiles = async (text: string, files: File[]): Promise<void> => {
+    const answering = speaksTo(app) ? undefined : app.asked.shown()?.messageId;
     const back = (): void => giveBack(app, "", text);
     if (filesGoing) return back();
     filesGoing = true;
@@ -82,7 +87,7 @@ export function installAsk(app: App): void {
       const key = old && old.text === text && old.files.length === files.length && old.files.every((f, i) => f === files[i]) ? old.key : newKey();
       tried.set(files[0] as File, { text, files, key });
       notice(app, "Sending your files…");
-      const said = homeSaid(await ctx.data.act("shell.home.say", { text, key, files }));
+      const said = homeSaid(await ctx.data.act("shell.home.say", { text, key, files, answering }));
       clearAskNotice(app);
       app.attach.clear();
       setMainChat({ me: writer || (await myId()), thread: said.threadId, name: said.name, agent: said.agentId });
@@ -111,12 +116,13 @@ export function installAsk(app: App): void {
     if (files?.length) return askWithFiles(text, files);
     const at = placeNow(app);
     const from = speaksTo(app);
+    const answering = from ? undefined : app.asked.shown()?.messageId;
     const back = (): void => giveBack(app, at, text); // nothing was sent: the words stay where they were typed
     // written down on this device before anything is asked of the server: with no line the first question already fails, and a reload in the middle loses nothing
     const me = writer || (await myId());
     const old = again(me, "", text);
     const main = mainChat(me);
-    const e: Unsent = { key: old?.key ?? newKey(), me, thread: old?.thread || main?.thread || "", text, at: ctx.now(), from: "" };
+    const e: Unsent = { key: old?.key ?? newKey(), me, thread: old?.thread || main?.thread || "", text, at: ctx.now(), from: "", ...(answering ? { answering } : {}) };
     const safe = replace(e);
     /* it did not go and the words are back in the bar: they wait there, and never go out by themselves */
     const stays = (): void => void keep({ ...e, held: true });

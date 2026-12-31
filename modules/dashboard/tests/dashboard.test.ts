@@ -181,3 +181,12 @@ test("places on the map are kept once each, and a person is handed only the plac
   assert.deepEqual((await h.call("dashboard.get", {}, BO)).page?.places, [places[0]]);
   await assert.rejects(h.call("dashboard.save", { page: { ...page("Kept"), places: [places[0], places[0]] } }, ADMIN), /on the map twice/);
 });
+
+test("an answer about a connected app is kept for that person only, and an agent can not give it for them", async () => {
+  const h = harness();
+  await h.call("dashboard.answer", { connectionId: "con_1" }, BO);
+  await h.call("dashboard.answer", { connectionId: "con_1" }, BO);
+  assert.deepEqual((await h.call("dashboard.get", {}, BO) as { answered?: string[] }).answered, ["con_1"]);
+  assert.equal((await h.call("dashboard.get", {}, ADMIN) as { answered?: string[] }).answered, undefined);
+  await assert.rejects(h.call("dashboard.answer", { connectionId: "con_2" }, { id: "agt_one", kind: "agent", actingFor: BO.id }));
+});

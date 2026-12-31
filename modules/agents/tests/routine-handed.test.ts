@@ -66,6 +66,8 @@ test("a routine arrives switched off, and one item shows its new holder all of i
   assert.ok(item);
   assert.deepEqual(item.assigned, { kind: "person", id: MAYA });
   for (const words of [JOB.prompt, "Intake"]) assert.ok(item.summary.includes(words), words);
+  const { opts } = s.hn.world.calls.find((c) => c.cap === "tasks.create")!;
+  assert.deepEqual(opts, { madeFrom: [s.routineId, s.id] }, "the item says whose words it repeats, so a stranger's keep their warning");
   assert.deepEqual(assertEventsConform(s.hn), []);
 });
 

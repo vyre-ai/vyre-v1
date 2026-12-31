@@ -42,6 +42,7 @@ type In = {
         cap: string;
         input: unknown;
       };
+      stuck?: boolean;
     }>;
   builtBy: string;
   idempotencyKey: string;
@@ -79,6 +80,7 @@ type Out = {
         "at": 1760000000000,
         "kind": "decision",
         "line": "example",
+        "stuck": true,
         "subject": {
           "id": "rec_a1b2c3",
           "type": "space"

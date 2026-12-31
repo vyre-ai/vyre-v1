@@ -290,5 +290,24 @@ test("a version the person made themselves says You, and how long ago", () => {
     now,
   );
   assert.deepEqual([mine!.who, mine!.ago, mine!.today], ["jordan", "just now", true]);
-  assert.deepEqual([other!.who, other!.ago, other!.today], ["usr_lee", "1 December", false]);
+  assert.deepEqual([other!.who, other!.ago, other!.today], ["usr_lee", "1 Dec", false]);
+});
+
+test("a sheet and a transcript work without a mouse", async () => {
+  const h = await open({ id: "plans27" });
+  await h.ready();
+  const cell = (): Promise<string> => h.page.evaluate(() => { const d = (document.activeElement as HTMLElement).dataset; return `${d["r"]},${d["c"]}`; });
+  assert.equal(await h.page.locator('td[tabindex="0"]').count(), 1, "one stop for Tab, not one for every cell");
+  await h.page.locator('td[tabindex="0"]').press("ArrowDown");
+  assert.equal(await cell(), "1,0");
+  await h.page.locator('td[tabindex="0"]').press("ArrowRight");
+  assert.equal(await cell(), "1,1");
+  assert.match(await h.page.locator('[data-say][role="status"]').innerText(), /^B3 is /);
+  await h.remount({ id: "democall" });
+  await h.ready();
+  await h.page.locator(".tl").nth(2).press("Enter");
+  assert.equal(await h.page.locator('.tl[aria-current="true"]').count(), 1);
+  assert.equal(await h.page.locator(".tl").nth(2).getAttribute("aria-current"), "true");
+  assert.deepEqual(h.errors, []);
+  await h.close();
 });

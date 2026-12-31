@@ -91,6 +91,7 @@ test("agent-optout is exactly the automation plumbing and the provider check, an
     "chat.board_line", // only Vyre speaks as Vyre
     "chat.connect_line",
     "chat.crew_line",
+    "chat.home_question", // Home shows a person the question their own Assistant waits on; an agent asks its own with chat.post
     "chat.note_offer.answer",
     "chat.own_thread", // only the engine opens the thread of a job typed on Home
     "chat.rule_line", // only Vyre speaks as Vyre
@@ -98,6 +99,7 @@ test("agent-optout is exactly the automation plumbing and the provider check, an
     "chat.to_assistant", // a person says it to their own Assistant; an agent has chat.post
     "chat.waiting_line",
     "connections.approve_hosts",
+    "dashboard.answer", // whether a connected app matters to the business is the person's own answer
     "engine.checkpoint.set",
     "engine.mcp.oauth_complete",
     "engine.mcp.oauth_start",
@@ -177,6 +179,9 @@ test("agent-optout is exactly the automation plumbing and the provider check, an
     "vault.item.discard_new",
     "vault.item.rotate_field",
     "vault.key_expiry.sweep",
+    // the old keys of removed AI accounts are listed and wiped on their own owner's press (core, 751)
+    "vault.leftover_keys.list",
+    "vault.leftover_keys.wipe",
     "vault.watch_run",
     "watchdog.rules.add",
     "watchdog.rules.remove",

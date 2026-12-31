@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { extraHandlers } from "../handlers/extra/index.ts";
 import { codeOf, contractErrors, harness } from "../fixtures/harness.ts";
+import { rootAndTyped } from "../handlers/extra/threads.ts";
 import { ensure } from "../projections.ts";
 import type { EngineCtx } from "../projections.ts";
 
@@ -67,6 +68,7 @@ test("a turn a person's own message started is asked by that person, with the me
     kind: "message",
     routine: false,
     goalWake: "",
+    beganBy: PERSON,
     askedBy: { person: PERSON, messageIds: ["msg_a"], at: 5000 },
   });
   assert.deepEqual(contractErrors("engine.turn.asked_by", "out", out), []);
@@ -259,12 +261,13 @@ const press = (h: ReturnType<typeof harness>, id: string, seq: number, who = PER
   h.ctx.db.run("INSERT INTO engine_pressed_message (message_id, thread_id, at) VALUES (?, ?, ?)", id, T, 1000);
 };
 
-test("a pressed answer is nobody's order, and names who answered", async () => {
+test("a pressed answer is no order for what only an order may do, names who answered, and is work they began", async () => {
   const h = harness();
   press(h, "msg_p", 1);
+  h.ctx.db.run("UPDATE engine_pressed_message SET own = 1");
   run(h, { kind: "message", messageId: "msg_p", from: PERSON });
   const out = await H["engine.turn.asked_by"](agentCtx(h), {});
-  assert.deepEqual(out, { kind: "message", routine: false, goalWake: "", answeredBy: PERSON });
+  assert.deepEqual(out, { kind: "message", routine: false, goalWake: "", beganBy: PERSON, answeredBy: PERSON });
   assert.deepEqual(contractErrors("engine.turn.asked_by", "out", out), []);
 });
 
@@ -276,10 +279,13 @@ test("an answer counts as the person's word only when nothing from outside had c
   press(outside, "msg_p", 1);
   run(outside, { kind: "message", messageId: "msg_p", from: PERSON });
   assert.equal(await asked(outside), undefined);
+  const looked = await H["engine.turn.asked_by"](agentCtx(outside), {});
+  assert.deepEqual(looked, { kind: "message", routine: false, goalWake: "", lookBy: PERSON, answeredBy: PERSON });
+  assert.deepEqual(contractErrors("engine.turn.asked_by", "out", looked), []);
   own(outside);
   assert.equal(await asked(outside), PERSON);
-  assert.equal(await asked(outside, { kind: "message", authorId: OTHER }), undefined);
-  assert.equal(await asked(outside, { kind: "wake" }), undefined);
+  assert.equal(await asked(outside, { kind: "message", authorId: OTHER, row: 99 }), undefined);
+  assert.equal(await asked(outside, { kind: "wake", row: 99 }), undefined);
   const theirs = harness();
   press(theirs, "msg_p", 1, OTHER);
   own(theirs);
@@ -316,4 +322,16 @@ test("a pressed answer read together with somebody else's message answers for no
     h.ctx.db.run("UPDATE engine_thread_queue SET state = 'consumed', folded_into = ? WHERE qseq = ?", q, waited);
     assert.equal(((await H["engine.turn.asked_by"](agentCtx(h), {})) as { answeredBy?: string }).answeredBy, answered);
   }
+});
+
+test("of the messages in their name only the ones they typed or pressed are theirs", async () => {
+  const h = harness();
+  say(h, "msg_typed", 1, "person", PERSON);
+  press(h, "msg_pressed", 2);
+  say(h, "msg_job", 3, "person", PERSON, 1000, false);
+  say(h, "msg_omar", 4, "person", OTHER);
+  const me = { ...h.ctx, principal: { kind: "person" as const, id: PERSON } };
+  const ask = { threadId: T, agentId: A };
+  assert.deepEqual((await rootAndTyped(me, { ...ask, messageIds: ["msg_typed", "msg_pressed", "msg_job", "msg_omar", "msg_none"] })).typed.sort(), ["msg_pressed", "msg_typed"]);
+  assert.deepEqual((await rootAndTyped(me, ask)).typed, []);
 });

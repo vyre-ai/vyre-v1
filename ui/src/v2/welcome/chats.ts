@@ -164,7 +164,7 @@ export const chatsStep: Step = {
         const rest = APPS.filter((a) => !apps().includes(a)).map((a) => `<p>${E(sessionApp(a).name)}<span>Not on this computer</span></p>`).join("");
         const which = accounts().map((a, i) => `<button type="button" data-a="account" data-i="${i}" aria-pressed="${!off.has(a.key)}"${leaving ? " disabled" : ""}>${TICK}<b>${E(a.name)}</b><span>${chats(a.chats)}</span></button>`).join("");
         c.under.innerHTML = `${warn}${which ? `<div class="wl-ch-of" role="group" aria-label="Claude accounts">${which}</div>` : ""}<p class="left">${reads}</p><div class="act"><button type="button" class="go" data-a="bring"${total && !leaving ? "" : " disabled"}>${total ? `Bring ${chats(total)}` : "Nothing picked"}</button>` + // standard-ok: fixed words and counts; the names are escaped
-          `<div class="wl-ch-more"><button type="button" class="lk" data-a="more" aria-expanded="${menu}"${leaving ? " disabled" : ""}>Another app</button><div class="menu wl-ch-menu"${menu ? "" : " hidden"}>${rest}<p>Chats from chatgpt.com and claude.ai come with the file you can export there.</p></div></div>` +
+          `<div class="wl-ch-more"><button type="button" class="lk" data-a="more" aria-expanded="${menu}"${leaving ? " disabled" : ""}>Another app</button><div data-closes='.wl-ch-more [data-a="more"]' class="menu wl-ch-menu"${menu ? "" : " hidden"}>${rest}<p>Chats from chatgpt.com and claude.ai come with the file you can export there.</p></div></div>` +
           `<button type="button" class="lk" data-a="none"${leaving ? " disabled" : ""}>None of these</button></div>`;
       }
     }

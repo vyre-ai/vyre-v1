@@ -3,6 +3,7 @@
 // the chat must be on screen with their words at once, before the server has said anything, the answer must follow after about one trip, and one message
 // must ask the server only a few things. An open, quiet chat asks nothing.
 import test from "node:test";
+import "./support/dev-license.ts"; // a message is taken only in a licensed Space; a development build takes this
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -107,7 +108,7 @@ test("far away: Enter on Home opens the chat at once and asks little", async (t)
         { text: words, after },
         { timeout: 20_000, polling: "raf" },
       )).jsonValue()) as number;
-    const results: Record<string, { words: number; answer: number; asks: number }> = {};
+    const results: Record<string, { words: number; answer: number; asks: number; left: number[] }> = {};
     const say = async (key: string, words: string): Promise<void> => {
       const box = page.locator(".x7-field:visible").first();
       await box.click();
@@ -117,13 +118,33 @@ test("far away: Enter on Home opens the chat at once and asks little", async (t)
       log = [];
       console.log(`FAR-TURN before ${key} ${turn}`);
       const before = turn; // read now: the AI is asked before the first await returns
+      // once the words are on screen they stay: every time they leave again is kept, in ms after Enter
+      await page.evaluate((text: string) => {
+        const w = window as Any;
+        w.__left = [];
+        w.__first = 0;
+        let on = false;
+        let went = 0;
+        w.__watch?.disconnect();
+        w.__watch = new MutationObserver(() => {
+          const now = Array.from(document.querySelectorAll("body *")).some((e) => e.childElementCount === 0 && e.textContent!.trim() === text && !["INPUT", "TEXTAREA", "SCRIPT"].includes(e.tagName) && e.getClientRects().length > 0);
+          // one frame between two screens is not seen; longer than that is a blink
+          if (on && !now) went = performance.now();
+          if (now && !on && went && performance.now() - went > 50) w.__left.push(Math.round(went - w.__t0));
+          if (now) went = 0;
+          if (now && !w.__first) w.__first = performance.now() - w.__t0;
+          on = now;
+        });
+        w.__watch.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
+      }, words);
       await box.press("Enter");
       const [at, answered] = await Promise.all([seen(words).catch((e: unknown) => { console.log("FAR-WAIT words"); throw e; }), seen("", before).catch((e: unknown) => { console.log(`FAR-WAIT answer after ${before}`); throw e; })]).catch(async (e: unknown) => {
         console.log(`FAR-FAIL turn ${turn} ${(await page.locator("body").innerText()).replace(/\n+/g, " | ").slice(0, 900)}`);
         throw e;
       });
       await page.waitForTimeout(1500);
-      results[key] = { words: Math.round(at), answer: Math.round(answered), asks: log.length };
+      results[key] = { words: Math.round((await page.evaluate(() => (window as Any).__first as number)) || at), answer: Math.round(answered), asks: log.length, left: await page.evaluate(() => (window as Any).__left as number[]) };
+      assert.equal(await page.getByText(words, { exact: true }).last().isVisible(), true, `${key}: the words are gone at the end`);
       console.log(`FAR ${key} ${JSON.stringify(results[key])}\n${log.join("\n")}`);
       log = [];
       await page.waitForTimeout(6000);
@@ -145,6 +166,7 @@ test("far away: Enter on Home opens the chat at once and asks little", async (t)
     await home();
     await say("again", "And the spring orders");
     for (const [key, r] of Object.entries(results)) {
+      assert.deepEqual(r.left, [], `${key}: the words left the screen again, at these ms after Enter`);
       assert.ok(r.words <= WORDS_MS, `${key}: the words showed after ${r.words} ms`);
       assert.ok(r.answer <= ANSWER_MS, `${key}: the answer showed after ${r.answer} ms`);
       assert.ok(r.asks <= ASKS, `${key}: ${r.asks} questions for one message`);

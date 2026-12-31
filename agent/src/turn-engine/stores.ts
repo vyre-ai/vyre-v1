@@ -11,6 +11,9 @@ export interface MessageStore {
   recent(threadId: string, limit: number): StoredMessage[];
 }
 
+/** Where a message stands when a chat is cut into talks: an answer stands with the message its work began with, so a late one never lands in a newer talk. */
+export const talkPlace = (m: Pick<StoredMessage, "threadSeq" | "talkSeq">): number => m.talkSeq ?? m.threadSeq;
+
 export interface WaitResolution {
   approved: boolean;
   result: ToolResult;

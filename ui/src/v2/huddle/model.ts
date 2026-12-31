@@ -220,7 +220,7 @@ export function createModel(host: Host, init: { view?: string; id?: string; star
     const none = c.mode === "phone" ? "Nothing yet." : c.mode === "zoom" ? "Nothing noted yet." : "Nothing has changed yet.";
     return `<h3>${head}</h3>` + (c.keeps.length ? `<ul>${c.keeps.map((k) => `<li>${k.label ? `<small>${esc(k.label)}</small>` : ""}${esc(k.text)}</li>`).join("")}</ul>` : `<div class="none">${none}</div>`);
   };
-  const bringMenu = (c: Call): string => `<div class="hd-menu" role="menu">${c.bringable.map((b) => `<button role="menuitem" data-ha="bring" data-k="${esc(b.id)}"><span class="ico">${who(b, 24)}</span>${esc(b.name)}<small>${esc(b.role)}</small></button>`).join("")}<hr><label class="hd-zl"><span class="ico">${I.video}</span><input data-zl placeholder="Paste a Zoom link" aria-label="Paste a Zoom link" autocomplete="off" value="${esc(s.zoomLink)}"></label></div>`;
+  const bringMenu = (c: Call): string => `<div data-closes='[data-ha="bringtoggle"]' class="hd-menu" role="menu">${c.bringable.map((b) => `<button role="menuitem" data-ha="bring" data-k="${esc(b.id)}"><span class="ico">${who(b, 24)}</span>${esc(b.name)}<small>${esc(b.role)}</small></button>`).join("")}<hr><label class="hd-zl"><span class="ico">${I.video}</span><input data-zl placeholder="Paste a Zoom link" aria-label="Paste a Zoom link" autocomplete="off" value="${esc(s.zoomLink)}"></label></div>`;
   const pageHtml = (c: Call): string => {
     const pg = c.page!; const spk = c.speaking ?? "";
     return `<div class="hd-pg" data-pg data-spk="${esc(spk)}"><div class="pgh"><span>${esc(pg.title)}</span><i data-pt>${c.pointing ? esc(whoName(spk, c.cast.find((m) => m.id === spk)?.name) + " points here") : ""}</i></div>
@@ -286,7 +286,7 @@ export function createModel(host: Host, init: { view?: string; id?: string; star
     const v = s.voices; if (!v) return `<div class="hv"><div class="hv-l"></div></div>`;
     const rows = v.agents.map((a) => {
       const open = s.menu === a.id, pl = s.play === a.id;
-      const m = open ? `<div class="hv-m">${v.options.map((x) => `<button data-ha="pick" data-k="${esc(a.id)}" data-v="${esc(x)}"><span class="ck">${x === a.voice ? I.check : ""}</span>${esc(x)}</button>`).join("")}</div>` : "";
+      const m = open ? `<div data-closes='[data-ha="change"][data-k="${esc(a.id)}"]' class="hv-m">${v.options.map((x) => `<button data-ha="pick" data-k="${esc(a.id)}" data-v="${esc(x)}"><span class="ck">${x === a.voice ? I.check : ""}</span>${esc(x)}</button>`).join("")}</div>` : "";
       return `<div class="hv-r"><button data-ha="agent" data-k="${esc(a.id)}" aria-label="${esc(a.name)}" title="${esc(a.name)}">${face(a.id, 48, "idle")}</button>
         <div class="id"><b>${esc(a.name)} <i>${esc(a.role)}</i></b><span><em>${esc(a.voice)}</em></span></div>
         <div class="hv-a">${v.canPlay === false ? "" : `<button class="play ibt" data-ha="play" data-k="${esc(a.id)}" title="Play" aria-label="Play ${esc(a.name)}’s voice">${pl ? '<span class="lv"><i></i><i></i><i></i></span>' : I.play}</button>`}${ibt("change", I.pen, "Change voice", `data-k="${esc(a.id)}"`)}</div>${m}</div>`;
@@ -306,7 +306,7 @@ export function createModel(host: Host, init: { view?: string; id?: string; star
   const planView = (): string => {
     const pl = s.plan; if (!pl) return "";
     const w = (k: "day" | "time" | "len" | "cal"): string => `<button class="pw${s.planMenu === k ? " open" : ""}" data-ha="pw" data-k="${k}" aria-expanded="${s.planMenu === k}">${esc(pl[k])}</button>`;
-    const menu = s.planMenu ? `<div class="pm">${pl.options[s.planMenu as "day"].map((x) => `<button data-ha="pick2" data-k="${esc(s.planMenu)}" data-v="${esc(x)}"><span class="ck">${x === pl[s.planMenu as "day"] ? I.check : ""}</span>${esc(x)}</button>`).join("")}</div>` : "";
+    const menu = s.planMenu ? `<div data-closes='[data-ha="pw"][aria-expanded="true"]' class="pm">${pl.options[s.planMenu as "day"].map((x) => `<button data-ha="pick2" data-k="${esc(s.planMenu)}" data-v="${esc(x)}"><span class="ck">${x === pl[s.planMenu as "day"] ? I.check : ""}</span>${esc(x)}</button>`).join("")}</div>` : "";
     const names = pl.members.filter((m) => m.agent);
     const people = pl.members.filter((m) => !m.agent).map((m) => esc(m.name));
     const whoLine = `<p class="pl-w"><button data-ha="agent" data-k="${esc(pl.chair.id)}">${esc(pl.chair.name)}</button> chairs, with ${names.map((m) => `<button data-ha="agent" data-k="${esc(m.id)}">${esc(m.name)}</button>`).join(", ")} and ${people.join(", ")}.</p>
@@ -335,7 +335,7 @@ export function createModel(host: Host, init: { view?: string; id?: string; star
       <p><b>Promises.</b> ${ck.promises.length} had a date and became tasks: ${ck.promises.map((p) => `<button data-ha="open" data-kind="task" data-k="${esc(p.id)}">${esc(p.label)}</button> (${esc(p.who)})`).join(" and ")}.</p></div>` : "";
     const rows = tr.lines.map((l) => {
       const on = s.trPlay === l.n, fx = s.trFix && s.trFix.line === l.n;
-      const pop = fx && s.trFix ? `<div class="fx"><span>Fix “${esc(s.trFix.orig)}” everywhere in this call</span><div><input data-fx value="${esc(s.trFix.val)}" aria-label="The right word" autocomplete="off"><button class="rg-j" data-ha="fxok">Fix</button><button class="rg-q" data-ha="fxno">Cancel</button></div></div>` : "";
+      const pop = fx && s.trFix ? `<div data-closes class="fx"><span>Fix “${esc(s.trFix.orig)}” everywhere in this call</span><div><input data-fx value="${esc(s.trFix.val)}" aria-label="The right word" autocomplete="off"><button class="rg-j" data-ha="fxok">Fix</button><button class="rg-q" data-shut data-ha="fxno">Cancel</button></div></div>` : "";
       return `<div class="tl${on ? " on" : ""}" data-line="${l.n}"><button class="tt" data-ha="play" data-k="${l.n}" aria-label="${on ? "Pause" : "Play"} from ${esc(l.at)}" title="${on ? "Pause" : "Play"}">${on ? I.pause : I.play}<span>${esc(l.at)}</span></button><div class="tx"><b>${esc(l.whoName)}</b> ${trWords(tr, l.text, l.n)}${on ? "<em>Playing</em>" : ""}${pop}</div></div>`;
     }).join("");
     return `<div class="tr"><p class="pl-p">${esc(tr.sub)} ${tr.unsure.length ? "One word was unsure." : ""}</p>${tr.kept ? `<p class="tr-k">Kept: ${esc(tr.kept.to)}, not ${esc(tr.kept.from)}. Used in every call from now.</p>` : ""}
@@ -388,7 +388,7 @@ export function createModel(host: Host, init: { view?: string; id?: string; star
   const html = (): string => {
     if (s.left) return leftView();
     if (s.gate) return gateView(s.gate);
-    if (s.error) return `<div class="hd"><div class="hd-top"><div class="t">${esc(s.error)}</div></div></div>`;
+    if (s.error) return `<div class="hd"><div class="hd-top"><div class="t">${esc(s.error)}</div></div><button class="btn" data-ha="reload">Try again</button></div>`;
     switch (s.view) {
       case "voices": return voicesView();
       case "voice": return s.ended ? afterView() : voiceView();
@@ -409,6 +409,7 @@ export function createModel(host: Host, init: { view?: string; id?: string; star
   const press = async (a: string, d: Record<string, string>): Promise<void> => {
     const k = d["k"] ?? "";
     switch (a) {
+      case "reload": s.error = null; unwatch(); ready = load(); changed(); await ready; return;
       case "chat": open({ kind: "chat", id }); return;
       // out of voice and back to the chat it started from; what was said is already there
       case "typeinstead": await press("leave", {}); open({ kind: "chat", id }); return;

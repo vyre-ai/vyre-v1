@@ -48,13 +48,15 @@ export interface TeamVaultDeps {
   askersOf(agentId: string): readonly string[] | null;
   /** May this person use these fields of the item (kernel authorize)? */
   personMayUse(personId: string, itemId: string, fields: readonly string[]): boolean;
+  /** May this person be shown the value of these fields (the rule of vault.item.reveal)? */
+  personMayHave(personId: string, itemId: string, fields: readonly string[]): boolean;
   /** The person whose computer this device is; null when not known. */
   deviceOwner(deviceId: string): string | null;
   /** A refusal, recorded as one (never as a use). */
   refused(r: { agentId: string; asker: string; handle: string; itemId: string | null; reason: TeamReason }): void;
 }
 
-export type TeamReason = "team_agent" | "team_shared" | "team_unknown_agent";
+export type TeamReason = "team_agent" | "team_shared" | "team_unknown_agent" | "person_cannot_see";
 
 /** Why not, or null to go on: the decision for one item, before the Vault is asked. */
 export function decide(
@@ -151,6 +153,26 @@ export function gateTeamAgents<S extends LookupSource>(source: S, d: TeamVaultDe
     ...source,
     ...(invoke ? { invoke } : {}),
     async lookup(handle: string, who: Who): Promise<VaultLookup> {
+      const own = who.device !== undefined && d.deviceOwner(who.device) === who.asker;
+      // a command on a person's computer leaves the value where that person can read it: only a value they may be shown goes there
+      if (!d.team || who.account === true || who.where !== "device" || own) return gated(handle, who);
+      const named = /^#[^.]+\.(.+)$/.exec(handle)?.[1];
+      const hidden = (itemId: string): VaultLookup | null => {
+        const fields = named !== undefined ? [named] : [...(d.itemById(itemId)?.fieldKeys ?? d.resolve(handle, who.asker)?.fieldKeys ?? [])];
+        if (fields.length > 0 && d.personMayHave(who.asker, itemId, fields)) return null;
+        d.refused({ agentId: who.place ?? who.agentId, asker: who.asker, handle, itemId, reason: "person_cannot_see" });
+        return { kind: "denied", reason: "person_cannot_see" };
+      };
+      // judged before the Vault is asked when the item can be told, so a refusal is never recorded as a use
+      const known = d.resolve(handle, who.asker);
+      const before = known === null ? null : hidden(known.itemId);
+      if (before !== null) return before;
+      const r = await gated(handle, who);
+      // an alias only the Vault resolves: judged on what it resolved to
+      return r.kind === "value" && r.itemId !== known?.itemId ? (hidden(r.itemId) ?? r) : r;
+    },
+  };
+  async function gated(handle: string, who: Who): Promise<VaultLookup> {
       // the turn's own account key goes to the engine process on the host, never into an agent's computer
       if (!d.team || who.account === true) return source.lookup(handle, who);
       // a terminal on the asker's own computer is their shell, not a shared one: decided by the computer the session is on, which the agent does not choose
@@ -180,6 +202,5 @@ export function gateTeamAgents<S extends LookupSource>(source: S, d: TeamVaultDe
       const byId = d.itemById(r.itemId);
       const why = byId === null ? "team_shared" : decide(d, at, who.asker, byId, field);
       return why === null ? r : refuse(r.itemId, why);
-    },
-  };
+  }
 }

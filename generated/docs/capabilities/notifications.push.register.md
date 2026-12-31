@@ -28,6 +28,7 @@ type In = {
   device: string;
   platform: "ios" | "android" | "mac" | "windows" | "web";
   token: string;
+  key?: string;
 };
 ```
 
@@ -53,6 +54,7 @@ type Out = {
   "name": "example",
   "input": {
     "device": "dev_a1b2c3",
+    "key": "examplexxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
     "platform": "ios",
     "token": "example"
   },

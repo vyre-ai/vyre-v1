@@ -92,7 +92,7 @@ test("the card says what the Vault says, and where the key goes", async () => {
   assert.match(c.text(), /Connect Stripe.*To read last month.*sent only to api\.stripe\.com, and kept in Personal/s);
   assert.doesNotMatch(c.text(), /Bank password|evil|Written by the message/);
   assert.equal(c.boxes()[0]?.attrs?.["type"], "password");
-  assert.deepEqual(c.buttons(), ["Connect", "Not now"]);
+  assert.deepEqual(c.buttons(), ["Connect", "No"]);
   assert.deepEqual(c.links(), ["https://dashboard.stripe.com/apikeys"]);
 });
 
@@ -118,7 +118,7 @@ test("a refused press shows the card as it is now", async () => {
   await c.press("Connect");
   assert.match(c.text(), /This service changed/);
   assert.match(c.text(), /sent only to api2\.stripe\.com/);
-  assert.deepEqual(c.buttons(), ["Connect", "Not now"], "the buttons work again");
+  assert.deepEqual(c.buttons(), ["Connect", "No"], "the buttons work again");
 });
 
 test("without a connection the card stays with what was typed, and the next press sends it", async () => {
@@ -128,7 +128,7 @@ test("without a connection the card stays with what was typed, and the next pres
   await c.press("Connect");
   assert.equal(c.cards(), 1, "the card is still there");
   assert.equal(c.boxes().length, 1);
-  assert.deepEqual(c.buttons(), ["Connect", "Not now"], "the buttons work again");
+  assert.deepEqual(c.buttons(), ["Connect", "No"], "the buttons work again");
   assert.match(c.text(), /No connection/);
   c.offline(false);
   await c.press("Connect");
@@ -143,7 +143,7 @@ test("a key that is not accepted, and a service that does not answer, say so", a
   assert.match((await open({ card: { state: "wrong", problem: "permission" } })).text(), /can't read Stripe's account/);
   const off = await open({ card: { state: "offline" } });
   assert.match(off.text(), /Couldn't reach Stripe\./);
-  assert.deepEqual(off.buttons(), ["Retry", "Not now"]);
+  assert.deepEqual(off.buttons(), ["Retry", "No"]);
 });
 
 test("a key saved before is used without typing, or another one is typed", async () => {
@@ -194,9 +194,9 @@ test("somebody else in the chat sees one line and no card", async () => {
   assert.match(c.text(), /Asked Ada to connect Stripe/);
 });
 
-test("Not now leaves one line, and the person who was asked can open it again", async () => {
+test("No leaves one line, and the person who was asked can open it again", async () => {
   const c = await open({ after: { state: "later" }, request: { state: "declined" } });
-  await c.press("Not now");
+  await c.press("No");
   assert.equal(c.sent("vault.requests.decline").length, 1);
   assert.equal(c.cards(), 0);
   assert.match(c.text(), /Stripe is not connected/);

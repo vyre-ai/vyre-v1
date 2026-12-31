@@ -449,6 +449,8 @@ export function startViewServer(d: ViewDeps): ViewServer {
   });
 
   server.on("upgrade", (req, socket, head) => {
+    // A caller who resets the connection, signed in or not, is an error on this socket: with no listener it ends the process.
+    socket.on("error", () => undefined);
     if (!requestTargetOk(req.url)) {
       socket.end("HTTP/1.1 400 Bad Request\r\nconnection: close\r\n\r\n");
       return;
@@ -512,7 +514,7 @@ export function startViewServer(d: ViewDeps): ViewServer {
       } catch {
         return;
       }
-      const seq = m.seq ?? 0;
+      const seq = typeof m.seq === "number" ? m.seq : 0; // it is written back in the answer, later: only a number goes
       if (m.t === "ping") {
         ws.send(JSON.stringify({ t: "pong", seq }));
         return;

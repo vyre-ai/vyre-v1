@@ -175,7 +175,8 @@ test("the steps that had no form: their schema was a bare reference, and now lis
 test("every trigger in the catalog has a form: its name, its required fields and, for a schedule, the picker", () => {
   const without: string[] = [];
   for (const t of registry.triggers) {
-    const trigger: DefTrigger = { key: t.key };
+    // What narrows the news shows once the news is chosen, so this start has its choice made.
+    const trigger: DefTrigger = t.key === "happening" ? { key: t.key, filter: { event: "project.created" } } : { key: t.key };
     const def: Definition = { triggers: [trigger], nodes: [] };
     const out = page(def, null, undefined, trigger, 0);
     if (!control(out, "trigger-label")) without.push(`${t.key}.label`);

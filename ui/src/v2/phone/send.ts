@@ -17,6 +17,8 @@ export interface SendHost {
   failed(text: string, why: string, cause?: unknown): void;
   /** who is signed in: only their own unsent words are ever sent again */
   me?(): string;
+  /** the question shown above Home's box, if one is */
+  answering?(): string | undefined;
   /** how many messages of theirs in the chat on screen already say this */
   had?(text: string): number;
   /** False once the person has gone somewhere else: nothing opens over what they opened since. */
@@ -39,7 +41,7 @@ export const boxOf = (view: string, id: string): string | null => (view === 'thr
 const post = (ctx: SurfaceCtx, thread: string) => async (e: Unsent): Promise<boolean> => {
   // words from Home start a talk of their own; the answer says in which chat
   if (fromHome(e)) {
-    e.thread = homeSaid(await ctx.data.act('phone.homeSay', { text: e.text, key: e.key })).threadId;
+    e.thread = homeSaid(await ctx.data.act('phone.homeSay', { text: e.text, key: e.key, ...(e.answering ? { answering: e.answering } : {}) })).threadId;
     return true;
   }
   if (!e.thread) return false;
@@ -54,7 +56,7 @@ async function say(h: SendHost, thread: string, text: string, typed?: Unsent, pr
   const key = again(me, chatOf(thread), text)?.key ?? typed?.key ?? keyFor(me, chatOf(thread), text, pressed);
   // words typed in another box (Home) stay one message with what that box holds
   if (typed && typed.key !== key) forget(typed.key);
-  const e: Unsent = { key, me, thread: chatOf(thread), text, at: ctx.now(), had: h.had?.(text) ?? 0, ...(typed ? { from: typed.thread } : alsoIn(me, chatOf(thread), text)) };
+  const e: Unsent = { key, me, thread: chatOf(thread), text, at: ctx.now(), had: h.had?.(text) ?? 0, ...(typed?.answering ? { answering: typed.answering } : {}), ...(typed ? { from: typed.thread } : alsoIn(me, chatOf(thread), text)) };
   const safe = keep(e);
   if (!safe) {
     h.unkept?.(text);
@@ -177,8 +179,9 @@ export async function sendFiles(h: SendHost, message: { text: string; key: strin
     if (here(h)) ctx.onOpen({ kind: 'thread', id: thread });
     return;
   }
+  const answering = h.answering?.();
   await assistantChat(ctx);
-  const said = homeSaid(await ctx.data.act('phone.homeSay', message));
+  const said = homeSaid(await ctx.data.act('phone.homeSay', { ...message, ...(answering ? { answering } : {}) }));
   if (here(h)) ctx.onOpen({ kind: 'thread', id: `c:${said.threadId}` });
 }
 
@@ -190,7 +193,8 @@ async function startChat(h: SendHost, text: string): Promise<void> {
   const me = h.me?.() ?? '';
   const box = boxOf(h.view(), ctx.id ?? '') ?? '';
   const old = again(me, box, text);
-  const first: Unsent = { key: old?.key ?? newKey(), me, thread: box, text, at: ctx.now(), held: true };
+  const answering = h.view() === 'home' ? h.answering?.() : undefined;
+  const first: Unsent = { key: old?.key ?? newKey(), me, thread: box, text, at: ctx.now(), held: true, ...(answering ? { answering } : {}) };
   // one that already knows its chat stays written down as it is
   if (!old && !replace(first)) h.unkept?.(text);
   if (project) {
@@ -207,7 +211,7 @@ async function startChat(h: SendHost, text: string): Promise<void> {
   } catch (e) {
     // on Home with no line the first question waits in this box, to go out by itself when the line is back
     if (h.view() !== 'home' || !noLine(e)) throw e;
-    const waiting: Unsent = { key: first.key, me, thread: box, text, at: first.at, from: box, offline: true };
+    const waiting: Unsent = { key: first.key, me, thread: box, text, at: first.at, from: box, offline: true, ...(answering ? { answering } : {}) };
     if (replace(waiting)) h.waiting?.(text);
     else h.unkept?.(text);
   }

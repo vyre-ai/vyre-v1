@@ -14,6 +14,8 @@ import { ensure } from "./projections.ts";
 import { workFolder } from "./sandbox.ts";
 import { agentDisplay } from "./agent-names.ts";
 import { createSubNodes } from "./sub-nodes.ts";
+import { keepWord, rowOfTurn } from "./word.ts";
+import type { InTurn } from "./word.ts";
 
 type Row = Record<string, unknown>;
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
@@ -68,6 +70,11 @@ export function createCrewWatcher(o: {
   const askers = new Map<string, string>(); // turnId -> the person it ran for, kept from its start for the result of a helper
   const warn = (msg: string, attrs: Record<string, unknown>): void => o.host.log?.(msg, attrs);
   /** The person a turn ran for, from its record. */
+  /** The turn that did the work: its result goes on being the word of whoever began it. */
+  const inTurn = (threadId: string, agentId: string, turnId: string): InTurn | undefined => {
+    const row = rowOfTurn(o.db, threadId, turnId);
+    return row === undefined ? undefined : { threadId, agentId, row };
+  };
   const askerOfTurn = (turnId: string): string | undefined => {
     try {
       return (
@@ -118,13 +125,15 @@ export function createCrewWatcher(o: {
         : state === "failed"
           ? failedBody(title, text)
           : parentBody(title, text, e.messageId ? { threadId: e.threadId, messageId: e.messageId } : undefined);
+    const clientId = `msg_hlp${e.turnId.replace(/^trn_/, "")}`.replace(/[^a-z0-9_]/g, "");
+    keepWord(o.db, { id: clientId, threadId: th.parentThreadId }, inTurn(e.threadId, e.agentId, e.turnId), o.now());
     await o.host.postAs(e.agentId, {
       actingFor: asker,
       threadId: th.parentThreadId,
       from: e.threadId,
       body: state === "lost" ? "A helper was stopped when the server restarted." : state === "failed" ? "A helper's job failed." : "A helper's job is done.",
       mentions: [],
-      clientId: `msg_hlp${e.turnId.replace(/^trn_/, "")}`.replace(/[^a-z0-9_]/g, ""),
+      clientId,
       blocks: [
         {
           type: "helper",
@@ -205,6 +214,8 @@ export function createCrewWatcher(o: {
       ...(summary ? { commits: summary.commits, files: summary.files, ahead: summary.ahead } : {}),
       ...(text ? { text: cut(text, 4000) } : {}),
     };
+    const clientId = `msg_crw${str(job["job_id"]).replace(/^crw_/, "")}${turnId.replace(/^trn_/, "")}`.replace(/[^a-z0-9_]/g, "");
+    keepWord(o.db, { id: clientId, threadId: str(job["lead_thread_id"]) }, inTurn(thread, str(job["agent_id"]), turnId), o.now());
     await o.host.postAs(str(job["agent_id"]), {
       actingFor: asker,
       threadId: str(job["lead_thread_id"]),
@@ -216,10 +227,7 @@ export function createCrewWatcher(o: {
         data: { ...data, words: cardBody({ name, title: str(job["title"]), state, branch: str(job["branch"]), ...(summary ? { summary } : {}), text }) },
       }],
       mentions: lead ? [{ kind: "agent", id: lead }] : [],
-      clientId: `msg_crw${str(job["job_id"]).replace(/^crw_/, "")}${turnId.replace(/^trn_/, "")}`.replace(
-        /[^a-z0-9_]/g,
-        "",
-      ),
+      clientId,
     });
   }
 

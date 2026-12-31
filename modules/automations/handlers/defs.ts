@@ -1116,11 +1116,14 @@ export async function stepsList(ctx: AutoCtx, input: In): Promise<unknown> {
 
 // ---- create, update, versions ----
 
-export function checkStructure(ctx: AutoCtx, def: Definition): void {
+/** `draft`: it is off or only a draft, so a choice still to make does not stop the save. */
+export function checkStructure(ctx: AutoCtx, def: Definition, draft = false): void {
   const bad = [
     ...structuralIssues(def),
     ...shapeIssues(def).map((x) => issue("error", x.message, x.nodeId)),
-    ...readIssues(def).map((x) => issue("error", x.message, x.nodeId)),
+    ...readIssues(def)
+      .filter((x) => !(draft && x.unfinished))
+      .map((x) => issue("error", x.message, x.nodeId)),
   ];
   if (bad.length) raise(ctx, "validation.bad_input", bad[0]!.message, { issues: bad });
 }
@@ -1208,7 +1211,7 @@ export async function update(ctx: AutoCtx, input: In): Promise<unknown> {
   let definitionChanged = false;
   let before: Definition | undefined;
   if (input.definition !== undefined && !same(input.definition, a.definition)) {
-    checkStructure(ctx, input.definition);
+    checkStructure(ctx, input.definition, a.status !== "on");
     refuseSecret(ctx, input.definition);
     await refuseJourneyValues(ctx, input.definition);
     await guardKeySteps(ctx, a.definition, input.definition);
@@ -1281,7 +1284,7 @@ export async function draftSave(ctx: AutoCtx, input: In): Promise<unknown> {
     raise(ctx, "validation.version_conflict", STALE, { current: d?.rev ?? a.version, expected: readRev });
   if (d && d.baseVersion !== a.version)
     raise(ctx, "validation.version_conflict", STALE, { current: a.version, expected: d.baseVersion });
-  checkStructure(ctx, input.definition);
+  checkStructure(ctx, input.definition, true);
   refuseSecret(ctx, input.definition);
   if (same(input.definition, a.definition)) {
     dropDraft(ctx.db, a.id);

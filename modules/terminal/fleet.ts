@@ -62,6 +62,10 @@ export interface FleetOptions {
   space: WorkspaceManager | null;
   /** The manager of a server that joined, made the first time it is needed. */
   node(nodeId: string): WorkspaceManager;
+  /** The servers connected now. A restart forgets which ones were used, and a shell may still be running on any of them. */
+  joined?(): string[];
+  /** Servers known from before (kept across restarts) to have answered for Docker. */
+  held?: { has(nodeId: string): boolean; [Symbol.iterator](): Iterator<string> };
   /** The server this agent's workspace goes on when the Space has no runtime of its own (one that is connected and has Docker), or null. */
   place(agentId: string): Promise<string | null>;
 }
@@ -69,6 +73,8 @@ export interface FleetOptions {
 export interface WorkspaceFleet extends WorkspaceManager {
   /** Is there a machine this agent's workspace can live on right now? */
   available(agentId: string): Promise<boolean>;
+  /** A server an admin removed from the Space: it is not asked for anything again. */
+  forget(nodeId: string): void;
 }
 
 /** True on either kind of Space (12 Nov, in the voice of the browser's line, lane f-desktop): the computer this Space runs on is the person's own in a Personal Space and the Space's server in a Team one. */
@@ -78,7 +84,13 @@ export const NO_PLACE =
 export function createWorkspaceFleet(o: FleetOptions): WorkspaceFleet {
   const homes = new Map<string, WorkspaceManager>();
   const nodes = new Map<string, WorkspaceManager>();
+  /** Servers an agent was looked up on or placed on. The others are in `nodes` only because they are connected. */
+  const used = new Set<string>();
   const nodeOf = (id: string): WorkspaceManager => {
+    used.add(id);
+    return machine(id);
+  };
+  const machine = (id: string): WorkspaceManager => {
     let m = nodes.get(id);
     if (!m) {
       m = o.node(id);
@@ -86,7 +98,10 @@ export function createWorkspaceFleet(o: FleetOptions): WorkspaceFleet {
     }
     return m;
   };
-  const all = (): WorkspaceManager[] => [...(o.space ? [o.space] : []), ...nodes.values()];
+  const all = (): WorkspaceManager[] => {
+    for (const id of o.joined?.() ?? []) machine(id);
+    return [...(o.space ? [o.space] : []), ...nodes.values()];
+  };
   const has = async (m: WorkspaceManager, agentId: string): Promise<boolean> =>
     (await m.list().catch(() => [] as WorkspaceRow[])).some((r) => r.agentId === agentId);
 
@@ -117,6 +132,14 @@ export function createWorkspaceFleet(o: FleetOptions): WorkspaceFleet {
   };
 
   return {
+    forget(nodeId) {
+      const m = nodes.get(nodeId);
+      used.delete(nodeId);
+      if (!m) return;
+      nodes.delete(nodeId);
+      for (const [agentId, home] of homes) if (home === m) homes.delete(agentId);
+      m.close();
+    },
     async status(agentId): Promise<WorkspaceStatus> {
       const nodeIdOf = (m: WorkspaceManager): string | undefined => [...nodes].find(([, x]) => x === m)?.[0];
       const known = homes.get(agentId);
@@ -314,11 +337,16 @@ export function createWorkspaceFleet(o: FleetOptions): WorkspaceFleet {
       // the volumes too (the Trash pass, third look T1): the container went at agent.deleted, so it is asked of every machine, and of the server it was placed on; a volume that is not there
       // answers 404, which is fine. Any machine that does not answer throws, so the pass keeps the agent and tries again.
       const placed = await o.place(agentId).catch(() => null);
+      // a server that answered for Docker before is asked even when it is off and nothing has looked at it since a restart
+      for (const id of o.held ?? []) machine(id);
       const ms = new Set<WorkspaceManager>([...all(), ...(placed !== null ? [nodeOf(placed)] : [])]);
       const failed: unknown[] = [];
+      // a connected server with no container runtime never held a volume of ours, so its refusal is no failure; one that was used, or can run containers, still has to answer
+      const bystander = async (m: WorkspaceManager): Promise<boolean> =>
+        [...nodes].some(([id, n]) => n === m && !used.has(id) && !o.held?.has(id)) && !(await m.health().then((h) => h.ok, () => false));
       for (const m of ms)
-        await m.remove(agentId, x).catch((e: unknown) => {
-          failed.push(e);
+        await m.remove(agentId, x).catch(async (e: unknown) => {
+          if (!(await bystander(m))) failed.push(e);
         });
       homes.delete(agentId);
       if (failed.length > 0) throw failed[0];

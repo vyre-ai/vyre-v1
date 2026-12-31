@@ -126,6 +126,9 @@ export function world(
   const keyed = new Map<string, unknown>();
 
   const fake: Record<string, (i: Obj, who: Caller) => unknown> = {
+    // whose word the goal is: the engine keeps it
+    "host.hook.call.engine.set_word": () => ({}),
+    "host.hook.call.engine.touch_word": () => ({}),
     // the server answers for the calling agent's running turn; a test sets state.turn to the turn it wants (the engine's own tests prove the answer)
     "engine.turn.asked_by": () => state.turn,
     "engine.spend.used": (i) => {

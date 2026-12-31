@@ -2,7 +2,7 @@
 // or at the side, never in both. Plain data in, a tree out. A thing that is not known is left out, never guessed.
 import { h, type VNode } from "./vnode.ts";
 import { money } from "../money.ts";
-import { lasted, ticked } from "./work.ts";
+import { lasted, ticked, writingDots } from "./work.ts";
 
 export type RowState = "working" | "waiting" | "needs_you" | "done" | "failed" | "stopped";
 
@@ -42,6 +42,8 @@ export interface WorkRow {
 }
 
 export interface RowLook {
+  /** the words of the one who leads are coming in right above, under its face */
+  writing?: boolean;
   /** the rows that stand unfolded */
   open: ReadonlySet<string>;
   now: number;
@@ -142,9 +144,6 @@ export function rowsView(rows: WorkRow[], look: RowLook): VNode | null {
 }
 
 /** Three strokes that breathe in turn, beside words that shine: something is being done this moment. */
-const turning = (): VNode =>
-  h("svg", { svg: true, cls: "wr-sign", attrs: { viewBox: "0 0 18 18", fill: "none", "aria-hidden": "true" } }, ["M9 2v14", "M3 5.5l12 7", "M15 5.5l-12 7"].map((d) => h("path", { svg: true, attrs: { d } })));
-
 /** What the one who leads is doing, as a sentence. */
 export const saying = (lead: WorkRow): string => isDoing(lead.name, lead.state === "needs_you" ? waiting(lead.waitsFor) : (lead.doing ?? ""));
 
@@ -179,14 +178,15 @@ export function liveLine(lead: WorkRow, look: RowLook): VNode {
       : lead.startedAt === undefined ? null : h("span", { cls: "wk-time", data: { began: String(lead.startedAt), short: "1" } }, ticked(secs(lead.startedAt, look.now)));
   const wrote = !look.away && lead.tokens ? `${short(lead.tokens)} tokens` : "";
   const said = look.away && going(lead) ? lead.name + ": not known" : saying(lead);
+  const face = look.writing ? null : h("span", { cls: "wr-face", attrs: { "aria-hidden": "true" } }, look.face(lead));
+  const press = { type: "button", "aria-expanded": String(open), };
   const row = h(
     "button",
-    { cls: "wr-row", act: "row-unfold", data: { id: lead.id }, attrs: { type: "button", "aria-expanded": String(open) } },
-    h("span", { cls: "wr-face", attrs: { "aria-hidden": "true" } }, look.face(lead)),
+    { cls: "wr-row", act: "row-unfold", data: { id: lead.id }, attrs: press },
+    face,
     // only who and what are announced; the counting stands outside
-    working ? turning() : null,
-    h("span", { cls: "wr-said", attrs: { role: "status" } }, working ? h("span", { cls: "wr-shine" }, said) : said),
+    h("span", { cls: "wr-said", attrs: { role: "status" } }, working && said.startsWith(lead.name) ? [h("b", null, lead.name), said.slice(lead.name.length)] : said, working ? writingDots() : null),
     h("span", { cls: "wr-count" }, time, time && wrote ? ", " : null, wrote || null),
   );
-  return h("div", { cls: "wr-line " + lead.state, data: { key: "wr-line", fly: lead.id }, ...(lead.colour ? { vars: { "--walk": lead.colour } } : {}) }, h("div", { cls: "wr-top" }, row, look.beside?.(lead) ?? null), open ? inside(lead, look) : null);
+  return h("div", { cls: "wr-line " + lead.state + (look.writing ? " under" : ""), data: { key: "wr-line", fly: lead.id }, ...(lead.colour ? { vars: { "--walk": lead.colour } } : {}) }, h("div", { cls: "wr-top" }, row, look.beside?.(lead) ?? null), open ? inside(lead, look) : null);
 }

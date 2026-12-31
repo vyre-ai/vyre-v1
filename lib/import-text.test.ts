@@ -85,3 +85,25 @@ test("an instruction block is dropped whatever its opening tag holds", () => {
   assert.equal(clean("<system <system>x</system>"), "");
   assert.equal(clean('a <system note="<b>">hidden</system> b'), "a  b");
 });
+
+test("a key named the way people name them is cut: a mail key alone, an admin key, a cookie in a table, a setting set to it", () => {
+  for (const said of [
+    "use re_zzFAKE13_abcdefghij1234567890 for mail",
+    "const mail = new Resend(\"re_zzFAKEabc_abcdefghij1234567890\")",
+    "The admin key is zzFAKE0009abcdefgh.",
+    "the deploy key is zzFAKE0009abcdefgh",
+    "| LINKEDIN_COOKIE | zzFAKE0015abcdefgh |",
+    "the session cookie is zzFAKE0015abcdefgh",
+    "set CRON_SECRET to `zzFAKE0016abcdefgh`",
+    "change the API key to zzFAKE0016abcdefgh and deploy",
+  ])
+    assert.ok(!clean(said).includes("zzFAKE"), `${said} -> ${clean(said)}`);
+  for (const said of [
+    "the admin key is missing",
+    "the session cookie is set by the server",
+    "set the token to something new",
+    "add the secret to the vault",
+    "see re_export_handlers_for_the_new_screen",
+  ])
+    assert.equal(clean(said), said);
+});

@@ -11,6 +11,8 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "gate.allow.list": Handler<"gate.allow.list", X>;
   "gate.allow.remove": Handler<"gate.allow.remove", X>;
   "gate.allow.set": Handler<"gate.allow.set", X>;
+  "gate.allow.used": Handler<"gate.allow.used", X>;
+  "gate.check": Handler<"gate.check", X>;
   "gate.deny": Handler<"gate.deny", X>;
   "gate.effective_rule": Handler<"gate.effective_rule", X>;
   "gate.expire": Handler<"gate.expire", X>;
@@ -19,6 +21,8 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "gate.grants.goal": Handler<"gate.grants.goal", X>;
   "gate.grants.set": Handler<"gate.grants.set", X>;
   "gate.grants.take": Handler<"gate.grants.take", X>;
+  "gate.hold_time.list": Handler<"gate.hold_time.list", X>;
+  "gate.hold_time.set": Handler<"gate.hold_time.set", X>;
   "gate.holds.chat": Handler<"gate.holds.chat", X>;
   "gate.holds.get": Handler<"gate.holds.get", X>;
   "gate.holds.list": Handler<"gate.holds.list", X>;

@@ -42,6 +42,8 @@ export interface V2SurfaceProps {
   ownBox?: boolean;
   onAction?: (a: SurfaceAction) => void;
   onOpen?: (t: SurfaceTarget) => void;
+  /** Given where this screen may put a request to the person's own agent. */
+  onAsk?: (text: string) => void;
   /** Called once, when the surface has drawn or failed to open: the host lifts the app's opening screen then. */
   onReady?: () => void;
   /** Only tests and the harness pass a registry; the app uses its own. */
@@ -76,6 +78,12 @@ export function usePageTheme(): "light" | "dark" {
 
 /** What a surface reads through when no Space is open: nothing. */
 const NO_SPACE: LiveClient = { call: () => Promise.reject(new Error("No Space is open.")) };
+
+/** The same clock for a part of a page that is not a surface. */
+export function useAppClock(): Clock {
+  const rt = useOptionalShellRuntime();
+  return useMemo(() => createAppClock(rt), [rt]);
+}
 
 export function V2Surface(props: V2SurfaceProps): ReactElement {
   const rt = useOptionalShellRuntime();
@@ -145,6 +153,7 @@ export function V2Surface(props: V2SurfaceProps): ReactElement {
         ...(p.drafts ? { drafts: p.drafts } : {}),
         ...(p.welcome ? { welcome: p.welcome } : {}),
         ...(p.ownBox ? { ownBox: true } : {}),
+        ...(p.onAsk ? { askAgent: (text: string) => latest.current.onAsk?.(text) } : {}),
         ...(p.place !== undefined ? { place: p.place } : {}),
         ...(p.start !== undefined ? { start: p.start } : {}),
         onAction: (a) => {
@@ -172,8 +181,9 @@ export function V2Surface(props: V2SurfaceProps): ReactElement {
       ...(props.id !== undefined ? { id: props.id } : {}),
       ...(props.place !== undefined ? { place: props.place } : {}),
       ...(props.start !== undefined ? { start: props.start } : {}),
+      draft: props.draft ?? "",
     });
-  }, [theme, props.view, props.id, props.place, props.start]);
+  }, [theme, props.view, props.id, props.place, props.start, props.draft]);
 
   const shown = createElement(
     "div",

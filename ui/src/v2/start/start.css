@@ -222,7 +222,9 @@
 .sr-ib[data-back]:where(.v2-start,.v2-start *){display:flex;margin:0 0 10px -8px}
 .sr-ai:where(.v2-start,.v2-start *){font-size:13.5px;color:var(--ink3);white-space:nowrap;margin-right:6px}
 .sr-marks:where(.v2-start,.v2-start *) .sr-ib{width:52px;height:52px;border-radius:14px}
-@container (max-width:480px){.sr-ai:where(.v2-start,.v2-start *){display:none}}
+@container (max-width:480px){.sr-ai:where(.v2-start,.v2-start *){display:none}button.sr-ai:where(.v2-start,.v2-start *){display:inline}}
+.sr-g:where(.v2-start,.v2-start *) a{color:var(--ink2);text-decoration:underline;text-underline-offset:2px;text-decoration-color:var(--ink4)}
+.sr-g:where(.v2-start,.v2-start *) a:hover{color:var(--ink);text-decoration-color:var(--ink)}
 .nw:where(.v2-start,.v2-start *){white-space:nowrap}
 .sr-to:where(.v2-start,.v2-start *){padding:0 6px}
 .sr-mark:where(.v2-start,.v2-start *){display:flex;align-items:center;gap:8px;height:28px}

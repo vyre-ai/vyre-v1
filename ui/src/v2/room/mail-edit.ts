@@ -18,6 +18,8 @@ export interface HeldMail extends MailText {
 /** What was typed over a held mail, and which words it was typed over. */
 export interface Edit extends MailText {
   of: string;
+  /** Cc was opened on a mail that had none. */
+  ccOpen?: boolean;
 }
 export interface Edits {
   edits?: Record<string, Edit>;
@@ -73,13 +75,14 @@ const TOOLS: [string, string, string][] = [["bold", "B", "Bold"], ["italic", "I"
 export function editorView(task: string, mail: HeldMail, edit: Edit | undefined, toolIcon: (name: string) => VNode | null): VNode {
   const of = versionOf(mail);
   const now = edit?.of === of ? edit : mail;
-  const field = (name: "to" | "cc" | "subject", label: string, value: string): VNode =>
-    h("label", { cls: "r" }, h("span", null, label), h("input", { attrs: { id: `ed-${name}-${task}`, type: "text", value, spellcheck: "false", autocomplete: "off", ...(name === "subject" ? {} : { inputmode: "email" }) }, data: { field: name } }));
+  const cc = mail.cc.length > 0 || edit?.of === of && edit.ccOpen === true;
+  const field = (name: "to" | "cc" | "subject", label: string, value: string, extra?: VNode | null, hidden?: boolean): VNode =>
+    h(extra ? "div" : "label", { cls: "r", ...(hidden ? { attrs: { hidden: "" } } : {}), data: { row: name } }, h("span", null, label), h("input", { attrs: { id: `ed-${name}-${task}`, type: "text", value, "aria-label": label, spellcheck: "false", autocomplete: "off", ...(name === "subject" ? {} : { inputmode: "email" }) }, data: { field: name } }), extra ?? null);
   return h(
     "div",
     { cls: "ed", data: { ed: task, of, key: `ed:${task}:${of}` } },
-    field("to", "To", now.to.join(", ")),
-    mail.cc.length ? field("cc", "Cc", now.cc.join(", ")) : null,
+    field("to", "To", now.to.join(", "), mail.cc.length ? null : h("button", { cls: "addcc", attrs: { type: "button", title: "Add Cc", ...(cc ? { hidden: "" } : {}) }, data: { addcc: "1" } }, "Cc")),
+    field("cc", "Cc", now.cc.join(", "), null, !cc),
     field("subject", "Subject", now.subject),
     h("div", { cls: "tx", attrs: { contenteditable: "true", role: "textbox", "aria-multiline": "true", "aria-label": "The words" }, data: { typed: "1" } }, ...partsOf(now.html).map(node)),
     h(
@@ -93,7 +96,8 @@ export function editorView(task: string, mail: HeldMail, edit: Edit | undefined,
 
 const read = (ed: HTMLElement): Edit => {
   const value = (name: string): string => ed.querySelector<HTMLInputElement>(`[data-field="${name}"]`)?.value ?? "";
-  return { of: ed.dataset["of"] ?? "", to: list(value("to")), cc: list(value("cc")), subject: value("subject"), html: formattedOf(ed.querySelector(".tx")?.innerHTML ?? "") };
+  const opened = ed.querySelector<HTMLElement>(`[data-row="cc"]`)?.hidden === false;
+  return { ...(opened ? { ccOpen: true } : {}), of: ed.dataset["of"] ?? "", to: list(value("to")), cc: list(value("cc")), subject: value("subject"), html: formattedOf(ed.querySelector(".tx")?.innerHTML ?? "") };
 };
 
 /** The editor presses and typing, for whichever screen the card stands on. Returns how to stop. */
@@ -127,6 +131,15 @@ export function bindEditor(root: HTMLElement, state: Edits): () => void {
     const ed = at(e);
     const b = (e.target as HTMLElement).closest?.<HTMLElement>("[data-cmd]");
     if (!ed) return;
+    const more = (e.target as HTMLElement).closest<HTMLElement>("[data-addcc]");
+    if (more) {
+      const row = ed.querySelector<HTMLElement>(`[data-row="cc"]`)!;
+      row.hidden = false;
+      more.hidden = true;
+      row.querySelector("input")!.focus();
+      keep(ed);
+      return;
+    }
     // a link in words being edited is not followed
     if ((e.target as HTMLElement).closest("a")) e.preventDefault();
     if (!b) return;

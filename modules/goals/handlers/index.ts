@@ -34,9 +34,10 @@ import {
 } from "./caps.ts";
 import { budgetCard } from "./budget.ts";
 import { quietUntil } from "./quiet.ts";
+import { wordsTouched } from "./words-touched.ts";
 import { boardAdd, boardGet, criteriaCheck, criteriaSet } from "./pages.ts";
 
-export const handlers = {
+export const handlers = wordsTouched({
   "goals.activity": activityList,
   "goals.ask": ask,
   "goals.board.list": boardGet,
@@ -74,4 +75,4 @@ export const handlers = {
   "goals.update": update,
   "goals.wake_claim": wakeClaim,
   "goals.key_back": keyBack,
-};
+});

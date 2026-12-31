@@ -1,4 +1,5 @@
 // What the CLI needs from the process, as one object, so commands run unchanged under test.
+import { createInterface } from "node:readline/promises";
 import { nodePlatform } from "../platform/index.ts";
 import type { Platform } from "../platform/index.ts";
 
@@ -28,6 +29,8 @@ export interface CliIo {
   tty: boolean;
   /** give a child process the terminal (`vyre run`); false pipes its output through out/err */
   inherit?: boolean;
+  /** one line typed by the person, when stdin is theirs */
+  ask?(question: string): Promise<string>;
   /** start vyred detached and return its pid; tests start one in-process */
   spawnDaemon?(args: string[], logFile: string): { pid: number };
   /** send a signal to a pid; tests stop an in-process daemon instead */
@@ -52,6 +55,14 @@ export function processIo(): CliIo {
     now: Date.now,
     tty: Boolean(process.stdout.isTTY),
     inherit: true,
+    ask: async (question) => {
+      const rl = createInterface({ input: process.stdin, output: process.stdout });
+      try {
+        return await rl.question(question);
+      } finally {
+        rl.close();
+      }
+    },
   };
 }
 

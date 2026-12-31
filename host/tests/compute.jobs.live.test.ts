@@ -261,7 +261,8 @@ test("a computer placed on a node is created, woken, slept and removed by jobs t
     assert.equal((await post(d, "/v1/computers/sleep", { computerId: id }, owner)).json.data.computer.state, "asleep");
     assert.equal((await post(d, "/v1/computers/remove", { computerId: id }, owner)).status, 200);
     assert.deepEqual(
-      executed.filter((k) => k !== "probe" && k !== "configure"),
+      // "docker" is the Space looking on every connected server for agents' own computers (the terminal's sweeps): a question, not a job for this computer
+      executed.filter((k) => k !== "probe" && k !== "configure" && k !== "docker"),
       ["create", "start", "stop", "remove"],
     );
     // a computer that is not approved, or not a computer that joined, is not a place to run

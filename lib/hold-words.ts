@@ -345,6 +345,12 @@ export function wantsFromInput(cap: string, input: Obj | undefined, tables?: Tab
     const says = commandAsks(str(obj(input)["command"]).slice(0, 20_000))?.says;
     if (says) return visibleText(says, 400);
   }
+  if (cap === "terminal.file.allow" || cap === "terminal.file.put" || cap === "terminal.file.get") {
+    const a = obj(input);
+    const path = visibleText(str(a["path"]), 1000);
+    const on = str(a["computer"]) ? visibleText(str(a["computer"]), 80) : "your computer";
+    return a["direction"] === "put" || cap === "terminal.file.put" ? `put a file from Vyre on ${on}, at ${path}` : `bring ${path} from ${on} into Vyre`;
+  }
   // a saved key in a terminal command: the card names the key and shows the whole command, since what was cut could be where the key goes
   if (cap === "terminal.key.allow") {
     const a = obj(input);
@@ -452,6 +458,8 @@ export interface HoldNames {
   sends?: KeySend[];
   /** What a new project or task is, field by field. */
   rows?: CardRow[];
+  /** The one thing a delete takes away, by its stored name. Missing when a reader of the card may not see it. */
+  gone?: string;
 }
 
 const listNames = (xs: string[]): string =>

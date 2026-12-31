@@ -8,6 +8,7 @@ import { draftInvites } from "../../invite-link.ts";
 import { OWN_MAPS } from "./own-list.ts";
 import { signinMaps } from "../aisignin/maps.ts";
 import { networkMaps } from "./network.ts";
+import { privacyMaps } from "./privacy.ts";
 import { speedMaps } from "./speed.ts";
 
 const KEY_PROVIDER: Record<string, string> = { Anthropic: "anthropic", OpenAI: "openai", Google: "google", xAI: "xai", OpenRouter: "openrouter" };
@@ -54,7 +55,7 @@ const talkKey = (i: unknown) => { const x = asIn(i); return { provider: String(x
 
 export const maps: LiveMaps = {
   get: {
-    ...networkMaps.get, ...speedMaps.get,
+    ...networkMaps.get, ...privacyMaps.get, ...speedMaps.get,
     "settings.look": { cap: "settings.get", input: () => ({ key: "appearance.look" }) },
     "settings.phone": { cap: "network.phone", input: () => ({}) },
     ...Object.assign({}, ...OWN_MAPS.map((m) => m.get)),
@@ -82,8 +83,18 @@ export const maps: LiveMaps = {
     "settings.roles": { cap: "access.roles.list", input: () => ({ limit: 500 }) },
     "settings.teams": { cap: "access.groups.list", input: () => ({ limit: 500 }) },
     "settings.computers": { cap: "network.servers", input: () => ({}) },
+    "settings.peers": { cap: "network.peers", input: () => ({}) },
     "settings.tools": { cap: "mcp.connected.list", input: () => ({}) },
     "settings.tool-activity": { cap: "mcp.activity.list", input: (i) => ({ agentId: String(asIn(i).agentId ?? ""), limit: 5 }) },
+    "settings.retention": { cap: "governance.retention.get", input: () => ({}) },
+    "settings.retention-jobs": { cap: "governance.jobs.list", input: () => ({}) },
+    "settings.record-types": { cap: "schema.describe", input: () => ({}) },
+    "settings.holds": { cap: "governance.holds.list", input: (i) => ({ limit: 100, ...(asIn(i).cursor ? { cursor: String(asIn(i).cursor) } : {}) }) },
+    "settings.search": { cap: "search.query", input: (i) => ({ q: String(asIn(i).q ?? ""), types: ["person", "file", "channel", "chat"], mode: "keyword", limit: 20 }) },
+    "settings.folder-search": { cap: "files.folder.search", input: (i) => ({ q: String(asIn(i).q ?? ""), scope: "folders", limit: 20 }) },
+    "settings.erasures": { cap: "governance.erase.list", input: (i) => ({ limit: 20, ...(asIn(i).cursor ? { cursor: String(asIn(i).cursor) } : {}) }) },
+    "settings.run": { cap: "runs.get", input: (i) => ({ runId: String(asIn(i).runId ?? "") }) },
+    "settings.fresh-preview": { cap: "agents.fresh_start.preview", input: () => ({}) },
     "settings.backup-config": { cap: "backup.config_get", input: () => ({}) },
     "settings.backups": { cap: "backup.list", input: (i) => ({ limit: Number(asIn(i).limit) || 5 }) },
     "settings.backup-preview": { cap: "backup.restore_preview", input: (i) => ({ backupId: String(asIn(i).backupId ?? "") }) },
@@ -109,6 +120,8 @@ export const maps: LiveMaps = {
     "settings.notify-rows": { cap: "settings.list", input: () => ({ page: "notifications" }) },
     "settings.notify-mutes": { cap: "notifications.mute.list", input: () => ({}) },
     "settings.notify-space": { cap: "spaces.switcher", input: () => ({}) },
+    "settings.chats-size": { cap: "engine.chats.size", input: () => ({}) },
+    "settings.chats-days": { cap: "settings.get", input: () => ({ key: "engine.chat_tool_days" }) },
     "settings.checkpoint": { cap: "engine.checkpoint.get", input: () => ({}) },
     "settings.projects": { cap: "projects.list", input: () => ({ mine: true }) },
     "settings.license": { cap: "license.status", input: () => ({}) },
@@ -128,6 +141,7 @@ export const maps: LiveMaps = {
     "settings.phone-claim": { cap: "network.phone_claim" },
     "settings.phone-release": { cap: "network.phone_release" },
     ...networkMaps.act,
+    ...privacyMaps.act,
     "settings.space-set": { cap: "spaces.update" },
     "settings.space-zone": { cap: "spaces.timezone.set" },
     "settings.space-address": { cap: "spaces.switch_address" },
@@ -167,6 +181,14 @@ export const maps: LiveMaps = {
     "settings.team-add": { cap: "access.groups.add_member" },
     "settings.team-remove": { cap: "access.groups.remove_member" },
     "settings.team-delete": { cap: "access.groups.delete" },
+    "settings.retention-set": { cap: "governance.retention.set" },
+    "settings.retention-reset": { cap: "governance.retention.reset" },
+    "settings.retention-run": { cap: "governance.jobs.run_now" },
+    "settings.hold-place": { cap: "governance.holds.place" },
+    "settings.hold-release": { cap: "governance.holds.release" },
+    "settings.erase-find": { cap: "governance.erase.find" },
+    "settings.erase-apply": { cap: "governance.erase.apply" },
+    "settings.fresh-run": { cap: "agents.fresh_start.run" },
     "settings.backup-run": { cap: "backup.run" },
     "settings.away-set": { cap: "notifications.away.set", input: () => ({}) },
     "settings.notify-level": { cap: "notifications.kind.set_level" },
@@ -179,6 +201,8 @@ export const maps: LiveMaps = {
     "settings.backup-encrypt": { cap: "settings.set_space" },
     "settings.export-start": { cap: "spaces.export" },
     "settings.computer-code": { cap: "network.server_join_code" },
+    "settings.peer-code": { cap: "network.peer_server_code" },
+    "settings.peer-remove": { cap: "network.peer_remove" },
     "settings.computer-allow": { cap: "network.server_approve" },
     "settings.computer-deny": { cap: "network.server_decline" },
     "settings.computer-remove": { cap: "network.server_remove" },
@@ -200,6 +224,7 @@ export const maps: LiveMaps = {
     "settings.replace-account-address": { cap: "vault.item.update", input: (i) => { const x = asIn(i); const key = String(x.key ?? ""); return { itemId: String(x.itemId ?? ""), fieldsSet: [{ key: "address", value: String(x.address ?? ""), secret: false }, ...(key ? [{ key: "api_key", value: key, secret: true }] : [])] }; } },
     "settings.replace-space-key": { cap: "providers.space_key.set", input: (i) => { const x = asIn(i); return { providerKey: String(x.providerKey ?? ""), apiKey: String(x.key ?? ""), idempotencyKey: String(x.idempotencyKey ?? "") }; } },
     "settings.remove-space-key": { cap: "providers.space_key.remove", input: () => ({}) },
+    "settings.chats-days-set": { cap: "settings.set_space", input: (i) => ({ key: "engine.chat_tool_days", value: Number(asIn(i).value) }) },
     "settings.checkpoint-set": { cap: "engine.checkpoint.set" },
     "settings.away-clear": { cap: "notifications.away.clear", input: () => ({}) },
     "settings.tool-link": { cap: "mcp.connected.link", input: () => ({}) },

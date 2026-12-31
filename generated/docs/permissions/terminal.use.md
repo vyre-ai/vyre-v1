@@ -17,6 +17,9 @@ Area: terminal. Risk: medium. Applies to: terminal, computer.
 - runbooks.run
 - terminal.command.allow
 - terminal.command.check
+- terminal.file.allow
+- terminal.file.get
+- terminal.file.put
 - terminal.job.start
 - terminal.job.stop
 - terminal.key.allow

@@ -5,7 +5,7 @@ import { createCompactor } from "../compact.ts";
 import { lastCompaction, resumeId, saveCompaction, saveResumeId } from "../cli-sessions.ts";
 import { createContextBuilder } from "../context.ts";
 import { heldTalk, talkReader, withFreshTalk } from "../fresh-talk.ts";
-import { sqlMessages, sqlQueue, sqlWaits } from "../projections.ts";
+import { mintEngineId, sqlMessages, sqlQueue, sqlWaits } from "../projections.ts";
 import { createTurnEngine, scriptedProvider, toolRunnerFrom } from "../../../agent/src/turn-engine/index.ts";
 import { harness, NOW } from "../fixtures/harness.ts";
 import type { TurnEngine } from "../../../agent/src/turn-engine/engine.ts";
@@ -221,4 +221,62 @@ test("the server restarts between the first yes and the second: the second still
   assert.equal(asked.at(-1), began);
   const read = two.p.sessions.at(-1)?.inputs[0]?.history.map((m) => m.body) ?? [];
   assert.ok(read.includes("send both") && !read.includes("a birthday card"), read.join(" | "));
+});
+
+test("a late answer keeps its talk when the server restarts, when the words it answers are deleted, and in the summary of a long chat", async () => {
+  const { db } = harness();
+  let line: string | undefined;
+  const start = () => {
+    const p = scriptedProvider({
+      script: (i) =>
+        i.resumed
+          ? [{ type: "text", text: "sent both" }, { type: "done" }]
+          : i.trigger?.body === "send both"
+            ? [{ type: "tool_call", id: "c1", name: "mail_send", input: {} }, { type: "done" }]
+            : [{ type: "text", text: "ok" }, { type: "done" }],
+    });
+    const engine = createTurnEngine({
+      holder: "host:s",
+      newId: mintEngineId, // an id is never given twice, also after a restart
+      openSession: p.openSession,
+      queue: sqlQueue(db, () => NOW),
+      messages: sqlMessages(db, () => NOW),
+      waits: sqlWaits(db),
+      callTool: toolRunnerFrom(async () => ({ kind: "held", result: { ok: false, content: { held: true } }, taskId: "tsk_1", runId: "run_1" })),
+      talkOf: async ({ messageId }) =>
+        line === undefined ? {} : messageId === began ? { until: line } : { first: line },
+    });
+    engine.openThread({ id: T, kind: "chat", starter: "usr_olivia", agents: [{ id: A, mode: "lead" }] });
+    const say = (body: string): string => engine.receive({ threadId: T, author: { kind: "person", id: "usr_olivia" }, body }).messageId;
+    return { p, engine, say };
+  };
+  let began = "";
+  const one = start();
+  began = one.say("send both");
+  await one.engine.idle(T);
+  line = one.say("a birthday card");
+  await one.engine.idle(T);
+  assert.notEqual(one.engine.resume("tsk_1", { approved: true }), null);
+  await one.engine.idle(T);
+  assert.equal(one.engine.messages(T).at(-1)?.body, "sent both");
+  db.run("DELETE FROM engine_messages WHERE id = ?", began);
+
+  const two = start();
+  two.say("make it blue");
+  await two.engine.idle(T);
+  assert.deepEqual(two.p.sessions.at(-1)?.inputs[0]?.history.map((m) => m.body), ["a birthday card", "ok", "make it blue"]);
+
+  const w = { open: withFreshTalk(async () => ({}) as EngineSession, { db, now: () => NOW }) };
+  await w.open(spec(line));
+  await createCompactor({
+    db,
+    call: async () => ({}),
+    engine: () => two.engine,
+    resolve: async () => null,
+    open: async () => ({}) as EngineSession,
+    now: () => NOW,
+  }).run({ threadId: T, agentId: A, asker: "usr_olivia", keep: "", traceId: "t" });
+  const { summary } = lastCompaction(db, T, A)!;
+  assert.match(summary, /a birthday card/);
+  assert.doesNotMatch(summary, /sent both/);
 });

@@ -20,6 +20,8 @@ export interface FromTrash {
   /** This, and every folder and file below it. Throws when that can not be read. */
   inside(id: string): Thing[];
   shows(things: readonly Thing[], folder: string, asker: string | undefined): boolean;
+  /** The folder a deleted record names, or undefined. records.get does not find a deleted record. Rejects when the record can not be read. */
+  folderOf(type: string, recordId: string): Promise<string | undefined>;
 }
 /** More than this in one folder is not looked through: a person is asked. */
 const LOOKED_THROUGH = 500;
@@ -335,6 +337,14 @@ export function authorityWhens(call: Call, held: (seed: Seed) => boolean, upFrom
     const id = rec(input).folderId;
     const folder = rec(rec(await call("files.folder.get", { folderId: id })).folder);
     return folder.deletedAt !== undefined && folder.deletedAt !== null && backAsks(String(id), id, folder.deletedAt, seed);
+  };
+  // A project that comes back brings its folder back, as the server (projects/handlers/folders.ts), so the question about the folder is asked here.
+  out["records.back_asks"] = async (input, seed) => {
+    if (!held(seed)) return false;
+    if (!back) return true;
+    const i = rec(input);
+    const folderId = await back.folderOf(String(i.type), String(i.recordId));
+    return folderId !== undefined && out["files.folder_back_asks"]!({ folderId }, seed);
   };
 
   // An agent that asks for a table, or a change of one, always waits for a person (table-rules.ts). For every other caller held here (an Automation step, a sync): adding runs. Removing or renaming a column, changing its type, dropping a type or a relation, or making a field mergeable is held when the table has rows (a table nobody has filled loses nothing).

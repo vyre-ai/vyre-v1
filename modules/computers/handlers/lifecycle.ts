@@ -30,6 +30,7 @@ import {
 import { endOtherViews } from "../live-views.ts";
 import type { CompCtx, ComputerHost, ComputerRow, Probe, SessionInfo } from "../projections.ts";
 import { finishRecording } from "./record.ts";
+import { spaceBrowser } from "../sbrowser/port.ts";
 import { afterStop, isStopping, sameAsNow, tellDesktop, whileStopping } from "./same-hold.ts";
 import { openComputer, seesAgent } from "../access.ts";
 import { holdWhileMoving, migrateComputers, moveOf } from "../migrate.ts";
@@ -587,6 +588,9 @@ async function putToSleep(
       caption: null,
       tabs: 0,
       error: null,
+      takeover_by: null,
+      takeover_at: null,
+      takeover_step: null,
       ...(out.diskBytes !== undefined ? { disk_bytes: out.diskBytes } : {}),
     });
   });
@@ -653,6 +657,44 @@ export async function sleep(ctx: CompCtx, input: { computerId: string }) {
 }
 
 /** The idle job: every awake computer with nothing running that has been quiet for its idle time goes to sleep. Never mid-task, never with a person at the controls or a recording running. */
+function dropRecording(ctx: CompCtx, c: ComputerRow): void {
+  ctx.db.run("DELETE FROM computers_recordings WHERE recording_id = ? AND state = 'recording'", c.recordingId);
+  setComputer(ctx.db, c.computerId, { recording_id: null });
+  addStep(ctx.db, c.computerId, ctx.now(), {
+    by: "person",
+    caption: "The recording was lost: the internet was limited and the computer could not finish it",
+    tool: "record",
+  });
+  ctx.log.warn("computer: a recording could not be finished and was dropped", { computerId: c.computerId });
+}
+
+/** The Space has just limited the internet: what is already awake goes to sleep and every running browser stops. Run when the setting is saved, and on each idle pass for one that was still waking. */
+export async function sleepForInternetLimit(ctx: CompCtx): Promise<number> {
+  ensure(ctx.db);
+  let stopped = 0;
+  // A computer a person has the controls of stops too: the limit is the Space's, not theirs. One in error may still be running after a stop that failed, so it is asked and stopped again.
+  for (const c of rowsOf(ctx.db, "SELECT * FROM computers_computers WHERE state IN ('working','takeover','error')").map(computerOf)) {
+    const host = hostFor(ctx, c.computerId);
+    if (!host) continue;
+    if (c.state === "error" && !(await host.probe(c.computerId).then((p) => p.running, () => false))) continue;
+    // a recording that cannot be finished is given up: it must not keep this computer, or the ones after it, online
+    if (c.recordingId) await finishRecording(ctx, c).catch(() => dropRecording(ctx, c));
+    const same = sameAsNow(ctx, needComputer(ctx, c.computerId));
+    // a computer that would not stop is marked as an error by putToSleep; the others are still stopped
+    if (await putToSleep(ctx, c, same, "requested").catch(() => false)) stopped++;
+  }
+  const sb = spaceBrowser();
+  if (sb && (await sb.available().catch(() => false)))
+    for (const p of (await sb.profiles()).profiles)
+      if (p.running)
+        // one that will not stop must not keep the others running; the next pass tries it again
+        await sb.stop(p.profileId).then(
+          () => stopped++,
+          () => ctx.log.warn("computer: an agent browser would not stop"),
+        );
+  return stopped;
+}
+
 export async function sleepIdle(ctx: CompCtx): Promise<number> {
   ensure(ctx.db);
   if (

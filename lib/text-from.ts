@@ -5,6 +5,14 @@ interface Reads {
 /** Always a stranger's words, labelled or not, by the kind of thing: a mail, a customer's chat, a calendar entry, a text message, a call, a delivery. */
 export const alwaysOutside = (id: string): boolean => /^(eml|cnv|cev|sms|cal|dlv)_/.test(id);
 
+/** Only what a command printed is behind it, also when an agent has since written it down somewhere (host/src/seams/text-source.ts). It counts as outside like the rest; the check on a person's own computer leaves it out. */
+export const fromCommand = (source: string): boolean => source.startsWith("terminal.");
+/** The source to name when there are more: a mail or a page before what a command printed, so that never hides them. */
+export const worst = (sources: Iterable<string>): string | null => {
+  const all = [...sources];
+  return all.find((s) => !fromCommand(s)) ?? all[0] ?? null;
+};
+
 type From = { source: string; thread_id: string | null };
 const CHUNK = 400;
 
@@ -38,7 +46,7 @@ export function fromOutside(db: Reads, ids: readonly string[], own: readonly str
     const about = JSON.parse(r.ids) as string[];
     for (const i of ids) {
       const made = madeAt(i);
-      if (!found.has(i) && (about.includes(i) || (made !== null && made >= r.at && made <= (r.until ?? Infinity)))) found.set(i, r.source);
+      if (fromCommand(found.get(i) ?? "terminal.") && (about.includes(i) || (made !== null && made >= r.at && made <= (r.until ?? Infinity)))) found.set(i, r.source);
     }
   }
   return found;

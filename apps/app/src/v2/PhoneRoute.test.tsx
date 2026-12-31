@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { act } from "react";
 import { createRoot } from "test-renderer";
-import { find, flush, installDom } from "../../../../ui/src/testing/dom.ts";
+import { find, flush, installDom, textOf } from "../../../../ui/src/testing/dom.ts";
 import type { Node } from "../../../../ui/src/testing/dom.ts";
 import { createRegistry, registry as appRegistry } from "../../../../ui/src/v2/registry.ts";
 import type { Surface, SurfaceCtx } from "../../../../ui/src/v2/surface.ts";
@@ -57,9 +57,9 @@ function browser(narrow: boolean, path = "/v2"): { path(): string } {
   return { path: () => location.pathname };
 }
 
-function app(): { reg: ReturnType<typeof createRegistry>; log: string[]; press: { open(t: object): void; act(a: object): void } } {
+function app(): { reg: ReturnType<typeof createRegistry>; log: string[]; press: { open(t: object): void; act(a: object): void; ask?(text: string): void } } {
   const log: string[] = [];
-  const press = { open: (_t: object): void => undefined, act: (_a: object): void => undefined, over: (_t: object): void => undefined };
+  const press = { open: (_t: object): void => undefined, act: (_a: object): void => undefined, over: (_t: object): void => undefined, ask: (_text: string): void => undefined };
   const reg = createRegistry();
   const surface = (name: string) => ({
     load: async () => ({
@@ -70,10 +70,14 @@ function app(): { reg: ReturnType<typeof createRegistry>; log: string[]; press: 
         page.drawnBy = name;
         if (ctx.ownBox && (name === "view" || name === "phone")) log.push(`${name} shows its own box`);
         if (name === "phone") press.open = (t) => ctx.onOpen(t as never);
-        else press.over = (t) => ctx.onOpen(t as never);
+        else {
+          press.over = (t) => ctx.onOpen(t as never);
+          press.ask = (text) => ctx.askAgent?.(text);
+        }
         press.act = (a) => ctx.onAction(a as never);
         return {
           update: (c) => {
+            if (c.draft) log.push(`${name} box ${c.draft}`);
             if (c.view !== undefined) log.push(`${name} ${c.view} ${c.id ?? ""}`.trim());
             if (name === "data") log.push(`data told ${JSON.stringify(c.id)}`);
           },
@@ -350,6 +354,60 @@ test("Add a goal on the page over the phone goes to the project's chat, which th
     await settle();
     assert.equal(log.filter((x) => x === "phone talk project:prj_1").length, 1, "Back does not look for the chat again");
     assert.ok(log.at(-1)!.startsWith("goal mount"), log.at(-1));
+    await act(async () => r.render(<></>));
+  });
+});
+
+test("a page over the phone says what failed, offers Try again, and takes the line away when it goes through", async () => {
+  await inWindow(true, "/v2", async () => {
+    const { reg, press } = app();
+    const heard: string[] = [];
+    const r = createRoot();
+    await act(async () => r.render(<RoutedPhone reg={reg} theme={null} onReady={undefined} first="" onAction={(a) => heard.push(a.type)} start={undefined} />));
+    await settle();
+    await act(async () => press.open({ kind: "settings" }));
+    await settle();
+    const root = r.container as unknown as Node;
+    const press_ = async (id: string): Promise<void> => act(async () => (find(root, id)!.props as { onClick(): void }).onClick());
+    const says = (): string => textOf(find(root, "phone-notice"));
+    let tries = 0;
+    await act(async () => press.act({ type: "failed", what: "tag", sentence: "Saved, but Vera was not started.", retry: () => void (tries += 1) }));
+    assert.ok(says().includes("Saved, but Vera was not started."));
+    await act(async () => press.act({ type: "failed", what: "tag", sentence: "Saved, but Otto was not started." }));
+    assert.ok(says().includes("Otto was not started") && !says().includes("Vera was not"), "one line, the latest words");
+    await press_("phone-notice-reload");
+    assert.equal(tries, 1);
+    assert.equal(find(root, "phone-notice"), null);
+    await act(async () => press.act({ type: "failed", what: "reply", sentence: "Could not send." }));
+    await act(async () => press.act({ type: "sent", what: "like" }));
+    assert.ok(find(root, "phone-notice"), "something else going through leaves it");
+    await act(async () => press.act({ type: "sent", what: "reply" }));
+    assert.equal(find(root, "phone-notice"), null);
+    await act(async () => press.act({ type: "failed", what: "load" }));
+    await press_("phone-notice-close");
+    assert.equal(find(root, "phone-notice"), null);
+    await act(async () => press.act({ type: "failed", what: "load" }));
+    await act(async () => press.open({ kind: "back" }));
+    await act(async () => press.open({ kind: "settings" }));
+    await settle();
+    assert.equal(find(root, "phone-notice"), null, "a line leaves with its page");
+    assert.deepEqual(heard, [], "none of it is passed on to the app");
+    await act(async () => r.render(<></>));
+  });
+});
+
+test("a page over the phone can write a request into the phone's chat box", async () => {
+  await inWindow(true, "/v2", async (w) => {
+    const { reg, log, press } = app();
+    const r = createRoot();
+    await act(async () => r.render(<V2Route registry={reg} />));
+    await settle();
+    await act(async () => press.open({ kind: "file", id: "f1" }));
+    await settle();
+    await act(async () => press.ask("Is my business in it?"));
+    await settle();
+    assert.equal(w.path(), "/v2");
+    assert.ok(log.includes("phone box Is my business in it?"), log.join());
     await act(async () => r.render(<></>));
   });
 });

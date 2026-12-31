@@ -33,7 +33,6 @@ import {
   actorOf,
   boundHost,
   boundKit,
-  boundPlace,
   boundValues,
   clean,
   commandsOf,
@@ -97,12 +96,12 @@ import type {
   TermCtx,
   TerminalHost,
   TermState,
-  TurnPlace,
   ValueSource,
   VaultRun,
   Where,
 } from "../projections.ts";
 import { refusal } from "../../../lib/words/terms.ts";
+import { targetForRun } from "./run-target.ts";
 
 type Row = Record<string, unknown>;
 const DEFAULT_COLS = 120;
@@ -405,7 +404,7 @@ function needServerShell(ctx: TermCtx, x: SessionRow): void {
 async function needAccess(ctx: TermCtx, x: SessionRow, facts?: Facts, use: Use = "type"): Promise<SessionRow> {
   // ending a shell is not using it: its owner may always do that. Reading it is using it
   if (use !== "close") needServerShell(ctx, x);
-  await needDevice(ctx, x.host, use !== "type" && (ctx.principal.kind === "person" || (x.agentId !== undefined && x.agentId === ctx.principal.id)));
+  await needDevice(ctx, x.host, use !== "type" && (ctx.principal.kind === "person" || (x.agentId !== undefined && x.agentId === ctx.principal.id)), x.deviceId);
   if (x.host === "agent_computer" && x.agentId !== undefined) {
     await needWorkspace(ctx, x.agentId, facts);
     // a helper from another agent works in the parent's workspace in its own tab: it does not type in the parent's or a sibling's
@@ -478,6 +477,7 @@ const adoptOn = async (
   await h.adopt({
     terminalId: x.terminalId,
     target,
+    person: x.owner,
     cols: x.cols,
     rows: x.rows,
     ...(x.cwd === "" ? {} : { cwd: x.cwd }),
@@ -580,7 +580,7 @@ async function openSession(ctx: TermCtx, a: OpenInput, mapHostError: (e: unknown
   if (a.host === "device") {
     if (a.deviceId === undefined) raise(ctx, "validation.bad_input", "Say which computer to open the terminal on.");
   }
-  await needDevice(ctx, a.host);
+  await needDevice(ctx, a.host, false, a.deviceId);
   const now = ctx.now();
   const owner = actorOf(ctx);
   if (a.host === "agent_computer" && a.agentId !== undefined) {
@@ -623,6 +623,7 @@ async function openSession(ctx: TermCtx, a: OpenInput, mapHostError: (e: unknown
       started = await hostOf(ctx).open({
         terminalId,
         target,
+        person: owner,
         name,
         ...(a.cwd === undefined ? {} : { cwd: a.cwd }),
         ...(a.clean ? { clean: true } : {}),
@@ -1683,88 +1684,13 @@ interface RunInput {
   terminalId?: string;
   session?: string;
   host?: "agent_computer" | "device";
+  /** Which of the person's computers, by its name, when more than one is linked. Naming one means the person's computer. */
+  computer?: string;
   agentId?: string;
   cwd?: string;
   timeoutSec?: number;
   env?: Record<string, string>;
   untilLine?: string;
-}
-
-interface RunTarget {
-  host: HostKind;
-  deviceId?: string;
-}
-
-const NO_COMPUTER =
-  "There is no computer for this chat to run commands on here. Use your own shell in your work folder, or ask the person to run it with terminal_request.";
-
-const OWN_COMPUTER =
-  "This chat runs on the person's own computer, where Vyre has no terminal open yet. Use your own shell in your work folder there, or ask the person to run it with terminal_request.";
-
-async function placeFor(ctx: TermCtx, person: string, agentId: string | undefined): Promise<TurnPlace | null> {
-  const place = boundPlace();
-  if (!place || agentId === undefined) return null;
-  try {
-    return await place({
-      space: ctx.space,
-      ...(ctx.thread === undefined ? {} : { threadId: ctx.thread }),
-      agentId,
-      person,
-    });
-  } catch (e) {
-    ctx.log.warn("terminal: could not read where the turn runs", {
-      reason: e instanceof Error ? e.message.slice(0, 120) : "unknown",
-    });
-    return null;
-  }
-}
-
-/**
- * Where a command goes when the call names no terminal. An agent's commands go to its workspace, on the Space, whichever computer its turn runs on (owner, 6 Nov: every agent has a terminal, and a
- * person's attached Terminal tab sees the same tmux sessions). A host with no workspaces keeps the older rule (owner, 31 Oct): where the turn runs. In a Personal Space that is the person's computer the chat runs on, or the agent's own computer when the
- * turn runs there. A Team Space keeps the agent's computer first. The model is never asked for a device id, and a Space with no agent computer never falls back to one.
- */
-async function targetForRun(
-  ctx: TermCtx,
-  a: RunInput,
-  person: string,
-  agentId: string | undefined,
-): Promise<RunTarget> {
-  if (a.host === "agent_computer") return { host: "agent_computer" };
-  if (a.host !== "device" && agentId !== undefined && (await workspacesFor(agentId))) return { host: "agent_computer" };
-  const p = await placeFor(ctx, person, agentId);
-  // a chat that runs on the person's own computer has a computer to run commands on: the agent's own shell there. Vyre has no terminal open on it, and the answer says that, not that there is no computer
-  const device = (): RunTarget =>
-    p?.deviceId === undefined
-      ? raise(ctx, "provider.unavailable", OWN_COMPUTER, { reason: "own_computer" })
-      : { host: "device", deviceId: p.deviceId };
-  // a person's own command, or an agent that said the person's computer: the computer the chat runs on
-  if (a.host === "device" || agentId === undefined)
-    return p?.deviceId === undefined ? { host: "device" } : { host: "device", deviceId: p.deviceId };
-  if (p === null) {
-    if (isTeam(ctx.space)) return { host: "agent_computer" }; // nothing says where the turn runs: a Team Space keeps its agent computer
-    return raise(ctx, "provider.unavailable", NO_COMPUTER, { reason: "no_computer" });
-  }
-  if (p.team) {
-    if (p.agentComputer) return { host: "agent_computer" };
-    if (p.runsOn === "device") return device();
-    return raise(
-      ctx,
-      "provider.unavailable",
-      "You have no computer of your own in this Space. Use your own shell in your work folder, or ask the person to run it with terminal_request.",
-      { reason: "no_computer" },
-    );
-  }
-  if (p.agentComputer && (p.runsOn === "agent_computer" || p.runsOn === "server" || p.runsOn === "space"))
-    return { host: "agent_computer" };
-  if (p.runsOn === "server")
-    return raise(
-      ctx,
-      "provider.unavailable",
-      "This chat runs on one of the person's servers, where Vyre terminals are not open yet. Your own shell runs there: use it in your work folder.",
-      { reason: "server" },
-    );
-  return device();
 }
 
 // What is true for each kind of Space (12 Nov, the browser's voice, lane f-desktop): a Personal Space runs on the person's own computer; a Team Space on its server, which is not the computer the person is on.
@@ -1966,6 +1892,8 @@ export async function run(ctx: TermCtx, a: RunInput) {
     });
 
   let s = await sessionForRun(ctx, a);
+  // a new tab is opened in a call of its own, which has no command in it: the run is what the lock has to see (one look per call, device-lock.ts)
+  await needDevice(ctx, s.host, false, s.deviceId);
   needKeyboard(ctx, s);
   // the command would be typed onto the end of a line the agent left there, and the two were never judged together
   if (ctx.principal.kind === "agent" && lineOpen(ctx.db, s.terminalId))

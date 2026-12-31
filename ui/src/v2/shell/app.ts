@@ -1,8 +1,12 @@
 // The shell's one store and its parts. `createApp` builds the frame's DOM and the state; the other files (render, stage-dom, history, actions, events) each add
 // their functions to the same `App`, so no module holds state of its own and two mounts never share any.
+import { homeAsked } from "../home-question.ts";
+import type { HomeAsked } from "../home-question.ts";
 import { chromeUse } from "./chrome.ts";
 import type { ChromeRow, ChromeUse } from "./chrome.ts";
 import type { PathMenu } from "./path-menu.ts";
+import { noReminders } from "./reminders.ts";
+import type { Reminders } from "./reminders.ts";
 import type { MissedState } from "./missed.ts";
 import type { ChatRow, OldChat } from "./chat-list.ts";
 import type { Naming } from "./first-project.ts";
@@ -40,6 +44,9 @@ export interface ShellState {
   /** The two sources of asks: tasks, and apps asking to join. `merge` puts them together. */
   taskAsks: Ask[];
   taskNeeds: number;
+  /** The asks this person set aside, and whether their line in the need-you panel is open. */
+  aside: Ask[];
+  asideOpen: boolean;
   waiting: Ask[];
   /** Goals that wait for this person: to start them, or because they missed their date. */
   starts: Ask[];
@@ -90,6 +97,8 @@ export interface ShellState {
   winLive: { chats: ChatRow[]; working: string[] };
   /** The account menu, the windows menu, a history list, or a window's "More" is open. */
   menu: "me" | "windows" | { hist: { x: number; y: number } } | { more: { key: string; x: number; y: number } } | { add: { x: number; y: number } } | { unread: { rows: Array<{ threadId: string; title: string; unread: number }>; x: number; y: number } } | { nav: { x: number; y: number } } | { folders: { x: number; y: number; up: boolean } } | { path: PathMenu } | null;
+  /** Reminders that went off and are not closed yet (reminders.ts). */
+  reminders: Reminders;
   /** Search. `only`: opened from "Chats", so it lists and searches chats alone; `failed`: they could not be read. */
   pal: { q: string; sel: number; hits: Hit[]; only?: boolean; failed?: boolean; reading?: number; /** The "Archived" part of "Chats" is open. */ archivedOpen?: boolean; chats: ChatRow[]; old: OldChat[]; oldFailed?: boolean; people: Record<string, string> } | null;
   stage: Stage;
@@ -135,6 +144,8 @@ export interface App {
   field: HTMLTextAreaElement;
   /** The files waiting on the one composer. */
   attach: Attach;
+  /** The question shown above the box, if one is. */
+  asked: HomeAsked;
   home: HTMLElement;
   live: Map<string, Live>;
   notices: Map<string, Notice>;
@@ -149,6 +160,8 @@ export interface App {
   tell(name: string, input?: unknown): Promise<string | null>;
   renderTop(): void;
   renderWall(): void;
+  /** Reads what was set aside, from the first moment it can show: nothing else waits, or the need-you panel is open. */
+  readAside(): void;
   /** The last talks above the box. */
   renderRecent(): void;
   /** stops following the file Home has a line about */
@@ -206,6 +219,8 @@ export function createApp(el: HTMLElement, ctx: ShellCtx): App {
     asks: [],
     taskAsks: [],
     taskNeeds: 0,
+    aside: [],
+    asideOpen: false,
     waiting: [],
     starts: [],
     missed: null,
@@ -234,6 +249,7 @@ export function createApp(el: HTMLElement, ctx: ShellCtx): App {
     read: { projects: false, needs: false, failed: false },
     tray: false,
     winLive: { chats: [], working: [] },
+    reminders: noReminders(),
     menu: null,
     pal: null,
     stage: newStage(),
@@ -255,6 +271,7 @@ export function createApp(el: HTMLElement, ctx: ShellCtx): App {
     dock: q(".sg-dockbar"),
     field: q(".x7-field"),
     attach: null as unknown as Attach,
+    asked: homeAsked(),
     home: q(".x7-home"),
     live: new Map(),
     notices: new Map(),
@@ -276,6 +293,7 @@ export function createApp(el: HTMLElement, ctx: ShellCtx): App {
     dropFileLine: none,
     renderTop: none,
     renderWall: none,
+    readAside: none,
     renderRecent: none,
     renderLayers: none,
     drawPalette: none,

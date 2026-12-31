@@ -3,6 +3,7 @@
 // The live view does not go through a job: the node holds one outbound socket to the Space (host/src/routes/compute-stream.ts) and the Space bridges a viewer's ticketed connection to it. Here, stream only says
 // where on the Space the viewer connects. Recording is a job (start, stop), and the finished folder reaches Files from the node's home mirror (saveRecording), so process, get and playback work as at home.
 import { awaitJob, enqueueJob } from "./jobs.ts";
+import { assertSpaceOpen } from "./walled.ts";
 import type { JobKind } from "./jobs.ts";
 import { bindRemote, computerBy } from "./projections.ts";
 import type { ComputerHost, Db, Probe, RecordResult, SessionInfo } from "./projections.ts";
@@ -42,8 +43,12 @@ export function createRemoteHost(d: RemoteDeps): ComputerHost & ToolHost {
   }
   return {
     kind: "server",
-    create: (a) => run<{ diskBytes?: number }>("create", a.computerId, a),
+    create: async (a) => {
+      assertSpaceOpen();
+      return run<{ diskBytes?: number }>("create", a.computerId, a);
+    },
     start: async (a) => {
+      assertSpaceOpen();
       await run("start", a.computerId, a);
     },
     stop: (a) => run<{ sessions?: SessionInfo[]; diskBytes?: number }>("stop", a.computerId, a),
@@ -81,7 +86,10 @@ export function createRemoteHost(d: RemoteDeps): ComputerHost & ToolHost {
     async health() {
       return { ok: true };
     },
-    tool: (a) => run("tool", a.computerId, a, a.timeoutMs + 20_000),
+    tool: async (a) => {
+      assertSpaceOpen();
+      return run("tool", a.computerId, a, a.timeoutMs + 20_000);
+    },
   };
 }
 

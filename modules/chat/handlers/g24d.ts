@@ -12,6 +12,7 @@ import { modelName } from "../../../lib/model-names.ts";
 import { briefJob, tierOf } from "../../../lib/model-tiers.ts";
 import { questionBody } from "../../../lib/helper-result.ts";
 import { HELPER_ASKED } from "../../../lib/job-card.ts";
+import { noteBeside } from "./beside.ts";
 import { lastJoin, readFloor } from "./floor.ts";
 import { pageCards } from "./page-cards.ts";
 import { looksLikeOffer } from "./owed.ts";
@@ -1377,7 +1378,7 @@ export async function helperSteer(ctx: ChatCtx, input: { threadId: string; body:
 
 // ---- notes between a helper and the agent that started it ------------------------------------------------------------------------------------------
 
-type NoteKind = "followup" | "progress" | "question" | "result";
+export type NoteKind = "followup" | "progress" | "question" | "result";
 const NOTE_KINDS: readonly NoteKind[] = ["followup", "progress", "question", "result"];
 
 /** The notes in a helper chat that a helper asked and nobody has answered yet. */
@@ -1408,6 +1409,8 @@ export async function helperNote(
     kind?: NoteKind;
     needsPerson?: boolean;
     options?: Array<{ key: string; label: string }>;
+    /** another helper working beside this one, by its name or chat id: the note goes to it, not up or down */
+    to?: string;
   },
 ) {
   ensure(ctx.db);
@@ -1420,6 +1423,10 @@ export async function helperNote(
   if (!NOTE_KINDS.includes(kind)) raise(ctx, "validation.bad_input", "That is not a kind of note.");
   if (ctx.principal.kind !== "agent")
     raise(ctx, "validation.precondition_failed", "A person asks a helper with chat.helper.steer, as themselves.");
+  if (input.to !== undefined) {
+    visible(ctx, h.id);
+    return noteBeside(ctx, h, input.to.trim(), body, kind);
+  }
   // the kind says which way it goes: a follow-up goes down to the helper, the rest go up to the agent that started it (the same agent can be both, when it gave itself the helper)
   const up = kind !== "followup";
   if (up && !agentsOf(ctx.db, h.id).some((a) => a.agentId === ctx.principal.id))
@@ -1547,6 +1554,7 @@ export async function helperNote(
 }
 
 /** The helper's agent has read what is waiting for it: every note to it that was not yet seen gets the time. */
+/** How many notes one helper may send to the helpers beside it: two of them talking to each other stop here at the latest. */
 export async function helperNotesSeen(ctx: ChatCtx, input: { threadId: string }) {
   ensure(ctx.db);
   const h = threadBy(ctx.db, input.threadId);
@@ -1742,13 +1750,16 @@ export async function helpersList(ctx: ChatCtx, input: { threadId: string }) {
  */
 export async function handoff(
   ctx: ChatCtx,
-  input: { threadId: string; toAgentId: string; note: string; idempotencyKey?: string },
+  input: { threadId: string; toAgentId?: string; note: string; idempotencyKey?: string },
 ) {
   ensure(ctx.db);
   const source = open(ctx, input.threadId);
   if (source.kind === "helper") raise(ctx, "validation.bad_input", "A helper chat is read-only and hands nothing off.");
-  if (!input.toAgentId.startsWith("agt_"))
-    raise(ctx, "validation.bad_input", "That is not an agent.", { id: input.toAgentId });
+  // an agent that names nobody opens a side thread of its own, for a long job or a side topic
+  const toAgentId = input.toAgentId ?? (ctx.principal.kind === "agent" ? ctx.principal.id : "");
+  if (!toAgentId.startsWith("agt_"))
+    raise(ctx, "validation.bad_input", "That is not an agent.", { id: toAgentId });
+  const side = ctx.principal.kind === "agent" && input.toAgentId === undefined;
   // the call this one makes for itself: the pipeline names the calling capability and its module, so nobody outside chat can pass for it
   const alone = ctx.callerModule === "chat" && ctx.callerCap === "chat.handoff";
   const once = callKey<{ threadId: string; depth: number }>(ctx, "chat.handoff", input);
@@ -1765,10 +1776,10 @@ export async function handoff(
     ctx.principal.kind === "agent" ? ctx.principal.id : (list.find((a) => a.mode === "lead") ?? list[0])?.agentId;
   if (fromAgentId === undefined)
     raise(ctx, "validation.precondition_failed", "No agent in this chat has work to hand over.");
-  if (fromAgentId === input.toAgentId) raise(ctx, "validation.bad_input", "An agent cannot hand work to itself.");
+  if (fromAgentId === toAgentId && !side) raise(ctx, "validation.bad_input", "An agent cannot hand work to itself.");
   // one agent hands work to another only when the other allows calls from agents in the Space (access.agents_can_call, On unless a person turned it Off)
-  if (ctx.principal.kind === "agent" && ctx.call) {
-    const gate = (await ctx.call("access.agents_can_call.get", { agentId: input.toAgentId })) as
+  if (ctx.principal.kind === "agent" && !side && ctx.call) {
+    const gate = (await ctx.call("access.agents_can_call.get", { agentId: toAgentId })) as
       | { on?: boolean }
       | undefined;
     if (gate?.on === false)
@@ -1776,7 +1787,7 @@ export async function handoff(
         ctx,
         "permission.no_grant",
         "That agent does not take calls from other agents. A person can turn them on in its Share sheet.",
-        { agentId: input.toAgentId },
+        { agentId: toAgentId },
       );
   }
 
@@ -1800,18 +1811,25 @@ export async function handoff(
   const { place, seats, narrowed } = handedTo(ctx, source);
   const others = seats.filter((who) => who !== asker);
   const make = (people: readonly string[]): ThreadRec => {
+    const title = note.replace(/\s+/g, " ").slice(0, 60);
+    // a side thread hangs off a line of its own, so two of them under one request do not hide each other. The line is for reading: it wakes nobody
+    let under = at;
+    if (side) {
+      under = insertMessage(ctx, source.id, { author: ctx.principal.id, kind: "agent", body: `Side thread: ${title}`, depth: at?.depth ?? 0 });
+      deliver(ctx, source, under, [], author(ctx), { notify: false, copy: true });
+    }
     const t = insertThread(ctx, {
       kind: "thread",
-      title: note.replace(/\s+/g, " ").slice(0, 60),
+      title,
       starter: asker,
       parentThreadId: source.id,
-      ...(at ? { parentMessageId: at.id } : {}),
+      ...(under ? { parentMessageId: under.id } : {}),
       ...place,
     });
     linkReads(t.id, source.id);
     if (asker.startsWith("usr_")) addMember(ctx, t.id, asker, "owner");
     for (const who of people) addMember(ctx, t.id, who);
-    addAgent(ctx, t.id, { agentId: input.toAgentId, mode: "lead", addedBy: asker });
+    addAgent(ctx, t.id, { agentId: toAgentId, mode: "lead", addedBy: asker });
     emitStarted(ctx, t);
     return t;
   };
@@ -1821,10 +1839,11 @@ export async function handoff(
       fromThreadId: source.id,
       toThreadId: t.id,
       fromAgentId,
-      toAgentId: input.toAgentId,
+      toAgentId,
       depth,
     });
-    deliver(ctx, t, m, [], author(ctx), { notify: false });
+    // an agent is never woken by its own words, except when they are a job: a side thread is a job it gives itself
+    deliver(ctx, t, m, [], author(ctx), { notify: false, ...(side ? { job: true } : {}) });
     const made = { threadId: t.id, depth };
     once.keep(made);
     return made;

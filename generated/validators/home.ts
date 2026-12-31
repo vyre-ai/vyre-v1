@@ -29,7 +29,7 @@ const L_ede80168e0: Leaf = { "t":["array"] };
 const L_f1ecce1def: Leaf = { "t":["string"],"ml":1 };
 const L_f25dbcf559: Leaf = { "t":["string"], re: new RegExp("^thr_[a-z0-9]+$") };
 
-function d_s_19ba8545d8(v: unknown, p: string, e: string[]): void {
+function d_s_7c135970d9(v: unknown, p: string, e: string[]): void {
 {
 const x0 = v;
 const g0 = typeOf(x0);
@@ -38,14 +38,14 @@ if (g0 === "array") {
 if (g0 === 'array') { const a0 = x0 as unknown[];
 if (a0.length > 7) e.push(p + ': too many items');
 for (let i0 = 0; i0 < a0.length; i0++) {
-d_s_fa58c6be4e(a0[i0], p + '/' + i0, e);
+d_s_fb9b3ca1d6(a0[i0], p + '/' + i0, e);
 }
 }
 }
 }
 }
 
-function d_s_fa58c6be4e(v: unknown, p: string, e: string[]): void {
+function d_s_fb9b3ca1d6(v: unknown, p: string, e: string[]): void {
 {
 const x0 = v;
 const g0 = typeOf(x0);
@@ -74,6 +74,7 @@ if ("cap" in o1) lf(o1["cap"], p + "/undo" + "/cap", e, L_446a505861);
 }
 }
 }
+if ("stuck" in o0) lf(o0["stuck"], p + "/stuck", e, L_d2db619344);
 }
 }
 }
@@ -126,7 +127,7 @@ const b1: string[] = []; lf(x1, p + "/items", b1, L_ede80168e0); if (b1.length) 
 if (g1 === "array") {
 if (g1 === 'array') { const a1 = x1 as unknown[];
 for (let i1 = 0; i1 < a1.length; i1++) {
-d_s_fa58c6be4e(a1[i1], p + "/items" + '/' + i1, e);
+d_s_fb9b3ca1d6(a1[i1], p + "/items" + '/' + i1, e);
 }
 }
 }
@@ -340,7 +341,7 @@ lf(a3[i3], p + "/digest" + "/headline" + '/' + i3, t1_0, L_446a505861);
 }
 }
 }
-if ("items" in o2) d_s_19ba8545d8(o2["items"], p + "/digest" + "/items", t1_0);
+if ("items" in o2) d_s_7c135970d9(o2["items"], p + "/digest" + "/items", t1_0);
 if ("seenAt" in o2) lf(o2["seenAt"], p + "/digest" + "/seenAt", t1_0, L_ded8065fe9);
 if ("builtBy" in o2) lf(o2["builtBy"], p + "/digest" + "/builtBy", t1_0, L_446a505861);
 }
@@ -613,7 +614,7 @@ lf(a1[i1], p + "/headline" + '/' + i1, e, L_446a505861);
 }
 }
 }
-if ("items" in o0) d_s_19ba8545d8(o0["items"], p + "/items", e);
+if ("items" in o0) d_s_7c135970d9(o0["items"], p + "/items", e);
 if ("builtBy" in o0) lf(o0["builtBy"], p + "/builtBy", e, L_446a505861);
 if ("idempotencyKey" in o0) lf(o0["idempotencyKey"], p + "/idempotencyKey", e, L_f1ecce1def);
 }

@@ -1,5 +1,6 @@
 // The goal surface: mount(el, ctx) draws the tile, the goal pane (Overview, Plan, Decisions, Activity) or the plan before Go.
 // All state lives inside mount; every effect goes through ctx.data.act; text from data is escaped in view.ts.
+import { shape } from "../shape.ts";
 import type { Surface, SurfaceCtx, SurfaceTarget } from "../surface.ts";
 import { keep } from "./keep.ts";
 import { noGoal } from "./none.ts";
@@ -32,7 +33,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
   const view = (): View => (ctx.view === "tile" || ctx.view === "plan" ? ctx.view : "goal");
   const still = (): boolean => (ctx.start ?? []).includes("still");
   let loaded = false;
-  const EMPTY = '<p class="g-note g-empty">Nothing here yet.</p>';
+  const EMPTY = '<p class="g-note g-empty">Nothing here yet. It fills in as the work goes.</p>';
   // a read the product cannot answer yet is null: the goal itself is what must be there; the rest draws as empty
   const ready = (): Data | null =>
     data.snap
@@ -77,7 +78,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     if (still()) el.setAttribute("data-still", "");
     else el.removeAttribute("data-still");
     if (!d) {
-      el.innerHTML = loaded ? EMPTY : ""; // standard-ok: a fixed string
+      el.innerHTML = loaded ? EMPTY : shape("rows", 3); // standard-ok: fixed markup
       return;
     }
     const giveBack = keep(el);

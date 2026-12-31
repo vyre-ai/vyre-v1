@@ -5,6 +5,7 @@
 // A turn shows the index (name and one line) and load_skill returns the full text. Reads run as the asker, so the agent folder is only read when the asker may see it.
 // Two skills with one name are both listed: the nearer one is used and says what it wins over, the other says what it loses to. A row that cannot be read is listed as broken and left out of
 // every turn; the rest of the list still answers. A Kit never replaces a skill it did not install, and undoing a Kit removes only its own.
+import { outsideSkills } from "./skill-words.ts";
 import { skillTextFor } from "../../../lib/connect-switch.ts";
 import { sha256b64 } from "../../../kernel/src/seal/wire.ts";
 import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
@@ -44,6 +45,8 @@ interface Found extends SkillOut {
   at?: number;
   /** The SKILL.md of a skill in an agent's folder. */
   fileId?: string;
+  /** The row of a skill that is kept in the database. */
+  skillId?: string;
 }
 /** `fileId` for a file in an agent's folder: whoever may open it may know its words. */
 interface SkillFile {
@@ -183,7 +186,7 @@ function fromRow(r: Row): Found {
 const library = (ctx: AgentsCtx, agentId: string): Found[] =>
   (ctx.db.all("SELECT * FROM agents_skills WHERE agent_id = ? ORDER BY name", agentId) as Row[]).flatMap((r) => {
     try {
-      return [fromRow(r)];
+      return [{ ...fromRow(r), skillId: str(r["id"]) }];
     } catch (e) {
       ctx.log.warn("agents: a skill row could not be read", {
         name: str(r["name"]),
@@ -382,12 +385,18 @@ const outOf = (f: Found): SkillOut => ({
   ...(f.label ? { label: f.label } : {}),
 });
 
+const rowId = (f: Found): string | undefined => f.skillId ?? f.fileId;
+const OUTSIDE_LINE = "Saved from words that came from outside. Load it to see what it says.";
+
 /** An agent that asks without naming an agent means itself: its own skills are in its list and load without it repeating its id. */
 const agentOf = (ctx: AgentsCtx, agentId: string | undefined): string | undefined =>
   agentId ?? (ctx.principal.kind === "agent" ? ctx.principal.id : undefined);
 
 export async function skillsList(ctx: AgentsCtx, input: { agentId?: string; includeOff?: boolean }) {
-  return { skills: (await allSkills(ctx, agentOf(ctx, input.agentId), input.includeOff === true)).map(outOf) };
+  const all = await allSkills(ctx, agentOf(ctx, input.agentId), input.includeOff === true);
+  // a list never carries outside words: the index of every turn is made from it. Loading the skill, which marks the chat, gives them
+  const outside = await outsideSkills(ctx, all.map(rowId), true);
+  return { skills: all.map((f) => (outside.has(rowId(f) ?? "") ? { ...outOf(f), description: OUTSIDE_LINE } : outOf(f))) };
 }
 
 export async function skillsLoad(ctx: AgentsCtx, input: { name: string; agentId?: string }) {
@@ -399,8 +408,12 @@ export async function skillsLoad(ctx: AgentsCtx, input: { name: string; agentId?
       `There is no skill called ${input.name.trim()}. Use skills_list to see the names.`,
       { name: input.name },
     );
+  const id = rowId(found);
+  const outside = await outsideSkills(ctx, [id]);
   return {
     skill: {
+      // names the labelled row, so the chat that is handed these words counts as holding outside words (host/src/seams/text-source.ts)
+      ...(id && outside.has(id) ? { outsideWords: id } : {}),
       name: found.name,
       description: found.description,
       tier: found.tier,
@@ -492,6 +505,7 @@ export async function skillsAdd(
     );
   }
   ctx.emit("skill.added", skill.name, {
+    skillId: library(ctx, agentId).find((s) => s.name === skill.name)!.skillId!,
     name: skill.name,
     tier: agentId === "" ? "space" : "agent",
     ...(agentId !== "" ? { agentId } : {}),

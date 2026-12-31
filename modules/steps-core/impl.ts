@@ -77,12 +77,14 @@ export const hostCalls = {
         trigger?: string;
         defHash?: string;
         byPerson?: boolean;
+        wroteOnly?: boolean;
         unkept?: boolean;
         strict?: boolean;
         depth?: number;
         chosenBy?: { agentId?: string; person?: string; threadId?: string; reads?: { type: string; id: string | null; person: string }[] };
         wrote?: { agentId?: string; person?: string; threadId?: string; reads?: { type: string; id: string | null; person: string }[] };
         typedBy?: string;
+        word?: { person: string; root: string; look?: true };
         read?: { type: string; id: string | null; person: string }[];
         ai?: { keyId?: string; backupKeyId?: string };
       };

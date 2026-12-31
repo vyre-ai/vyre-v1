@@ -350,7 +350,7 @@ function ownWords(db: Db, origin: string | null, personId: string): string {
   if (!origin) return "";
   return (
     db.all(
-      "SELECT body FROM chat_message WHERE thread = ? AND author = ? AND kind = 'text' AND deleted_at IS NULL ORDER BY threadSeq DESC LIMIT 30",
+      "SELECT body FROM chat_message WHERE thread = ? AND author = ? AND kind = 'text' AND deleted_at IS NULL AND (via IS NULL OR via NOT LIKE '%\"terminal\":true%') ORDER BY threadSeq DESC LIMIT 30",
       origin,
       personId,
     ) as Row[]

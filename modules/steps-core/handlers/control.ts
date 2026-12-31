@@ -116,17 +116,21 @@ export interface StepEnv {
     defHash?: string;
     /** a person wrote every step and no agent started the Run; absent means no */
     byPerson?: boolean;
+    /** no agent is at work behind this Run, only a job one of them wrote set it off */
+    wroteOnly?: boolean;
     /** nobody kept who wrote it, and a person can say on its page that it is theirs */
     unkept?: boolean;
     /** false: an Automation saved before the variable check; an unknown name stays empty. Absent or true: it fails the step. */
     strict?: boolean;
     depth?: number;
     /** the agent that filled in what started this Run */
-    chosenBy?: { agentId?: string; person?: string; threadId?: string; reads?: { type: string; id: string | null; person: string }[] };
+    chosenBy?: { agentId?: string; person?: string; threadId?: string; wroteOnly?: true; reads?: { type: string; id: string | null; person: string }[] };
     /** the agent that typed in what this step holds, when no person has said yes to it */
     wrote?: { agentId?: string; person?: string; threadId?: string; reads?: { type: string; id: string | null; person: string }[] };
     /** the agent that wrote this step, also after a person said yes to it: whose words it holds, never what it may do */
     typedBy?: string;
+    /** the person whose own word this message step is */
+    word?: { person: string; root: string; look?: true };
     /** the files and records this Run read, and who it read them as */
     read?: { type: string; id: string | null; person: string; fields?: string[] }[];
     /** The automation's own AI account: the key and backup an AI step uses when it chooses none. */ ai?: {
@@ -824,7 +828,7 @@ export const ADAPTERS: Record<string, Adapter> = {
       if (!threadId)
         throw stepError("validation.precondition_failed", "Post a chat message needs a channel or a thread.", false);
       // a Run the clock or a person started begins the chat's count of answers anew; one an agent is behind does not
-      const byAgent = env.run.trigger === "agent_run" || env.run.chosenBy !== undefined;
+      const byAgent = env.run.chosenBy ? !env.run.chosenBy.wroteOnly : env.run.trigger === "agent_run" && !env.run.wroteOnly;
       return { threadId, body: i.text, idempotencyKey: byAgent ? agentLineKey(call.key, env.run.chosenBy?.threadId) : call.key };
     },
     output: (o) => ({ messageId: o?.message?.id ?? o?.messageId }),

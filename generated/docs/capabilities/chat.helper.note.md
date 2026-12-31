@@ -1,6 +1,6 @@
 # chat.helper.note
 
-Note between a helper and the agent that started it: a follow-up down, or progress, a result or a question up. Set needsPerson only when no one but the person can answer
+A note between a helper and its starter, either way, or `to` a helper beside it. needsPerson: only the person can answer
 
 | | |
 |---|---|
@@ -33,6 +33,7 @@ type In = {
       key: string;
       label: string;
     }>;
+  to?: string;
 };
 ```
 
@@ -68,7 +69,8 @@ type Out = {
         "label": "example"
       }
     ],
-    "threadId": "thr_a1b2c3"
+    "threadId": "thr_a1b2c3",
+    "to": "example"
   },
   "output": {
     "messageId": "msg_a1b2c3"

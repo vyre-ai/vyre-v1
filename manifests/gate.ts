@@ -60,6 +60,11 @@ const holdRow = t.obj({
   createdAt: t.ts(),
   expiresAt: t.ts(),
   askedBy: t.opt(principalRef),
+  threadId: t.opt(t.str()),
+  ended: t.opt(t.enm("yes", "no", "not_needed")),
+  endedWhy: t.opt(t.str({ description: "Why nobody had to answer it any more: the quiet line the chat shows" })),
+  group: t.opt(t.str({ description: "Asks with the same word may show as one card. Absent: a card of its own" })),
+  holdSeconds: t.opt(t.int({ minimum: 3, description: "How long the reader holds this ask before it counts as a yes; set on holds.list and holds.get" })),
 });
 const holdId = t.id("hld");
 /** What a held call was, recorded at hold time: the capability, the agent that made it and the person it acted for. Not the chat: who gets the note may not be in it (gate.holds.chat, for the server). */
@@ -68,7 +73,7 @@ const heldFrom = {
   agentId: t.opt(t.str()),
   actingFor: t.opt(t.str()),
 };
-const stepRef = t.obj({ automationId: id.automation, nodeId: t.str(), defHash: t.str(), ask: t.opt(t.bool()), byPerson: t.opt(t.bool()), filled: t.opt(t.bool()), chosen: t.opt(t.obj({ agentId: t.opt(t.str()), person: t.opt(t.str()), threadId: t.opt(t.str()) })), wrote: t.opt(t.obj({ agentId: t.opt(t.str()), person: t.opt(t.str()), threadId: t.opt(t.str()) })), once: t.opt(t.str()) });
+const stepRef = t.obj({ automationId: id.automation, nodeId: t.str(), defHash: t.str(), ask: t.opt(t.bool()), byPerson: t.opt(t.bool()), filled: t.opt(t.bool()), chosen: t.opt(t.obj({ agentId: t.opt(t.str()), person: t.opt(t.str()), threadId: t.opt(t.str()), wroteOnly: t.opt(t.bool()) })), wrote: t.opt(t.obj({ agentId: t.opt(t.str()), person: t.opt(t.str()), threadId: t.opt(t.str()), wroteOnly: t.opt(t.bool()) })), once: t.opt(t.str()) });
 const allowRow = t.obj({
   id: t.str(),
   kind: t.enm("standing", "always", "goal"),
@@ -76,6 +81,7 @@ const allowRow = t.obj({
   target: t.str(),
   agentId: t.opt(id.agent),
   threadId: t.opt(id.thread),
+  projectId: t.opt(id.project),
   automationId: t.opt(id.automation),
   stepId: t.opt(t.str()),
   goalId: t.opt(id.goal),
@@ -199,6 +205,12 @@ export default defineManifest({
       subject: ["task", "/taskId"],
       vis: "participants",
       retention: "audit",
+      label: "subject",
+    }),
+    ev("gate.set_aside", "The person set a held call's card aside; the call waits", {
+      p: { holdId, taskId: id.task, capName: t.str(), agentId: t.opt(id.agent), actingFor: t.opt(t.str()) },
+      subject: ["task", "/taskId"],
+      vis: "participants",
       label: "subject",
     }),
     ev("gate.denied", "A gated act was sent back or dropped", {
@@ -331,6 +343,8 @@ export default defineManifest({
           // only say whether the person ordered every one of these targets; nothing is spent (with turn)
           peek: t.opt(t.bool()),
           turn: t.opt(t.obj({ person: t.str(), threads: t.arr(id.thread, { minItems: 1 }) })),
+          // judge as if no outside words had been read: whether the silent check (gate.check) takes the card's place
+          unmarked: t.opt(t.bool()),
           never: t.opt(t.obj({ person: t.str(), threads: t.arr(id.thread, { minItems: 1 }) })),
           // a new address on a saved contact: granted while no outside words were read, else only when the person ordered it
           change: t.opt(t.obj({ person: t.str(), threads: t.arr(id.thread, { minItems: 1 }) })),
@@ -379,7 +393,7 @@ export default defineManifest({
     ),
     write(
       "gate.allow.set",
-      "Always allow: a rule the Gate reads, for one agent or one chat, one act and one target, with an expiry. Local changes are a person's to allow; an outward act needs an admin; money is never allowed this way",
+      "Always allow: a rule the Gate reads, for one agent, one chat, one project or everywhere, one act and one target. It holds until it is taken back, unless days are named. Local changes are a person's to allow; an outward act needs an admin; money is never allowed this way",
       {
         gate: { act: "authority", scope: "rules", when: "gate.by_actor(input)" },
         in: {
@@ -387,6 +401,8 @@ export default defineManifest({
           target: t.str({ minLength: 1 }),
           agentId: t.opt(id.agent),
           threadId: t.opt(id.thread),
+          projectId: t.opt(id.project),
+          everywhere: t.opt(t.bool()),
           days: t.opt(t.int({ minimum: 1, maximum: 90 })),
           recipient: t.opt(t.bool()),
           keepAsking: t.opt(t.bool()),
@@ -409,6 +425,32 @@ export default defineManifest({
         level: "view",
       },
     ),
+    read(
+      "gate.allow.used",
+      "What ran without asking under your Always allow rules, newest first; in one chat when it is named",
+      {
+        in: { threadId: t.opt(id.thread) },
+        out: { used: t.arr(t.obj({ ruleId: t.str(), agentId: id.agent, threadId: t.opt(id.thread), act: actKey, cap: t.str(), target: t.opt(t.str()), usedAt: t.ts() })) },
+        perm: null,
+        level: "view",
+      },
+    ),
+    read("gate.hold_time.list", "The actions you set your own hold time for, and when", {
+      in: {},
+      out: { times: t.arr(t.obj({ cap: t.str(), seconds: t.int({ minimum: 3 }), setAt: t.ts() })) },
+      perm: null,
+      level: "view",
+    }),
+    write("gate.hold_time.set", "Set how long you hold the ask for one action; with no seconds it goes back to 5, or 7 for money and what cannot be taken back. Never under 3", {
+      gate: { act: "authority", scope: "rules", when: "gate.by_actor(input)" },
+      idem: "natural",
+      in: { cap: t.str(), seconds: t.opt(t.int()) },
+      out: { ok: t.bool() },
+      perm: null,
+      level: "view",
+      audit: "always",
+      errors: ["validation.bad_input"],
+    }),
     write(
       "gate.allow.remove",
       "Take an Always allow rule or an automation's permission back. It stops at the next act",
@@ -425,6 +467,13 @@ export default defineManifest({
     write("gate.judge", "System: does a step plainly do what the person asked? A small model on their AI account answers, and the Gate hook asks it for a few steps only", {
       in: { threadId: id.thread, agentId: id.agent, capability: t.str(), step: t.str() },
       out: { allow: t.bool() },
+      perm: null,
+      level: "view",
+      idem: "none",
+    }),
+    write("gate.check", "System: an agent read outside words and takes a serious step. A small model on their AI account looks whether a stranger's text could have talked it into it. Only the server may call it", {
+      in: { threads: t.arr(id.thread, { minItems: 1 }), person: id.user, agentId: id.agent, capability: t.str(), step: t.str(), passes: t.bool(), clean: t.bool(), line: t.str(), lock: t.opt(t.bool()) },
+      out: { verdict: t.enm("go", "stop", "ask"), saidYes: t.opt(t.bool()) },
       perm: null,
       level: "view",
       idem: "none",
@@ -524,7 +573,10 @@ export default defineManifest({
       },
     ),
     read("gate.text.outside", "System: which of these things came from outside the Space. Only the server and its modules may ask", {
-      in: { ids: t.arr(t.str()) },
+      in: {
+        ids: t.arr(t.str()),
+        toLeaveOut: t.opt(t.bool({ description: "Asked only to leave their words out of the answer, so the asking does not mark the chat" })),
+      },
       out: { outside: t.arr(t.str()) },
       perm: null,
       level: "view",
@@ -677,7 +729,7 @@ export default defineManifest({
       out: { lines: t.arr(agentLine) },
       tool: "engineer",
     }),
-    write("gate.agent_lines.set", "Set one line to ask first or do by itself (30-day Always allow, or the agent's rule). Money still asks, sending needs an admin", {
+    write("gate.agent_lines.set", "Set one line to ask first or do by itself (Always allow until taken back, or the agent's rule). Money still asks, sending needs an admin", {
       idem: "natural",
       gate: { act: "authority", scope: "rules", when: "gate.by_actor(input)" },
       in: { agentId: id.agent, act: actKey, asks: t.bool() },

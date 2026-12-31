@@ -313,7 +313,19 @@ export function createEgressProxy(o: EgressOptions): EgressProxy {
     } // answered at once and closed once written: a refused client never waits on a half-open tunnel
   };
 
-  const server = http.createServer(async (req, res) => {
+  /** Nothing in a request handler may end the process: a request that goes wrong is answered or dropped. */
+  const dropped = (res: http.ServerResponse): void => {
+    try {
+      if (!res.headersSent) res.writeHead(502, { connection: "close" }).end("The request could not be sent.\n");
+      else res.destroy();
+    } catch {
+      res.destroy();
+    }
+  };
+  // an upstream can send a status below 100, which cannot be written on; it is a bad answer from that host
+  const statusOf = (r: http.IncomingMessage): number => (r.statusCode && r.statusCode >= 100 ? r.statusCode : 502);
+
+  const plain = async (req: http.IncomingMessage, res: http.ServerResponse): Promise<void> => {
     // Plain HTTP through a proxy arrives in absolute form: GET http://host/path.
     let url: URL;
     try {
@@ -363,6 +375,8 @@ export function createEgressProxy(o: EgressOptions): EgressProxy {
       return;
     }
     note({ verdict: "allow", host, port, reason: "ok" });
+    // the client left while the host was looked up or connected: "close" has fired already, so a place counted now would never be given back
+    if (res.destroyed) return void upstream.destroy();
     track(upstream, false);
     open++;
     res.once("close", () => {
@@ -380,7 +394,7 @@ export function createEgressProxy(o: EgressOptions): EgressProxy {
         const rh: http.OutgoingHttpHeaders = {};
         for (const [k, val] of Object.entries(r.headers))
           if (!HOP_BY_HOP.has(k.toLowerCase()) && val !== undefined) rh[k] = val;
-        res.writeHead(r.statusCode ?? 502, rh);
+        res.writeHead(statusOf(r), rh);
         r.pipe(res);
       },
     );
@@ -389,6 +403,9 @@ export function createEgressProxy(o: EgressOptions): EgressProxy {
       res.end();
     });
     req.pipe(out);
+  };
+  const server = http.createServer((req, res) => {
+    plain(req, res).catch(() => dropped(res));
   });
   server.on("connection", (sock) => {
     if (o.allowFrom && !o.allowFrom.includes((sock.remoteAddress ?? "").replace(/^::ffff:/, ""))) sock.destroy();
@@ -405,15 +422,7 @@ export function createEgressProxy(o: EgressOptions): EgressProxy {
   }
 
   const edgeServer = http.createServer((req, res) => {
-    handleEdge(req, res).catch(() => {
-      // nothing in here may end the process; a request that goes wrong is answered or dropped
-      try {
-        if (!res.headersSent) res.writeHead(502, { connection: "close" }).end("The request could not be sent.\n");
-        else res.destroy();
-      } catch {
-        res.destroy();
-      }
-    });
+    handleEdge(req, res).catch(() => dropped(res));
   });
   async function handleEdge(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
     const t = answered.get(req.socket);
@@ -643,7 +652,7 @@ export function createEgressProxy(o: EgressOptions): EgressProxy {
         ].join("\n");
         if (guard.has(text)) return withhold("The host returned the key; the answer was withheld.");
       }
-      res.writeHead(r.statusCode ?? 502, rh);
+      res.writeHead(statusOf(r), rh);
       if (!guard) {
         r.pipe(res);
         return;

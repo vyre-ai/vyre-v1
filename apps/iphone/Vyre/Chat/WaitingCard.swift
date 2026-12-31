@@ -87,15 +87,20 @@ struct WaitingDock: View {
     /// The message box can take the answer, so the card needs no field of its own.
     let boxAnswers: Bool
     let review: (Ask) -> Void
+    /// The card in view. One that is gone gives its place to the first.
+    @State private var open: String?
 
     var body: some View {
-        let shown = waits.first
+        let at = waits.firstIndex { $0.id == open } ?? 0
+        let shown = waits.indices.contains(at) ? waits[at] : nil
+        let pager = Pager(at: at, count: waits.count) { by in open = waits[(at + by + waits.count) % waits.count].id }
         VStack(spacing: 6) {
             if let trouble = cards.trouble {
                 Text(trouble).font(.footnote).foregroundStyle(Theme.amber).multilineTextAlignment(.center).padding(.horizontal, 20)
             }
             if let shown {
                 card(shown)
+                    .environment(\.pager, pager)
                     .id(shown.id)
                     .transition(still ? .opacity : .asymmetric(
                         insertion: .scale(scale: 0.86, anchor: .bottom).combined(with: .offset(y: 30)).combined(with: .opacity),
@@ -120,7 +125,7 @@ struct WaitingDock: View {
             }
         case .approval(let ask): approval(ask)
         case .other(_, let title, let summary):
-            CardShell(who: agents.first, icon: "bell.fill", more: waits.count - 1) {
+            CardShell(who: agents.first, icon: "bell.fill") {
                 CardTitle(title)
                 if !summary.isEmpty, summary != title { CardNote(summary) }
                 CardNote("This phone can not answer this yet. Open it on your computer.")
@@ -130,7 +135,7 @@ struct WaitingDock: View {
 
     private func question_(_ question: Asking, _ waiting: Waiting) -> some View {
         let picked = cards.picked[question.id] ?? []
-        return CardShell(who: waiting.author.kind == "agent" ? waiting.author.id : agents.first, icon: "questionmark", more: waits.count - 1) {
+        return CardShell(who: waiting.author.kind == "agent" ? waiting.author.id : agents.first, icon: "questionmark") {
             CardTitle(question.prompt)
             if question.onComputer {
                 CardNote("This is done on a computer. Open the chat there.")
@@ -178,7 +183,7 @@ struct WaitingDock: View {
 
     private func plan_(_ plan: Plan, _ waiting: Waiting) -> some View {
         let input = JSON.object(["threadId": .string(plan.threadId), "planId": .string(plan.id)])
-        return CardShell(who: waiting.author.kind == "agent" ? waiting.author.id : agents.first, icon: "list.number", more: waits.count - 1) {
+        return CardShell(who: waiting.author.kind == "agent" ? waiting.author.id : agents.first, icon: "list.number") {
             CardTitle(plan.title.nonEmpty ?? "A plan")
             PlanSteps(plan: plan)
             if let file = plan.file { FileTile(file: file) }
@@ -206,8 +211,8 @@ struct WaitingDock: View {
 
     private func approval(_ ask: Ask) -> some View {
         let card = ask.card { model.names[$0] }
-        return CardShell(who: agents.first, icon: ask.icon, more: waits.count - 1) {
-            CardTitle(ask.title)
+        return CardShell(who: agents.first, icon: ask.icon) {
+            CardTitle(ask.question)
             if !card.summary.isEmpty { CardNote(card.summary) }
             ForEach(Array(card.notes.enumerated()), id: \.offset) { _, note in CardNote(note) }
             if !card.facts.isEmpty { FactBox(facts: card.facts) }
@@ -220,12 +225,12 @@ struct WaitingDock: View {
             if !ask.why.isEmpty { Text(verbatim: ask.why).font(.footnote).foregroundStyle(Theme.ink3).fixedSize(horizontal: false, vertical: true) }
         } buttons: { cut in
             HStack(spacing: 8) {
-                Button("Don't allow") { decide(ask, allow: false) }.buttonStyle(CardButton(go: false))
+                Button(ask.no) { decide(ask, allow: false) }.buttonStyle(CardButton(go: false))
                 // a yes is offered here only when every word it covers is on this card
                 if card.canAllow && !cut {
-                    Button { decide(ask, allow: true) } label: { ViewThatFits { Label("Allow", systemImage: ask.icon); Text("Allow") } }.buttonStyle(CardButton(go: true))
+                    Button { decide(ask, allow: true) } label: { ViewThatFits { Label(ask.yes, systemImage: ask.icon); Text(ask.yes) } }.buttonStyle(CardButton(go: true))
                 } else {
-                    Button("Review") { review(ask) }.buttonStyle(CardButton(go: true))
+                    Button(card.canAllow ? "Read to the end" : "Review") { review(ask) }.buttonStyle(CardButton(go: true))
                 }
             }
         }
@@ -257,14 +262,24 @@ extension Ask {
     }
 }
 
+/// Where the card in view stands among those that wait.
+private struct Pager {
+    let at: Int
+    let count: Int
+    let go: (Int) -> Void
+}
+
+private extension EnvironmentValues {
+    @Entry var pager: Pager?
+}
+
 /// The one white card: who asks, what, and the buttons right there. A long one scrolls above its buttons.
 private struct CardShell<Content: View, Buttons: View>: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dynamicTypeSize) private var letters
     let who: String?
     let icon: String
-    /// How many more wait behind this one.
-    let more: Int
+    @Environment(\.pager) private var pager
     @ViewBuilder var content: Content
     /// True when the card could not show all of its words at once.
     @ViewBuilder var buttons: (_ cut: Bool) -> Buttons
@@ -280,8 +295,15 @@ private struct CardShell<Content: View, Buttons: View>: View {
                     Text(verbatim: model.name(Party(kind: "agent", id: who))).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink2)
                 }
                 Spacer(minLength: 0)
-                if more > 0 {
-                    Text("\(more) more").font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink3)
+                if let pager, pager.count > 1 {
+                    HStack(spacing: 0) {
+                        Button { pager.go(-1) } label: { Image(systemName: "chevron.left").frame(width: 34, height: 34).contentShape(Rectangle()) }
+                            .accessibilityLabel("Previous request")
+                        Text("\(pager.at + 1) of \(pager.count)").monospacedDigit()
+                        Button { pager.go(1) } label: { Image(systemName: "chevron.right").frame(width: 34, height: 34).contentShape(Rectangle()) }
+                            .accessibilityLabel("Next request")
+                    }
+                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink3).buttonStyle(.plain)
                 }
                 Image(systemName: icon).font(.footnote.weight(.bold)).foregroundStyle(Theme.ink2)
                     .frame(width: 30, height: 30).background(Theme.soft, in: Circle()).accessibilityHidden(true)

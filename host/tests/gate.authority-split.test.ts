@@ -184,6 +184,7 @@ test("out of the Trash: held when a guest or a page is on the place, or when it 
     const back = {
       inside: (id: string) => Array.from({ length: over.inside ?? 1 }, (_, n) => ({ type: "file", id: n ? `fil_x${n}` : id })),
       shows: (t: readonly { id: string }[], f: string) => (seen.push([...t.map((x) => x.id), f]), over.shows ?? false),
+      folderOf: async () => undefined,
     };
     return authorityWhens(read, (s) => s.principal.kind !== "person", undefined, undefined, undefined, undefined, undefined, undefined, back)[name]!(input, seed);
   };
@@ -200,6 +201,30 @@ test("out of the Trash: held when a guest or a page is on the place, or when it 
     assert.equal(await at({ shows: true }, name, input, person), false, `${name}: a person is never asked`);
   }
   assert.deepEqual(seen[0], ["fil_1", "fld_a"], "looked at in the folder it goes back to");
+});
+
+test("a project out of the Trash brings its folder back: held when the folder would be", async () => {
+  const at = async (over: { folder?: string; trashed?: boolean; shows?: boolean; unread?: boolean }, seed = agent) => {
+    const read = async (cap: string): Promise<unknown> => {
+      assert.notEqual(cap, "records.get", "it does not find a deleted record");
+      return cap === "files.folder.get" ? { folder: { deletedAt: over.trashed === false ? null : 100 } } : { grants: [] };
+    };
+    const back = {
+      inside: (id: string) => [{ type: "folder", id }],
+      shows: () => over.shows ?? false,
+      folderOf: async () => {
+        if (over.unread) throw new Error("not read");
+        return over.folder;
+      },
+    };
+    return authorityWhens(read, (s) => s.principal.kind !== "person", undefined, undefined, undefined, undefined, undefined, undefined, back)["records.back_asks"]!({ type: "project", recordId: "rec_1" }, seed);
+  };
+  assert.equal(await at({ folder: "fld_a", shows: true }), true, "a guest or a page on the folder");
+  assert.equal(await at({ folder: "fld_a" }), false, "nobody new");
+  assert.equal(await at({ folder: "fld_a", shows: true, trashed: false }), false, "the folder never went into the Trash");
+  assert.equal(await at({}), false, "a record with no folder");
+  await assert.rejects(at({ unread: true }), "a record that can not be read is passed on, and the gate holds on an error");
+  assert.equal(await at({ folder: "fld_a", shows: true }, person), false, "a person is never asked");
 });
 
 test("files.restore: back where it was runs; back into another folder is a move, held when that folder is shared with more people", async () => {

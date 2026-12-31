@@ -44,6 +44,7 @@ type Out = {
       source: "default" | "space" | "person";
       floorable: boolean;
       floor?: unknown;
+      changedAt?: number;
     }>;
 };
 ```
@@ -67,6 +68,7 @@ type Out = {
   "output": {
     "rows": [
       {
+        "changedAt": 1,
         "default": {},
         "floor": {},
         "floorable": true,

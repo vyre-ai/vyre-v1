@@ -20,6 +20,12 @@ async function mutedNow(t: Record<string, unknown>, client: LiveClient): Promise
   return list?.some((m) => m.target.kind === (channel ? 'channel' : 'thread') && m.target.id === String(channel || t['threadId'])) ?? false;
 }
 
+/** Whether this chat hides passwords from the AI, only where this person may change that. Not known offers nothing. */
+async function hidingNow(t: Record<string, unknown>, client: LiveClient): Promise<{ hiding?: 'on' | 'off' }> {
+  const got = await client.call('threads.hiding', { threadId: t['threadId'] }).then(rec, () => null);
+  return got?.['mayTurn'] === true ? { hiding: got['hides'] === true ? 'on' : 'off' } : {};
+}
+
 /** The project this chat belongs to, with who is in it and whether this person may add to it. A side chat kept to named people is not the project's to add to. */
 async function projectOf(t: Record<string, unknown>, client: LiveClient): Promise<{ id: string; members: string[]; mayAdd: boolean; name?: string; recordId?: string; open?: true; lead?: string; files?: FilesOpen } | undefined> {
   let id = t['reach'] === 'project' ? String(t['projectId'] ?? '') : '';
@@ -51,16 +57,17 @@ export const chatMenuMaps: LiveMaps = {
         const thread = rec(raw)['thread'];
         const t = rec(thread);
         if (!client || !thread) return thread ?? null;
-        const [project, muted] = await Promise.all([projectOf(t, client), mutedNow(t, client)]);
-        if (t['kind'] !== 'channel' || !t['channelId']) return { ...t, muted, ...(project ? { project } : {}) };
+        const [project, muted, hiding] = await Promise.all([projectOf(t, client), mutedNow(t, client), hidingNow(t, client)]);
+        if (t['kind'] !== 'channel' || !t['channelId']) return { ...t, muted, ...hiding, ...(project ? { project } : {}) };
         const channel = rec(rec(await client.call('channels.get', { channelId: t['channelId'] }))['channel']);
-        return { ...t, muted, mayManage: channel['mayManage'] === true, ...(project ? { project } : {}) };
+        return { ...t, muted, ...hiding, mayManage: channel['mayManage'] === true, ...(project ? { project } : {}) };
       },
     },
   },
   act: {
     'chatmenu.mute': does('notifications.mute.set'),
     'chatmenu.unmute': does('notifications.mute.clear'),
+    'chatmenu.hiding': does('threads.hiding_set'),
     'chatmenu.rename': does('threads.update'),
     'chatmenu.renameChannel': does('channels.update'),
     'chatmenu.add': does('threads.members.add'),

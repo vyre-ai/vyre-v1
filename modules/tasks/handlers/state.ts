@@ -1,6 +1,7 @@
 // Tasks state machine and the capabilities that change or read a task (ARCH 4.7, spec 2.8, 4.1, 4.2).
 // `tasks.transition` is the only writer of the status field; `tasks.act` (handlers/act.ts) and the Gate reach the same applyMove. The table of 4.7 lives in planMove.
 // Group and role slots: the pipeline authorizes the call at level use on the task, so holders pass; the first Take locks the task to one person (tasks.take).
+import { isSetAside, SET_ASIDE } from "../../../lib/set-aside.ts";
 import { REDRAWN } from "../shown.ts";
 import { together } from "../../../lib/together.ts";
 import { NOT_BEHIND, QUESTION_WAITS, clearsItsCard, hiddenBehind, waitsForAnother } from "../../../lib/whose-list.ts";
@@ -54,6 +55,7 @@ import { chatToStayIn, keepRead, refuseClosedStep, refuseClosedTask, refuseHando
 import { byId } from "./person-named.ts";
 import { ensureThread, syncThread, unseat } from "./thread.ts";
 import type { DoneWhenKind } from "../projections.ts";
+import { AWAY, awayKey, awayUntil, isShared, withoutAway } from "../own-away.ts";
 import { guardPromotion, knowsWords, promotionOf } from "../request-words.ts";
 import type {
   ActionDef,
@@ -738,6 +740,7 @@ export async function create(ctx: TasksCtx, asked: In): Promise<unknown> {
         (k !== BATON_OWNER || mayNameBatonOwner(ctx, v)) &&
         (k !== BATON_WAITING || isTrustedService(ctx.principal)) &&
         k !== BATON_ACTING_FOR &&
+        !k.startsWith(AWAY) &&
         (!k.startsWith(AUTOMATION_NOTES) || ctx.principal.kind === "service")
       )
         notes[k] = v.slice(0, MAX_NOTE_CHARS);
@@ -758,6 +761,7 @@ export async function create(ctx: TasksCtx, asked: In): Promise<unknown> {
     if (ctx.callerModule !== undefined && t.source?.kind === "manual" && t.source.id) t.workingNotes = { ...t.workingNotes, [REQUEST_NOTE]: t.source.id };
     t.source = { kind: "chat", id: stayIn };
   }
+  await saveWord(ctx, t, true);
   together(ctx, () => {
     keepRead(ctx, t.id);
     touch(ctx, ctx.db, t);
@@ -948,6 +952,16 @@ function staleVersion(ctx: TasksCtx, t: Task, input: In): never {
   );
 }
 
+/** The words an agent is given to work by. */
+const WORK_WORDS: ReadonlySet<string> = new Set(["title", "summary", "why", "blocks", "doneWhen"]);
+/** Whose word the work of this task is, for the turns it starts (modules/engine/word.ts). A task the server makes for a goal has the goal's.
+ * It fails loud: words that changed must not stay marked as the person's. */
+async function saveWord(ctx: TasksCtx, t: Task, made: boolean): Promise<void> {
+  if (t.source?.kind === "gate") return; // a held act is decided, not worked
+  const goal = ctx.callerModule === "goals" ? t.workingNotes["goal.id"] : undefined;
+  await ctx.call?.("host.hook.call.engine.set_word", { input: { id: t.id, ...(t.threadId ? { threadId: t.threadId } : {}), made, ...(goal ? { like: goal } : {}) } });
+}
+
 export async function update(ctx: TasksCtx, input: In): Promise<unknown> {
   const t = getTask(ctx, input.taskId);
   // linking the thread someone made on opening a task is open to anyone who sees it; every other change is for someone on the task
@@ -1091,6 +1105,7 @@ export async function update(ctx: TasksCtx, input: In): Promise<unknown> {
     changed.push("threadId");
   }
   if (changed.length) {
+    if (changed.some((k) => WORK_WORDS.has(k))) await saveWord(ctx, t, false);
     touchAndTell(ctx, ctx.db, "task.updated", t, { fields: changed }, { type: "updated", by: ctx.principal.id });
   }
   // a thread linked later gets the people and agents of the slots, as one made with the task does
@@ -1201,7 +1216,10 @@ export async function assign(ctx: TasksCtx, input: In): Promise<unknown> {
   if (to === null) delete (t as unknown as Record<string, unknown>)[slot];
   else t[slot] = to;
   // a request put away by one person shows again to whoever it goes to
-  if (slot === "assigned" || slot === actionableSlot(t.state)) delete t.snoozedUntil;
+  if (slot === "assigned" || slot === actionableSlot(t.state)) {
+    delete t.snoozedUntil;
+    t.workingNotes = withoutAway(t.workingNotes);
+  }
   if (slot === "assigned") {
     stampStarter(ctx, t);
     delete t.takenBy;
@@ -1235,14 +1253,50 @@ export async function snooze(ctx: TasksCtx, input: In): Promise<unknown> {
   guardHeldWords(ctx, t);
   guardLimitAway(ctx, t);
   guardOwnAway(ctx, t);
-  const until: number | null = input.until ?? null;
+  const aside = input.aside === true;
+  if (!aside && input.until === undefined) raise(ctx, "validation.bad_input", "Say until when, or set it aside.", { reason: "no_time" });
+  // setting an ask aside, and bringing one back, is the person's own: an agent that wants it back says so in chat, where the person decides
+  // the date itself means set aside, however it arrives
+  if ((aside || isSetAside(input.until) || isSetAside(t.snoozedUntil)) && ctx.principal.kind !== "person")
+    raise(ctx, "validation.precondition_failed", "Only a person sets an ask aside or brings it back.", { reason: "wrong_actor" });
+  // setting aside is for the whole request and its held action, so a shared one is not set aside; Later (putAway below) hides it for the one who pressed
+  const slot = actionableSlot(t.state);
+  const waitsOn = slot ? t[slot] : undefined;
+  if ((aside || isSetAside(input.until)) && (waitsOn?.kind === "role" || waitsOn?.kind === "group"))
+    raise(ctx, "validation.precondition_failed", "Several people can answer this, so one of them cannot set it aside for all.", { reason: "shared_ask" });
+  const until: number | null = aside ? SET_ASIDE : (input.until ?? null);
   if (until !== null && until <= ctx.now())
     raise(ctx, "validation.precondition_failed", "Pick a time in the future.", { reason: "past_time" });
-  if ((t.snoozedUntil ?? null) === until) return { task: out(ctx, t) }; // the same request again: its history tells of it already
+  if (!putAway(ctx, t, until)) return { task: out(ctx, t) }; // the same request again: its history tells of it already
+  const block = t.workingNotes["chat.block"];
+  const told = aside ? { until, aside, ...(block ? { blockId: block } : {}) } : { until };
+  touchAndTell(ctx, ctx.db, "task.snoozed", t, told, { type: "snoozed", by: ctx.principal.id });
+  return { task: out(ctx, t) };
+}
+
+/** Who put a shared request away is written by Later alone. */
+function guardAwayNote(ctx: TasksCtx, key: string): void {
+  if (key.startsWith(AWAY)) raise(ctx, "validation.field_locked", "Only Later writes that.", { field: key });
+}
+
+/** Puts a task away until then, or brings it back. False when it was so already. A person does that to a shared task for themselves only. */
+export function putAway(ctx: TasksCtx, t: Task, until: number | null): boolean {
+  const slot = actionableSlot(t.state);
+  if (ctx.principal.kind === "person" && slot && isShared(t[slot])) {
+    const person = ctx.actingFor ?? ctx.principal.id;
+    if ((awayUntil(t, person) ?? null) === until) return false;
+    const notes = { ...t.workingNotes };
+    if (until === null) {
+      delete notes[awayKey(person)];
+      delete t.snoozedUntil;
+    } else notes[awayKey(person)] = String(until);
+    t.workingNotes = notes;
+    return true;
+  }
+  if ((t.snoozedUntil ?? null) === until) return false;
   if (until === null) delete t.snoozedUntil;
   else t.snoozedUntil = until;
-  touchAndTell(ctx, ctx.db, "task.snoozed", t, { until }, { type: "snoozed", by: ctx.principal.id });
-  return { task: out(ctx, t) };
+  return true;
 }
 
 /** An agent does not put away what waits for a person: it would look as if the person had. */
@@ -1619,6 +1673,7 @@ export async function notesSet(ctx: TasksCtx, input: In): Promise<unknown> {
   if (key.startsWith("gate.") && (t.source?.kind !== "gate" || (String(input.value ?? "") !== "1" && !leaves && !askedIn)))
     raise(ctx, "validation.field_locked", "Only a held act carries that.", { field: key });
   if (!key.trim()) raise(ctx, "validation.bad_input", "A note needs a key.", { errors: ["/key: required"] });
+  guardAwayNote(ctx, key);
   if (key.startsWith("goal.") && !mayWriteGoalNote(ctx)) raise(ctx, "validation.field_locked", "That note belongs to the goals module.", { field: key });
   guardLimitNote(ctx, key);
   if (key === PERSON_ONLY || key === "agents.turn_on") raise(ctx, "validation.field_locked", "That is set when the task is made, and never changed.", { field: key });
@@ -1739,6 +1794,7 @@ export async function notesDelete(ctx: TasksCtx, input: In): Promise<unknown> {
     raise(ctx, "validation.field_locked", "Only the server removes that.", { field: key });
   mustMayNote(ctx, t);
   guardHeldWords(ctx, t);
+  guardAwayNote(ctx, key);
   if (key in t.workingNotes) {
     const rest = { ...t.workingNotes };
     delete rest[key];

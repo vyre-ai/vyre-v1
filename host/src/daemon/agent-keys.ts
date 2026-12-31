@@ -2,6 +2,9 @@
 import { isCompanyKey } from "../../../lib/company-keys.ts";
 import { ENGINE_KEY_PURPOSE } from "../../../lib/outside.ts";
 import { itemOfHandle } from "../../../lib/vault-check.ts";
+import { EVERYONE_KEY } from "../../../kernel/src/authorize/snapshot.ts";
+import type { AccessSnapshot } from "../../../kernel/src/authorize/snapshot.ts";
+import { LEVEL_RANK } from "../../../kernel/src/authorize/types.ts";
 
 type Db = { all(sql: string, ...args: unknown[]): unknown[] };
 type Key = { id: string; handle: string; owner: string };
@@ -32,6 +35,21 @@ export function keysGiven(db: Db, mayUse: (key: string) => boolean): string[] {
   return (db.all(`SELECT "id", "handle" FROM vault_meta WHERE "deleted_at" IS NULL AND "scope" <> 'mine' ORDER BY "handle"`) as Key[])
     .filter((k) => mayUse(k.id))
     .map((k) => k.handle);
+}
+
+/**
+ * Was this agent given the key: by name or through its group, on the key or on a folder above it. Never a role's or Everyone's grant.
+ * Read off the grants, not asked of authorize: that needs a person to act for, and the assistant would list every key of its owner.
+ */
+export function wasGiven(snap: AccessSnapshot, agent: string, key: string, now: number): boolean {
+  const subject = snap.info(agent);
+  for (let r = snap.resource(key); subject && r; r = r.parent_id === null ? undefined : snap.resource(r.parent_id)) {
+    if (r.type !== "vault_item" && r.type !== "vault_folder") return false;
+    for (const g of snap.grantsOn(r.id) ?? [])
+      if (subject.keys.has(g.key) && g.key !== EVERYONE_KEY && !g.key.startsWith("role:") && g.rank >= LEVEL_RANK.use && g.exp > now && now >= g.nb && now <= g.na)
+        return true;
+  }
+  return false;
 }
 
 /**

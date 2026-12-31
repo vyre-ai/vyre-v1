@@ -88,6 +88,24 @@ test("rename: the typed name is sent, Enter saves, Escape closes", async () => {
   assert.equal(panel(room), "");
 });
 
+test("adding a person: from now on, or with everything so far", async () => {
+  const { room } = await menuRoom();
+  // the sample names carry no person ids, and only a person can be added
+  room.state.people.set("usr_ana", { id: "usr_ana", name: "Ana", color: "#6B7FD7", agent: false });
+  const add = async (how?: string) => {
+    await press(room, "cmopen");
+    await press(room, "cmact", { k: "add" });
+    const b = acts(room, "cmwho").find((n) => n.data?.["how"] === how) as VNode;
+    const said = textOf(b);
+    await press(room, "cmwho", b.data);
+    await press(room, "cmx");
+    return said;
+  };
+  assert.match(await add(), /, from now on.*Earlier messages stay private/);
+  assert.match(await add("all"), /, with everything so far.*Everything said here is shared/);
+  assert.deepEqual(calls.map((c) => c.input["fromStart"]), [undefined, true]);
+});
+
 test("a refusal is said in the menu and nothing is claimed", async () => {
   const { room } = await menuRoom({}, "You cannot archive this chat.");
   await press(room, "cmopen");

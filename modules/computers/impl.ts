@@ -1,5 +1,6 @@
 import { tryAll, tryRun } from "../../lib/erase-agent.ts";
 import { profileIdOf } from "./sbrowser/policy.ts";
+import { assertOpen, bindSpaceInternet, walledBrowser, spaceIsOpen } from "./walled.ts";
 // computers module entry (lane L2). The host loads the generated stubs while host/modules.json says `status: 'stub'` and this file once it says `live` (ruling 25). The handler table holds the
 // lifecycle, recording, screenshot, live view and timeline capabilities (P-L2_16); the 35 Chrome, Screen and Files tools are in handlers/tools (P-L2_16b) and run through the `tool` action below.
 //
@@ -77,7 +78,7 @@ export {
   ensure,
 } from "./projections.ts";
 export type { ComputerHost, CompCtx, Probe, RecordResult, SessionInfo } from "./projections.ts";
-import { sleepIdle } from "./handlers/lifecycle.ts";
+import { sleepForInternetLimit, sleepIdle } from "./handlers/lifecycle.ts";
 import { stopLongRecordings } from "./handlers/record-limit.ts";
 import { setSearchHost } from "./search-host.ts";
 export { sleepIdle, awaken } from "./handlers/lifecycle.ts";
@@ -143,6 +144,8 @@ export interface DockerHostOptions {
   kind?: HostKind;
   /** The host path of an agent's Files folder, bound at ~/Vyre. Omit to run without it. */
   filesRoot?: (agentId: string) => string | null;
+  /** May AI reach the public internet here (engine.egress)? When not, no agent computer or browser starts. Omitted: yes. */
+  internetOpen?: () => boolean;
   limits?: Partial<{ cpus: number; memoryMb: number; pids: number }>;
   /** Where the live view is served from, for a ticket. Default: the host's /computers/<id>/stream over MJPEG. */
   streamUrl?: (computerId: string, ticket: string) => { transport: "webrtc" | "mjpeg"; url: string };
@@ -549,6 +552,7 @@ export function createDockerComputerHost(o: DockerHostOptions): ComputerHost & T
     siteLogs,
     kind: o.kind ?? "server",
     async create(a) {
+      assertOpen(o.internetOpen);
       const name = nameOf(a.computerId);
       const config = computerContainerConfig(name, a.computerId, a.agentId, o, a.tabLimit);
       const wrong = reviewComputerConfig(config);
@@ -638,6 +642,7 @@ export function createDockerComputerHost(o: DockerHostOptions): ComputerHost & T
       }
     },
     async start(a) {
+      assertOpen(o.internetOpen);
       const name = nameOf(a.computerId);
       if (o.profile) await o.profile.unseal(a.computerId);
       await homePass(a.computerId, a.agentId);
@@ -793,6 +798,7 @@ export function createDockerComputerHost(o: DockerHostOptions): ComputerHost & T
       return (await ctl<{ ok?: boolean }>(a.computerId, "sign_out", { site: a.site })).ok === true;
     },
     async tool(a) {
+      assertOpen(o.internetOpen);
       const body = JSON.stringify({
         tool: a.tool,
         args: a.args,
@@ -919,6 +925,7 @@ export interface ComputersHostConfig {
   browserImage?: string;
   /** How many browsers the Space browser holds at once and how long a quiet one stays (minutes). */
   browser?: { maxRunning?: number; idleMinutes?: number; name?: string; space?: string; adoptAll?: boolean };
+  internetOpen?: () => boolean;
   filesRoot?: (agentId: string) => string | null;
   startTimeoutMs?: number;
   /** What the host says it can hold instead of the machine's own figures: a test of room, so it does not depend on what else runs on the runner. */
@@ -956,6 +963,7 @@ export function buildComputerHost(c: ComputersHostConfig): ComputerHost & ToolHo
     ...(c.filesRoot !== undefined ? { filesRoot: c.filesRoot } : {}),
     ...(c.startTimeoutMs !== undefined ? { startTimeoutMs: c.startTimeoutMs } : {}),
     ...(c.capacity ? { capacity: c.capacity } : {}),
+    ...(c.internetOpen ? { internetOpen: c.internetOpen } : {}),
     ...(c.home
       ? {
           home: {
@@ -1006,7 +1014,7 @@ export function buildSpaceBrowser(c: ComputersHostConfig): SpaceBrowser {
   const http = c.runner
     ? unixSocketHttp(c.runner.socket, undefined, () => ({ authorization: `Bearer ${c.runner!.token()}` }))
     : unixSocketHttp(c.socketPath);
-  return createDockerSpaceBrowser({
+  const browser = createDockerSpaceBrowser({
     api: createDockerApi(http),
     http,
     image: c.browserImage ?? DEFAULT_BROWSER_IMAGE,
@@ -1030,9 +1038,11 @@ export function buildSpaceBrowser(c: ComputersHostConfig): SpaceBrowser {
     // calls go to browserd's own port, not one `docker exec` each (131 ms a call before); `ctl` stays as the way back wherever the port cannot be reached
     channel: true,
   });
+  return walledBrowser(browser, c.internetOpen);
 }
 
 export function setComputerHost(c: ComputersHostConfig | null): void {
+  bindSpaceInternet(c?.internetOpen);
   bindHost(c === null ? null : buildComputerHost(c));
   bindSpaceBrowser(c === null ? null : buildSpaceBrowser(c));
 }
@@ -1050,6 +1060,15 @@ bindMigrationPort("browserReady", async () => {
 
 /** An agent moved to Trash (also a person's Assistant when the person leaves): its Space browser stops and its profile is kept while it can be restored, then removed (sbrowser/forget.ts). */
 export const consumers = {
+  /** The Space's internet setting was saved as limited: computers and browsers that are running stop now. */
+  "computers.internet_limit": {
+    on: ["settings.changed"],
+    run: async (ctx: CompCtx, event: { payload: { key?: unknown } }): Promise<string[]> => {
+      if (event.payload.key !== "engine.egress" || spaceIsOpen()) return [];
+      const n = await sleepForInternetLimit(ctx);
+      return n > 0 ? [`${n} stopped`] : [];
+    },
+  },
   // the person said no (or the ask ran out) to an agent's send from their own Chrome: the page action it named is forgotten there, and what the browser paused for it fails, so nothing can go later. A yes needs
   // nothing here: the approved call is the send itself.
   "computers.chrome_send_refused": {
@@ -1182,6 +1201,7 @@ export const periodic = {
     everyMs: 60_000,
     run: async (ctx: CompCtx): Promise<string[]> => {
       const cut = await stopLongRecordings(ctx);
+      if (!spaceIsOpen()) await sleepForInternetLimit(ctx);
       const n = await sleepIdle(ctx);
       return [...(cut > 0 ? [`${cut} recording stopped`] : []), ...(n > 0 ? [`${n} to sleep`] : [])];
     },

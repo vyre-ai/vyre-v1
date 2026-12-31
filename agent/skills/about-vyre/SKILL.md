@@ -59,7 +59,8 @@ Never call a supported engine or feature missing. Say plainly what is not built.
   Merge lands the branch in the local repository. Push sends the base branch to its remote; an agent pushes only when the person asked in that message, else it waits for a yes.
 - GitHub: with the Space's GitHub App, agents read, open, comment on and merge pull requests, request reviews, re-run checks and ask the author agent to fix a failing check.
   The lead can wait on a pull request's checks and wake when they end.
-- Where work happens: the engine works in its own folder for each person and chat, in a sandbox whose network reaches only its AI provider.
+- Where work happens: the engine works in its own folder for each person and chat, in a sandbox. It can reach public websites. A Space admin can limit this in the Console (AI, Internet access)
+  to the AI providers, or those and listed sites; then agent computers have no internet and agent browsers are off.
   Agents run commands on the computer the chat runs on, or in their own workspace, under the person's terminal rules, and read web pages through Vyre in a browser of their own.
 - Runs on: pin a chat to this computer, the Team Space server, or one of your own servers. In a Team Space you can let the Space continue your chats while your computer is off.
 

@@ -557,6 +557,13 @@ export default defineManifest({
       idem: "none",
       errors: ["validation.bad_input"],
     }),
+    write("agents.draft_from_chat", "Write down what a new agent would take over from one of your chats, with no keys in it. Makes nothing; only a person asks", {
+      in: { threadId: id.thread },
+      out: { role: t.opt(t.str()), instructions: t.opt(t.str()), drafted: t.bool() },
+      perm: "agents.create",
+      idem: "none",
+      errors: ["validation.bad_input", "validation.not_found"],
+    }),
     // ---- outside agents: an app that signed in from outside Vyre is a normal agent that runs elsewhere. Work waits for it here, because it is not running all the time.
     write(
       "agents.outside.connect",
@@ -1197,6 +1204,7 @@ export default defineManifest({
             text: t.opt(t.str({ description: "The whole SKILL.md, front matter included" })),
             hash: t.opt(t.str()),
             own: t.opt(t.bool()),
+            outsideWords: t.opt(t.str({ description: "The id of the skill, when it was saved from words that came from outside the Space" })),
           }),
         },
         perm: null,
@@ -1276,7 +1284,7 @@ export default defineManifest({
   ],
   events: [
     ev("skill.added", "A skill was added to the Space library or to one agent", {
-      p: { name: t.str(), tier: t.enm("space", "agent"), agentId: t.opt(id.agent), source: t.str(), by: t.str() },
+      p: { skillId: t.str(), name: t.str(), tier: t.enm("space", "agent"), agentId: t.opt(id.agent), source: t.str(), by: t.str() },
       subject: ["entity", "/name"],
     }),
     ev("skill.removed", "A skill was removed from the Space library or from one agent", {
@@ -1539,8 +1547,8 @@ export default defineManifest({
         blocks: ["model_switch"],
       },
     ),
-    atool("handoff", "Hand work to another agent in a new linked thread (counted against the hop limit)", {
-      in: { toAgentId: id.agent, note: t.str() },
+    atool("handoff", "Start a linked thread. No toAgentId: your own, for a long job or side topic. With one: that agent gets it. Hop limit applies", {
+      in: { toAgentId: t.opt(id.agent), note: t.str() },
       out: { thread: t.rec(), depth: t.int() },
       cap: "chat.handoff",
       effects: "write",

@@ -32,6 +32,8 @@ export interface ChatMenuDeps {
   reload(): Promise<unknown>;
   /** The chat on screen is no longer one I am looking at. */
   gone(): Promise<unknown>;
+  /** Opens the page that makes an agent of this chat. */
+  makeAgent(threadId: string): void;
   /** A name that could not be saved after the panel was left. */
   say(sentence: string): void;
 }
@@ -78,14 +80,14 @@ export function createChatMenu(d: ChatMenuDeps): ChatMenu {
 
   const send = async (c: Call): Promise<void> => void (await d.data().act("chatmenu." + c.act, c.input));
 
-  const run = async (m: ChatUi, k: ChatAct, value = ""): Promise<void> => {
+  const run = async (m: ChatUi, k: ChatAct, value = "", how = ""): Promise<void> => {
     if (m.busy || !m.facts) return;
     const facts = m.facts;
     m.busy = true;
     m.err = "";
     repaint();
     try {
-      await send(callFor(k, facts, value));
+      await send(callFor(k, facts, value, how));
       // a chat that carries the project's own name keeps carrying it, or Home goes on showing the old one
       if (k === "renameproject" && facts.name === facts.project?.name) {
         await send(callFor("rename", facts, value));
@@ -232,7 +234,7 @@ export function createChatMenu(d: ChatMenuDeps): ChatMenu {
       else if (name === "cmundo") void undo(m);
       else if (name === "cmthen") void also(m);
       else if (name === "cmyes" && step) void run(m, step);
-      else if (name === "cmwho" && step) void run(m, step, data["id"] ?? "");
+      else if (name === "cmwho" && step) void run(m, step, data["id"] ?? "", data["how"] ?? "");
       else if (name === "cmsave") save(m);
       else if (name === "cmact" && m.facts && m.title) {
         // a name half typed is saved first, then the line that was pressed
@@ -244,7 +246,10 @@ export function createChatMenu(d: ChatMenuDeps): ChatMenu {
       } else if (name === "cmact" && m.facts) {
         const k = data["k"] as ChatAct;
         m.err = "";
-        if (!naming(k) && !askFor(k, m.facts) && !pickFor(k, m.facts)) void run(m, k);
+        if (k === "makeagent") {
+          close();
+          d.makeAgent(m.facts.threadId);
+        } else if (!naming(k) && !askFor(k, m.facts) && !pickFor(k, m.facts)) void run(m, k);
         else {
           m.step = k;
           m.text = k === "renameproject" ? (m.facts.project?.name ?? "") : m.facts.name;
@@ -272,7 +277,8 @@ export function createChatMenu(d: ChatMenuDeps): ChatMenu {
   };
 }
 
-const button = (act: string, label: string, cls = "opt", data?: Record<string, string>): VNode => h("button", { cls, act, attrs: { type: "button" }, ...(data ? { data } : {}) }, label);
+const button = (act: string, label: string, cls = "opt", data?: Record<string, string>, sub?: string): VNode =>
+  h("button", { cls, act, attrs: { type: "button" }, ...(data ? { data } : {}) }, sub ? h("span", { cls: "cm-w" }, label, h("small", null, sub)) : label);
 
 const chromeLine = (m: ChatUi): VNode | null => (m.chrome ? button("chromeopen", "Chrome and terminal", "opt", { id: m.chrome }) : null);
 
@@ -291,7 +297,7 @@ function body(m: ChatUi): { title: string; kids: (VNode | null)[] } {
     return { title: k === "rename" ? "Rename" : "Rename project", kids: [input, button("cmsave", "Save", "opt cm-go")] };
   }
   const pick = k ? pickFor(k, f) : null;
-  if (pick) return { title: pick.title, kids: [h("p", { cls: "hint" }, pick.words), ...pick.list.map((p) => button("cmwho", p.name, "opt", { id: p.id }))] };
+  if (pick) return { title: pick.title, kids: [h("p", { cls: "hint" }, pick.words), ...pick.list.map((p) => button("cmwho", p.label, "opt", { id: p.id, ...(p.how ? { how: p.how } : {}) }, p.sub))] };
   const q = k ? askFor(k, f) : null;
   if (q) return { title: q.title, kids: [h("p", { cls: "hint" }, q.words), button("cmyes", q.yes, "opt cm-bad"), button("cmx", "Cancel")] };
   return { title: f.name || "Chat", kids: [button("findopen", "Find in this chat"), button("cmlink", "Copy link"), button("cmexport", m.busy ? "Exporting" : "Export"), chromeLine(m), ...actsFor(f).map((a) => button("cmact", a.label, a.danger ? "opt cm-bad" : "opt", { k: a.k })), button("cmreport", "Report a problem")] };
