@@ -3,6 +3,7 @@
 // A name with no capability behind it (a tool switch, a suggestion, change by saying, send to one person, teach) has no map: the provider says "not available yet" and changes nothing. GAPS.md lists them.
 // A value of a key never reaches this surface: the capabilities answer names, hosts and handles only, and these maps copy only those.
 import type { LiveMap, LiveMaps } from "../provider/types.ts";
+import { connectMaps } from "./connect-live.ts";
 import type { AgentSwitch, AppRecord, Item, Probe, Reach, State, Version, Who } from "./queries.ts";
 
 interface Perms { scripts: string[]; mcpServers: { name: string; target: string; keys: string[] }[]; network: string[]; vaultKeys: string[] }
@@ -90,6 +91,7 @@ const act = (cap: string, input: (x: Record<string, unknown>) => unknown, out: L
 
 export const maps: LiveMaps = {
   get: {
+    ...connectMaps.get,
     "learn.skills": { cap: "skills.page", input: () => ({}), out: skillsOut },
     "learn.connectors": { cap: "plugins.connections.home", input: () => ({}), out: connectorsOut },
     "learn.versions": { cap: "skills.history", input: (x) => ({ skillId: i(x)["id"] }), out: versionsOut },
@@ -100,6 +102,7 @@ export const maps: LiveMaps = {
     },
   },
   act: {
+    ...connectMaps.act,
     "learn.skill.state": act("skills.mine.set", (x) => (x["state"] === "trial" ? refuse("Testing") : { skillId: x["id"], enabled: x["state"] !== "retired" })),
     "learn.skill.decide": act("skills.shared.decide", (x) => ({ skillId: x["id"], decision: x["state"] === "retired" ? "not_now" : "add" })),
     "learn.skill.reach": act("skills.share", (x) => (x["reach"] === "everyone" ? { skillId: x["id"], space: true } : x["reach"] === "me" ? { skillId: x["id"], stop: true } : refuse("Sharing with some people from here"))),

@@ -1,4 +1,5 @@
 // The prototype's Northwind story, answering every query and action. The surface renders fully from this alone.
+import { connectSample } from "./connect-sample.ts";
 import type { Actions, AgentSwitch, AppRecord, Done, Effect, Item, Part, Place, Probe, Queries, Reach, State, Version, Who } from "./queries.ts";
 import type { SurfaceData as Data } from "../surface.ts";
 import type { SampleSet } from "../provider/types.ts";
@@ -243,5 +244,5 @@ const READS = ["learn.place", "learn.skills", "learn.connectors", "learn.version
 const ACTS = ["learn.skill.state", "learn.skill.decide", "learn.skill.reach", "learn.skill.agent", "learn.skill.restore", "learn.connector.state", "learn.connector.reach", "learn.connector.agent", "learn.connector.restore", "learn.tool", "learn.suggestion", "learn.say", "learn.send", "learn.connect", "learn.teach"];
 export const sample: SampleSet = (() => {
   const d = createSampleData();
-  return Object.fromEntries([...READS, ...ACTS].map((n) => [n, (input: unknown) => (ACTS.includes(n) ? d.act(n, input) : d.get(n, input))]));
+  return { ...connectSample, ...Object.fromEntries([...READS, ...ACTS].map((n) => [n, (input: unknown) => (ACTS.includes(n) ? d.act(n, input) : d.get(n, input))])) };
 })();

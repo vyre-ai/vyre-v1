@@ -16,6 +16,8 @@ interface Spot {
   /** the old chat's shape when last drawn, so a partial or restored one is positioned again */
   lastOld: string;
   state: "wanted" | "seeking" | "ready" | "shown" | "done";
+  /** where the next older page ends, once one was read; null when the beginning is here */
+  before?: number | null;
 }
 
 export interface PhoneSpotDeps {
@@ -55,6 +57,7 @@ export function createPhoneSpot(d: PhoneSpotDeps) {
       if (!page) break;
       s.older = [...page.messages, ...s.older];
       before = page.before ?? undefined;
+      s.before = page.before;
     }
     if (spot !== s) return;
     if (!holds()) return void (spot = null);
@@ -62,7 +65,32 @@ export function createPhoneSpot(d: PhoneSpotDeps) {
     d.render();
   }
 
+  let paging = false;
   return {
+    /** "Show earlier messages": one page more in front of what is on screen. `read` is the chat as last read. */
+    async earlier(read: Thread): Promise<void> {
+      const id = read.thread.id;
+      if (spot?.thread !== id) {
+        drop();
+        spot = { thread: id, at: "", q: "", older: [], last: read.messages, lastOld: "", state: "done" };
+      }
+      const s = spot;
+      const from = s.before !== undefined ? (s.before ?? undefined) : read.older;
+      if (from === undefined || paging) return;
+      paging = true;
+      const page = await (d.ctx().data.get("phone.older", { thread: id, before: from }) as Promise<{ messages: Msg[]; before: number | null }>).catch(() => null);
+      paging = false;
+      // another chat by now, or no answer: the button stays for another press
+      if (spot !== s || !page) return;
+      s.older = [...page.messages, ...s.older];
+      s.before = page.before;
+      // what is on screen stays where it is while the older messages come in above it
+      const was = d.el.querySelector(".at.thr");
+      const left = was ? was.scrollHeight - was.scrollTop : 0;
+      d.render();
+      const now = d.el.querySelector(".at.thr");
+      if (now && was) now.scrollTop = now.scrollHeight - left;
+    },
     /** The words sit in an old chat, which draws as one section: open all of it so nothing is folded away. */
     oldOpen(): boolean {
       return !!spot?.at.startsWith("old:");
@@ -94,7 +122,10 @@ export function createPhoneSpot(d: PhoneSpotDeps) {
       if (s.state === "wanted") void seek(s, read.older, read.messages);
       const here = new Set(read.messages.map(idOf));
       const older = s.older.filter((m) => !idOf(m) || !here.has(idOf(m)));
-      return older.length ? { ...read, messages: [...older, ...read.messages] } : read;
+      const whole = older.length ? { ...read, messages: [...older, ...read.messages] } : read;
+      if (s.before === undefined) return whole;
+      const { older: _newest, ...rest } = whole;
+      return s.before === null ? rest : { ...rest, older: s.before };
     },
     /** The screen was drawn: bring the found message into view and mark it. `thread` is the chat on screen, "" for none. */
     drawn(thread: string): void {

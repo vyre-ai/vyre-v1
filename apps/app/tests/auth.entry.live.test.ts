@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { bootFreshSpace, claimOnEdge, edge, dismissOnboarding } from "./real-app-harness.test.ts";
+import { bootFreshSpace, claimOnEdge, edgeOld, dismissOnboarding } from "./real-app-harness.test.ts";
 import { createCapCaller } from "../../../client/src/gateway/index.ts";
 import { totpAt } from "../../../modules/identity/projections.ts";
 import { routes } from "../../../generated/routes.ts";
@@ -18,7 +18,7 @@ test("auth entry: real signup, password retry, lock/reload/unlock, AddSpace and 
   const exe = process.env["CHROME_BIN"] || chromium.executablePath();
   assert.ok(fs.existsSync(exe));
   const space = await bootFreshSpace(undefined, true),
-    web = await edge(dist, space.url),
+    web = await edgeOld(dist, space.url),
     browser = await chromium.launch({ executablePath: exe, args: ["--no-sandbox"] }),
     context = await browser.newContext({ viewport: { width: 1280, height: 900 } }),
     page = await context.newPage();

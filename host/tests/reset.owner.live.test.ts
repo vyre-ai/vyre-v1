@@ -138,6 +138,10 @@ test("HTTP Admin cannot reset canonical Owner, and invalid recipient input never
     );
     assert.equal(started.status, 200);
     const resetCode = started.body.data.resetCode as string;
+    const trail = await post("audit.list", { limit: 200 }, owner);
+    assert.equal(trail.status, 200);
+    assert.ok(JSON.stringify(trail.body.data).includes("identity.reset_start"), "the reset is in the audit list");
+    assert.ok(!JSON.stringify(trail.body.data).includes(resetCode), "the reset code itself is never in the audit list");
     assert.equal(
       (await post("identity.whoami", {}, member.token)).status,
       401,

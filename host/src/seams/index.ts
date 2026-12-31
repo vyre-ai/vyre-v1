@@ -20,6 +20,7 @@ import { createMailgunHost, createResendHost } from "./mail-providers.ts";
 import type { MailgunHostSeam, ResendHostSeam } from "./mail-providers.ts";
 import { createCiHost } from "./ci.ts";
 import type { GithubTickets } from "./github-tickets.ts";
+import type { OwnGit } from "./own-git.ts";
 import type { CiHostSeam } from "./ci.ts";
 import { createGithubHost, createStripeHost, createTwilioHost, createZoomHost } from "./comms.ts";
 import type { GithubHostSeam, StripeHostSeam, TwilioHostSeam, ZoomHostSeam } from "./comms.ts";
@@ -138,6 +139,8 @@ export interface SeamDeps {
   hostCall?: ((name: string, input: unknown) => Promise<unknown>) | undefined;
   /** what connecting GitHub and signing in with GitHub hand each other */
   githubTickets?: GithubTickets | undefined;
+  /** the GitHub sign-in the git of this computer already has, for its one person */
+  ownGit?: OwnGit | undefined;
   /** the default Vyre GitHub app (VYRE_GH_OAUTH_CLIENT_ID and _SECRET in the server's environment), for a person's own GitHub when the Space has no app of its own */
   defaultGithubApp?: (() => { clientId: string; clientSecret: string } | null) | undefined;
   /** holds a GitHub installation token behind a handle until the Vault filler delivers it to git; omitted: GitHub cannot hand git a token */
@@ -219,6 +222,7 @@ export const BUILTIN_DRIVERS: Readonly<Record<string, SeamDriver>> = Object.free
       hostCall: d.hostCall,
       defaultApp: d.defaultGithubApp,
       tickets: d.githubTickets,
+      ownGit: d.ownGit,
     }),
 });
 

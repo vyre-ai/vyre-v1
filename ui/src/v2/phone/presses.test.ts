@@ -149,8 +149,8 @@ test("no More where a phone can open nothing behind it", () => {
   const made: unknown[] = [];
   const el = { className: "", textContent: "", setAttribute() {}, addEventListener() {} };
   const bar = { ownerDocument: { createElement: () => el }, append: (x: unknown) => made.push(x) } as never;
-  putMore(bar, { kind: "settings", surface: "settings" }, () => "computer");
+  putMore(bar, { kind: "autos", surface: "autos" } as never, () => "computer");
   assert.equal(made.length, 0, "only pages for a computer");
-  putMore(bar, { kind: "settings", surface: "settings" }, (id) => (id === "spend" ? () => undefined : "computer"));
+  putMore(bar, { kind: "autos", surface: "autos" } as never, (id) => (id === "automations-all" ? () => undefined : "computer"));
   assert.equal(made.length, 1);
 });

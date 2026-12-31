@@ -616,6 +616,7 @@ async function mayExport(ctx: VaultCtx, folder: Row): Promise<boolean> {
 }
 
 const sha = (s: string): string => crypto.createHash("sha256").update(s).digest("hex");
+const pullUrl = (id: string, token: string): string => `${(host?.origin?.() ?? "https://vault.invalid").replace(/\/$/, "")}/exports/${id}?token=${token}`;
 
 export async function exportEnv(
   ctx: VaultCtx,
@@ -683,7 +684,7 @@ export async function exportEnv(
   );
   return {
     exportId: id,
-    pullUrl: `${(host?.origin?.() ?? "https://vault.invalid").replace(/\/$/, "")}/exports/${id}?token=${token}`,
+    pullUrl: pullUrl(id, token),
     expiresAt,
   };
 }
@@ -733,6 +734,25 @@ export async function exportsList(ctx: VaultCtx, input: { folderId?: string }) {
       pulled: r["pulledAt"] !== null,
     })),
   };
+}
+
+/**
+ * The download link of the caller's own open export, made now. The server keeps only the hash of a link, so this makes a new one and the one before stops working.
+ * Only the person whose export it is, never an agent: the link hands over the values. With no id it is their newest open export.
+ */
+export async function exportsLink(ctx: VaultCtx, input: { exportId?: string }) {
+  ensureExports(ctx);
+  if (ctx.principal.kind !== "person") return denied(ctx, "Only the person who made an export can get its link.");
+  if (input.exportId !== undefined && !isId("vex", input.exportId)) bad(ctx, "Export id is not valid.");
+  const open = rowsOf(ctx.db.all(`SELECT * FROM vault_export WHERE "by" = ?`, ctx.principal.id))
+    .filter((r) => r["revokedAt"] === null && r["pulledAt"] === null && num(r, "expiresAt") > ctx.now())
+    .filter((r) => input.exportId === undefined || str(r, "id") === input.exportId)
+    .sort((a, b) => num(b, "createdAt") - num(a, "createdAt") || str(b, "id").localeCompare(str(a, "id")));
+  const r = open[0];
+  if (!r) throw fail("validation.not_found", ctx.trace.traceId, { message: "You have no open export. Make a new one." });
+  const token = crypto.randomBytes(24).toString("base64url");
+  ctx.db.run(`UPDATE vault_export SET "tokenHash" = ? WHERE "id" = ?`, sha(token), str(r, "id"));
+  return { exportId: str(r, "id"), pullUrl: pullUrl(str(r, "id"), token), expiresAt: num(r, "expiresAt") };
 }
 
 export async function exportsRevoke(ctx: VaultCtx, input: { exportId: string }) {

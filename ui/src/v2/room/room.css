@@ -375,6 +375,8 @@
 .v2-room .rm-link { font-size: 14px; color: var(--ink2); }
 .v2-room .rm-open p { margin: 4px 0; padding: 0 10px; font-size: 13px; line-height: 1.4; color: var(--ink3); }
 .v2-room .rm-link .n { margin-left: auto; color: var(--ink3); font-variant-numeric: tabular-nums; }
+.v2-room .rm-earlier { display: block; width: fit-content; margin: 0 auto 18px; padding: 6px 12px; border-radius: 10px; font-size: 14px; font-weight: 600; color: var(--ink2); }
+.v2-room .rm-earlier:hover, .v2-room .rm-earlier:focus-visible { background: var(--hover); color: var(--ink); }
 .v2-room .rm-replies { display: block; width: fit-content; margin: -14px 0 22px 44px; padding: 6px 10px; border-radius: 10px; font-size: 14px; font-weight: 600; color: var(--ink2); text-align: left; }
 .v2-room .rm-replies:hover, .v2-room .rm-replies:focus-visible { background: var(--hover); color: var(--ink); }
 .v2-room .rm-replies.ask { color: var(--amber); }

@@ -1,4 +1,3 @@
-// @reads ../../../../../../scripts/shots/mounts/P-L9d_01b.tsx
 // Bulk work on picked rows: every id behind "Select all N", delete in chunks with progress, Undo from the Trash, and an export of exactly the picked rows. Run against the sample replica
 // through the data layer's `call`, as the table does.
 import test from "node:test";

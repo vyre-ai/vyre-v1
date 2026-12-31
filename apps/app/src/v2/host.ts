@@ -72,6 +72,9 @@ export interface HostController {
 /** How long Home has been up before the chat page's code is fetched ahead. */
 export const AHEAD_MS = 1500;
 
+/** An address that names nothing Vyre has. The name in it is the address's own word, so it is not repeated to the person. */
+export const NO_PAGE = "There is no page at this address.";
+
 export function createSurfaceHost(deps: HostDeps, first: HostInput): HostController {
   const pickFile = deps.pickFile ?? createPickFile();
   const copy = createCopy();
@@ -158,7 +161,7 @@ export function createSurfaceHost(deps: HostDeps, first: HostInput): HostControl
     const target = el;
     const name = input.name;
     set("loading");
-    if (!deps.registry.has(name)) return set("failed", `no surface named ${name}`);
+    if (!deps.registry.has(name)) return set("failed", NO_PAGE);
     stopLoading = keepLoading(
       deps.registry,
       name,

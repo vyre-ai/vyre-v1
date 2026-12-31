@@ -165,6 +165,7 @@ export const sample: SampleSet = {
   "shell.faces": { count: 0 },
   "shell.waiting": { listening: false, asks: [] },
   "shell.skills": [{ name: "/handover", hint: "Write down where a job stands so someone else can take it", insert: "/handover ", group: "Skills" }, { name: "/letters", hint: "Short letters in our own voice", insert: "/letters ", group: "Skills" }, { name: "/weekly-review", hint: "What moved this week, what is stuck, what is next", insert: "/weekly-review ", group: "Skills" }],
+  "shell.hello": null,
   "shell.assistant": { agentId: "mira", name: "Mira" },
   "shell.accounts": { count: 1 },
   "shell.unread": [],

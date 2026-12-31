@@ -282,7 +282,6 @@ jobs:
             apps/app/tests/kinds-b.guest.live.test.ts
             apps/app/tests/kinds-b.refused.live.test.ts
             apps/app/tests/open-link.live.test.ts
-            apps/app/tests/console.records-preview.live.test.ts
             apps/app/tests/console.permissions.live.test.ts
             apps/app/tests/console.access.live.test.ts
             apps/app/tests/recovery.account.live.test.ts

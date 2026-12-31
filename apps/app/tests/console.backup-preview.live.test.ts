@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { bootFreshSpace, claimOnEdge, edge, dismissOnboarding } from "./real-app-harness.test.ts";
+import { bootFreshSpace, claimOnEdge, edgeOld, dismissOnboarding } from "./real-app-harness.test.ts";
 import { openConsolePage } from "./console-nav.ts";
 import { guardCrashes } from "./crash-guard.ts";
 test("production restore preview binds the latest selection and clears an earlier confirmation on failure", async (t) => {
@@ -13,7 +13,7 @@ test("production restore preview binds the latest selection and clears an earlie
   }
   const { chromium } = await import("playwright-core");
   const space = await bootFreshSpace(),
-    web = await edge(dist, space.url),
+    web = await edgeOld(dist, space.url),
     browser = await chromium.launch({
       executablePath: process.env.CHROME_BIN || chromium.executablePath(),
       args: ["--no-sandbox"],

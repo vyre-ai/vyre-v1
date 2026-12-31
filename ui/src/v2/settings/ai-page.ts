@@ -4,7 +4,7 @@ import { esc as E } from "./esc.ts";
 import { keyShareHtml, keyWhoHtml, whoUnsaid } from "../key-who.ts";
 
 export function makeAiPage(c: Dyn) {
-  const { GRIP, policyBlock, S, SAMPLE, L, SPACE, I, joinAnd, pw, btn, cancelW, inp, AIPROV, AIREAD, oldLine, AGENT_NAMES, CHAT_NAMES, LONG_PROJECTS, mword } = c;
+  const { GRIP, policyBlock, S, SAMPLE, L, SPACE, I, joinAnd, pw, btn, cancelW, inp, AIPROV, AIREAD, AGENT_NAMES, CHAT_NAMES, LONG_PROJECTS, mword } = c;
   const agentName = (id: Dyn): string => {
     const n = AGENT_NAMES && typeof AGENT_NAMES[id] === "string" ? AGENT_NAMES[id] : "";
     return n || "an agent";
@@ -67,9 +67,9 @@ export function makeAiPage(c: Dyn) {
     const allModels = [].concat(...a.order.map((id: Dyn) => A[id].models)).filter((m: Dyn, i: Dyn, arr: Dyn) => arr.indexOf(m) === i);
     const use = S.open.usage ? a.order.map((id: Dyn) => L(`${E(A[id].n)}: ${E(A[id].week)}.`)).join('') : '';
     const addSign = a.sign && !a.accts[a.sign.id] ? signFlow(a.sign) : '';
-    return { state: '', body: `<div class="vs-sec">${a.note ? L(E(a.note), 'g') : ''}${a.models ? allModels.length ? L(`You have ${joinAnd(allModels)}.`) : oldLine('ai', 'See your models') : ''}${use}${SAMPLE || a.order.length ? '' : L(AIREAD ? 'No AI accounts connected yet.' : 'AI accounts could not be loaded.')}${addSign}<div class="vs-alist" data-alist>${rows}</div><button class="vs-ar add" data-a="aiadd">${I.plus}<b>Add an account</b></button>${flow}
+    return { state: '', body: `<div class="vs-sec">${a.note ? L(E(a.note), 'g') : ''}${a.models ? allModels.length ? L(`You have ${joinAnd(allModels)}.`) : L(pw('See your models', 'allacc')) : ''}${use}${SAMPLE || a.order.length ? '' : L(AIREAD ? 'No AI accounts connected yet.' : 'AI accounts could not be loaded.')}${addSign}<div class="vs-alist" data-alist>${rows}</div><button class="vs-ar add" data-a="aiadd">${I.plus}<b>Add an account</b></button>${flow}
     ${S.focus === 'policy' ? policyBlock() : ''}${L(pw('All accounts', 'allacc'), 'g')}
-    ${SAMPLE ? L(`Everyday work uses ${mword('m-day')}, hard thinking ${mword('m-hard')}, quick checks ${mword('m-quick')}.`) : oldLine('models', 'Choose which models may be used', 'Choose which models may be used on a computer.')}
+    ${SAMPLE ? L(`Everyday work uses ${mword('m-day')}, hard thinking ${mword('m-hard')}, quick checks ${mword('m-quick')}.`) : ''}
     ${SAMPLE ? L(`A goal stops at its budget: ${pw(S.tg.budget ? 'on' : 'off', 'tg', 'data-k="budget"')}. Vyre tells you when a plan is nearly spent: ${pw(S.tg.tell ? 'on' : 'off', 'tg', 'data-k="tell"')}.`) : ''}${S.vals['lt-space'] ? L(`Long tasks stop and ask you ${mword('lt-space')}.`) : ''}${S.ckNote ? L(E(S.ckNote), 'g') : ''}${LONG_PROJECTS.map(([id, n]: Dyn) => L(`In ${E(n)} they ask ${mword('lt-p-' + id)}.`, 'g')).join('')}${S.focus === 'policy' ? '' : policyBlock()}</div>` };
   }
   return { pAI };

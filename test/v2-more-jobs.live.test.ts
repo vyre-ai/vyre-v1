@@ -49,7 +49,7 @@ async function backTo(page: Page, started: string): Promise<void> {
 }
 
 test("jobs behind More: delete a chat, rename a project, export records, change an automation step", { timeout: 240_000 }, async (t) => {
-  const s = await session(t);
+  const s = await session(t).catch((e) => { console.log("BODYFAIL " + String(e.stack).slice(0, 900)); throw e; });
   if (!s) return;
   const { page, web } = s;
   try {

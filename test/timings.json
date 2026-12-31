@@ -6075,48 +6075,8 @@
     "ms": 504,
     "at": "2026-11-11T05:14:40.000Z"
   },
-  "scripts/shots/no-seed-in-bundle.test.ts": {
-    "ms": 431,
-    "at": "2026-11-11T05:14:40.000Z"
-  },
-  "scripts/shots/p-app-03-mount.test.tsx": {
-    "ms": 1722,
-    "at": "2026-11-11T05:14:40.000Z"
-  },
-  "scripts/shots/p-l9-17-mount.test.tsx": {
-    "ms": 3825,
-    "at": "2026-11-11T05:14:40.000Z"
-  },
-  "scripts/shots/p-onb-01-mount.test.tsx": {
-    "ms": 3052,
-    "at": "2026-11-11T05:14:40.000Z"
-  },
-  "scripts/shots/p-wire-c-mount.test.tsx": {
-    "ms": 2213,
-    "at": "2026-11-11T05:14:40.000Z"
-  },
-  "scripts/shots/plan-mount.test.tsx": {
-    "ms": 1733,
-    "at": "2026-11-11T05:14:40.000Z"
-  },
-  "scripts/shots/probes/open.test.ts": {
-    "ms": 255,
-    "at": "2026-11-11T05:14:40.000Z"
-  },
-  "scripts/shots/real-app.test.ts": {
-    "ms": 427,
-    "at": "2026-11-11T05:14:40.000Z"
-  },
-  "scripts/shots/shots.test.ts": {
-    "ms": 522,
-    "at": "2026-11-11T05:14:40.000Z"
-  },
   "scripts/shots/startup.test.ts": {
     "ms": 5870,
-    "at": "2026-11-11T05:14:40.000Z"
-  },
-  "scripts/shots/suite-mount.test.tsx": {
-    "ms": 1929,
     "at": "2026-11-11T05:14:40.000Z"
   },
   "scripts/workflows.test.ts": {

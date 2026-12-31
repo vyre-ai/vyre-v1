@@ -278,3 +278,14 @@
 .v2-learn .vf .vi{display:inline-grid;place-items:center;width:var(--s,20px);height:var(--s,20px);border-radius:50%;background:var(--sel);color:var(--ink2);font-size:calc(var(--s,20px)*.5);font-weight:600;line-height:1}
 .v2-learn :focus-visible{outline:2px solid var(--act);outline-offset:2px;border-radius:6px}
 .v2-learn .tb{min-width:32px;min-height:32px}
+
+/* connecting apps, services and site rules */
+.v2-learn .fl { display: block; margin: 10px 0; }
+.v2-learn .fl span { display: block; color: var(--ink2); margin-bottom: 4px; }
+.v2-learn .fl em { display: block; color: var(--ink3); font-style: normal; margin-top: 3px; }
+.v2-learn .fl input, .v2-learn .fl textarea { width: 100%; box-sizing: border-box; padding: 7px 9px; border: 1px solid var(--line2); border-radius: 7px; background: var(--raised); color: var(--ink); font: inherit; }
+.v2-learn .cr { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.v2-learn .cr > div:first-child { min-width: 0; }
+.v2-learn .cr span { display: block; overflow-wrap: anywhere; }
+.v2-learn .cr .acts { flex-wrap: wrap; margin: 0; }
+.v2-learn .btn.cur { border-color: var(--act); color: var(--act); }

@@ -16,7 +16,7 @@ import { holdKeyOnOwnNode } from "../../../client/src/gateway/local-key.ts";
 import { openBundle, wipe } from "../../../client/src/crypto/keys.ts";
 import { addJoinedApiKey } from "../src/shell/session/join-provider.ts";
 import { routes } from "../../../generated/routes.ts";
-import { bootFreshSpace, claimOnEdge, edge, liveModules, todoFor, dismissOnboarding, ownAgent } from "./real-app-harness.test.ts";
+import { bootFreshSpace, claimOnEdge, edgeOld, liveModules, todoFor, dismissOnboarding, ownAgent } from "./real-app-harness.test.ts";
 
 function authenticatorCode(secret: string): string {
   let bits = "";
@@ -60,7 +60,7 @@ test("the real app on a booted daemon: sign-in screen, then Home, Chats, Records
   const live = liveModules();
   const space = await bootFreshSpace(undefined, true);
   const dist = exportApp();
-  const web = await edge(dist, space.url);
+  const web = await edgeOld(dist, space.url);
   const browser = await chromium.launch({ executablePath: exe, args: ["--no-sandbox"] });
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const page = await ctx.newPage();
@@ -640,7 +640,7 @@ test("the real app on a booted daemon: sign-in screen, then Home, Chats, Records
           ],
           { stdio: "ignore" },
         );
-        const secureWeb = await edge(dist, space.url, {
+        const secureWeb = await edgeOld(dist, space.url, {
           key: fs.readFileSync(keyPath, "utf8"),
           cert: fs.readFileSync(certPath, "utf8"),
         });

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { bootFreshSpace, claimOnEdge, edge, dismissOnboarding } from "./real-app-harness.test.ts";
+import { bootFreshSpace, claimOnEdge, edgeOld, dismissOnboarding } from "./real-app-harness.test.ts";
 import { isConsoleHost } from "../src/shell/console-host.ts";
 import { openConsolePage } from "./console-nav.ts";
 import { guardCrashes } from "./crash-guard.ts";
@@ -16,7 +16,7 @@ test("pictures: the export screen when some files were left out and when every f
   const executablePath = process.env.CHROME_BIN || chromium.executablePath();
   assert.ok(fs.existsSync(executablePath));
   const space = await bootFreshSpace(),
-    web = await edge(dist, space.url),
+    web = await edgeOld(dist, space.url),
     browser = await chromium.launch({ executablePath, args: ["--no-sandbox"] }),
     context = await browser.newContext({
       viewport: { width: 1440, height: 900 },

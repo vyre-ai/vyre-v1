@@ -1,4 +1,5 @@
 // What happens when the person sends words from a phone screen. Words are only cleared from the box once they are on their way; if they cannot be sent they stay, with one line saying why.
+import { askOf } from '../begin.ts';
 import { feedbackWords, openReportProblem } from '../../States/report-event.ts';
 import { newAgentThread } from './agent-chats.ts';
 import { NO_AGENT_LINE } from "../../../../lib/agent-kind.ts";
@@ -144,6 +145,21 @@ async function assistantChat(ctx: SurfaceCtx): Promise<string> {
   const main = (await ctx.data.act('phone.chatMain', { agentId: who.agentId })) as { threadId?: string } | null;
   if (!main?.threadId) throw new Error('no thread');
   return main.threadId;
+}
+
+/** The one press under Home's greeting: their own words go to their Assistant, and their chat opens. */
+export async function sayHello(h: SendHost): Promise<void> {
+  const ctx = h.ctx();
+  try {
+    const hello = (await ctx.data.get('phone.hello', {})) as { name: string; said: string } | null;
+    if (!hello) return;
+    const thread = await assistantChat(ctx);
+    /* one key for one chat: pressed again, or on another device, the server posts it once */
+    await ctx.data.act('phone.say', { text: askOf(hello), thread: `c:${thread}`, key: `hello:${thread}` });
+    if (here(h)) ctx.onOpen({ kind: 'chat', id: thread });
+  } catch (e) {
+    if (here(h)) h.failed('', notSentReason(e, 'That was not sent. Press it again.'), e);
+  }
 }
 
 /** A message with files, from a chat or from Home. Throws when it did not go. Files are never put in the kept words: they cannot be sent again by themselves. */

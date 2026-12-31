@@ -75,6 +75,8 @@ const eventName = t.enm(
   "workflow_job",
 );
 const meAction = t.enm("read", "push_branch", "open_pr", "comment", "merge", "push_default");
+/** Why a push asks whatever the settings say (lib/git-proxy.ts Reason): a closed list, so the card is worded by Vyre and never by who asks. */
+const meReason = t.enm("forced", "jobs", "delete", "tag", "other", "public", "unknown");
 const meMode = t.enm("always", "ask", "never");
 const mePolicy = t.obj({
   read: meMode,
@@ -410,8 +412,37 @@ const capabilities = [
       source: t.opt(t.enm("space", "vyre")),
       connectedAt: t.opt(t.ts()),
       needsReconnect: t.bool(),
+      own: t.opt(t.str({ description: "The GitHub account git on my own computer is signed in to, when I said it may be used and none is connected" })),
     },
   }),
+  read(
+    "github.me.own.get",
+    "Can the GitHub sign-in my own computer already has be used here, and did I say yes to it? With look: whose account it is, read now",
+    {
+      in: { look: t.opt(t.bool()) },
+      out: {
+        available: t.bool(),
+        on: t.bool(),
+        login: t.opt(t.str()),
+        found: t.opt(t.str()),
+        why: t.opt(t.enm("other", "none", "unread", "changed")),
+      },
+      errors: ["permission.no_grant"],
+    },
+  ),
+  write(
+    "github.me.own.set",
+    "Let git in my chats use the GitHub sign-in my own computer already has, for the account I saw; without a login: stop using it",
+    {
+      gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
+      in: { login: t.opt(t.str({ pattern: "^[A-Za-z0-9_-]{1,64}$" })) },
+      out: { on: t.bool(), login: t.opt(t.str()) },
+      level: "use",
+      audit: "always",
+      idem: "natural",
+      errors: ["permission.no_grant", "validation.precondition_failed"],
+    },
+  ),
   write(
     "github.me.disconnect",
     "Disconnect my GitHub: revoke it, delete the refresh token from my Vault and forget approvals",
@@ -459,7 +490,7 @@ const capabilities = [
     "github.me.approve",
     "Ask me before something uses my GitHub for this repository and kind of use (the Gate holds it; once I approve, it is good for ten minutes)",
     {
-      in: { repo, action: meAction, consumer: t.str() },
+      in: { repo, action: meAction, consumer: t.str(), reasons: t.opt(t.arr(meReason, { maxItems: 7 })) },
       out: { approved: t.bool() },
       gate: "github_approval",
     },

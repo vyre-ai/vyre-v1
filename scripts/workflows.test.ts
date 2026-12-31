@@ -85,66 +85,6 @@ test("every job that runs steps has timeout-minutes", () => {
     for (const j of w.jobs) if (!j.uses) assert.ok(j.timeout, `${w.file}: job ${j.name} has no timeout-minutes`);
 });
 
-test("shots shards the complete visual suite and publishes release evidence through one canonical artifact", () => {
-  const shots = wf("shots");
-  const capture = shots.jobs.find((j) => j.name === "shots")!;
-  const evidence = shots.jobs.find((j) => j.name === "release-evidence")!;
-  const aggregate = shots.jobs.find((j) => j.name === "aggregate-shots")!;
-  assert.ok(capture && evidence && aggregate, "capture, release evidence and aggregation jobs exist");
-  assert.match(capture.text, /fromJSON\(startsWith\(github\.ref_name, 'build\/P-'\)/);
-  assert.match(
-    capture.text,
-    /\[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35\]/,
-  );
-  assert.match(capture.text, /'1' \|\| '36'/);
-  assert.match(capture.text, /--shard-index "\$\{\{ matrix\.shard \}\}" --shard-total "\$SHARD_TOTAL"/);
-  assert.doesNotMatch(capture.text, /pwa-mobile|real-app\.e2e/, "release evidence does not wait behind visual shards");
-  assert.deepEqual(evidence.needs, [], "release evidence starts independently");
-  assert.match(evidence.text, /pwa-mobile\/evidence\.json/);
-  assert.match(evidence.text, /pwa-mobile\/iphone-390x844-standalone-simulated\.png/);
-  assert.deepEqual(aggregate.needs, ["shots", "release-evidence", "release-evidence-clicks"]);
-  // the click-through runs in exactly one job, of its own (inside release-evidence it was cancelled at the cap, run after run), once per Space kind, under the same cap
-  const clicks = shots.jobs.find((j) => j.name === "release-evidence-clicks")!;
-  assert.ok(clicks, "the no-dead-buttons click-through has its own job");
-  assert.deepEqual(clicks.needs, [], "the click-through starts independently");
-  assert.match(clicks.text, /space: \[personal, team\]/);
-  assert.match(
-    clicks.text,
-    /dead-buttons\.mjs --dist apps\/app\/dist --browser webkit --csp tauri --spaces "\$\{\{ matrix\.space \}\}"/,
-  );
-  assert.match(clicks.text, /grep -q "\^done in" dead-buttons\.out/);
-  assert.match(clicks.text, /timeout-minutes: 35/);
-  assert.equal(clicks.continueOnError, false);
-  assert.doesNotMatch(evidence.text, /dead-buttons\.mjs/, "one job runs the click-through, not two");
-  assert.match(aggregate.text, /pattern: shots-part-\*/);
-  assert.match(aggregate.text, /name: shots-evidence/);
-  assert.match(aggregate.text, /merge-index\.mjs/);
-  assert.match(aggregate.text, /SHARD_TOTAL=36/);
-  assert.match(aggregate.text, /name: shots\s*$/m);
-  assert.match(aggregate.text, /if-no-files-found: error/);
-  assert.equal(
-    shots.jobs.reduce((count, job) => count + (job.text.match(/name: shots\s*$/gm) ?? []).length, 0),
-    1,
-    "only aggregation publishes the canonical shots artifact",
-  );
-});
-
-test("shots: the last step can only find complete results, so a cancelled or red try never hides a full one", () => {
-  // 25 Dec 2026: a cancelled try uploaded half of two parts under the same name as the full ones. The download takes the newest of a name, so it took the halves.
-  const jobs = wf("shots").jobs;
-  const named = (job: string, base: string) => {
-    const text = jobs.find((j) => j.name === job)!.text;
-    const names = [...text.matchAll(/^ +name: (.*shots-(?:part|evidence).*)$/gm)].map((m) => m[1]!);
-    assert.equal(names.length, 1, `${job} uploads its result once`);
-    const expr = /^\$\{\{ job\.status == 'success' && '([^']+)' \|\| '([^']+)' \}\}/.exec(names[0]!);
-    assert.ok(expr, `${job} names its upload by how the job ended (success() is not allowed outside an if)`);
-    assert.equal(expr[1], base);
-    return expr[2]!;
-  };
-  assert.ok(!named("shots", "shots-part-").startsWith("shots-part-"), "shots-part-* leaves an unfinished part out");
-  assert.notEqual(named("release-evidence", "shots-evidence"), "shots-evidence");
-});
-
 test("check, golden and budget are real jobs in check.yml, budget runs if always() at 5 minutes", () => {
   const c = wf("check");
   for (const n of ["check", "golden", "budget"])
@@ -824,7 +764,7 @@ test("release: the walks where a browser tries to see too much run on every vers
   assert.match(walks.text, /set -o pipefail[\s\S]*test-run\.ts --slow --no-cache --no-skip /);
   assert.ok(walks.text.includes('grep -q "^ok .*$f"'), "each file has to say that it passed");
   const named = [...walks.text.matchAll(/^ {12}((?:apps\/app\/tests|test)\/\S+\.live\.test\.ts)$/gm)].map((m) => m[1]!);
-  for (const f of ["guest.v2.walk", "guest.v2.odd.walk", "guest.walk", "kinds-b.guest", "kinds-b.refused", "open-link", "console.records-preview", "console.permissions", "console.access", "recovery.account"])
+  for (const f of ["guest.v2.walk", "guest.v2.odd.walk", "guest.walk", "kinds-b.guest", "kinds-b.refused", "open-link", "console.permissions", "console.access", "recovery.account"])
     assert.ok(named.includes(`apps/app/tests/${f}.live.test.ts`), f);
   for (const f of ["mail.personal.journey2", "v2-more-people"]) assert.ok(named.includes(`test/${f}.live.test.ts`), f);
   for (const f of named) assert.ok(fs.existsSync(path.resolve(dir, "../..", f)), f);

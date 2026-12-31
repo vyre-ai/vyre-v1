@@ -1,5 +1,4 @@
 // The shared place sidebar: the pure rules (collapse key and storage, phone view, search) and the slot's chrome.
-// @reads ../../../../../scripts/shots/mounts/P-L9_22.tsx
 import test from "node:test";
 import assert from "node:assert/strict";
 import { renderToStaticMarkup } from "react-dom/server";

@@ -96,6 +96,7 @@ export interface Data {
   license?: LicenseLine | null;
   /** The agents somebody made. */
   made?: Home['made'];
+  hello?: Home['hello'];
   /** The signed-in person's name and their space's, "" until read. */
   me: string;
   space: string;
@@ -185,7 +186,7 @@ const askLine = (r: ThreadRow): string => (r.urgent ? 'Urgent ' : '') + (r.q || 
 
 export function bodyOf(v: string, D: Data, u: Ui, clock: () => number = () => 0): string {
   const gone = !!D.away?.away;
-  const home = D.home ? viewHome(withAsks({ ...D.home, space: D.home.space || D.space, ...(gone ? { awaySince: D.away?.since ?? '' } : {}), ...(gone && D.catchup ? { catchup: { ...D.catchup, done: D.catchup.done.map((d) => ({ ...d, undone: d.undone || D.undone.has(d.id) })) } } : {}), ...(D.made?.length ? { made: D.made } : {}), ...(D.license ? { license: D.license } : {}), ...(D.fileLine ? { file: D.fileLine } : {}), ...(D.ideas ? { ideas: D.ideas } : {}), ...(D.unread !== null ? { messages: D.unread, chats: true as const } : {}) }, withStarts(D.asks, D.starts)), u.draft, D.me ? `<span class="vf" data-size="34" style="--s:34px">${esc(initials(D.me))}</span>` : person('jordan', 34), u.meOpen, u.navOpen, clock) : '';
+  const home = D.home ? viewHome(withAsks({ ...D.home, space: D.home.space || D.space, ...(gone ? { awaySince: D.away?.since ?? '' } : {}), ...(gone && D.catchup ? { catchup: { ...D.catchup, done: D.catchup.done.map((d) => ({ ...d, undone: d.undone || D.undone.has(d.id) })) } } : {}), ...(D.made?.length ? { made: D.made } : {}), ...(D.hello ? { hello: D.hello } : {}), ...(D.license ? { license: D.license } : {}), ...(D.fileLine ? { file: D.fileLine } : {}), ...(D.ideas ? { ideas: D.ideas } : {}), ...(D.unread !== null ? { messages: D.unread, chats: true as const } : {}) }, withStarts(D.asks, D.starts)), u.draft, D.me ? `<span class="vf" data-size="34" style="--s:34px">${esc(initials(D.me))}</span>` : person('jordan', 34), u.meOpen, u.navOpen, clock) : '';
   if (v === 'spent') return D.spent ? viewSpent(D.spent) : '';
   if (v === 'talk') return viewTalk(u.note);
   if (v === 'project') return D.project && D.plan && D.board ? viewProject(D.project, D.plan, D.board, u.project) : '';
@@ -605,6 +606,10 @@ export async function loadScreen(v: string, env: Env): Promise<void> {
       D.away = x as Away;
       env.render();
     });
+    watch('phone.hello', {}, (x) => {
+      D.hello = (x as Home['hello'] | null) ?? undefined;
+      env.render();
+    });
     watch('phone.made', {}, (x) => {
       D.made = madeOf(x);
       env.render();
@@ -640,7 +645,8 @@ async function loadHome(ctx: SurfaceCtx, away: { away: boolean }, D: Data, env: 
   D.asks = asks as Asks;
   D.starts = await readStarts(ctx.data, D.home);
   env.render();
-  const [a, c, l, m, n] = await Promise.allSettled([ctx.data.get('phone.away', away), ctx.data.get('phone.catchup', {}), ctx.data.get('phone.license', {}), ctx.data.get('phone.made', {}), ctx.data.get('phone.unread', {})]);
+  const [a, c, l, m, n, hi] = await Promise.allSettled([ctx.data.get('phone.away', away), ctx.data.get('phone.catchup', {}), ctx.data.get('phone.license', {}), ctx.data.get('phone.made', {}), ctx.data.get('phone.unread', {}), ctx.data.get('phone.hello', {})]);
+  if (hi.status === 'fulfilled') D.hello = (hi.value as Home['hello'] | null) ?? undefined;
   if (n.status === 'fulfilled') D.unread = countOf(n.value);
   if (m.status === 'fulfilled') D.made = madeOf(m.value);
   if (l.status === 'fulfilled') D.license = l.value as LicenseLine | null;

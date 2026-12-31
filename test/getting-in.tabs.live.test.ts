@@ -5,7 +5,7 @@
 // Needs a Chromium (CHROME_BIN) and a web export (VYRE_APP_DIST); VYRE_REQUIRE_CHROME=1 makes a missing one a failure.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bootFreshSpace, claimOnEdge, edge, dismissOnboarding } from "../apps/app/tests/real-app-harness.test.ts";
+import { bootFreshSpace, claimOnEdge, edgeOld, dismissOnboarding } from "../apps/app/tests/real-app-harness.test.ts";
 import { browserOrSkip } from "./support/mail-browser.ts";
 import { PASSWORD, claimOwner, shoot, signOut } from "./getting-in-kit.test.ts";
 
@@ -16,7 +16,7 @@ test("two tabs on one Space: signing out in one leaves the other at the sign-in 
     return;
   }
   const space = await bootFreshSpace();
-  const web = await edge(env.dist, space.url);
+  const web = await edgeOld(env.dist, space.url);
   const browser = await env.chromium.launch({ executablePath: env.exe, args: ["--no-sandbox"] });
   try {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });

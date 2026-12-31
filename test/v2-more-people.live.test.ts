@@ -31,13 +31,6 @@ test("a member sees only what they may do, a phone has More and Back, a guest is
       await page.locator(button).first().click({ timeout: 15_000 });
       return page.locator("[role=menu] [role=menuitem]").allInnerTexts();
     };
-    const openAndBack = async (page: typeof s.page, label: string, old: string) => {
-      await page.getByRole("menuitem", { name: label, exact: true }).click();
-      await page.waitForURL((u) => u.pathname === old, { timeout: 15_000 });
-      await page.getByText("Back to Vyre 2.0").first().click({ timeout: 20_000 });
-      await page.waitForURL((u) => u.pathname.startsWith("/v2"), { timeout: 15_000 });
-    };
-
     // somebody who just joined is met by the first start: they name their agent and leave the AI for later
     const firstStart = async (page: typeof s.page) => {
       await page.goto(`${origin}/v2`);
@@ -60,9 +53,22 @@ test("a member sees only what they may do, a phone has More and Back, a guest is
     assert.deepEqual(mail, ["Write a new mail", "Call a number", "Open the calendar"]);
     await s.shot("phone-mail-more");
     await member.screenshot({ path: "/tmp/vyre-viewer-shots/phone-mail-more.png" });
-    await openAndBack(member, "Write a new mail", "/mail");
-    await member.locator(".x7-pmb").first().waitFor({ timeout: 15_000 });
-    assert.match(await member.locator(".at-top .cap").first().innerText(), /Mail/, "Back lands on Mail, not on Home");
+    // the mail is written right here on the phone, no old page; without an address or a mailbox nothing goes out and the words stay
+    await member.getByRole("menuitem", { name: "Write a new mail", exact: true }).click();
+    const card = member.locator(".mnew");
+    await card.waitFor({ timeout: 15_000 });
+    assert.equal(new URL(member.url()).pathname, "/v2/w/mail");
+    await card.getByRole("button", { name: "Send", exact: true }).click();
+    await card.getByText("Write the address it goes to.", { exact: true }).waitFor({ timeout: 15_000 });
+    await card.getByLabel("To", { exact: true }).fill("lee@north.example");
+    await card.getByLabel("The message", { exact: true }).fill("See you then.");
+    await card.getByRole("button", { name: "Send", exact: true }).click();
+    await card.getByText("No mailbox of yours is connected, so this can not be sent.", { exact: true }).waitFor({ timeout: 15_000 });
+    assert.equal(await card.getByLabel("The message", { exact: true }).inputValue(), "See you then.");
+    await member.screenshot({ path: "/tmp/vyre-viewer-shots/phone-new-mail.png" });
+    await card.getByRole("button", { name: "Discard", exact: true }).click();
+    await card.waitFor({ state: "detached", timeout: 15_000 });
+    assert.match(await member.locator(".at-top .cap").first().innerText(), /Mail/, "still on Mail");
 
     await member.goto(`${origin}/v2/w/data`);
     // the phone starts a project from the menu under your picture, so a member has nothing behind More here

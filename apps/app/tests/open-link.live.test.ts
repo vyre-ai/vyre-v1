@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { bootFreshSpace, claimOnEdge, edge, dismissOnboarding } from "./real-app-harness.test.ts";
+import { bootFreshSpace, claimOnEdge, edgeOld, dismissOnboarding } from "./real-app-harness.test.ts";
 import { guardCrashes } from "./crash-guard.ts";
 
 const _KEYS = {
@@ -24,7 +24,7 @@ test("/open/<kind>/<id>: signed out, sign in, land on the item; without access, 
   const { chromium } = await import("playwright-core");
   const exe = process.env["CHROME_BIN"] || chromium.executablePath();
   const space = await bootFreshSpace();
-  const web = await edge(dist, space.url);
+  const web = await edgeOld(dist, space.url);
   const browser = await chromium.launch({ executablePath: exe, args: ["--no-sandbox"] });
   const shots = process.env["VYRE_OPEN_SHOTS"] ?? "/tmp/vyre-open-shots";
   fs.mkdirSync(shots, { recursive: true });

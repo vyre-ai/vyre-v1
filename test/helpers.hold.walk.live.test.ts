@@ -8,7 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { makeBundle } from "../client/src/crypto/keys.ts";
 import { holdKeyOnOwnNode } from "../client/src/gateway/local-key.ts";
-import { edge } from "../apps/app/tests/real-app-harness.test.ts";
+import { edgeOld } from "../apps/app/tests/real-app-harness.test.ts";
 import { guardCrashes } from "../apps/app/tests/crash-guard.ts";
 import { loadConfig } from "../host/src/daemon/config.ts";
 import { boot, hostLog, scriptedModel, stop, waitFor, KEY } from "./support/eco-live.ts";
@@ -79,7 +79,7 @@ test(
         "1.2.3",
       ),
     });
-    const web = await edge(dist, d.url);
+    const web = await edgeOld(dist, d.url);
     const browser = await pw.chromium.launch({ executablePath: exe, args: ["--no-sandbox"] });
     try {
       const code = /claim\/([^#]+)/.exec(d.claim!.url)![1]!;

@@ -144,10 +144,10 @@ test("a replaced address saved but not checked says it was saved and could not b
   assert.ok(!text.includes("Replaced the address of Local model."), text);
 });
 
-test("All accounts opens Settings, AI accounts", async () => {
+test("All accounts opens the accounts page, not the page you are on", async () => {
   const { el, opens } = await open({ providers: [account()] });
   press(el, "allacc");
-  assert.deepEqual(opens.at(-1), { kind: "settings", id: "ai" });
+  assert.deepEqual(opens.at(-1), { kind: "sys", id: "ai" });
 });
 
 

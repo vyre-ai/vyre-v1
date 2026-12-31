@@ -448,7 +448,7 @@ Events:
 
 ### vault
 
-Capabilities to implement: 64. Events to emit: 21. Contract tests that must go green: `generated/tests/vault/`.
+Capabilities to implement: 65. Events to emit: 21. Contract tests that must go green: `generated/tests/vault/`.
 
 Capabilities:
 - providers.add (write, grant only, level view, gate authority)
@@ -473,6 +473,7 @@ Capabilities:
 - providers.test (read, grant only, level view)
 - providers.uses.set (write, policy.manage, level edit, gate authority)
 - vault.export_env (outward, vault.export, level use, gate secret_export)
+- vault.exports.link (write, grant only, level view)
 - vault.exports.list (read, vault.export, level view)
 - vault.exports.revoke (write, vault.export, level view)
 - vault.fill (write, grant only, level use)

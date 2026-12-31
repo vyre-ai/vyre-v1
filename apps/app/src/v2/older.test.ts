@@ -14,8 +14,8 @@ test("an owner gets the Console page", () => {
 });
 
 test("a member gets no line for a Console page, and their own settings", () => {
-  for (const id of ["backups", "export", "network", "speed"] as const) assert.equal(olderAddress(id, member), null, id);
-  assert.equal(olderAddress("profile", member), "/settings#page=profile");
+  for (const id of ["backups", "network", "speed"] as const) assert.equal(olderAddress(id, member), null, id);
+  assert.equal(olderAddress("email", member), "/settings#page=apps");
 });
 
 test("a Personal Space has no Console: the old Settings page, or nothing", () => {
@@ -24,7 +24,7 @@ test("a Personal Space has no Console: the old Settings page, or nothing", () =>
 
 test("a Personal Space: what it does not have is absent, never a page about something else", () => {
   const older = createOlder(mine, () => {});
-  for (const id of ["general", "backups", "export", "services", "models", "ai-see", "signin-rules", "network", "speed"] as const) assert.equal(older(id), "absent", id);
+  for (const id of ["general", "backups", "services", "network", "speed"] as const) assert.equal(older(id), "absent", id);
   assert.equal(olderAddress("computers", mine), "/settings#page=computer");
   assert.equal(olderAddress("approvals", mine), "/settings#page=signin", "the always-allowed rules are on that page");
   assert.equal(olderAddress("email", mine), "/settings#page=apps");
@@ -61,9 +61,9 @@ test("the way back only ever leads into 2.0", () => {
 
 test("on a phone a Console page is not offered as a button, and a person\x27s own pages still open", () => {
   const phone = createOlder({ ...owner, narrow: () => true }, () => {});
-  for (const id of ["computers", "backups", "export", "models", "ai-see", "services", "approvals", "general", "signin-rules"] as const) assert.equal(phone(id), owner.permissions.has("console.access") && olderAddress(id, owner) ? "computer" : null, id);
+  for (const id of ["computers", "backups", "services", "approvals", "general"] as const) assert.equal(phone(id), owner.permissions.has("console.access") && olderAddress(id, owner) ? "computer" : null, id);
   assert.equal(phone("backups"), "computer");
-  for (const id of ["profile", "appearance", "notifications", "signin"] as const) assert.equal(typeof phone(id), "function", id);
+  for (const id of ["email"] as const) assert.equal(typeof phone(id), "function", id);
   assert.equal(createOlder({ ...member, narrow: () => true }, () => {})("backups"), null, "no right to it: no line at all, on a phone too");
 });
 
@@ -75,7 +75,7 @@ test("one automation or one run opens on the page that shows it", () => {
 
 test("an old page is still the old page when it loads: the front does not send it back to 2.0", () => {
   const who = { kind: "team" as const };
-  for (const id of ["automation:auto_1", "run:run_2", "computers", "profile"] as const) {
+  for (const id of ["automation:auto_1", "run:run_2", "computers", "email"] as const) {
     const to = new URL(olderAddress(id, who)!, "https://space.test");
     assert.equal(frontAddress({ pathname: to.pathname, search: to.search, hash: to.hash }), null, id);
   }
@@ -95,7 +95,7 @@ test("on a phone the way back names the screen the person was on, when it has no
   g.history = { state: { vyrePhone: { screen: { surface: "phone", view: "mail", id: "" }, depth: 1 } } };
   g.sessionStorage = { getItem: (k: string) => kept[k] ?? null, setItem: (k: string, v: string) => { kept[k] = v; }, removeItem: (k: string) => { delete kept[k]; } };
   try {
-    (createOlder(owner)("profile") as () => void)();
+    (createOlder(owner)("email") as () => void)();
     assert.equal(kept["vyre.v2.back"], "/v2?phone=phone%7Email%7E");
   } finally {
     delete g.location;

@@ -5491,6 +5491,12 @@
       "toolset": "sites"
     },
     {
+      "deferred": true,
+      "name": "learning_today",
+      "summary": "What learning from your chats used today against your daily quota (model passes and input tokens), when it resets, and whether it learns with a model or by rules until then",
+      "toolset": "memory"
+    },
+    {
       "deferred": false,
       "name": "load_skill",
       "summary": "Load the full text of one skill by name (SKILL.md body and its supporting files); agent skills win over Space ones, Space ones over built-in",
@@ -10213,6 +10219,12 @@
       "toolset": "tasks"
     },
     {
+      "deferred": true,
+      "name": "teammate_about",
+      "summary": "A teammate's time zone, working hours, pronouns, title and a public phone, only when they set them themselves",
+      "toolset": "agents"
+    },
+    {
       "deferred": false,
       "name": "telephony_answer",
       "summary": "Answer a ringing call",
@@ -10747,6 +10759,12 @@
       "toolset": "chats"
     },
     {
+      "deferred": true,
+      "name": "threads_state",
+      "summary": "The threads of a project, or of your chat with an agent, newest talk first, each with one line of state: done, waiting for you or someone, stopped and why, who is working on what, or when anyone last spoke. A thread you may not read is left out and not counted. threads.list stays as it was",
+      "toolset": "chats"
+    },
+    {
       "deferred": false,
       "name": "threads_unarchive",
       "summary": "Put an archived chat back in my list",
@@ -10876,6 +10894,12 @@
       "deferred": false,
       "name": "vault_export_env",
       "summary": "Export a folder as a .env file: one pull link that expires after 1 hour, 1 day or 7 days; never for Restricted items; the folder owner is notified",
+      "toolset": "vault"
+    },
+    {
+      "deferred": false,
+      "name": "vault_exports_link",
+      "summary": "Get the download link of your own open export; the link you had before stops working",
       "toolset": "vault"
     },
     {

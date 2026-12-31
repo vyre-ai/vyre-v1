@@ -1,5 +1,4 @@
 // ui/Viewer: markup pin anchors survive zoom; find in file highlights (spec 2.16, 3.5). The pure rules are tested directly; the view is rendered to markup per kind.
-// @reads ../../../scripts/shots/mounts/P-L9_10.tsx
 import test from "node:test";
 import assert from "node:assert/strict";
 import { renderToStaticMarkup } from "react-dom/server";

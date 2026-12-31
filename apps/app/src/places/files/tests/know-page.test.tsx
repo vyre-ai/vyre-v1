@@ -1,4 +1,3 @@
-// @reads ../../../../../../scripts/shots/mounts/P-L9e_05.tsx
 // Files > Knowledge > Page (the living page): the markup in both states (an open question about two facts, and after it is answered), the pure helpers (the [[ autocomplete, the Notes pieces, who a fact
 // credits, which layers a fact can be promoted to), and every write the page makes through the capability door over the Northwind sample: edit a fact, restore an earlier version, answer the question,
 // save the Notes (and refuse a stale write), restore a Notes version, move the page to Trash and back, change who can see it, promote a fact and export. Each is re-read through the live query.

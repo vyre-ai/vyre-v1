@@ -3,7 +3,7 @@ import type { Older, OlderId } from "./older.ts";
 import { esc } from "./shell/util.ts";
 
 export interface Job {
-  id: OlderId | `go:${string}`;
+  id: OlderId | `go:${string}` | `here:${string}`;
   label: string;
 }
 
@@ -16,11 +16,11 @@ export interface MoreWindow {
 const job = (id: Job["id"], label: string): Job => ({ id, label });
 
 const AUTOMATIONS = [job("automations-all", "Change steps or retry a run")];
-const SETTINGS = [job("numbers", "Phone numbers"), job("requests", "Requests for access"), job("spend", "Money spent")];
+const SETTINGS = [job("numbers", "Phone numbers"), job("go:settings:team", "Requests for access"), job("go:settings:spend", "Money spent")];
 
 const BY_KIND: Record<string, (id: string | undefined) => Job[]> = {
   mail: () => [
-    job("mail-new", "Write a new mail"),
+    job("here:mail-new", "Write a new mail"),
     job("dial", "Call a number"),
     job("go:calendar", "Open the calendar"),
   ],
@@ -30,8 +30,8 @@ const BY_KIND: Record<string, (id: string | undefined) => Job[]> = {
   run: () => AUTOMATIONS,
   running: () => AUTOMATIONS,
   loop: (id) => (id ? [job(`automation:${id}`, "Change steps or retry a run")] : AUTOMATIONS),
-  vault: () => [job("vault-all", "Show, copy, edit or delete"), job("vault-requests", "Answer an agent's request"), job("connect-app", "Connect an app")],
-  team: () => [job("go:settings:team", "Roles and invites"), job("audit", "See what was done")],
+  vault: () => [job("go:learn:apps", "Connect an app")],
+  team: () => [job("go:settings:team", "Roles and invites"), job("go:settings:audit", "See what was done")],
   settings: () => SETTINGS,
   ai: () => SETTINGS,
   customize: () => SETTINGS,
@@ -48,12 +48,17 @@ export function jobsFor(w: MoreWindow): Job[] {
 /** The 2.0 window a line opens ("kind" or "kind:view"), or null when it still opens an old page. */
 export const newPlace = (id: string): string | null => (id.startsWith("go:") ? id.slice(3) : null);
 /** What a line does for this person. The host's `older` is absent on sample data, where no line shows. */
-const does = (id: Job["id"], older: Older | undefined): ReturnType<Older> | undefined => (newPlace(id) === null ? older?.(id as OlderId) : older && (() => {}));
+const does = (id: Job["id"], older: Older | undefined): ReturnType<Older> | undefined => (newPlace(id) === null && !id.startsWith("here:") ? older?.(id as OlderId) : older && (() => {}));
 
 /** "Edit the file" on a file of words is the file page's own Edit, in the window it was pressed in. False when that page has none: the old page opens. */
 export function editedHere(root: Element, key: string | undefined, id: string): boolean {
-  if (!id.startsWith("file:")) return false;
+  if (!id.startsWith("file:") && !id.startsWith("here:")) return false;
   const pane = Array.from(root.querySelectorAll(".sg-pane") as ArrayLike<HTMLElement>).find((p) => p.dataset["key"] === key);
+  // the window does it itself: it is told which line was pressed
+  if (id.startsWith("here:")) {
+    pane?.querySelector(".v2-mail")?.dispatchEvent(new Event(id.slice(5)));
+    return true;
+  }
   const open = pane?.querySelector<HTMLElement>("[data-edit]");
   const edit = pane?.querySelector<HTMLElement>("[data-a=editask]");
   if (open) open.focus();

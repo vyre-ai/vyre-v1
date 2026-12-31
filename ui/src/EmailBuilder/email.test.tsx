@@ -1,6 +1,5 @@
 // ui/EmailBuilder: edit, compile, test send, accept one of three suggested diffs (spec 2.19, 3.6). The pure rules (compile, checks, history, focus keys)
 // are tested directly; the view is rendered to markup in each mode, focus state and pane tab. Browser behaviour (clicks, typing) is the shots mount and the golden flow.
-// @reads ../../../scripts/shots/mounts/P-L9_09.tsx
 import test from "node:test";
 import assert from "node:assert/strict";
 import { renderToStaticMarkup } from "react-dom/server";

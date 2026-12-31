@@ -8,7 +8,7 @@ import { edge } from "../apps/app/tests/real-app-harness.test.ts";
 import { boot, seededDir } from "./memory-live-kit.ts";
 import { join, ok, standIn } from "./member-key-kit.ts";
 import { browserOrSkip } from "./support/mail-browser.ts";
-import { bootFreshSpace, claimOnEdge, ownAgent } from "../apps/app/tests/real-app-harness.test.ts";
+import { bootFreshSpace, claimOnEdge, edgeOld, ownAgent } from "../apps/app/tests/real-app-harness.test.ts";
 import { APP, DESKTOP_SHELL, PASSWORD as OWNER_PASSWORD, claimOwner, servePackaged, shoot } from "./getting-in-kit.test.ts";
 
 const ISSUER = "https://accounts.google.com";
@@ -43,7 +43,7 @@ test("the 2.0 sign-in page: company sign-in gets a member in, and forgot passwor
       },
     },
   } as unknown as NonNullable<Parameters<typeof boot>[3]>);
-  const web = await edge(env.dist, d.url, undefined, 0, { front: true });
+  const web = await edge(env.dist, d.url);
   // no outside name resolves in this browser: a redirect is not seen by page.route, so a route alone cannot hold it in
   const browser = await env.chromium.launch({ executablePath: env.exe, args: ["--no-sandbox", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost"] });
   try {
@@ -126,7 +126,8 @@ test("the desktop app: sign in on the 2.0 page, sign out, and back to the list o
     return;
   }
   const space = await bootFreshSpace();
-  const web = await edge(env.dist, space.url);
+  // the owner still claims on the old page here; what is walked below is the desktop app on 2.0
+  const web = await edgeOld(env.dist, space.url);
   const browser = await env.chromium.launch({ executablePath: env.exe, args: ["--no-sandbox"] });
   try {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -143,7 +144,7 @@ test("the desktop app: sign in on the 2.0 page, sign out, and back to the list o
     const app = await ctx.newPage();
     const errors: string[] = [];
     app.on("pageerror", (e) => errors.push(e.message));
-    await servePackaged(app, env.dist, { front: true });
+    await servePackaged(app, env.dist);
     await app.addInitScript(DESKTOP_SHELL);
     await app.addInitScript(WATCH_OLD);
     await app.goto(`${APP}/`);

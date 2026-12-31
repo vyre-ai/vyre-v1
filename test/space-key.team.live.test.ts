@@ -253,6 +253,11 @@ test("Team: the owner sets a Space AI key; members with no account each get a re
       assert.ok(!reply.includes(SPACE_KEY));
     }
 
+    // the memory pass and the title go out after the reply is already in the chat, so the last member's are waited for
+    await waitFor(async () => {
+      await d.hooks?.pump?.();
+      return seen.filter((s) => s.url === "/v1/chat/completions").length >= MEMBERS.length * 3 ? true : null;
+    }, 40_000, () => JSON.stringify(seen));
     const completions = seen.filter((s) => s.url === "/v1/chat/completions");
     // three requests per member, all on the Space key because that is the only account these members have: the turn itself, memory's learning pass after it ("You keep one person's private memory") and the chat's
     // title ("You name a chat"). The pass and the title are one-shots asked as the member, on the account that ran their turn; neither could run before the Vault answered them as the person.

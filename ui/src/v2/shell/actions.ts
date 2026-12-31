@@ -14,6 +14,7 @@ import { recentFolders } from "../files/folder-memory.ts";
 import type { App } from "./app.ts";
 import { allPanes, closePane, closeTab, fill, focusPane, openPane, paneFor, shelvePane, toggleWall, unshelve } from "./stage.ts";
 import { clearAskNotice, notice } from "./ask.ts";
+import { sayHello } from "./hello.ts";
 import { openMore } from "./tabs.ts";
 import { placeOf, targetOf } from "./place.ts";
 import { newStage } from "./stage.ts";
@@ -172,14 +173,18 @@ export function installActions(app: App): Actions {
         return fallback;
       }
     };
+    const projects = app.get("shell.projects").then((v) => ((S.read.failed = false), v), (e) => ((S.read.failed = true), soft(Promise.reject(e), [] as Project[])));
     const frame = Promise.all([
       soft(app.get("session.me"), { id: "", name: "" }),
       soft(app.get("session.space"), { id: "", kind: "", name: "" }),
-      app.get("shell.projects").then((v) => ((S.read.failed = false), v), (e) => ((S.read.failed = true), soft(Promise.reject(e), [] as Project[]))),
+      projects,
       soft(app.get("shell.faces"), null), // before the first drawing, so no chat shows a face that changes a moment later
-    ]).then(([me, sp, goals, faces]) => {
+      // asked only for an empty Home, the one place it shows; a greeting that cannot be read is simply not there
+      projects.then((v) => (v?.length ? null : app.get("shell.hello").catch(() => null))),
+    ]).then(([me, sp, goals, faces, hello]) => {
       S.space = { name: sp?.name ?? "", me: personOf(me?.id ?? "", me?.name ?? "") } satisfies Space; // a read nothing answers (no map yet) is null: it counts as empty
       S.made = faces?.made ?? [];
+      S.hello = hello ?? undefined;
       S.shared = !!sp?.kind && sp.kind !== "personal";
       S.raw = S.projects = goals ?? [];
       return sp;
@@ -521,8 +526,9 @@ export function installActions(app: App): Actions {
         else notice(app, NO_AGENT_LINE);
       });
     },
-    /* the three presses of an empty Home */
+    /* the presses of an empty Home */
     begin: (b) => {
+      if (b.dataset["b"] === "start") return void sayHello(app, b);
       if (b.dataset["b"] === "files") return app.go({ kind: "files" });
       if (b.dataset["b"] === "team") return app.go({ kind: "team" });
       /* an agent named on Home opens your chat with them */

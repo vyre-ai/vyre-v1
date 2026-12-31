@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { bootFreshSpace, claimOnEdge, edge, dismissOnboarding } from "./real-app-harness.test.ts";
+import { bootFreshSpace, claimOnEdge, edgeOld, dismissOnboarding } from "./real-app-harness.test.ts";
 
 const PASSWORD = "fixture password 123";
 
@@ -18,7 +18,7 @@ test("fresh Space, Files: Share is in the row menu, People says only what a memb
   const { chromium } = await import("playwright-core");
   const exe = process.env["CHROME_BIN"] || chromium.executablePath();
   const space = await bootFreshSpace();
-  const web = await edge(dist, space.url);
+  const web = await edgeOld(dist, space.url);
   const browser = await chromium.launch({ executablePath: exe, args: ["--no-sandbox"] });
   const shots = process.env["VYRE_FILES_SHOTS"] ?? "/tmp/vyre-files-shots";
   fs.mkdirSync(shots, { recursive: true });

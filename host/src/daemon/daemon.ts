@@ -418,6 +418,7 @@ import { createPortalHost } from "../seams/comms.ts";
 import { createUpdatesHost } from "../seams/updates.ts";
 import { createDaemonLicense } from "../license-daemon.ts";
 import { isOwnComputer, onePerson } from "../license-free.ts";
+import { createOwnGit } from "../seams/own-git.ts";
 import { coveredFor, coveredWhenFull, coveredWithout, heldByInvites, nobodyElse, peopleInPlaces, takesPlace } from "../license-places.ts";
 import { realClock } from "../../../kernel/src/clock/index.ts";
 import { recordOrigin, remindUpgrade } from "../license-upgrade.ts";
@@ -672,6 +673,8 @@ function sealKeyFile(file: string): string {
 export interface DaemonOptions {
   /** Tests: where the git proxy forwards to instead of github.com (host/src/seams/git-proxy.ts). */
   gitUpstream?: string;
+  /** Tests: the home folder whose git is asked for its GitHub sign-in, and GitHub's API (host/src/seams/own-git.ts). */
+  gitOwn?: { home: string; api: string };
   /** Tests: how long a push waits for the person's OK; ten minutes when absent. */
   gitParkMs?: number;
   /** Lets the process entry resolve after an authenticated HTTP shutdown as well as a signal. */
@@ -2342,6 +2345,14 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       throw fail("internal.unavailable", ZERO_TRACE, { message: "Access is being re-checked on this server. Try again in a moment." });
     return [...access.snap.allPrincipals()].filter((p) => p.kind === "person" && p.status === "active").map((p) => p.id);
   };
+  /** The GitHub sign-in this computer's git already has: only where one person alone uses Vyre on their own computer. Somebody on the way in counts as a second person. */
+  const ownGit = createOwnGit({
+    device: () => db != null && isOwnComputer({ os: platform.os, host: cfg.host, peerKind: cfg.peerKind }) && onePerson(access.snap, db),
+    owner: () => access.owner() ?? null,
+    everyone,
+    now,
+    ...o.gitOwn,
+  });
 
   /** Everybody who may open the company itself. A guest may open what was shared with them, also one whose role has some rights of its own. */
   const members = (): string[] =>
@@ -5122,7 +5133,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         space: spaceId,
         now,
         invoke: (cap, input, seed) => invokeRef(cap, input, seed),
-        fill: githubFill,
+        fill: (h) => ownGit.fill(h) ?? githubFill(h),
         ...(o.gitUpstream ? { upstream: o.gitUpstream } : {}),
         ...(o.gitParkMs ? { parkMs: o.gitParkMs } : {}),
         base: () => publicOrigin()?.origin ?? `http://127.0.0.1:${boundPort}`,
@@ -8606,6 +8617,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           hostCall: (n, i) => (hooks ? hooks.call(n, i) : Promise.reject(new Error("The Space is not ready."))),
           defaultGithubApp: () => githubOAuthFromEnv(process.env),
           githubTickets,
+          ownGit,
           // where Mailgun posts inbound mail: the address people reach this Space at, else the local URL (read at call time, the port is known only after listen)
           publicUrl: o.seams?.publicUrl ?? (async () => spaceBase()),
           drivers: hostDrivers,
@@ -10145,6 +10157,8 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     ]).catch(() => undefined);
     // sign-in files a crash left behind go before the first turn; one whose person's Vault is closed waits, and the keyring's sweep asks again
     await leftSignins?.run();
+    // what a first request already needs is built now, not by the first call or a timer: a script asked for right after a start was told it cannot run here (Beta 31, 31 Dec 2026)
+    for (const p of hooks?.periodic ?? []) if (p.beforeListen) await hooks?.runPeriodic(p.name);
     bootMark("wiring and start-up passes");
     await prepareSinceIndexes();
     bootMark("since indexes");

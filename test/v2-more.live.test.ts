@@ -59,6 +59,7 @@ test("every More line lands on a page with something on it", { timeout: 600_000 
         if (place === "settings:team") await page.locator("[data-a=rl-open]").filter({ visible: true }).first().waitFor({ timeout: 30_000 });
         // the week as it was read: not while it loads, and not when reading it failed
         else if (place === "calendar") await page.locator('.cl:not(:has([data-key="wait"], [data-key="failed"]))').filter({ visible: true }).first().waitFor({ timeout: 30_000 });
+        else if (place === "learn:apps") await page.getByRole("button", { name: "Add a connector" }).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
         else if (place !== null) await page.locator(".tk-list, .tk-q[data-key=none]").filter({ visible: true }).first().waitFor({ timeout: 30_000 });
         else await page.getByTestId("shell").or(page.getByText("Back to Vyre 2.0")).first().waitFor({ timeout: 30_000 });
         if (want) await page.getByText(want).filter({ visible: true }).first().waitFor({ timeout: 20_000 });

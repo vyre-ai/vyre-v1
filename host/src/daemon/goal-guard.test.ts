@@ -206,6 +206,7 @@ test("the goal's own agent asks before what can not be taken back or acts later,
   writers = ["usr_noah"];
   assert.ok(asks("files.delete", true));
   for (const cap of ["automations.create", "agents.routine.save", "tasks.create", "files.share", "hooks.set", "threads.set_mode", "access.share"]) assert.ok(asks(cap), cap);
+  for (const cap of ["calendar.create_event", "calendar.update_event", "journeys.start"]) assert.ok(asks(cap), `${cap} sends something out`);
   assert.equal(asks("files.create"), false, "ordinary work goes on");
   assert.equal(asks("files.delete", true, ["view", "manage"]), false, "the writer may change the project");
   writers = ["usr_bea"];

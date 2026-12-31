@@ -1,5 +1,5 @@
 // What stands in a letter an agent read, whichever way it was read: Vyre own mail, or a connected Google or Microsoft account. Used to hand over the saving tool, and to read the letter again when its login is saved.
-import { passwordsIn } from "./letter-logins.ts";
+import { HIDDEN, passwordsIn } from "./letter-logins.ts";
 import { charsetOf, decodePart, htmlToText } from "./mail-parse.ts";
 
 type Row = Record<string, unknown>;
@@ -63,5 +63,5 @@ const READS: Readonly<Record<string, (o: Row) => ReadLetter[]>> = {
 /** The letters in what a mail read gave back; none for any other call. */
 export const lettersIn = (cap: string, output: unknown): ReadLetter[] => (Object.hasOwn(READS, cap) ? READS[cap]!(row(output)) : []);
 
-/** Does a letter in this answer hold a password? */
-export const hasLogin = (cap: string, output: unknown): boolean => lettersIn(cap, output).some((l) => passwordsIn(l.text).length > 0);
+/** Does a letter in this answer hold a password? The agent's own answer already has it hidden. */
+export const hasLogin = (cap: string, output: unknown): boolean => lettersIn(cap, output).some((l) => l.text.includes(HIDDEN) || passwordsIn(l.text).length > 0);

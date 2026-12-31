@@ -15,6 +15,12 @@
 | List of connectors (Mine, Space, agents, plugins) with health and last use | `plugins.connections.home` |
 | Turn a connector off or on, share it with everyone | `plugins.connection.update` |
 | Connect by an address | `plugins.connection.add_mine`, address from `plugins.registry.search` |
+| Add a connector from the catalog, a pasted line or a settings file, with its keys kept in the Vault; for yourself or everyone here | `plugins.registry.search`, `vault.folders.list`, `vault.folders.create`, `vault.share`, `vault.item.put`, `plugins.connection.add_mine`, `plugins.connection.add` |
+| Ask an admin to add one for the team | `vault.request` |
+| Test, sign in and remove one connector | `engine.mcp.tools`, `engine.mcp.oauth_start`, `plugins.connection.forget` |
+| Connected apps: list, connect, test, sign in again, disconnect | `connections.list`, `connectors.list`, `connections.create`, `connections.test`, `connections.reconnect`, `connections.delete` |
+| Which websites an agent's browser may use | `browser.sites.list`, `browser.sites.set`, `browser.sites.remove` |
+| The Space's rules for connectors | `plugins.connections.policy_set` |
 
 ## Gaps
 
@@ -53,5 +59,5 @@
 ## Live maps (`export const maps`), one capability for each name
 
 Reads: `learn.skills` (skills.page), `learn.connectors` (plugins.connections.home), `learn.versions` (skills.history), `learn.record` (plugins.connections.home), `learn.probe` (plugins.registry.search). `learn.place` answers null (the page says "This Space").
-Actions: `learn.skill.state`, `learn.skill.decide`, `learn.skill.reach`, `learn.skill.agent`, `learn.skill.restore` (the last version only), `learn.connector.state`, `learn.connector.reach`, `learn.connect`.
+Actions: `learn.skill.state`, `learn.skill.decide`, `learn.skill.reach`, `learn.skill.agent`, `learn.skill.restore` (the last version only), `learn.connector.state`, `learn.connector.reach`, `learn.connect`, and what the connector panels use (`connect-live.ts`).
 Not mapped, so refused: `learn.tool`, `learn.suggestion`, `learn.say`, `learn.send`, `learn.teach`, `learn.connector.agent`, `learn.connector.restore`. Sharing a skill with some people or one project, and putting a skill on Testing, are refused with a sentence.

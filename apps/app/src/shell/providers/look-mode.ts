@@ -1,7 +1,7 @@
 // Light, dark or like the computer, chosen from the menu under the person's picture. It is the same setting Settings > Appearance writes (appearance.look), so there is one choice. It paints at once, this device
 // keeps it (settings-look.ts, read again by startup/boot.ts before the first frame), and the window follows the computer and other windows.
-import { LOOK_KEY, lookFrom, withMode } from "../../places/settings/look.ts";
-import type { LookMode } from "../../places/settings/look.ts";
+import { LOOK_KEY, lookFrom } from "../../places/settings/look.ts";
+import type { Look, LookMode } from "../../places/settings/look.ts";
 import { explicitSkin, lookApplier, restoreLook, storedLook } from "./settings-look.ts";
 import type { ShellRuntime } from "./runtime.tsx";
 
@@ -17,15 +17,18 @@ export type Saved = "saved" | "kept-here";
 let saves: Promise<unknown> = Promise.resolve();
 let latest = 0;
 
-export function chooseLook(rt: Rt, mode: LookMode): Promise<Saved> {
-  const here = withMode(restoreLook(rt.me.id), mode);
+export function chooseLook(rt: Rt, chosen: LookMode | Partial<Look>): Promise<Saved> {
+  // a mode from the menu, or one of the other choices from Settings > Appearance; lookFrom holds each to what is allowed
+  const change: Partial<Look> = typeof chosen === "string" ? { mode: chosen } : chosen;
+  const put = (look: Look): Look => lookFrom({ ...look, ...change });
+  const here = put(restoreLook(rt.me.id));
   lookApplier(rt, here).apply(here);
-  mark(mode);
+  mark(here.mode);
   const mine = ++latest;
   // one save after another, so two quick presses end on the second. The Space's copy is read first: skins picked on another device stay.
   const save = saves.then(async () => {
     const got = (await rt.call("settings.get", { key: LOOK_KEY })) as { row?: { value?: unknown } } | undefined;
-    const next = withMode(got?.row?.value ? lookFrom(got.row.value) : here, mode);
+    const next = put(got?.row?.value ? lookFrom(got.row.value) : here);
     await rt.call("settings.set", { key: LOOK_KEY, value: next });
     if (mine === latest) lookApplier(rt, next).apply(next);
   });

@@ -9,7 +9,7 @@ import SettingsShellPlace, { settingsData } from "./settings.tsx";
 import { SettingsDataProvider } from "../../places/settings/data.tsx";
 import { SettingsPlace } from "../../places/settings/SettingsPlace.tsx";
 import { loadSecurity } from "./settings-security.ts";
-import { PHOTO_MAX_BYTES, chooseProfilePhoto } from "./settings-photo.ts";
+import { PHOTO_MAX_BYTES, chooseProfilePhoto } from "../../../../../ui/src/v2/settings/photo.ts";
 
 test("the Settings place draws its pages through the shell runtime", () => {
   const s = createSampleSettings();

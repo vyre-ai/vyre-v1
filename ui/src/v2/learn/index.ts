@@ -2,6 +2,7 @@
 // State lives inside mount. Every effect goes through ctx.data.act, and text from data reaches the page only through esc().
 import type { AppRecord, Done, Item, Place, Probe, State, Version } from "./queries.ts";
 import { newPage, recordPage } from "./record.ts";
+import { connect } from "./connect.ts";
 import { render, type Conn, type View } from "./render.ts";
 import type { Surface, SurfaceCtx } from "../surface.ts";
 import { waySayer } from "../shell/path-say.ts";
@@ -25,6 +26,10 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
   const recHtml = () => (rec ? (ctx.view === "new" ? newPage(rec) : recordPage(rec, !!skillOpen[rec.id])) : `<p class="gist">Nothing is known about this app yet.</p>`);
 
   const get = (id: string) => v.items.find((x) => x.id === id);
+  let admin = false;
+  const links = connect({ ctx: () => ctx }, async () => { v.nav = null; await load(); });
+  /** The connector page on screen, if one is: its part is read before it is drawn */
+  const openItem = () => (ready && !isRec() && v.nav && get(v.nav)?.kind === "connection" ? v.nav : null);
   const sayWay = waySayer((a) => ctx.onAction(a));
   const openName = (): string | undefined => (v.nav === "connect" ? (v.conn ? "Connector " + v.conn.name : undefined) : v.items.find((x) => x.id === v.nav)?.name);
   const draw = () => {
@@ -35,7 +40,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     el.classList.toggle("dark", ctx.theme === "dark");
     el.classList.toggle("nw", el.clientWidth > 0 && el.clientWidth < 760);
     const sc = el.scrollTop;
-    el.innerHTML = `<div class="w">${ready ? (isRec() ? recHtml() : render(v)) : ""}</div>`; // standard-ok: render() puts every value through esc()
+    el.innerHTML = `<div class="w">${ready ? (isRec() ? recHtml() : links.page() || render(v, { bar: links.bar(admin), item: v.nav ? links.item(v.nav) : "" })) : ""}</div>`; // standard-ok: render() puts every value through esc()
     el.scrollTop = sc;
   };
   const agentsOf = (items: Item[]) => {
@@ -56,7 +61,9 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     const items = [...((skills0 as Item[] | null) ?? []), ...((conns0 as Item[] | null) ?? [])], place = (place0 as Place | null) ?? { org: "" };
     v.items = items; v.place = place; v.agents = agentsOf(items); ready = true;
     if (isRec()) { const nw = ctx.view === "new"; rec = (await ctx.data.get("learn.record", { id: nw ? "new" : ctx.id ?? "", ...(nw ? { name: ctx.id ?? "" } : {}), start: ctx.start ?? [] })) as AppRecord | null; }
+    admin = await ctx.data.get("learn.home", {}).then((x) => !!(x as { admin?: boolean } | null)?.admin, () => false);
     await hydrate(v.nav);
+    await links.show(openItem());
   };
   const act = async (a: string, input: unknown): Promise<Done> => {
     const r = (await ctx.data.act(a, input)) as Done;
@@ -80,7 +87,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     sig = s;
     v.msg = null; v.sendTo = null; v.askShare = null; v.conn = null;
     if (ctx.view === "apps") { v.tab = "connectors"; v.nav = null; }
-    else if (ctx.view === "know") { v.nav = null; v.tab = "all"; }
+    else if (ctx.view === "know" || ctx.view === "skills") { v.nav = null; v.tab = "all"; }
     else if (ctx.view === "item") v.nav = ctx.id || null;
     const has = (t: string) => start.includes(t);
     if (ctx.view !== "know") {
@@ -102,7 +109,16 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     await init();
     draw();
   };
-  const run = (p: Promise<unknown>) => { p.then(draw, (e: unknown) => { v.msg = (e as { sentence?: string } | null)?.sentence ?? "That did not work. Try again."; draw(); }); };
+  /** `panel` says the refusal belongs to a connector panel; anything else is said by the page itself */
+  const failed = (e: unknown, panel = false) => {
+    const x = e as { sentence?: string; name?: string; message?: string } | null;
+    const sentence = x?.sentence ?? (x?.name === "FolderNotShared" ? x.message! : "That did not work. Try again.");
+    if (links.busy() || (panel && openItem())) links.fail(sentence); else v.msg = sentence;
+    draw();
+  };
+  /** A change elsewhere does not draw over a panel somebody is typing in */
+  const redraw = () => { if (!links.busy()) draw(); };
+  const run = (p: Promise<unknown>, panel = false) => { p.then(draw, (e: unknown) => failed(e, panel)); };
   const skill = (it: Item | undefined) => !it || it.kind === "skill";
   const stateAct = (it: Item) => (skill(it) ? (it.state === "held" || it.state === "draft" ? "learn.skill.decide" : "learn.skill.state") : "learn.connector.state");
   const reachAct = (it: Item) => (skill(it) ? "learn.skill.reach" : "learn.connector.reach");
@@ -112,13 +128,18 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     const item = id ? get(String(id).split(":")[0]!) : undefined;
     const sub = id && String(id).includes(":") ? String(id).split(":")[1]! : "";
     const setState = (state: State, why?: string) => act(stateAct(item!), { id: item!.id, state, why });
+    if (a.startsWith("x.")) {
+      await links.press(a, id, d.v);
+      if (a === "x.close") await load();
+      return;
+    }
     switch (a) {
       case "skill": skillOpen[String(id)] = !skillOpen[String(id)]; return;
       case "agent": ctx.onOpen({ kind: "agent", id: String(id) }); return;
       case "vault": ctx.onOpen({ kind: "vault", id: String(id) }); return;
       case "apps": ctx.onOpen({ kind: "apps", id: "apps" }); return;
-      case "open": v.nav = id || null; v.msg = null; await hydrate(v.nav); return;
-      case "back": v.nav = null; v.msg = null; v.sendTo = null; v.conn = null; return;
+      case "open": v.nav = id || null; v.msg = null; await hydrate(v.nav); await links.show(openItem()); return;
+      case "back": links.close(); await links.show(null); v.nav = null; v.msg = null; v.sendTo = null; v.conn = null; return;
       case "tab": v.tab = id === "apps" || id === "connections" || id === "connectors" ? "connectors" : id === "skills" ? "skills" : "all"; v.nav = null; return;
       case "fold": v.fold = !v.fold; return;
       case "undo": if (v.undo) { const u = v.undo; v.undo = null; await act(stateAct(get(u.id)!), { id: u.id, state: u.was }); } return;
@@ -169,9 +190,15 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     const b = t?.closest ? (t.closest("[data-a]") as unknown as Click | null) : null;
     if (!b) return;
     const a = b.dataset.a!, id = b.dataset.id;
-    run(press(a, id, b.dataset).then(() => { ctx.onAction({ type: a, id }); }));
+    run(press(a, id, b.dataset).then(() => { ctx.onAction({ type: a, id }); }), a.startsWith("x."));
+  };
+  /** Typed words are kept by the panel and drawn again by it; typing draws nothing. */
+  const onInput = (e: { target: unknown }) => {
+    const t = e.target as { dataset?: { in?: string }; value?: string } | null;
+    if (t?.dataset?.in) links.input(t.dataset.in, t.value ?? "");
   };
   el.addEventListener("click", onClick);
+  el.addEventListener("input", onInput);
 
   /** The one composer speaks here. True when a sentence was understood. */
   function say(text: string): boolean {
@@ -186,7 +213,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     if (/^add (?:a |an )?(?:new )?connector\b/i.test(q)) { v.msg = "Which one? Say connect and its name, for example connect our Linear, or paste its address."; draw(); return true; }
     if ((r = q.match(/^connect (?:our |the |to )?(.+)/i))) {
       const n = nameOf(r[1]!);
-      run(probe(n).then((c) => { v.conn = c; v.nav = "connect"; v.msg = null; }));
+      run(probe(n).then((c) => { links.close(); v.conn = c; v.nav = "connect"; v.msg = null; }));
       return true;
     }
     if ((r = q.match(/^learn (.+)/i))) {
@@ -226,7 +253,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     return best;
   }
 
-  start().then(() => { const w1 = ctx.data.watch("learn.skills", {}, () => { load().then(draw, () => undefined); }); const w1b = ctx.data.watch("learn.connectors", {}, () => { load().then(draw, () => undefined); }); const w2 = isRec() ? ctx.data.watch("learn.record", { id: ctx.id ?? "" }, (x) => { rec = x as AppRecord | null; draw(); }) : () => {}; unwatch = () => { w1(); w1b(); w2(); }; }, () => { v.msg = "This did not load. Try again."; ready = true; draw(); });
+  start().then(() => { const w1 = ctx.data.watch("learn.skills", {}, () => { load().then(redraw, () => undefined); }); const w1b = ctx.data.watch("learn.connectors", {}, () => { load().then(redraw, () => undefined); }); const w2 = isRec() ? ctx.data.watch("learn.record", { id: ctx.id ?? "" }, (x) => { rec = x as AppRecord | null; draw(); }) : () => {}; unwatch = () => { w1(); w1b(); w2(); }; }, () => { v.msg = "This did not load. Try again."; ready = true; draw(); });
 
   return {
     way(id) {
@@ -238,6 +265,6 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     },
     say,
     hint: () => (v.nav && v.nav !== "connect" ? "Ask or change this" : ctx.view === "apps" ? "Ask or change Apps" : "Ask or change Skills & Connectors"),
-    unmount() { alive = false; unwatch(); el.removeEventListener("click", onClick); el.innerHTML = ""; },
+    unmount() { alive = false; unwatch(); el.removeEventListener("click", onClick); el.removeEventListener("input", onInput); el.innerHTML = ""; },
   };
 }

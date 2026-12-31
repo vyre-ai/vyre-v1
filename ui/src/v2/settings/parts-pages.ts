@@ -7,7 +7,7 @@ void (null as unknown as Surface);
 
 /** Part of settings.ts, moved out to keep each file under 400 lines. `c` carries what these functions use from the surface's closure. */
 export function makePartsPages(c: Dyn) {
-  const { AGENTS, AIREAD, SPACE, LICENSE, ME, MEID, TOOLS, clock, fmtAt, LONG_PROJECTS, AG, AGROLE, AIPROV, DEF, DIAL, I, INTEG, L, MCPS, MENUS, NAME, NT_RULES, ORDER, P, PART, PARTNAME, PEOPLE, POL, PROVIDERS, REPOS, RMDATA, ROLES, ROLEVAL, S, SAMPLE, SETUP_LINES, SIZES, VAULT_KEYS, btn, cancelW, face, inp, joinAnd, list, meter, mword, on, pw, setAwayFromSettings, svr, ticks, oldLine, lacks } = c;
+  const { github, AGENTS, AIREAD, SPACE, LICENSE, ME, MEID, TOOLS, clock, fmtAt, LONG_PROJECTS, AG, AGROLE, AIPROV, DEF, DIAL, I, INTEG, L, MCPS, MENUS, NAME, NT_RULES, ORDER, P, PART, PARTNAME, PEOPLE, POL, PROVIDERS, REPOS, RMDATA, ROLES, ROLEVAL, S, SAMPLE, SETUP_LINES, SIZES, VAULT_KEYS, btn, cancelW, face, inp, joinAnd, list, meter, mword, on, pw, setAwayFromSettings, svr, ticks, oldLine, lacks } = c;
 
 
 const agentLines = (names: string[] | undefined) => (!names ? none('Agents could not be loaded.') : names.length ? names.map((n) => L(`${E(n)}.`)).join('') : none('No agents yet.'));
@@ -17,7 +17,7 @@ const none = (...lines: string[]) => lines.map((t, i) => L(t, i ? 'g' : '')).joi
 const only = (html: string) => ({ state: '', body: `<div class="vs-sec">${html}</div>` });
 
 function pServers() {
-  if (!SAMPLE) { const own = c.computers.html(); const old = oldLine('computers', own ? 'Reconnect or update a computer' : 'Add a computer'); return only(own ? own + old : old || none('An owner or admin looks after the computers here.')); }
+  if (!SAMPLE) { const own = c.computers.html(); const old = oldLine('computers', own ? 'Reconnect or update a computer' : 'Add a computer'); return only((own ? own + old : old || none('An owner or admin looks after the computers here.')) + c.mine.html()); }
   const sv = svr();
   const lines = sv.map((s: Dyn) => {
     const open = !!S.open[s.id], isMain = s.id === S.mainId, asleep = s.awake === false;
@@ -70,10 +70,9 @@ function exportBlock() {
 
 function pStorage() {
   if (!SAMPLE) {
-    const own = c.backups.html();
-    const old = oldLine('backups', own ? 'Restore or delete a backup' : 'Open backups', own ? 'Restore a backup on a computer.' : 'Change backups on a computer.');
-    const kept = own ? `<p class="vs-sub">Backups</p>` + own + old : old;
-    return only(kept + oldLine('export', 'Export this workspace', 'Export this workspace on a computer.') || none('An owner or admin looks after storage and backups.'));
+    const own = c.backups.html(), out = c.zip.html();
+    const kept = (own ? `<p class="vs-sub">Backups</p>` + own : '') + (out ? `<p class="vs-sub">Export</p>` + out : '');
+    return only(kept || none('An owner or admin looks after storage and backups.'));
   }
   const bk = S.vals['k-back'];
   const lines = [
@@ -131,7 +130,7 @@ function toolsBlock() {
 }
 
 function githubBlock() {
-  if (!SAMPLE) return none('No code repositories connected yet.');
+  if (!SAMPLE) return github.html();
   const x = S.x, n = REPOS.reduce((a: Dyn, r: Dyn) => a + r[2].length, 0);
   let h = L(`Code lives on ${pw('GitHub', 'x-gh', '', x.ghOpen ? 'on' : '')}, connected once for every model: ${REPOS.length} repos, ${n} open pull requests.`);
   if (x.ghOpen) h += `<div class="vs-d">${REPOS.map(([id, name, prs]: Dyn) => L(`${name}: ${prs.length} open pull request${prs.length > 1 ? 's' : ''}.`, 'g') + prs.map(([no, t, who, age]: Dyn) => L(`${pw(`#${no} ${t}`, 'x-pr', `data-id="pr-${no}"`)} <span class="vs-g">${who}, ${age}</span>`)).join('')).join('')}${L(pw('Disconnect GitHub', 'x-ghx', '', 'q'))}</div>`;
@@ -184,7 +183,7 @@ function pIntegrations() {
 }
 
 function policyBlock() {
-  if (!SAMPLE) { const see = oldLine('ai-see', 'Choose what each AI may see'); return see && `<p class="vs-sub">What each AI may see</p>${see}`; }
+  if (!SAMPLE) return ''; // what each AI may see is set in AI accounts
   const ch = POL.filter((k: Dyn) => S.vals[k] !== DEF[k]).length;
   return `<p class="vs-sub">What each AI may see</p>${L(`Anthropic may see ${mword('po-ant')}.`)}${L(`OpenAI may see ${mword('po-oai')}.`)}${L(`Agents may use ${mword('po-models')}, and may ${mword('po-net')}.`)}${L(`Chats may ${mword('po-mem')}.`)}${ch ? L(`You changed ${ch} rule${ch > 1 ? 's' : ''}. They apply from the next message; work already running keeps what it was told. ${pw('Undo', 'x-polundo', '', 'q')}`, 'g') : ''}`;
 }
@@ -204,7 +203,7 @@ function moveFirst(id: Dyn) { const o = S.ai.order; const i = o.indexOf(id); if 
 
 function ntPanel() {
   const nt = S.nt;
-  if (!SAMPLE) return `<div class="vs-sec">${L(`Now: ${pw(nt.away ? 'Away since ' + nt.since : 'Here', 'naway')}.`)}${oldLine('notifications', 'Set schedules and urgent rules')}</div>`;
+  if (!SAMPLE) return `<div class="vs-sec">${L(`Now: ${pw(nt.away ? 'Away since ' + nt.since : 'Here', 'naway')}.`)}${c.notify.html()}</div>`;
   const sw = (on: Dyn, i: Dyn) => `<button class="vs-sw${on ? ' on' : ''}" role="switch" aria-checked="${on}" aria-label="${E(NT_RULES[i])}" data-a="ntg" data-i="${i}"><i></i></button>`;
   const rows = NT_RULES.map((t: Dyn, i: Dyn) => `<div class="vs-sr"><span>${t}</span>${sw(nt.on[i], i)}</div>` + (i === 4 ? nt.custom.map((c: Dyn, k: Dyn) => `<div class="vs-sr sub"><span>${E(c)}</span>${pw('Remove', 'ntrm', `data-i="${k}"`, 'q')}</div>`).join('') : '')).join('');
   return `<div class="vs-sec">${L(`Now: ${pw(nt.away ? 'Away since ' + nt.since : 'Here', 'naway')}. Away on a schedule: ${mword('nt-sched', { label: ({ none: 'never', nights: '22:00 to 07:00', 'nights and weekends': '22:00 to 07:00 and weekends', custom: 'custom hours' } as Dyn)[S.vals['nt-sched']] })}.`)}<p class="vs-sub">Urgent means</p><div class="vs-srl">${rows}</div>${nt.hint ? L('Say it, like: anything from Tidewater is urgent.', 'g') : ''}</div>`;
@@ -237,7 +236,7 @@ function pMembers() {
   const x = S.x;
   const roles = L(`Roles are ${joinAnd(ROLES.map(([r]: Dyn) => r))}.`, 'g');
   if (!SAMPLE) {
-    return only(`${c.people.html()}${titled('Teams', teamsBlock())}<p class="vs-sub">Roles</p>${c.roles.html()}<p class="vs-sub">Agents</p>${agentLines(AGENTS)}`);
+    return only(`${c.people.html()}${titled('Teams', teamsBlock())}<p class="vs-sub">Roles</p>${c.roles.html()}${c.own.html('members')}<p class="vs-sub">Agents</p>${agentLines(AGENTS)}`);
   }
   const ppl = PEOPLE.map(([id, n, em, role]: Dyn) => {
     if (x.rmDone[id]) return L(`${n} is removed. Their work went to ${id === 'sam' ? `you and ${castName("priya")}` : 'you'}.${undoW('rm' + id, 'x-rmundo', `data-id="${id}"`)}`, 'g');
@@ -254,7 +253,7 @@ function pMembers() {
 
 function pPerms() {
   const money = `<p class="vs-sub">Money</p>${L('Raising how much one run may spend always asks you.', 'g')}`;
-  if (!SAMPLE) { const rules = oldLine('approvals', 'Open approval rules'); return only(`${rules && `<p class="vs-sub">What agents ask first</p>${rules}`}<p class="vs-sub">Always allowed</p>${none('No always allowed actions to show yet.')}${money}`); }
+  if (!SAMPLE) { const rules = oldLine('approvals', 'Open approval rules'); return only(`${c.own.html('permissions') || rules}${money}`); }
   const dial = DIAL.map(([id, t, d]: Dyn) => `<p class="vs-l vs-dialrow"><button class="vs-pick" data-a="dial" data-id="${id}"><span><span class="vs-w${S.dial === id ? ' on' : ''}">${t}</span>: ${d.charAt(0).toLowerCase() + d.slice(1)}</span><span class="vg-dial" aria-hidden="true">${[0, 1, 2, 3, 4, 5, 6, 7, 8].map((i: Dyn) => `<i class="${(id === 'step' || (id === 'mile' && [2, 5, 8].includes(i)) || (id === 'stuck' && i === 5)) ? 'k' + (id === 'stuck' ? ' am' : '') : ''}"></i>`).join('')}</span></button></p>`).join('');
   const allowed = S.allowed.map((t: Dyn, i: Dyn) => L(`${E(t)}. ${pw('Remove', 'unallow', `data-i="${i}"`, 'q')}`)).join('');
   return { state: '', body: `<div class="vs-sec"><p class="vs-sub">How often agents check in</p>${dial}<p class="vs-sub">Always allowed</p>${allowed || L('Nothing. Agents ask about everything.', 'g')}${money}</div>` };
@@ -285,10 +284,10 @@ function licenseBlock() {
 }
 function pShort(id: Dyn) {
   const Z = (k: Dyn, lc?: Dyn) => mword(k, { lc });
-  if (!SAMPLE && id === 'audit') return only(none('No actions to show here yet.') + L(pw('Open the full record', 'ledger')));
-  if (!SAMPLE && id === 'profile') return only((ME === 'you' ? '' : none(`You are ${E(ME)}.`)) + oldLine('profile', 'Edit your profile') + oldLine('appearance', 'Change how Vyre looks'));
-  if (!SAMPLE && id === 'security') return only(oldLine('signin', 'Manage your password and devices') + oldLine('signin-rules', 'Set sign-in rules for everyone', 'Set sign-in rules for everyone on a computer.'));
-  if (!SAMPLE && id === 'general') return only((SPACE === 'this workspace' ? '' : none(`This workspace is called ${E(SPACE)}.`)) + oldLine('general', 'Change the workspace', 'Change the workspace name on a computer.') + licenseBlock());
+  if (!SAMPLE && id === 'audit') return only((c.own.html('audit') || none('No actions to show here yet.')));
+  if (!SAMPLE && id === 'profile') return only(c.own.html('profile') + L(pw('Change how Vyre looks', 'part', 'data-part="appearance"')));
+  if (!SAMPLE && id === 'security') return only(c.own.html('security'));
+  if (!SAMPLE && id === 'general') return only((lacks('general') ? '' : c.general.html() + oldLine('general', 'Change the picture', 'Change the workspace picture on a computer.')) + licenseBlock());
   if (id === 'audit') {
     const rec = [['13:42', `${CastName("mira")} sent 12 emails for Book 10 demo calls`], ['13:20', `${CastName("sage")} filed 94 emails`], ['11:48', `${CastName("rook")} ran the inbox check, nothing new`], ['09:02', `${CastName("priya")} changed Sam’s role to Member`]];
     return { state: '', body: `<div class="vs-sec">${L('1,284 actions this week.', 'g')}${rec.map(([a, b]: Dyn) => L(`<span class="vs-g vs-t">${a}</span> ${E(b)}`)).join('')}${L(pw('Open the full record', 'ledger'), '')}</div>` };
@@ -349,6 +348,6 @@ function go(q: string) {
 }
 
 
-const PAGES: Record<string, Dyn> = { servers: pServers, storage: pStorage, integrations: pIntegrations, ai: pAI, members: pMembers, permissions: pPerms };
+const PAGES: Record<string, Dyn> = { network: () => only(c.network.html()), speed: () => only(c.speed.html()), servers: pServers, storage: pStorage, integrations: pIntegrations, ai: pAI, members: pMembers, permissions: pPerms, spend: () => only(c.spend.html()), appearance: () => only(c.look.html()) };
   return { pServers, addBody, setupBlock, exportBlock, pStorage, addTBody, INTLINE, FIRST, undoW, ordered, toolsBlock, githubBlock, keysBlock, pIntegrations, policyBlock, GRIP, addAcct, moveFirst, ntPanel, pAI, rmBlock, teamsBlock, pMembers, pPerms, pShort, interpret, PAGES };
 }

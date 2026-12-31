@@ -80,9 +80,10 @@ export function rig(o: RigOptions = {}) {
   const suppressed: Record<string, string> = { ...o.suppressed };
   const prefs: Record<string, Record<string, unknown>> = { ...o.prefs };
   const lacking = new Set(o.deniedPerms ?? []);
-  const state: { failNext: "provider.rate_limited" | "provider.auth_failed" | "provider.network" | "provider.unavailable" | null; n: number } = {
+  const state: { failNext: "provider.rate_limited" | "provider.auth_failed" | "provider.network" | "provider.unavailable" | null; n: number; files: Record<string, { version?: number; name?: string }> } = {
     failNext: null,
     n: 0,
+    files: {},
   };
 
   connected(h, "mbx_maya", "maya@vyre.test", "google", "con_g1");
@@ -153,7 +154,7 @@ export function rig(o: RigOptions = {}) {
       case "ms.user.send_message":
         return { sent: true };
       case "files.get":
-        return { file: { name: `${String(body.fileId)}.pdf` } };
+        return { file: { name: `${String(body.fileId)}.pdf`, version: 1, ...state.files[String(body.fileId)] } };
       default:
         throw new Error(`unexpected capability ${cap}`);
     }

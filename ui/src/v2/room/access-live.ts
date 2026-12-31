@@ -5,7 +5,7 @@ import type { LiveCall, LiveMap, LiveMaps } from "../provider/types.ts";
 import type { AccessNeed } from "./queries.ts";
 
 type List = CapMap["access.requests.list"];
-type Found = List["out"]["requests"][number];
+export type Found = List["out"]["requests"][number];
 const obj = (x: unknown): Record<string, unknown> => (x && typeof x === "object" ? (x as Record<string, unknown>) : {});
 const str = (x: unknown): string => (typeof x === "string" ? x : "");
 
@@ -24,7 +24,7 @@ async function find(call: LiveCall, id: string, mine: boolean, first?: List["out
 const kindOf = (r: Found): string => (r.resource.type === "thread" ? "chat" : r.resource.type.replace(/_/g, " "));
 
 /** What the thing is called now, as this person may read it. Somebody who decides without being able to open it gets the name from their own card in Needs you: the server wrote it there for them alone. */
-async function nameFor(call: LiveCall, r: Found): Promise<string> {
+export async function nameFor(call: LiveCall, r: Found): Promise<string> {
   try {
     const now = await thingName(call, r.resource);
     if (now) return now;

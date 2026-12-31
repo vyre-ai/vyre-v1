@@ -9,6 +9,7 @@ import { fail } from "../routes/errors.ts";
 import { checked, getToBlob, secretOf } from "./mail-providers.ts";
 import type { FillerPort } from "./filler.ts";
 import type { GithubTickets } from "./github-tickets.ts";
+import type { OwnGit } from "./own-git.ts";
 import type { SeamCtx, SeamFetch, SpaceBlobs, VaultPort } from "./ports.ts";
 
 export const STRIPE_HANDLES = ["#Stripe_Key", "#Stripe_Webhook_Secret"] as const;
@@ -55,6 +56,8 @@ export interface GithubHostSeam {
 
 /** A person's own GitHub (the shape of UserHost in modules/github/projections.ts). */
 export interface GithubUserSeam {
+  /** the GitHub sign-in the person's own computer already has */
+  own?: Pick<OwnGit, "here" | "look" | "take">;
   app(ctx: SeamCtx): Promise<{ clientId: string; source: "space" | "vyre" }>;
   exchange(
     ctx: SeamCtx,
@@ -88,6 +91,7 @@ export interface CommsDeps {
   fetch: SeamFetch;
   blobs: SpaceBlobs;
   filler?: FillerPort | undefined;
+  ownGit?: OwnGit | undefined;
   publicUrl?: ((space: string) => Promise<string>) | undefined;
 }
 
@@ -208,7 +212,7 @@ export function createGithubHost(d: CommsDeps): GithubHostSeam {
       return d.filler.hold(a.token, a.expiresAt);
     },
     publicUrl: (ctx) => publicUrlOf(d, ctx, "GitHub"),
-    user: createGithubUser(d),
+    user: { ...createGithubUser(d), ...(d.ownGit ? { own: { here: d.ownGit.here, look: d.ownGit.look, take: d.ownGit.take } } : {}) },
   };
 }
 

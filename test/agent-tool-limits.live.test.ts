@@ -37,7 +37,9 @@ async function session(d: Daemon, agentId: string, key: string) {
       },
       body: JSON.stringify({ jsonrpc: "2.0", id: ++n, method, params }),
     });
-    return (await r.json()) as Json;
+    const answer = (await r.json()) as Json;
+    assert.ok(answer.result, `${method} came back without a result: ${r.status} ${JSON.stringify(answer).slice(0, 600)}`);
+    return answer;
   };
   await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "engine", version: "1" } });
   return {

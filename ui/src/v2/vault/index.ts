@@ -5,8 +5,11 @@ import { mayShareKey, whoUnsaid, NOT_SHARED, type KeyWho } from "../key-who.ts";
 import type { Card, Done, Group, Holder, Page, SiteRule, VItem, Ask } from "./queries.ts";
 import { secretsOf } from "./secret.ts";
 import { asksOf } from "./asks.ts";
+import { editorOf } from "./edit.ts";
+import { exporterOf } from "./export.ts";
+import { chooseEnvFile } from "./importfile.ts";
 import { readHistory } from "./history.ts";
-import { classify, render, PHONE_BOX, siteNote, type View } from "./render.ts";
+import { classify, parseEnv, render, PHONE_BOX, siteNote, type View } from "./render.ts";
 import type { Surface, SurfaceCtx } from "../surface.ts";
 
 export type { Surface, SurfaceCtx };
@@ -29,24 +32,30 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
   let sig = "";
   let scrollTo: string | null = null;
   let unwatch: () => void = () => {};
-  const v: View = { page: { groups: [], items: [], card: null, holders: [] } as Page, cls: null, open: {}, menu: null, mode: "use", filter: null, forId: null, added: null, may: NOT_SHARED, who: null, saved: false, envDone: false, gen: false, picked: {}, ask: null, renewed: false, siteNote: {}, provHint: false, hostOk: false, msg: null, secrets: {}, asks: { list: [], msg: {}, done: "" }, past: {}, now: 0, gone: null };
+  const v: View = { page: { groups: [], items: [], card: null, holders: [] } as Page, cls: null, open: {}, menu: null, mode: "use", filter: null, forId: null, added: null, may: NOT_SHARED, who: null, saved: false, envDone: false, gen: false, picked: {}, ask: null, edit: {}, can: { pick: false, copy: false }, renewed: false, siteNote: {}, provHint: false, hostOk: false, msg: null, secrets: {}, asks: { list: [], msg: {}, done: "" }, past: {}, now: 0, gone: null };
   let ready = false;
 
   const hidden = secretsOf({ ctx: () => ctx, secrets: v.secrets, redraw: () => draw() });
   const nameOf = (id: string) => whoName(id, v.page.holders.find((h) => h.id === id)?.name);
   const wanted = asksOf({ ctx: () => ctx, asks: v.asks, nameOf, reload: () => load() });
+  const itemOf = (id: string) => v.page.items.find((x) => x.id === id);
+  const editor = editorOf({ ctx: () => ctx, edits: v.edit, secrets: v.secrets, item: itemOf, reload: async (id) => { await load(); hidden.close(id); delete v.past[id]; } });
+  const exporter = exporterOf({ ctx: () => ctx, view: v, secrets: v.secrets, item: itemOf });
   const draw = () => {
     if (!alive) return;
     el.classList.add("v2-vault");
     el.classList.toggle("dark", ctx.theme === "dark");
     const sc = el.scrollTop;
     v.now = ctx.now();
+    v.can = { pick: !!ctx.pickFile, copy: !!ctx.copy };
     el.innerHTML = ready ? render(v) + PHONE_BOX : ""; // standard-ok: render() puts every value through esc(), PHONE_BOX is fixed markup
     el.scrollTop = sc;
     const boxes = (el as unknown as { querySelectorAll?: (s: string) => Iterable<{ value: string; dataset: Record<string, string> }> }).querySelectorAll?.("input[data-af]") ?? [];
     for (const b of boxes) b.value = wanted.draft(b.dataset["ask"]!, b.dataset["af"]!); // typed words are never put into the markup
     const box = (el as { querySelector?: (s: string) => { value: string; dataset: Record<string, string>; focus(): void } | null }).querySelector?.("input[data-f]");
     if (box) { box.value = hidden.draft(box.dataset["id"]!, box.dataset["f"]!); box.focus(); } // typed words are never put into the markup
+    const typing = (el as unknown as { querySelectorAll?: (s: string) => Iterable<{ value: string; dataset: Record<string, string> }> }).querySelectorAll?.("input[data-e]") ?? [];
+    for (const b of typing) b.value = editor.draft(b.dataset["id"]!, b.dataset["e"]!); // typed words are never put into the markup
     const pb = (el as { querySelector?: (s: string) => { value: string } | null }).querySelector?.("input[data-pb]");
     if (pb) pb.value = boxed; // typed words are never put into the markup
     if (scrollTo) {
@@ -105,13 +114,13 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     if (s === sig) return;
     sig = s;
     const has = (k: string) => start.includes(k), val = (k: string) => start.find((x) => x.startsWith(k + "="))?.slice(k.length + 1);
-    raw = ""; v.cls = null; v.mode = "use"; v.filter = null; v.forId = null; v.ask = null; v.gen = false; v.picked = {}; v.msg = null;
+    raw = ""; v.cls = null; v.mode = "use"; v.filter = null; v.forId = null; exporter.close(); v.gen = false; v.picked = {}; v.msg = null;
     v.provHint = has("providers");
     const paste = val("paste");
     if (paste === "key") setText(FAKE.key(), true); else if (paste === "url") setText(FAKE.url(), true); else if (paste === "login") setText(FAKE.login(), true); else if (has("paste")) setText(FAKE.env(), true);
     if (has("generate")) { setText("premiuminboxes.com  jordan@northwind.example", true); v.gen = true; }
     if (has("providers") && !has("paste") && !paste) setText(FAKE.gemini(), true);
-    if (has("export")) v.ask = { review: true };
+    if (has("export")) void exporter.start().then(draw);
     const fr = val("for"); if (fr && FORID[fr]) v.forId = FORID[fr]!;
     if (has("bykind")) v.mode = "kind";
     if (has("card")) v.open["visa"] = true;
@@ -132,19 +141,20 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
 
   async function press(a: string, id: string | undefined, d: Record<string, string | undefined>): Promise<void> {
     const item = id ? v.page.items.find((x) => x.id === id) : undefined;
-    if (id && ((await wanted.press(a, id)) || (await hidden.press(a, id, d["k"] ?? "")))) return;
+    if (id && ((await wanted.press(a, id)) || (await hidden.press(a, id, d["k"] ?? "")) || (await editor.press(a, id, d["k"] ?? "")))) return;
+    if (await exporter.press(a, id, d["k"] ?? "")) return;
     switch (a) {
       case "phonebox": fromBox(); return;
       case "history": if (item && v.secrets[item.id]?.may.change) v.past[item.id] = await readHistory(ctx, item.id); return;
       case "delyes": {
         if (!item || !v.secrets[item.id]?.may.delete) return;
-        hidden.close(item.id); v.open[item.id] = false;
+        hidden.close(item.id); editor.close(item.id); v.open[item.id] = false;
         const r = await act("vault.delete", { id: item.id });
         if (r.ok) { v.gone = { id: item.id, name: item.name }; ctx.onAction({ type: "delete", id }); }
         return;
       }
       case "undo": { const r = await act("vault.restore", { id }); if (r.ok) v.gone = null; return; }
-      case "toggle": v.open[id!] = !v.open[id!]; if (!v.open[id!]) { v.menu = null; hidden.close(id!); delete v.past[id!]; } return;
+      case "toggle": v.open[id!] = !v.open[id!]; if (!v.open[id!]) { v.menu = null; hidden.close(id!); editor.close(id!); delete v.past[id!]; } return;
       case "ai": case "aiopen": ctx.onOpen({ kind: "settings", id: "ai" }); return;
       case "learned": ctx.onOpen({ kind: "learn", id: id! }); return;
       case "learn": ctx.onOpen({ kind: "learn", id: "new", view: d["w"]! }); return;
@@ -162,7 +172,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
       case "mode": v.mode = v.mode === "kind" ? "use" : "kind"; v.filter = null; return;
       case "seeall": v.filter = null; v.forId = null; el.scrollTop = 0; return;
       case "expiring": { const w = v.page.items.find((x) => x.warn); v.filter = null; if (w) { v.open[w.id] = true; scrollTo = w.id; } return; }
-      case "useopen": { const u = v.page.items.flatMap((x) => x.uses).find((x) => x.id === d["u"]); if (u?.open) ctx.onOpen(u.open); return; }
+      case "useopen": { const u = [...v.page.items.flatMap((x) => x.uses), ...Object.values(v.secrets).flatMap((x) => x.uses ?? [])].find((x) => x.id === d["u"]); if (u?.open) ctx.onOpen(u.open); return; }
       case "check": if (item?.check) ctx.onOpen(item.check.open); return;
       case "gen": v.gen = true; return;
       case "sample": {
@@ -177,10 +187,12 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
         await act("vault.site", { id: item.id, agent: r.agent.id, right: next.right, place: next.place });
         ctx.onAction({ type: "site", id, agent: r.agent.id, right: next.right, where: next.place }); return;
       }
-      case "export": v.ask = { review: false }; el.scrollTop = 0; return;
-      case "askreview": if (v.ask) v.ask.review = true; return;
-      case "askno": v.ask = null; return;
-      case "askyes": { const r = await act("vault.export", { confirmed: true }); if (r.ok) { v.ask = { done: true }; ctx.onAction({ type: "export" }); } return; }
+      case "envfile": {
+        const f = await chooseEnvFile(ctx); if (!f) return;
+        wipe(); el.scrollTop = 0;
+        if ("msg" in f) { v.cls = null; v.msg = f.msg; return; }
+        setText(f.text); v.cls = { t: "env", items: parseEnv(f.text) }; return;
+      }
       case "addenv": {
         if (demo) { sample(); return; }
         const n = v.cls && v.cls.t === "env" ? v.cls.items.length : 0;
@@ -208,7 +220,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
       }
     }
   }
-  const typed = (e: { target: unknown }) => { const t = e.target as { value?: string; dataset?: Record<string, string> } | null; if (t?.dataset?.["pb"]) boxed = t.value ?? ""; else if (t?.dataset?.["f"]) hidden.type(t.dataset["id"]!, t.dataset["f"]!, t.value ?? ""); else if (t?.dataset?.["af"]) wanted.type(t.dataset["ask"]!, t.dataset["af"], t.value ?? ""); };
+  const typed = (e: { target: unknown }) => { const t = e.target as { value?: string; dataset?: Record<string, string> } | null; if (t?.dataset?.["pb"]) boxed = t.value ?? ""; else if (t?.dataset?.["e"]) editor.type(t.dataset["id"]!, t.dataset["e"], t.value ?? ""); else if (t?.dataset?.["f"]) hidden.type(t.dataset["id"]!, t.dataset["f"]!, t.value ?? ""); else if (t?.dataset?.["af"]) wanted.type(t.dataset["ask"]!, t.dataset["af"], t.value ?? ""); };
   const run = (p: Promise<unknown>) => { p.then(draw, (e: unknown) => { v.msg = (e as { sentence?: string } | null)?.sentence ?? "That did not work. Try again."; draw(); }); };
   const click = (e: { target: unknown }) => {
     const t = e.target as { closest?: (s: string) => unknown } | null;
@@ -237,6 +249,6 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
       setText(t); draw(); return true;
     },
     hint: () => "Paste a key or say what you need",
-    unmount() { alive = false; raw = ""; boxed = ""; hidden.clear(); wanted.clear(); discard(); el.removeEventListener("input", typed as EventListener); unwatch(); el.removeEventListener("click", click); el.removeEventListener("keydown", key as EventListener); el.innerHTML = ""; },
+    unmount() { alive = false; raw = ""; boxed = ""; hidden.clear(); wanted.clear(); editor.clear(); exporter.close(); discard(); el.removeEventListener("input", typed as EventListener); unwatch(); el.removeEventListener("click", click); el.removeEventListener("keydown", key as EventListener); el.innerHTML = ""; },
   };
 }

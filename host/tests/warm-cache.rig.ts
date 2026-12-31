@@ -14,11 +14,10 @@ export const walk = (dir: string, base = dir): string[] =>
 
 export const runWarm = (env: Record<string, string>, cwd: string): Promise<number | null> =>
   new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [...process.execArgv, WARM], {
-      cwd,
-      stdio: "ignore",
-      env: { ...process.env, ...env },
-    });
+    // the test runner shares one compile cache between files; a real start has none, and these check which folder the server picks
+    const all: NodeJS.ProcessEnv = { ...process.env, ...env };
+    delete all["NODE_COMPILE_CACHE"];
+    const child = spawn(process.execPath, [...process.execArgv, WARM], { cwd, stdio: "ignore", env: all });
     const timer = setTimeout(() => {
       child.kill("SIGKILL");
       reject(new Error("the standalone warm-up did not end by itself within 90 s"));

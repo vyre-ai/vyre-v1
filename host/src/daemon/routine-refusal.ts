@@ -43,6 +43,8 @@ export function routineRefusal<S extends Seed>(
     if (!held(seed)) return false;
     const i = inputOf(input);
     const trace = traceOf(seed);
+    // a watcher goes off on what it watches: a time beside it is refused like a time beside a schedule
+    if (i.kind === "watch" && i.at !== undefined && seed.now !== undefined) throw fail("validation.bad_input", trace, { message: onceProblem(i.at, "", seed.now, i.enabled !== false) ?? "" });
     if (i.kind !== "watch" && seed.now !== undefined) {
       const refuse = (message: string) => fail("validation.bad_input", trace, { message });
       const zone = i.tz;

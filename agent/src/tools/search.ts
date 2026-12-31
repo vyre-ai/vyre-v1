@@ -21,7 +21,7 @@ export function stem(w: string): string {
   return s.length > 3 && s.endsWith("e") ? s.slice(0, -1) : s;
 }
 
-const words = (text: string): string[] =>
+export const words = (text: string): string[] =>
   text
     .toLowerCase()
     .split(/[^a-z0-9]+/)

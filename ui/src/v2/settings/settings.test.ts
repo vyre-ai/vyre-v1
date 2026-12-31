@@ -210,3 +210,14 @@ test("a project line in Usage opens that project", async () => {
   press(el, "Book 10 demo calls");
   assert.deepEqual(opens.at(-1), { kind: "project", id: "book10" });
 });
+
+test("All accounts on the AI part opens the accounts page, not the page it is on", async () => {
+  const el = fakeEl();
+  const k = fakeCtx(answers(), { view: "settings", start: ["still", "page=ai"] });
+  const opened: unknown[] = [];
+  k.ctx.onOpen = (o) => void opened.push(o);
+  mount(el as unknown as HTMLElement, k.ctx);
+  await flush();
+  press(el, "All accounts");
+  assert.deepEqual(opened, [{ kind: "sys", id: "ai" }]);
+});

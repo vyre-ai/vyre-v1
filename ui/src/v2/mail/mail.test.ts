@@ -125,6 +125,24 @@ test("writing a new mail to Dana from the one composer: a draft card, then Send"
   assert.deepEqual(sent, { id: "c1", to: "Dana Kim", body: "Hi Dana,\nThank you for your time on Thursday. The proposal for 40 seats will reach you on Friday.\nIf you want anything covered first, reply here and I will add it.\nJordan", channel: "mail", address: "dana@tidewater-clinic.example", subject: "The proposal is coming Friday" });
 });
 
+test("Write a new mail opens an empty card; it sends what was typed to the addresses typed", async () => {
+  const { m, press, data } = await open();
+  let h = await press("new");
+  assert.match(h, /aria-label="To"/);
+  assert.doesNotMatch(text(h), /drafted this/);
+  h = await press("send", { id: "c1" });
+  assert.match(text(h), /Write the address it goes to\./);
+  assert.equal(data.log.filter((l) => l.a === "mail.send").length, 0);
+  m.type("cto", "", "lee@north.example, sam@north.example");
+  m.type("csubj", "", "Friday");
+  m.type("cdraft", "", "See you then.");
+  h = await press("send", { id: "c1" });
+  assert.match(text(h), /Sent to lee@north\.example, sam@north\.example: Friday\./);
+  const { key, ...sent } = data.log.at(-1)?.input as { key: string };
+  assert.ok(key);
+  assert.deepEqual(sent, { id: "c1", to: "", body: "See you then.", channel: "mail", address: "lee@north.example, sam@north.example", subject: "Friday", send: { mailboxId: "mbx_sample" } });
+});
+
 test("a sentence while a draft is open changes the draft instead of starting a new one", async () => {
   const { m, press } = await open();
   await press("topen", { id: "n2" });

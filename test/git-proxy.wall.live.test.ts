@@ -99,27 +99,29 @@ test(
         person: "usr_a",
         agentId: "agt_a",
         threadId: "thr_1",
-        repos: ["vyre-ai/website"],
         via: "socket",
       }).token;
       const plain = d.gitPort.mint({
         person: "usr_a",
         agentId: "agt_a",
         threadId: "thr_1",
-        repos: ["vyre-ai/website"],
         via: "address",
       }).token;
       const ok = await viaWall(walled);
       assert.equal(ok.status, 403, ok.text);
       assert.match(
         ok.text,
-        /read only the repositories of its chat/,
-        "the proxy itself answered: the token was honoured and the repository judged",
+        /can not be opened any more/,
+        "the proxy itself answered: the token was honoured, and the chat (which is not there) was judged",
       );
       assert.equal((await viaWall(plain)).status, 401, "an address token is refused through the wall");
       assert.equal(await atAddress(walled), 401, "a wall token is refused at the public address");
       assert.equal(await atAddress(plain), 403, "an address token is honoured at the address");
-      assert.equal(gh.seen.length, 0, "nothing reached the stand-in GitHub");
+      assert.deepEqual(
+        gh.seen.filter((r) => r.kind !== "none" || r.method !== "GET" || r.status !== 401),
+        [],
+        "only the question whether anybody may read it reached the stand-in GitHub: no sign-in, no write, nothing given",
+      );
     } finally {
       await wall.close();
       await d.stop();

@@ -1,4 +1,3 @@
-// @reads ../../../../../../scripts/shots/mounts/P-L9d_01c.tsx
 // P-L9d_01c: Records as the prototype draws it. The filled New button, the footer's aggregates and status line, the filter menu's counts, dots and faces, every record type in the sidebar with its tile and
 // brand icon, readable pills in both skins, and all of the prototype's client fields under Fields.
 import test from "node:test";

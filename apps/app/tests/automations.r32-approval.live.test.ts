@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { bootFreshSpace, claimOnEdge, dismissOnboarding, edge } from "./real-app-harness.test.ts";
+import { bootFreshSpace, claimOnEdge, dismissOnboarding, edgeOld } from "./real-app-harness.test.ts";
 
 const PASSWORD = "fixture password 123";
 const SHOTS = process.env["SHOTS"];
@@ -18,7 +18,7 @@ test("r32 approvals: a card on the first page and in the run, Allow and Deny", a
   const exe = process.env["CHROME_BIN"] || chromium.executablePath();
   assert.ok(fs.existsSync(exe), `Chromium is required at ${exe}`);
   const space = await bootFreshSpace();
-  const web = await edge(dist, space.url);
+  const web = await edgeOld(dist, space.url);
   const browser = await chromium.launch({ executablePath: exe, args: ["--no-sandbox"] });
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "dark" });
   const page = await context.newPage();

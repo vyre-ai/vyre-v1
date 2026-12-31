@@ -70,7 +70,8 @@ const sendOut = (a: unknown): SendResult => {
   const o = rec(a), status = str(o["status"]);
   return { status: status === "sent" || status === "held" || status === "suppressed" ? status : "queued", ...(typeof o["note"] === "string" ? { note: o["note"] } : {}), ...(typeof o["taskId"] === "string" ? { taskId: o["taskId"] } : {}), ...(typeof o["messageId"] === "string" ? { messageId: o["messageId"] } : {}), ...(typeof o["holdUntil"] === "number" ? { holdUntil: o["holdUntil"] } : {}) };
 };
-const party = (i: SendIn): { address: string; name?: string; contactId?: string }[] => [{ address: i.address ?? i.send?.address ?? "", ...(i.to ? { name: i.to } : {}), ...(i.send?.contactId ? { contactId: i.send.contactId } : {}) }];
+const typed = (addresses: string): { address: string }[] => addresses.split(/[,;\s]+/).filter(Boolean).map((address) => ({ address }));
+const party = (i: SendIn): { address: string; name?: string; contactId?: string }[] => !i.to ? typed(i.address ?? i.send?.address ?? "") : [{ address: i.address ?? i.send?.address ?? "", name: i.to, ...(i.send?.contactId ? { contactId: i.send.contactId } : {}) }];
 
 export const maps: LiveMaps = {
   get: {
@@ -139,6 +140,11 @@ export const maps: LiveMaps = {
       },
     },
     "mail.state": { cap: "mail.message.get", input: (i) => ({ messageId: str(rec(i)["messageId"]) }), out: (a) => ({ status: str(rec(rec(a)["message"])["status"]) }) },
+    "mail.mine": {
+      cap: "mail.mailbox.list",
+      input: () => ({ scope: "mine" }),
+      out: (raw): { mailboxId: string } | null => { const m = list(rec(raw)["mailboxes"]).find((x) => x["state"] !== "disconnected"); return m ? { mailboxId: str(m["id"]) } : null; },
+    },
     "mail.find": {
       cap: "mail.message.search",
       input: (i) => ({ q: str(rec(i)["q"]), limit: 2 }),

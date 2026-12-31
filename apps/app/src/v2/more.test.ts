@@ -8,6 +8,7 @@ import { frontAddress } from "./front.ts";
 import { olderAddress } from "./older.ts";
 
 const KINDS = ["mail", "files", "file", "data", "autos", "run", "running", "loop", "vault", "team", "settings", "ai", "customize", "sys", "apps"];
+const VIEWS: Record<string, readonly string[]> = { settings: ["team", "members", "general", "spend", "audit"], learn: ["apps"] };
 const windows = [
   ...KINDS.map((kind) => ({ kind, surface: kind, id: "x1" })),
   ...KINDS.map((kind) => ({ kind, surface: kind })),
@@ -23,13 +24,16 @@ test("each job has an address, a Console page that exists, and the front leaves 
   let seen = 0;
   for (const w of windows) {
     for (const j of jobsFor(w)) {
+      // "here:" is done by the window itself, with no old page (more-button.test.ts presses it)
+      if (j.id.startsWith("here:")) continue;
       const here = newPlace(j.id);
       if (here !== null) {
         // "add-project" is no window: the shell opens the name box on Home (more-button.test.ts presses it)
         const [kind, view] = here.split(":") as [string, string?];
         assert.ok(here === "add-project" || registry.has(kind), `${w.kind}: ${j.id} leads nowhere`);
-        // "kind:view" is a place inside a window: only Settings takes one, and these are the ones it opens on
-        if (view !== undefined) assert.ok(kind === "settings" && ["team", "members", "general"].includes(view), `${w.kind}: ${j.id} leads nowhere`);
+        // "kind:view" is a place inside a window, and these are the ones it opens on
+        if (view !== undefined) assert.ok(VIEWS[kind!]?.includes(view), `${w.kind}: ${j.id} leads nowhere`);
+        seen++;
         continue;
       }
       const address = olderAddress(j.id, owner);
@@ -40,5 +44,6 @@ test("each job has an address, a Console page that exists, and the front leaves 
       seen++;
     }
   }
-  assert.ok(seen > 30);
+  // every line counts, new page or old: the old ones only get fewer
+  assert.ok(seen > 30, String(seen));
 });

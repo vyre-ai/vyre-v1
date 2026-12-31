@@ -92,7 +92,11 @@ export interface May {
   change: boolean;
   delete: boolean;
 }
-export interface Done {
+/** How long a pull link lasts */
+export type Life = "1h" | "1d" | "7d";
+/** An export link still open. The link itself is never listed. */
+export interface OpenLink { id: string; by?: string; expiresAt: number; pulled: boolean }
+export interface Done { held?: boolean;
   ok: boolean;
   id?: string | undefined;
   added?: number | undefined;
@@ -129,7 +133,8 @@ export type Queries = {
   "vault.groups": { in: Record<string, never>; out: Group[] };
   "vault.card": { in: Record<string, never>; out: Card | null };
   "vault.history": { in: { id: string }; out: Past[] };
-  "vault.item": { in: { id: string }; out: { may: May; fields: { key: string; secret: boolean }[] } };
+  "vault.exports": { in: Record<string, never>; out: OpenLink[] };
+  "vault.item": { in: { id: string }; out: { may: May; fields: { key: string; secret: boolean }[]; hint?: string; uses?: Use[] } };
   /** Whether this person may give a key to the whole company. */
   "vault.may-share": { in: Record<string, never>; out: { mayShare: boolean; spaceKeyId: string } };
 };
@@ -146,7 +151,13 @@ export type Actions = {
   "vault.add.login": { in: { site: string; agents: string[]; value: string; generated?: boolean; host?: string; folderId?: string; name?: string }; out: Done };
   "vault.add.env": { in: { value: string; folderId?: string; name?: string }; out: Done };
   "vault.discard": { in: Record<string, never>; out: Done };
-  "vault.export": { in: { confirmed: boolean }; out: Done };
+  "vault.rename": { in: { id: string; name: string }; out: Done };
+  "vault.field.add": { in: { id: string; field: string; value: string }; out: Done };
+  "vault.field.remove": { in: { id: string; field: string }; out: Done };
+  "vault.export.mine": { in: { expiresIn: Life }; out: Done };
+  "vault.export.item": { in: { id: string; folderId: string; expiresIn: Life }; out: Done };
+  "vault.export.link": { in: Record<string, never>; out: Done };
+  "vault.export.stop": { in: { id: string }; out: Done };
   "vault.reveal": { in: { id: string; field: string; why: "shown" | "copied" }; out: Done };
   "vault.change": { in: { id: string; field: string; value: string; secret: boolean }; out: Done };
   "vault.delete": { in: { id: string }; out: Done };

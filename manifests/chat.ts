@@ -676,6 +676,11 @@ export default defineManifest({
           ...pageIn,
         },
         out: { threads: t.arr(threadRow), ...pageOut, main: t.opt(id.thread) }, // main: with agentId, the chat they stand beside
+        level: "view",
+        tool: "chats",
+        mcpName: "threads_state",
+        deferred: true,
+        agent: { planMode: "allowed" },
         label: "filter",
         errors: ["validation.bad_input", "validation.precondition_failed"],
       },

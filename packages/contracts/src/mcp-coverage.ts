@@ -1,6 +1,7 @@
 // What an app or agent can reach through MCP (lane r42-mcp, 19 Nov 2026, owner: "everything a person can do, an agent can do"). Every capability a member can call is either a tool or sits on the list below with
 // the reason it is not. The parity test (modules/mcp/tests/server.coverage.test.ts) fails on any capability that is neither, on a reason that matches nothing, and on a tool that is also on the list.
 // Pure data: no clock, no I/O. A tool added here is deferred (found with tool_search, never in the short default list) and passes the same access check, Gate and audit as a person's press.
+import { NO_TOOL_REASONS } from "./mcp-reasons.ts";
 import type { Toolset } from "./types.ts";
 
 /** Capabilities that become tools, with the toolset each lives in. */
@@ -124,7 +125,6 @@ const SEALED = "A sealed value is revealed to a person, one at a time; it never 
 const PRESS = "Answering a held card, or a card's own button, is the person's press.";
 const LOW =
   "A reading no agent needs to write a call (a quota number, a teammate's profile line, a policy it cannot act on): the person sees it in Settings or the Console.";
-const APP = "App plumbing: the app's own screen reads it to draw a card or a tile; an agent has no use for it.";
 const VIA_MAIL_CONFIGURE =
   "An agent reaches it through the mail_configure tool (actions status, test, smtp_get, smtp_set, smtp_verify, address_list, address_add, address_move, monitor, template_list, template_get, template_preview, template_save, template_reset, doc_template_get, doc_template_set, doc_template_clear); each routes to the capability behind it, so its permission and Gate apply as when a person presses the button.";
 const VIA_SITES_OPS =
@@ -145,8 +145,6 @@ const VIA_SCHEMA_APPLY =
   "An agent reaches it through the schema_apply tool (op field.mergeable, with def {mergeable: true|false}); schema.apply's permission and Gate apply.";
 const HOST_RETRY =
   "The host's own follow-up: only the host service runs it, and anyone else is refused before the Gate. A manual retry by a person or an agent would be a new feature (a held send of the stored message).";
-const APP_PING =
-  "The app's own call: it reports a device's last-seen when the person is active. An agent has no device to report.";
 const FIRE =
   "The engine starts a run from a matched trigger event with it; the automation's owner can also press it. An agent starts a run with automations_run, and tries one with automations_test.";
 const SNAPSHOT =
@@ -163,10 +161,6 @@ const STAGE_OFFERS_APP =
   "The Journey path tab's own read: it lists the Space Automations that start on a stage of the Journey's type and are not part of it, to draw the offers.";
 const JOURNEY_UPGRADE =
   "The one-time move of an older Journey onto its subject type as a pipeline. After an upgrade the server does it by itself, one Journey a minute (autoPipeline), and the Retry on the migration banner presses it again; an agent has nothing to move.";
-const JOURNEY_BANNER =
-  "The app's own read: the migration banner on a Journey asks where its move onto the pipeline stands.";
-const JOURNEY_BOARD =
-  "The app's own read: the Records board asks when each record entered its current stage, to draw how long it has sat there.";
 const STEP_ASK =
   "The step engine's marker: a chat post that a step is set to ask about passes the Gate here first, and the call itself does nothing.";
 const COMPUTER =
@@ -177,9 +171,7 @@ const exact = (names: readonly string[]): RegExp =>
   new RegExp(`^(?:${names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})$`);
 
 const HEALTH: readonly string[] = [
-  "backup.health",
   "calendar.health",
-  "computers.health",
   "connectors.health",
   "documenso.health",
   "docusign.health",
@@ -189,12 +181,9 @@ const HEALTH: readonly string[] = [
   "esign.health",
   "files.health",
   "git.health",
-  "github.health",
   "google.health",
   "governance.jobs_health",
   "health.caddy",
-  "health.disk_encrypted",
-  "health.disk_space",
   "health.docker",
   "health.events_db",
   "health.index_db",
@@ -211,7 +200,6 @@ const HEALTH: readonly string[] = [
   "reports.fault",
   "reports.health",
   "reports.resolved",
-  "reports.send_to_vyre",
   "resend.health",
   "search.health",
   "sources.health",
@@ -229,7 +217,6 @@ const SYSTEM_CALLS: readonly string[] = [
   "access.exceptions.lapse",
   "access.join_share",
   "access.projection_health",
-  "agents.assistant_of",
   "agents.config.may_save",
   "agents.exists",
   "agents.line",
@@ -240,7 +227,6 @@ const SYSTEM_CALLS: readonly string[] = [
   "agents.outside.seen",
   "agents.outside.usable",
   "agents.routine.fire",
-  "agents.share_class",
   "audit.append",
   "audit.archive",
   "audit.chain_health",
@@ -255,26 +241,18 @@ const SYSTEM_CALLS: readonly string[] = [
   "chat.title_make",
   "chat.transcript.append",
   "chat.transcript.summarize",
-  "chat.transcript.summary",
   "connections.mark_working",
   "connectors.push",
   "connectors.read",
   "connectors.sync_poll",
   "connectors.sync_run",
-  "console.assistant_context_set",
   "contacts.apply_optout",
   "contacts.route_owner",
-  "engine.account.resolve",
   "esign.invite_next",
-  "engine.compact",
   "engine.complete",
-  "engine.crew.workspace",
   "engine.lease.acquire",
   "engine.lease.heartbeat",
   "engine.lease.release",
-  "engine.mcp.oauth_complete",
-  "engine.mcp.oauth_start",
-  "engine.mcp.oauth_status",
   "engine.pause",
   "engine.placement.decide",
   "engine.queue.peek",
@@ -294,7 +272,6 @@ const SYSTEM_CALLS: readonly string[] = [
   "engine.turn.enqueue",
   "engine.turn.fallback",
   "engine.turn.finish",
-  "engine.turn.of_message",
   "engine.turn.record",
   "engine.turn.record_usage",
   "engine.turn.start",
@@ -304,13 +281,8 @@ const SYSTEM_CALLS: readonly string[] = [
   "github.installation_token",
   "github.me.approve",
   "github.me.complete",
-  "github.me.connect",
-  "github.me.disconnect",
-  "github.me.policy.get",
-  "github.me.policy.set",
-  "github.me.reach",
-  "github.me.status",
-  "github.me.usage",
+  "github.me.own.get",
+  "github.me.own.set",
   "github.runner_release",
   "github.runners.jit_config",
   "github.runners.remove",
@@ -327,7 +299,6 @@ const SYSTEM_CALLS: readonly string[] = [
   "inbox.link_message",
   "journeys.advance",
   "journeys.check_limits",
-  "logs.client_upload",
   "logs.purge",
   "mail.auto_connect_members",
   "mail.ingest",
@@ -339,7 +310,6 @@ const SYSTEM_CALLS: readonly string[] = [
   "members.invites.guest",
   "memory.archive_sweep",
   "memory.capture",
-  "memory.find_by_subject",
   "memory.index_graph",
   "memory.key.resolve",
   "memory.maintain",
@@ -347,11 +317,9 @@ const SYSTEM_CALLS: readonly string[] = [
   "memory.profile.context",
   "memory.recall.record",
   "mounts.account_pause",
-  "mounts.company_drive",
   "mounts.engine_folders",
   "mounts.lag",
   "mounts.local_report",
-  "network.endpoints",
   "network.enroll",
   "network.enroll_status",
   "notifications.delegate.resolve",
@@ -408,7 +376,6 @@ const SYSTEM_CALLS: readonly string[] = [
   "tasks.clock",
   "tasks.escalate",
   "tasks.held_revise",
-  "tasks.withdraw",
   "telephony.ingest_recording",
   "telephony.ingest_sms",
   "telephony.ingest_status",
@@ -662,6 +629,7 @@ const OWN_MODEL =
   "A person's own choice of the model their account pays for with one agent. Only the person makes it; an agent is refused.";
 
 export const NO_TOOL: ReadonlyArray<readonly [RegExp, string]> = [
+  ...NO_TOOL_REASONS, // first match wins: the specific reason for one action comes before any general rule
   [/^engine\.work\.view$/, "the picture of the work beside a chat, for the person who looks at it: an agent reads its helpers with engine.crew.status and keeps its own list of steps"],
   [
     /^terminal\.command\.(check|allow)$/,
@@ -699,9 +667,10 @@ export const NO_TOOL: ReadonlyArray<readonly [RegExp, string]> = [
   [/^(terminal\.workspace_list|computers\.agent_tabs)$/, "The one list of what agents have open is a person's view; an agent has terminal_list and terminal_job_list for its own."],
   [/^computers\.act\.apply$/, "Done by the acting browser and screen tools after the act is judged; not a tool of its own."],
   [/^automations\.key_hosts\.pending|^access\.(automation_senders|tv_lists)$/, PRESS],
+  [/^threads\.main$/, "The person's own button into their main chat with an agent; an agent writes in a chat with chat_post, or to a teammate with crew_message"],
   [/^notes\.image$/, "The picture would reach an agent as a wall of code it can not look at; it reads the note with notes_get"],
   [
-    /^(engine\.spend\.by_(project|space)|chat\.agent_dm\.mute|memory\.chat_learning\.get|connectors\.check_key|plugins\.connections\.policy_set|backup\.restore|runs\.purge|goals\.number\.set|browser\.cards\.post|chat\.round\.discuss|chat\.question\.(withdraw|put_away)|memory\.learning\.today|settings\.public_of|conflicts\.assist|plugins\.hooks\.list|plugins\.connections\.policy|threads\.list_with_state|threads\.given_to|threads\.answers_at|threads\.start|threads\.continue_from|threads\.read_summary|spaces\.mine|members\.list)$/,
+    /^(engine\.spend\.by_(project|space)|connectors\.check_key|runs\.purge|goals\.number\.set|browser\.cards\.post|chat\.round\.discuss|chat\.question\.(withdraw|put_away)|conflicts\.assist|plugins\.hooks\.list|plugins\.connections\.policy|threads\.given_to|threads\.start|threads\.continue_from|threads\.read_summary|members\.list)$/,
     LOW,
   ],
   [exact(PROVIDER_CALLS), PROVIDER],
@@ -718,7 +687,6 @@ export const NO_TOOL: ReadonlyArray<readonly [RegExp, string]> = [
   [/^documents\.signing$/, DOC_SIGNING],
   [/^sites\.head_check$/, HEAD_CHECK],
   [/^sites\.services_list$/, SERVICES_LIST],
-  [/^devices\.touch$/, APP_PING],
   [/^members\.invites\.preview$/, PUBLIC],
   [/^computers\.browser\.my_sign_ins$/, SIGN_INS],
   [/^automations\.fire$/, FIRE],
@@ -733,14 +701,11 @@ export const NO_TOOL: ReadonlyArray<readonly [RegExp, string]> = [
   [/^automations\.stage_offers$/, STAGE_OFFERS_APP],
   [/^automations\.step_ask$/, STEP_ASK],
   [/^journeys\.to_pipeline$/, JOURNEY_UPGRADE],
-  [/^journeys\.migration_state$/, JOURNEY_BANNER],
-  [/^journeys\.stage_since$/, JOURNEY_BOARD],
   [/^engine\.my_model\.(get|set)$/, OWN_MODEL],
   [/^engine\.hello$/, PRESS],
   [/^chat\.transcript\.brief$/, CHAT_PAGE],
   [/^mounts\.database_(add|remove)$/, DATABASE_SETUP],
   [/^tasks\.(still_answer|still_needed)$/, PRESS],
-  [/^tasks\.changes$/, APP],
   [/^tasks\.done_when$/, VIA_TASKS_UPDATE],
   [/^tasks\.unarchive$/, VIA_TASKS_ARCHIVE],
   [

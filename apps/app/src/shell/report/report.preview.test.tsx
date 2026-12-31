@@ -1,4 +1,3 @@
-// @reads ../../../../../scripts/shots/mounts/P-L9_16.tsx
 // Path mapping: the packet lists apps/app/tests/report*.test.tsx, outside lane L9a (lanes-check); the tests live beside the code.
 // P-L9_16 preview: the sheet lists exactly the bundle fields, Send submits that same bundle, secrets and Restricted values never leave, Cmd-Shift-/ opens it.
 import test from "node:test";
@@ -54,7 +53,7 @@ test("What is sent lists exactly the bundle's fields, one line each, plus the fi
   const labels = ctl.getState().rows.map((r) => r.label);
   assert.deepEqual(labels, [
     "Where",
-    "Last 20 trace ids",
+    "Last 20 actions",
     "Recent events",
     "Recent errors",
     "Versions",
@@ -184,7 +183,7 @@ test("the sheet shows the one optional line, the expandable list, Cancel and Sen
   assert.ok(!renderToStaticMarkup(<ReportSheet controller={ctl} autoFocus={false} />).includes('data-testid="report-facts"'), "and folds away");
   ctl.toggleExpanded();
   const open = renderToStaticMarkup(<ReportSheet controller={ctl} autoFocus={false} />);
-  for (const label of ["Where", "Last 20 trace ids", "Versions", "Device", "Screenshot", "Local log", "Left out"])
+  for (const label of ["Where", "Last 20 actions", "Versions", "Device", "Screenshot", "Local log", "Left out"])
     assert.ok(open.includes(`>${label}<`), label);
   assert.ok(open.includes("tr_7a3f00"));
   assert.ok(open.includes("Records · rec_9 · #table"));
@@ -306,7 +305,7 @@ test("previewRows without screenshot or log say Not attached, with no note line"
     "Home",
   );
   assert.equal(rows.find((r) => r.label === "Screenshot")?.value, "Not attached");
-  assert.equal(rows.find((r) => r.label === "Last 20 trace ids")?.value, "None yet");
+  assert.equal(rows.find((r) => r.label === "Last 20 actions")?.value, "None yet");
   assert.ok(!rows.some((r) => r.label === "What went wrong"));
 });
 

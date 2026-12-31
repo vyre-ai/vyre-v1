@@ -81,9 +81,18 @@ export function unseenLine(b: Seen, body = ""): string | null {
   if (!words) return unknown(b.type);
   const [plain, before, field] = b.type === "link_card" && obj(b.data)["icon"] === "approval" ? REQUEST : words;
   const name = field ? obj(b.data)[field] : undefined;
-  const said = typeof name === "string" && name.trim() ? `${before ?? ""} ${name.replace(/\s+/g, " ")}`.trim() : plain;
+  const said = linked(b) ?? (typeof name === "string" && name.trim() ? `${before ?? ""} ${name.replace(/\s+/g, " ")}`.trim() : plain);
   if (said === body.replace(/\s+/g, " ").trim()) return null; // the message says it in the same words
   return clip(said);
+}
+
+/** A card for a thing says what kind of thing it is ("Record: Prices"), and no name for a reader who may not open it. */
+function linked(b: Seen): string | null {
+  const d = b.type === "link_card" ? obj(b.data) : {};
+  const lead = typeof d["lead"] === "string" ? d["lead"].replace(/\s+/g, " ").trim() : "";
+  if (!lead || d["icon"] === "approval") return null;
+  const title = typeof d["title"] === "string" ? d["title"].replace(/\s+/g, " ").trim() : "";
+  return d["reach"] === "none" || !title ? lead : `${lead}: ${title}`;
 }
 
 /** One quiet line, never longer than a glance. */

@@ -22,8 +22,8 @@ const acted = (k: { acts: { a: string; input: unknown }[] }, name: string) => k.
 test("says where backups go, when, and whether they are encrypted", async () => {
   const { el } = await storage({ "settings.backup-config": SET, "settings.backups": { backups: [ROW] } });
   const t = words(el);
-  for (const s of ["Backups go to a folder on this server (/srv/backups)", "every day at 03:00", "They are encrypted.", "12 MB", "Back up now", "Restore or delete a backup"]) assert.ok(t.includes(s), `${s} :: ${t}`);
-  assert.ok(!t.includes("Open backups"), t);
+  for (const s of ["Backups go to a folder on this server (/srv/backups)", "every day at 03:00", "They are encrypted.", "12 MB", "Back up now", "Restore", "Delete"]) assert.ok(t.includes(s), `${s} :: ${t}`);
+  assert.ok(!t.includes("Open backups") && !t.includes("Restore or delete a backup"), t);
 });
 
 test("with nowhere chosen it says so and offers no Back up now", async () => {
@@ -61,9 +61,10 @@ test("choosing a bucket saves it with the time, and asks for every field", async
   assert.deepEqual(acted(k, "settings.backup-save")[0], { target: { kind: "s3", path: "/srv/backups", bucket: "northwind", region: "eu-1", vaultName: "Backup key" }, schedule: "30 4 * * *", enabled: true });
 });
 
-test("a person who may not read the backup setup keeps the old line", async () => {
+test("a person who may not read the backup setup is told who looks after it", async () => {
   const { el } = await storage({});
-  assert.ok(words(el).includes("Open backups"), words(el));
+  assert.ok(words(el).includes("An owner or admin looks after storage and backups."), words(el));
+  assert.ok(!words(el).includes("Open backups"), words(el));
 });
 
 test("backups are read and changed through the backup capabilities", () => {

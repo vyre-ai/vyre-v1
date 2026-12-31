@@ -249,6 +249,11 @@ export default defineManifest({
       {
         ...V,
         in: { personId: id.user },
+        level: "view",
+        tool: "agents",
+        mcpName: "teammate_about",
+        deferred: true,
+        agent: { planMode: "allowed" },
         out: {
           timezone: t.opt(t.str()),
           hours: t.opt(t.obj({ days: t.arr(t.int({ minimum: 0, maximum: 6 })), from: t.str(), to: t.str() })),

@@ -66,11 +66,15 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     follow();
   }
 
+  /* "Write a new mail" in the window's More menu */
+  root.addEventListener("mail-new", () => void model.press("new", {}), sig);
   root.addEventListener("input", (e) => {
     const t = e.target as HTMLElement & { value?: string };
     const v = t.value ?? "";
     if (t.dataset["draft"]) model.type("draft", t.dataset["draft"], v);
     else if (t.dataset["cdraft"]) model.type("cdraft", "", v);
+    else if (t.dataset["cto"]) model.type("cto", "", v);
+    else if (t.dataset["csubj"]) model.type("csubj", "", v);
   }, sig);
 
   const pressOf = (b: HTMLElement): void => { void model.press(b.dataset["a"] ?? "", { ...b.dataset } as Record<string, string>); };

@@ -1,6 +1,6 @@
 {
   "name": "vyre-v1",
-  "version": "2.0.1-beta.30",
+  "version": "2.0.1-beta.31",
   "private": true,
   "type": "module",
   "engines": {
@@ -34,7 +34,6 @@
     "perf": "VYRE_PERF_RUN=1 node scripts/test-run.mjs --all --slow",
     "golden": "node scripts/golden.ts",
     "release": "node scripts/release/cli.ts",
-    "shots": "node scripts/shots/shots.mjs",
     "theme-flash": "node scripts/shots/theme-flash.mjs",
     "format": "prettier --write \"**/*.{ts,tsx,mts,mjs,js,cjs,css}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,mts,mjs,js,cjs,css}\""

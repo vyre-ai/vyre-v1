@@ -5,7 +5,7 @@ import { answerOf } from "../view/file-work.ts";
 import type { OldWork } from "./old-work.ts";
 import { homeSayMap } from "../home-say.ts";
 import { called } from "../room/called.ts";
-import { assistantOf } from "./assistant.ts";
+import { assistantOf, helloOf } from "./assistant.ts";
 import { foldProjects } from "./find-fold.ts";
 import { ASK_FOR_LICENSE } from "../../../../lib/words/license-ask.ts";
 import { knowFaces } from "../faces/shapes.ts";
@@ -462,6 +462,7 @@ export const maps: LiveMaps = {
     },
     "shell.skills": skillsMap,
     "shell.assistant": { cap: "agents.list", input: () => ({ section: "personal", limit: 100 }), out: assistantOf },
+    "shell.hello": { cap: "agents.list", input: () => ({ section: "personal", limit: 100 }), also: { cap: "memory.profile.get", input: () => ({}), refusable: true }, out: (a, _i, mine) => helloOf(rec(a).agents, mine) ?? null },
     "shell.accounts": { cap: "engine.accounts.list", out: (a) => ({ count: list(rec(a).accounts).map(rec).filter((x) => x.status === "ok" || x.status === "untested").length }) },
     "shell.account": { cap: "spaces.switcher", out: (a) => ({ role: str(rec(a).role), kind: str(rec(a).kind) }) },
     "shell.away.state": { cap: "notifications.away.get", input: () => ({}), out: (a) => ({ away: rec(a).away === true, ...(typeof rec(a).since === "number" ? { since: rec(a).since as number } : {}), ...(typeof rec(a).until === "number" ? { until: rec(a).until as number } : {}), ...(rec(a).catchUp === true ? { catchUp: true } : {}) }) },

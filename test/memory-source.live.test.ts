@@ -32,7 +32,7 @@ test("where a remembered fact came from opens that chat at that message", { time
     fetch: () => Promise.resolve({ ok: true, status: 200, headers: { get: () => null }, text: () => Promise.resolve("{}") }),
     intervals: { fast: hour, slow: hour, encryption: hour, commands: hour, hooks: hour },
   });
-  const web = await edge(env.dist, d.url, undefined, 0, { front: true });
+  const web = await edge(env.dist, d.url);
   const browser = await env.chromium.launch({ executablePath: env.exe, args: ["--no-sandbox"] });
   try {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });

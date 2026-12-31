@@ -923,6 +923,8 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
       state.threads = await readThreads();
       return still() ? open(r.thread) : repaint();
     }
+    case "earlier":
+      return find.earlier();
     case "done":
       state.menu.doneOpen = !state.menu.doneOpen;
       return repaint();

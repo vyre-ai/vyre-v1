@@ -28,6 +28,7 @@ type In = {
   repo: string;
   action: "read" | "push_branch" | "open_pr" | "comment" | "merge" | "push_default";
   consumer: string;
+  reasons?: Array<"forced" | "jobs" | "delete" | "tag" | "other" | "public" | "unknown">;
   idempotencyKey: string;
 };
 ```
@@ -58,6 +59,9 @@ type Out = {
     "action": "read",
     "consumer": "example",
     "idempotencyKey": "idem_1",
+    "reasons": [
+      "forced"
+    ],
     "repo": "vyre-ai/website"
   },
   "output": {

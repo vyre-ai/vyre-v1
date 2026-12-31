@@ -180,6 +180,8 @@ export interface Person {
 }
 
 export interface Draft {
+  /** written by the person in the empty card, not drafted by an agent */
+  hand?: boolean;
   to: string;
   addr: string;
   subj: string;
@@ -227,6 +229,8 @@ export type Queries = {
   "mail.letters": { in: { id: string }; out: Msg[] };
   "mail.older": { in: { cursor: string }; out: { letters: Letter[]; older?: string } };
   "mail.compose": { in: { text: string; channel: "mail" | "text" }; out: Draft };
+  /** the mailbox a hand-written mail leaves from: the person's own, or null when none is connected */
+  "mail.mine": { in: Record<string, never>; out: { mailboxId: string } | null };
   "mail.find": { in: { q: string; channel: "mail" | "text" }; out: Found[] };
   /** the same message again with its held pictures allowed, after the person pressed Show pictures */
   "mail.images": { in: { id: string }; out: { html: string } | null };

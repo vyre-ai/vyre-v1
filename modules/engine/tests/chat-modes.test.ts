@@ -518,3 +518,30 @@ test("accountResolve says when the account it picked is a fallback", async () =>
   );
   assert.deepEqual([out.accountRef, out.fellBack], ["#Key", true]);
 });
+
+const own: ResolvedAccount = { ...key, ref: "#Dana_Second" };
+const company: ResolvedAccount = { ...key, ref: "#Company", shared: true, via: "chat_key" };
+
+/** One chat where the first key is refused and the next one answers; `why` is what the engine says of each failure. */
+async function afterFailing(first: ResolvedAccount, second: ResolvedAccount, why: AccountQuery["why"] = "refused") {
+  const r = paying({ first, second });
+  const q: AccountQuery = { threadId: "thr_1", agentId: "agt_1", askerId: "usr_dana" };
+  await r.sw.resolve(q);
+  return { ...r, q, next: () => r.sw.next({ ...q, unavailable: [first.ref], ...(why ? { why } : {}) }) };
+}
+
+test("a refused key is replaced with no question only when both keys are the asker\x27s own", async () => {
+  assert.equal((await (await afterFailing(key, own)).next())?.ref, "#Dana_Second");
+  const paid = (e: { code?: string }) => e.code === "paid_fallback";
+  await assert.rejects((await afterFailing(company, own)).next(), paid, "the company key was refused: the own key must not pay unasked");
+  await assert.rejects((await afterFailing(key, company)).next(), paid, "the own key was refused: a company key must not pay unasked, however it was chosen");
+  await assert.rejects((await afterFailing({ ...key, payer: "usr_other" }, own)).next(), paid, "someone else\x27s key was refused");
+});
+
+test("a key that was refused once and later runs out is no longer a refused key: the next own key asks", async () => {
+  const r = paying({ first: key, second: own });
+  const q: AccountQuery = { threadId: "thr_1", agentId: "agt_1", askerId: "usr_dana" };
+  await r.sw.resolve(q);
+  await r.sw.next({ ...q, unavailable: [key.ref], why: "refused" });
+  await assert.rejects(r.sw.next({ ...q, unavailable: [key.ref] }), (e: { code?: string }) => e.code === "paid_fallback");
+});

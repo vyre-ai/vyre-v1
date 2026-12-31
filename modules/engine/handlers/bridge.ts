@@ -821,6 +821,7 @@ export function createBridge(o: BridgeOptions): Bridge {
             ? { resetsAt: Math.trunc(e.resetsAt) }
             : {}),
           ...(e.waits === undefined ? {} : { waits: e.waits }),
+          ...(e.refused ? { refused: true } : {}),
           ...(account ? { account } : {}),
           ...(accountKind ? { accountKind } : {}),
           ...(accountName !== "" ? { accountName } : {}),

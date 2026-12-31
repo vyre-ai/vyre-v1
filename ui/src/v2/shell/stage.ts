@@ -105,7 +105,7 @@ export const TOOLS: Record<string, { title: string; icon: string; col: Col; surf
   team: { title: "Team", icon: "people", col: "list" },
   ai: { title: "AI accounts", icon: "gauge", col: "read", surface: "settings" },
   computers: { title: "Compute Manager", icon: "monitor", col: "full" },
-  skills: { title: "Skills and connectors", icon: "plug", col: "list", surface: "library" },
+  skills: { title: "Skills and connectors", icon: "plug", col: "list", surface: "learn" },
   customize: { title: "Customize", icon: "opts", col: "read", surface: "settings" },
   apps: { title: "Apps", icon: "apps", col: "full", surface: "app" },
   sys: { title: "Settings", icon: "gear", col: "read", surface: "settings" },

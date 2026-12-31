@@ -22,9 +22,10 @@ import { createPhoneFiles } from './chat-files.ts';
 import { CANNOT_KEEP, backWhy, letGo, onArrived, waitingAny } from '../outbox.ts';
 import { createAgain, troubleOf } from '../room/again.ts';
 import { createCards } from '../room/card.ts';
+import { startNew, typedNew } from './new-mail.ts';
 import { watched } from './watched.ts';
 import { phoneWindow, putMore } from './more.ts';
-import { boxOf, catchUp, NO_AI, openHit, openNewChat, retry, sendWords } from './send.ts';
+import { boxOf, catchUp, NO_AI, openHit, openNewChat, retry, sayHello, sendWords } from './send.ts';
 import type { RetryResult } from './send.ts';
 import { notSentReason, WAITING_LINE } from '../send-why.ts';
 import { openTalk } from './talk.ts';
@@ -195,7 +196,12 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     if (v === 'thread' && D.thread && !lost) askRename({ u, D, ctx: () => ctx, render }, ctx.id ?? '');
     const head = el.querySelector<HTMLElement>('.at-top, .rm-top');
     const win = phoneWindow(v);
-    if (head && win) putMore(head, win, ctx.older, (kind) => ctx.onOpen({ kind }));
+    if (head && win) putMore(head, win, ctx.older, (kind) => ctx.onOpen({ kind }), (line) => {
+      if (line !== 'mail-new') return;
+      startNew(u.mail);
+      render();
+      el.querySelector<HTMLElement>('[data-in=nm-to]')?.focus();
+    });
     const s = el.querySelector('.scr, .at, .ak-body');
     if (s) s.scrollTop = v === 'thread' && end ? s.scrollHeight : askShown(s) === asked ? keep : 0;
     spot.drawn(chat?.thread.id ?? '');
@@ -443,7 +449,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   // before the presses are heard: a slide across a row is not a press on it
   listenForSlides(el, () => u.swiped, (id) => { u.swiped = id; }, ac.signal);
   el.addEventListener('click', () => { u.oops = ''; el.querySelector('.oops')?.remove(); }, { signal: ac.signal, capture: true });
-  el.addEventListener('click', makeClick({ el, ctx: () => watched(ctx, (why) => { u.oops = why; render(); }), D, u, undoCancel, render, view, reloadAsks, send, files: attached, hit: (to) => void openHit(said(), to), newChat: (project) => void openNewChat(said(), project), staying, off: () => off(), setOff: (fn) => (off = fn) }), { signal: ac.signal });
+  el.addEventListener('click', makeClick({ el, ctx: () => watched(ctx, (why) => { u.oops = why; render(); }), D, u, undoCancel, render, view, reloadAsks, send, files: attached, hit: (to) => void openHit(said(), to), newChat: (project) => void openNewChat(said(), project), hello: () => void sayHello(said()), earlier: () => void (D.thread && spot.earlier(D.thread)), staying, off: () => off(), setOff: (fn) => (off = fn) }), { signal: ac.signal });
   const win = el.ownerDocument.defaultView;
   win?.addEventListener('online', wake, { signal: ac.signal });
   win?.addEventListener('focus', wake, { signal: ac.signal });
@@ -469,6 +475,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
         });
         return;
       }
+      if (typedNew(u.mail, t.dataset['in'], t.value)) return;
       if (t.dataset['in'] === 'cmname') {
         if (u.menu) u.menu.text = t.value;
         return;

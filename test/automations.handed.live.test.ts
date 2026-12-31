@@ -102,8 +102,8 @@ test("which way a run went on a value from a closed table sounds the same to an 
     ] as const) {
       const said = await asAgent(w, tool, input);
       assert.ok(!/hit2|"miss"/.test(said.replaceAll(/TOOL CALL[^\n]*/g, "").split("TOOL RESULT").slice(1).join("")), `${tool} names a step: ${said}`);
-      // ids and times differ between two runs; everything else must not
-      out.push(said.split("TOOL RESULT").slice(1).join("").replaceAll(guess, "GUESS").replaceAll(/[a-z]+_[0-9A-Za-z]{10,}|[0-9A-HJKMNP-TV-Z]{26}|\d{4}-\d\d-\d\dT[\d:.]+Z|\b[0-9a-f]{32}\b|\d+/g, "#"));
+      // ids and times differ between two runs; everything else must not. Ids go first: a random id can hold the guessed digits
+      out.push(said.split("TOOL RESULT").slice(1).join("").replaceAll(/[a-z]+_[0-9A-Za-z]{10,}|[0-9A-HJKMNP-TV-Z]{26}|\d{4}-\d\d-\d\dT[\d:.]+Z|\b[0-9a-f]{32}\b/g, "#").replaceAll(guess, "GUESS").replaceAll(/\d+/g, "#"));
     }
     heard[guess] = out;
   }

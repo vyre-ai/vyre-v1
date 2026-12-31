@@ -181,6 +181,9 @@ test(
 
       // ---- GitHub connected: the App row, then connect (PKCE) and complete; the policy
       assert.equal((await call(d, token, "github.me.status", {})).status, 200); // makes the module's tables
+      // this is a server: the sign-in of the machine it runs on is nobody's to use
+      assert.deepEqual((await call(d, token, "github.me.own.get", { look: true })).data, { available: false, on: false });
+      assert.notEqual((await call(d, token, "github.me.own.set", { login: "dana-codes" })).status, 200);
       d.db!.run(
         `INSERT OR IGNORE INTO github_app ("id", "appId", "slug", "name", "permissions", "events", "createdAt") VALUES (?, ?, ?, ?, ?, ?, ?)`,
         "app",
@@ -204,6 +207,14 @@ test(
         ).status,
         200,
       );
+
+      // ---- the person names the repository in the chat, so its git is open there without a question
+      const said = await call(d, token, "chat.post", {
+        threadId,
+        body: `Please work on https://github.com/${REPO}`,
+        idempotencyKey: "g-named",
+      });
+      assert.equal(said.status, 200, JSON.stringify(said.body));
 
       // ---- the session's environment, from the engine's own function, on the daemon's own git port
       const asMe = async (cap: string, input: unknown): Promise<unknown> => {

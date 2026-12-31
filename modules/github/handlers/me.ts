@@ -30,6 +30,7 @@ import {
   text,
 } from "../projections.ts";
 import type { GithubCtx, UserHost } from "../projections.ts";
+import { ownGet, ownLogin, ownMay, ownSet, ownToken } from "./own.ts";
 
 export const ACTIONS = ["read", "push_branch", "open_pr", "comment", "merge", "push_default"] as const;
 export type Action = (typeof ACTIONS)[number];
@@ -274,6 +275,7 @@ export async function meStatus(ctx: GithubCtx): Promise<{
   source?: "space" | "vyre";
   connectedAt?: number;
   needsReconnect: boolean;
+  own?: string;
 }> {
   ensureMe(ctx);
   const me = first(ctx.db.all(`SELECT * FROM github_me WHERE "person" = ?`, personOf(ctx)));
@@ -285,7 +287,8 @@ export async function meStatus(ctx: GithubCtx): Promise<{
         (a) => a.source,
         () => undefined,
       );
-    return { connected: false, ...(source ? { source } : {}), needsReconnect: false };
+    const own = ownLogin(ctx, needHost(ctx).user?.own, personOf(ctx));
+    return { connected: false, ...(source ? { source } : {}), needsReconnect: false, ...(own ? { own } : {}) };
   }
   return {
     connected: true,
@@ -295,6 +298,12 @@ export async function meStatus(ctx: GithubCtx): Promise<{
     needsReconnect: me.needsReconnect === 1,
   };
 }
+
+// ---- the sign-in this computer already has (own.ts)
+export const meOwnGet = (ctx: GithubCtx, input: { look?: boolean }): ReturnType<typeof ownGet> =>
+  ownGet(ctx, needHost(ctx).user?.own, personOf(ctx), input);
+export const meOwnSet = (ctx: GithubCtx, input: { login?: string }): ReturnType<typeof ownSet> =>
+  ownSet(ctx, needHost(ctx).user?.own, personOf(ctx), input);
 
 export async function meDisconnect(ctx: GithubCtx): Promise<{ disconnected: boolean }> {
   ensureMe(ctx);
@@ -502,7 +511,16 @@ export async function token(
   if (!/^[a-z][a-z0-9_.:-]{1,60}$/.test(input.consumer))
     bad(ctx, "Name the consumer, such as crew, ci or agent.github.");
   const person = forWhom(ctx, input.person);
+  const own = needHost(ctx).user?.own,
+    mine = first(ctx.db.all(`SELECT "person" FROM github_me WHERE "person" = ?`, person)), // a GitHub connected in Vyre goes first
+    login = own && !mine ? ownLogin(ctx, own, person) : null;
+  if (login) ownMay(ctx, input.action, input.consumer);
   await allowed(ctx, person, input.repo, input.action, input.consumer);
+  if (own && login) {
+    const got = await ownToken(ctx, own, person, login);
+    note(ctx, person, input.consumer, input.repo, input.action);
+    return { ...got, repo: input.repo, permissions: {} };
+  }
   const installationId = await installationOfRepo(ctx, person, input.repo);
   const name = input.repo.split("/")[1]!;
   const minted = await mintToken(ctx, installationId, [name], PERMISSIONS[input.action]);
@@ -518,7 +536,7 @@ export async function token(
 /** The Gate released an "Ask me first": remember it for ten minutes. */
 export async function meApprove(
   ctx: GithubCtx,
-  input: { repo: string; action: Action; consumer: string },
+  input: { repo: string; action: Action; consumer: string; reasons?: string[] },
 ): Promise<{ approved: boolean }> {
   ensureMe(ctx);
   const person = ctx.principal.kind === "person" ? ctx.principal.id : ctx.actingFor;

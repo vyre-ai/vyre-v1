@@ -1,5 +1,6 @@
 // A card for something an agent made (a file, a task) is read here, so it opens from the chat. The server says on the card when this reader may not open the thing; its name is then not shown.
 import { linkCardOf } from "../../blocks/link-card/model.ts";
+import { opensAs } from "../md.ts";
 
 export interface Made { kind: "file" | "task" | "page"; id: string; title: string; shut: boolean }
 
@@ -13,6 +14,14 @@ export function madeOf(b: { type: string; data: unknown }): Made | null {
   if (!d?.target || d.body || d.actions || d.icon === "approval") return null;
   const kind = Object.hasOwn(KINDS, d.target.type) ? KINDS[d.target.type] : undefined;
   return kind ? { kind, id: d.target.id, title: d.title, shut: d.reach === "none" } : null;
+}
+
+/** Where the line of any other card leads, when the thing it names opens here and this reader may open it. */
+export function linkedOpen(b: { type: string; data: unknown }): { open?: { kind: string; id: string; title: string } } {
+  const d = linkCardOf(b);
+  if (!d?.target || d.reach === "none" || d.icon === "approval") return {};
+  const kind = opensAs(d.target.id);
+  return kind ? { open: { kind, id: d.target.id, title: d.title } } : {};
 }
 
 /** A page an agent published. It has a card of its own shape, and opens where a file does. */

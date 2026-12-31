@@ -1,5 +1,0 @@
-{
-  "targets": [
-    { "id": "RUNSON_01-menu", "route": "/m/RUNSON_01?part=menu", "proto": "automations,{skin}", "waitFor": "[data-testid='choose-key']", "click": "[data-testid='choose-key']", "note": "An automation's AI step, Runs on: the accounts that cannot run it here are greyed, each with its reason as hover text; the ones that can are pickable." }
-  ]
-}

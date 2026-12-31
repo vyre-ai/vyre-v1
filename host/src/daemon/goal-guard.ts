@@ -18,6 +18,8 @@ const TAKES_ALONG: ReadonlySet<string> = new Set(["files.folder.rename", "files.
 const GIVES: ReadonlySet<string> = new Set([...TAKES_ALONG, "files.share", "files.folder.settings", "files.agent_access.set"]);
 /** Sets something up that acts later, when the helper words are no longer in front of whoever does it. */
 const LATER = /^(automations|skills|scheduler|runbooks|kits|templates|connectors)\.|^agents\.(create|update|routine|instruction|role_line|restore_version|template|team|set_chief)|^hooks\.(set|allow)|^tasks\.(create|assign|delegate)$|^runs\.start$/;
+/** Reaches people outside while counted a write (an event invites its guests, a journey mails later): after a helper has written, the owner is asked even where they allowed it before, and told why. */
+const SENDS = /^(calendar\.(create|update)_event|journeys\.start)$/;
 /** Bringing something back from the Trash puts it into the folder it was in, which the call does not name. */
 const BRINGS_BACK: Readonly<Record<string, readonly [sql: string, table: string]>> = {
   "files.restore": ["SELECT folder_id AS v FROM files_file WHERE id = ?", "files_file"],
@@ -151,7 +153,7 @@ export function createGoalGuard(d: GoalGuardDeps): GoalGuard {
       const goalId = ownGoal(seed);
       const project = goalId === undefined ? undefined : projectOf(goalId);
       if (goalId === undefined || project === undefined) return false;
-      if (!(grave || TAKES_AWAY.has(cap) || GIVES.has(cap) || LATER.test(cap) || cap.startsWith("access.") || cap === "threads.set_mode")) return false;
+      if (!(grave || TAKES_AWAY.has(cap) || GIVES.has(cap) || LATER.test(cap) || SENDS.test(cap) || cap.startsWith("access.") || cap === "threads.set_mode")) return false;
       return rows("chat_message", WRITERS, goalId).some(({ v }) => typeof v === "string" && v.startsWith("usr_") && v !== seed.actingFor && !d.may(v, "manage", project));
     },
     shut(id, seed) {

@@ -2,7 +2,7 @@
 // then saves the image there with files.create. The old lookup read files.list with no folder, which lists the Personal folder's children and never the folder itself, so it never matched.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chooseProfilePhoto } from "../apps/app/src/shell/providers/settings-photo.ts";
+import { chooseProfilePhoto } from "../ui/src/v2/settings/photo.ts";
 import { handlers } from "../modules/files/impl.ts";
 import { open } from "../modules/files/fixtures/lists-world.ts";
 

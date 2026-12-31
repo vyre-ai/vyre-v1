@@ -3,6 +3,7 @@
 import { checkIn, d_s_0a70adf1b7, lf, typeOf } from './core.ts';
 import type { Check, Leaf } from './core.ts';
 
+const L_24ef452e94: Leaf = { "t":["string"],"en":["\"other\"","\"none\"","\"unread\"","\"changed\""] };
 const L_2538a73ecb: Leaf = { "t":["string"], re: new RegExp("^#[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)?$") };
 const L_320d1d7a76: Leaf = { "t":["string"], re: new RegExp("^rec_[a-z0-9]+$") };
 const L_3591ed4c71: Leaf = { "t":["string"], re: new RegExp("^[a-z][a-z0-9_.:-]{1,60}$") };
@@ -10,6 +11,7 @@ const L_3911d0e4f6: Leaf = { "t":["string"],"en":["\"all\"","\"selected\"","\"no
 const L_3c4f1f0f5c: Leaf = { "t":["string"], re: new RegExp("^[A-Za-z0-9_.-]{1,64}$") };
 const L_3ecf190215: Leaf = { "t":["string"],"en":["\"open\"","\"closed\""] };
 const L_446a505861: Leaf = { "t":["string"] };
+const L_505ee84135: Leaf = { "t":["string"],"en":["\"forced\"","\"jobs\"","\"delete\"","\"tag\"","\"other\"","\"public\"","\"unknown\""] };
 const L_5585f7c65b: Leaf = { "t":["integer"] };
 const L_6142a229ee: Leaf = { "t":["string"], re: new RegExp("^tsk_[a-z0-9]+$") };
 const L_6be8a9f7b6: Leaf = { "t":["string"],"en":["\"success\"","\"failure\"","\"neutral\"","\"cancelled\"","\"timed_out\"","\"action_required\""] };
@@ -27,6 +29,7 @@ const L_abb415b7c8: Leaf = { "t":["string"],"en":["\"ping\"","\"installation\"",
 const L_af6a3acc3a: Leaf = { "t":["string"], re: new RegExp("^agt_[a-z0-9]+$") };
 const L_b358976762: Leaf = { "t":["integer"],"mn":1 };
 const L_bdf17aa81d: Leaf = { "t":["string"],"en":["\"open\"","\"closed\"","\"merged\""] };
+const L_bf9680be7a: Leaf = { "t":["string"], re: new RegExp("^[A-Za-z0-9_-]{1,64}$") };
 const L_c268b30f05: Leaf = { "t":["string"],"en":["\"none\"","\"pending\"","\"passing\"","\"failing\""] };
 const L_d2db619344: Leaf = { "t":["boolean"] };
 const L_dc1f8123d7: Leaf = { "t":["integer"],"mn":1,"mx":3 };
@@ -832,6 +835,21 @@ if (!("idempotencyKey" in o0)) e.push(p + "/idempotencyKey" + ': required');
 if ("repo" in o0) lf(o0["repo"], p + "/repo", e, L_f58f8c1f17);
 if ("action" in o0) lf(o0["action"], p + "/action", e, L_a5d508f52a);
 if ("consumer" in o0) lf(o0["consumer"], p + "/consumer", e, L_446a505861);
+if ("reasons" in o0) {
+{
+const x1 = o0["reasons"];
+const g1 = typeOf(x1);
+const b1: string[] = []; lf(x1, p + "/reasons", b1, L_ede80168e0); if (b1.length) e.push(...b1);
+if (g1 === "array") {
+if (g1 === 'array') { const a1 = x1 as unknown[];
+if (a1.length > 7) e.push(p + "/reasons" + ': too many items');
+for (let i1 = 0; i1 < a1.length; i1++) {
+lf(a1[i1], p + "/reasons" + '/' + i1, e, L_505ee84135);
+}
+}
+}
+}
+}
 if ("idempotencyKey" in o0) lf(o0["idempotencyKey"], p + "/idempotencyKey", e, L_f1ecce1def);
 }
 }
@@ -934,6 +952,66 @@ if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("disconnected" in o0)) e.push(p + "/disconnected" + ': required');
 if ("disconnected" in o0) lf(o0["disconnected"], p + "/disconnected", e, L_d2db619344);
+}
+}
+}
+}
+
+function c_github$me$own$get_v1_in(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if ("look" in o0) lf(o0["look"], p + "/look", e, L_d2db619344);
+}
+}
+}
+}
+
+function c_github$me$own$get_v1_out(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("available" in o0)) e.push(p + "/available" + ': required');
+if (!("on" in o0)) e.push(p + "/on" + ': required');
+if ("available" in o0) lf(o0["available"], p + "/available", e, L_d2db619344);
+if ("on" in o0) lf(o0["on"], p + "/on", e, L_d2db619344);
+if ("login" in o0) lf(o0["login"], p + "/login", e, L_446a505861);
+if ("found" in o0) lf(o0["found"], p + "/found", e, L_446a505861);
+if ("why" in o0) lf(o0["why"], p + "/why", e, L_24ef452e94);
+}
+}
+}
+}
+
+function c_github$me$own$set_v1_in(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if ("login" in o0) lf(o0["login"], p + "/login", e, L_bf9680be7a);
+}
+}
+}
+}
+
+function c_github$me$own$set_v1_out(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("on" in o0)) e.push(p + "/on" + ': required');
+if ("on" in o0) lf(o0["on"], p + "/on", e, L_d2db619344);
+if ("login" in o0) lf(o0["login"], p + "/login", e, L_446a505861);
 }
 }
 }
@@ -1092,6 +1170,7 @@ if ("login" in o0) lf(o0["login"], p + "/login", e, L_446a505861);
 if ("source" in o0) lf(o0["source"], p + "/source", e, L_98beb6689d);
 if ("connectedAt" in o0) lf(o0["connectedAt"], p + "/connectedAt", e, L_ded8065fe9);
 if ("needsReconnect" in o0) lf(o0["needsReconnect"], p + "/needsReconnect", e, L_d2db619344);
+if ("own" in o0) lf(o0["own"], p + "/own", e, L_446a505861);
 }
 }
 }
@@ -2202,6 +2281,8 @@ export const validators: Record<string, { in: Check; out: Check }> = {
   "github.me.complete@1": { in: c_github$me$complete_v1_in, out: c_github$me$complete_v1_out },
   "github.me.connect@1": { in: c_github$me$connect_v1_in, out: c_github$me$connect_v1_out },
   "github.me.disconnect@1": { in: c_github$me$disconnect_v1_in, out: c_github$me$disconnect_v1_out },
+  "github.me.own.get@1": { in: c_github$me$own$get_v1_in, out: c_github$me$own$get_v1_out },
+  "github.me.own.set@1": { in: c_github$me$own$set_v1_in, out: c_github$me$own$set_v1_out },
   "github.me.policy.get@1": { in: c_github$me$policy$get_v1_in, out: d_s_6de06a5d62 },
   "github.me.policy.set@1": { in: c_github$me$policy$set_v1_in, out: d_s_6de06a5d62 },
   "github.me.reach@1": { in: c_github$me$reach_v1_in, out: c_github$me$reach_v1_out },

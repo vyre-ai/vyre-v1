@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createCapCaller } from "../../client/src/gateway/index.ts";
 import { holdKeyOnOwnNode } from "../../client/src/gateway/local-key.ts";
-import { edge } from "../../apps/app/tests/real-app-harness.test.ts";
+import { edgeOld } from "../../apps/app/tests/real-app-harness.test.ts";
 import type { Edge } from "../../apps/app/tests/real-app-harness.test.ts";
 import { PASSWORD, bootMailWorld } from "./mail-world.ts";
 import type { MailWorld, Person, WorldOptions } from "./mail-world.ts";
@@ -55,7 +55,7 @@ export async function bootScreens(
   // The edge listens first, so its port is held from the start. It used to pick a free port, give it back, and bind it only after the world had booted (seconds later, longer on a busy host): another process could take the
   // port in between, the listen failed with an error nobody caught, the test failed and the world already running kept the process alive until the watchdog killed it.
   let daemonUrl = "";
-  const web = await edge(env.dist, () => daemonUrl, undefined, 0);
+  const web = await edgeOld(env.dist, () => daemonUrl);
   let world: MailWorld | undefined;
   let browser: import("playwright-core").Browser | undefined;
   try {

@@ -1,6 +1,7 @@
 // The Team page on a real company: the people, inviting, changing a role and removing. Every press is the server's own call (live.ts), and a button shows only to a person the server lets do it (identity.whoami).
 // Nothing is said to have happened before the server says so.
 import type { Dyn } from "./dyn.ts";
+import { makeInviteStart } from "./invite-start.ts";
 import { makeAsking } from "./asking.ts";
 import { esc as E } from "./esc.ts";
 import { ROLE_MEANS, removalLines, removalPlan, type Removal } from "./people-words.ts";
@@ -8,7 +9,7 @@ import { topRole } from "./role-order.ts";
 
 interface Person { id: string; name: string; status: string; roles: string[]; title?: string }
 interface Role { id: string; name: string }
-interface Invite { id: string; email?: string; role: string; expiresAt: number }
+interface Invite { id: string; email?: string; role: string; expiresAt: number; createdAt?: number; groups?: string[]; agents?: string[]; projects?: string[]; channels?: string[] }
 
 const a = (word: string): string => (/^[AEIOU]/.test(word) ? "an" : "a");
 const why = (e: unknown): string => String((e as { message?: unknown } | null)?.message ?? "").trim();
@@ -18,7 +19,7 @@ export function makePeople(c: Dyn) {
   const { ask, act, redraw, menuOpen, closeMenu, L, pw, btn, inp, fmtAt, tell, nonce, copied, space, PEOPLE } = c;
   let people: Person[] | null = null, roles: Role[] = [], invites: Invite[] = [];
   let mine = "", allowed = new Set<string>(), read = false;
-  const f = { note: "", busy: false, inviting: false, email: "", role: "", link: "", linkId: "", sentTo: "", mailbox: "", mailed: "", back: "", rm: "", plan: null as Removal | null, to: "" };
+  const f = { note: "", busy: false, inviting: false, email: "", role: "", link: "", linkId: "", sentTo: "", mailbox: "", mailed: "", days: 7, lasts: 7, back: "", rm: "", plan: null as Removal | null, to: "" };
 
   const roleName = (id: string): string => roles.find((r) => r.id === id)?.name ?? "";
   const holds = (p: Person): string => p.roles.map(roleName).filter(Boolean).map((r) => `${a(r)} ${r}`).join(" and ");
@@ -111,15 +112,18 @@ export function makePeople(c: Dyn) {
 
   function made(): string {
     const after = f.mailed ? L(E(f.mailed)) : !f.sentTo ? "" : f.mailbox ? L(btn(`Email it to ${E(f.sentTo)}`, "tm-mail", "", "pri")) : L("Your mailbox is not connected, so send them the link yourself.", "g");
-    return L("Send them this link. It works once, for 7 days.")
+    return L(`Send them this link. It works once, for ${f.lasts === 1 ? "1 day" : `${f.lasts} days`}.`)
       + L(`<code class="vs-code">${E(f.link)}</code> ${pw(copied("tmlink") ? "Copied" : "Copy the link", "copy", `data-k="tmlink" data-txt="${E(f.link)}"`)}`)
       + checkCode(f.link) + after + L(pw("Done", "tm-invitex", "", "q"));
   }
 
   function form(): string {
     const as = joining();
+    const days: [string, string][] = [["1", "1 day"], ["7", "7 days"], ["30", "30 days"]];
     return L(`Their email: ${inp("tmmail", "Or leave empty", f.email)}`)
       + L(`They join as ${menu("tmas", roleName(as), given().map((r) => [r.id, r.name]), as, "tm-as")}. ${E(ROLE_MEANS[roleName(as)] ?? "")}`)
+      + L(`The link ends after ${menu("tmdays", days.find((d) => d[0] === String(f.days))![1], days, String(f.days), "tm-days")}.`)
+      + start.html()
       + L(`${btn("Make the invite", "tm-make", "", "pri")} ${pw("Cancel", "tm-invitex", "", "q")}`);
   }
 
@@ -128,9 +132,11 @@ export function makePeople(c: Dyn) {
     let h = unlicensed ? L(`To add another person, this workspace needs a license. ${btn("Enter a license code", "tm-license", "", "pri")}`)
       : L(`Invite someone by ${pw("email or link", "tm-invite")}.`, "g");
     if (f.inviting && !unlicensed) h += `<div class="vs-d">${f.link ? made() : form()}</div>`;
-    return h + invites.map((i) => L(`${E(i.email ?? "A link")} is invited${roleName(i.role) ? ` as ${E(roleName(i.role))}` : ""}, until ${E(fmtAt(i.expiresAt))}.${f.back === i.id ? "" : ` ${pw("Take back", "tm-back", `data-id="${E(i.id)}"`, "q")}`}`, "g")
+    return h + invites.map((i) => L(`${E(i.email ?? "A link")} is invited${roleName(i.role) ? ` as ${E(roleName(i.role))}` : ""}, until ${E(fmtAt(i.expiresAt))}.${f.back === i.id ? "" : ` ${pw("New link", "tm-again", `data-id="${E(i.id)}"`, "q")} ${pw("Take back", "tm-back", `data-id="${E(i.id)}"`, "q")}`}`, "g")
       + (f.back === i.id ? `<div class="vs-d">${L("Take the invite back? The link stops working.")}${L(`${btn("Take it back", "tm-backgo", "", "pri")} ${pw("Keep it", "tm-backx", "", "q")}`)}</div>` : "")).join("");
   }
+
+  const start = makeInviteStart({ ask, redraw, pw, L });
 
   /** Someone who asked was allowed in: their link is shown the way an invite's is, to copy or email. */
   const asking = makeAsking({ ask, act, redraw, L, pw, btn, menu, run, roleName, given, a, copied,
@@ -150,10 +156,24 @@ export function makePeople(c: Dyn) {
     const email = f.email.trim(), role = joining();
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { f.note = "Not invited. That email address is not right."; return; }
     void run("Not invited.", async () => {
-      const out = await act("settings.invite", { role, ...(email ? { email } : {}), expiresInDays: 7, idempotencyKey: nonce() });
-      f.link = String(out?.link ?? ""); f.linkId = String(out?.id ?? ""); f.sentTo = email; f.mailed = "";
+      const out = await act("settings.invite", { role, ...(email ? { email } : {}), expiresInDays: f.days, ...start.input(), idempotencyKey: nonce() });
+      f.link = String(out?.link ?? ""); f.linkId = String(out?.id ?? ""); f.sentTo = email; f.mailed = ""; f.lasts = f.days;
       f.mailbox = email ? String((await ask("settings.mailbox"))?.mailboxId ?? "") : "";
       tell({ type: "invited" });
+    });
+  }
+
+  /** The old link is taken back first, then the same invite is made again. */
+  function again(inviteId: string): void {
+    const old = invites.find((i) => i.id === inviteId);
+    if (!old) return;
+    const days = old.createdAt ? Math.max(1, Math.min(90, Math.round((old.expiresAt - old.createdAt) / 86_400_000))) : 7;
+    void run("No new link was made.", async () => {
+      await act("settings.invite-revoke", { inviteId });
+      const { role, email, groups, agents, projects, channels } = old;
+      const out = await act("settings.invite", { role, ...(email ? { email } : {}), groups, agents, projects, channels, expiresInDays: days, idempotencyKey: nonce() });
+      Object.assign(f, { inviting: true, link: String(out?.link ?? ""), linkId: String(out?.id ?? ""), sentTo: email ?? "", mailed: "", lasts: days, note: "New link made. The old one no longer works." });
+      f.mailbox = email ? String((await ask("settings.mailbox"))?.mailboxId ?? "") : "";
     });
   }
 
@@ -207,9 +227,12 @@ export function makePeople(c: Dyn) {
   function press(name: string, id: string, v: string): void {
     closeMenu();
     if (name.startsWith("join")) { asking.press(name.slice(4), id, v); return; }
-    if (name === "invite" && !(f.inviting && f.link)) Object.assign(f, { inviting: true, link: "", email: "", sentTo: "", mailed: "", note: "" });
+    if (name === "invite" && !(f.inviting && f.link)) Object.assign(f, { inviting: true, link: "", email: "", sentTo: "", mailed: "", note: "", days: 7 }), start.reset();
     else if (name === "invitex") f.inviting = false;
     else if (name === "as") f.role = v;
+    else if (name === "days") f.days = Number(v);
+    else if (name === "start") start.press(id);
+    else if (name === "again") again(id);
     else if (name === "make") makeInvite();
     else if (name === "mail") mail();
     else if (name === "back") f.back = id;

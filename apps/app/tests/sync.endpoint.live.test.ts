@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { registryHash } from "../../../scripts/lib/registry-hash.mjs";
-import { bootFreshSpace, edge, claimOnEdge, dismissOnboarding } from "./real-app-harness.test.ts";
+import { bootFreshSpace, edgeOld, claimOnEdge, dismissOnboarding } from "./real-app-harness.test.ts";
 test("configured loopback address advertises its real WebSocket origin and answers authenticated hello", async (t) => {
   const dist = process.env["VYRE_APP_DIST"];
   if (!dist) {
@@ -13,7 +13,7 @@ test("configured loopback address advertises its real WebSocket origin and answe
   }
   const { chromium } = await import("playwright-core");
   const space = await bootFreshSpace("personal", true),
-    web = await edge(dist, space.url),
+    web = await edgeOld(dist, space.url),
     browser = await chromium.launch({ executablePath: process.env["CHROME_BIN"] || chromium.executablePath() });
   try {
     const page = await browser.newPage();

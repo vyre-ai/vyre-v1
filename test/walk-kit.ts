@@ -54,7 +54,7 @@ export async function newOwner(t: TestContext, o: { size: { width: number; heigh
       ...(o.outside ? { seams: { fetch: o.outside } } : {}),
     } as Parameters<typeof startDaemon>[0]);
     closers.unshift(() => d.stop());
-    const web = await edge(env.dist, d.url, undefined, 0, { front: true });
+    const web = await edge(env.dist, d.url);
     closers.unshift(() => web.close());
     const browser = await env.chromium.launch({ executablePath: env.exe, args: ["--no-sandbox"] });
     closers.unshift(() => browser.close());

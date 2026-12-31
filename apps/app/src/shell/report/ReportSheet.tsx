@@ -68,7 +68,7 @@ export function ReportSheet({ controller, online = true, autoFocus = true }: Rep
       >
         {s.status === "queued" ? (
           <Text style={styles.sub}>
-            {`${s.waiting} ${s.waiting === 1 ? "change" : "changes"} waiting. The report keeps the trace ids it has now.`}
+            {`${s.waiting} ${s.waiting === 1 ? "change" : "changes"} waiting. The report holds what had happened when you pressed Send.`}
           </Text>
         ) : controller.afterSend() ? (
           <Text style={styles.sub}>{controller.afterSend()}</Text>

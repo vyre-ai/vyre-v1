@@ -99,9 +99,9 @@ test("each ref says what it needs", () => {
     [
       ["main", "update", "push_default", false],
       ["feat", "create", "push_branch", false],
-      ["old", "delete", "push_branch", false],
-      ["main2", "delete", "push_branch", false],
-      ["v2", "create", "push_branch", false],
+      ["old", "delete", "push_branch", true],
+      ["main2", "delete", "push_branch", true],
+      ["v2", "create", "push_branch", true],
     ],
   );
   const d = needsOf(readUpdate(cmds(`${A} ${Z} refs/heads/main`))!.commands, ["main"])[0]!;
@@ -197,7 +197,7 @@ test("a push's advertisement is made from a fetch's: refs under refs/ only, rece
   assert.match(out, /^001f# service=git-receive-pack\n0000/);
   assert.match(
     out,
-    /refs\/heads\/main\0report-status report-status-v2 delete-refs side-band-64k quiet atomic ofs-delta agent=git\/github\n/,
+    /refs\/heads\/main\0report-status report-status-v2 delete-refs side-band-64k quiet atomic ofs-delta no-thin agent=git\/github\n/,
   );
   assert.match(out, /refs\/tags\/v1\n/);
   assert.doesNotMatch(out, /HEAD|\^\{\}|refs\/pull/);

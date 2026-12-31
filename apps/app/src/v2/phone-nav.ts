@@ -66,9 +66,12 @@ export function phoneTarget(t: SurfaceTarget & { at?: string | undefined }): Pho
   if (kind === "settings" && id === "members") return { surface: "team", view: "", id: "" };
   // the people page of Settings, which the Team page calls "team"
   if (kind === "settings" && (t.view === "members" || t.view === "team")) return { surface: "settings", view: "members", id: "" };
+  // one account (a refused key, an expired sign-in) opens on its own page of Settings, where it can be changed or removed. The view is named: the same surface may be on the list.
+  if (kind === "settings" && id === "ai" && typeof t.at === "string" && t.at) return { surface: "settings", view: "settings", id: t.at };
   if (kind === "settings" && id === "ai") return { surface: "settings", view: "ai", id: "" };
+  if (kind === "settings" && t.view === "spend") return { surface: "settings", view: "spend", id: "" };
   if (kind === "account" || kind === "space" || kind === "settings" || kind === "customize") return { surface: "settings", view: "", id: "" };
-  if (kind === "skills") return { surface: "library", view: "", id: "" };
+  if (kind === "skills") return { surface: "learn", view: "know", id: "" };
   // no phone screen of their own, and the desktop's fit a narrow window: they open over it too
   if (kind === "autos") return { surface: kind, view: "", id: "" };
   if (kind === "team") return { surface: kind, view: id && t.view === "work" ? "work" : "", id };

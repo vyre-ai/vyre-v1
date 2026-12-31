@@ -6,7 +6,7 @@ import { LOAD_AGAIN_MS, LOAD_LINE } from "../../../../ui/src/v2/keep-loading.ts"
 import { createRegistry } from "../../../../ui/src/v2/registry.ts";
 import { createSampleProvider } from "../../../../ui/src/v2/provider/sample.ts";
 import type { Surface, SurfaceCtx } from "../../../../ui/src/v2/surface.ts";
-import { AHEAD_MS, createSurfaceHost } from "./host.ts";
+import { AHEAD_MS, createSurfaceHost, NO_PAGE } from "./host.ts";
 import type { HostState } from "./host.ts";
 
 const clock = createTestClock();
@@ -125,7 +125,7 @@ test("an unknown surface and a mount that throws are reported as failed with the
   a.attach(el());
   await tick();
   assert.equal(a.state(), "failed");
-  assert.deepEqual(s.states.at(-1), ["failed", "no surface named nope"]);
+  assert.deepEqual(s.states.at(-1), ["failed", NO_PAGE]);
   s.registry.add("bad", "Bad", {
     load: async () => ({
       mount: () => {

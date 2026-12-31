@@ -385,3 +385,10 @@ button.vs-ar.add:where(.v2-settings,.v2-settings *) b{font-weight:500}.vs-ar:whe
   .vs-st:where(.v2-settings,.v2-settings *){grid-column:1 / -1;grid-row:2}
   .vs-nm:where(.v2-settings,.v2-settings *){grid-column:1;grid-row:1}.vs-pc:where(.v2-settings,.v2-settings *){grid-column:2;grid-row:1}
 }
+/* GitHub (github.ts): the centred first step, and account rows whose lines wrap rather than cut. */
+.vs-gh-empty:where(.v2-settings,.v2-settings *){display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:34px 20px}
+.vs-gh-empty:where(.v2-settings,.v2-settings *) b{font-size:15px;font-weight:600}
+.vs-gh-empty:where(.v2-settings,.v2-settings *) p{margin:0 0 6px;max-width:380px;color:var(--ink3);line-height:20px}
+.vs-gh-empty:where(.v2-settings,.v2-settings *) span{font-size:13px;color:var(--ink3)}
+.vs-gh:where(.v2-settings,.v2-settings *) .vg-t b,.vs-gh:where(.v2-settings,.v2-settings *) .vg-t span{white-space:normal;overflow-wrap:anywhere}
+.vs-gh-av:where(.v2-settings,.v2-settings *){width:28px;height:28px;border-radius:50%;background:var(--hover);display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;color:var(--ink2);flex:none}

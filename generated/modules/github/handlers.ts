@@ -23,6 +23,8 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "github.me.complete": Handler<"github.me.complete", X>;
   "github.me.connect": Handler<"github.me.connect", X>;
   "github.me.disconnect": Handler<"github.me.disconnect", X>;
+  "github.me.own.get": Handler<"github.me.own.get", X>;
+  "github.me.own.set": Handler<"github.me.own.set", X>;
   "github.me.policy.get": Handler<"github.me.policy.get", X>;
   "github.me.policy.set": Handler<"github.me.policy.set", X>;
   "github.me.reach": Handler<"github.me.reach", X>;

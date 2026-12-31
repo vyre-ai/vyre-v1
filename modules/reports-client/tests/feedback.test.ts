@@ -60,8 +60,18 @@ for (const [way, broken] of [
     const task = w.tasks[0] as { recordId?: string; title: string; summary: string };
     assert.equal(task.recordId, undefined);
     assert.equal(task.title, "Feedback came in");
-    assert.ok(!task.summary.includes("it broke") && !task.title.includes("Omar"), task.summary);
+    assert.ok(!JSON.stringify([task.title, task.summary, (task as { why?: string }).why]).includes("it broke"));
+    assert.ok(!task.title.includes("Omar"), task.title);
   });
+
+test("feedback: the card says what the person typed, and says so plainly when they typed nothing", async () => {
+  const w = ready();
+  await call("reports.submit", w, { bundle: BUNDLE });
+  await call("reports.submit", w, { bundle: { ...BUNDLE, note: "  " } });
+  const [typed, empty] = w.tasks as { why: string }[];
+  assert.ok(typed!.why.includes("it broke"), typed!.why);
+  assert.equal(empty!.why, "A person sent feedback.");
+});
 
 test("feedback: a project that cannot be made never loses the report", async () => {
   const w = ready();

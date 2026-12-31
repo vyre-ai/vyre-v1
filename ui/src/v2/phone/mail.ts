@@ -6,6 +6,9 @@ import type { Mail, MailAnswered, MailNeed } from './types.ts';
 
 const E = esc;
 
+import { newCard } from './new-mail.ts';
+import type { Writing } from './new-mail.ts';
+
 export interface MailUi {
   channel: 'mail' | 'texts';
   open: string;
@@ -16,6 +19,8 @@ export interface MailUi {
   /** What became of a Send from this screen, as far as the server has said. */
   out: Record<string, { k: 'sending' | 'sent' | 'held' | 'stopped' | 'failed' | 'changed' | 'dropped'; note?: string; messageId?: string; /** the key of a send that failed, for trying it again */ key?: string }>;
   filter: '' | 'needs' | 'answered' | 'filed';
+  /** The mail being written by hand, from "Write a new mail" under More. */
+  write?: Writing;
 }
 
 const row2 = (a: string, id: string, n: string, l: string, am: string, r: string): string =>
@@ -71,6 +76,7 @@ export function viewMail(d: Mail, u: MailUi): string {
   const tabs = `<div class="tabs mt"><button class="${d.channel === 'mail' ? 'on' : ''}" data-a="mtab" data-k="mail">Mail</button><button class="${d.channel === 'texts' ? 'on' : ''}" data-a="mtab" data-k="texts">Texts</button></div>`;
   const top = `<div class="at-top"><button class="rbtn vg vg-btn" data-a="back" aria-label="Back" title="Back">${I.back}</button><span class="cap">Mail</span><button class="rbtn vg vg-btn" data-a="search" aria-label="Search" title="Search">${I.search}</button></div>`;
   return `<div class="sc"><div class="edge"></div><div class="at pg">${tabs}${d.account ? `<p class="mlive">Live. ${E(d.account)}</p>` : ''}<h1 class="mh1">${head}</h1>${u.filter ? `<p class="grey sm"><button class="w" data-a="mfilter" data-k="">Show everything</button></p>` : ''}
+    ${newCard(u.write)}
     ${showN && d.needs.length ? `<section class="msec"><h4>Needs you</h4><ul class="mls">${d.needs.map((n) => needRow(n, u, lead)).join('')}</ul></section>` : ''}
     ${showA ? `<section class="msec"><h4>${E(lead)} answered</h4><ul class="mls">${ans.map((a) => ansRow(a, u, lead)).join('')}</ul>${u.filter !== 'answered' && !u.more && d.answers.length > 3 ? `<button class="w mm" data-a="mmore">Show all ${d.answers.length}</button>` : ''}</section>` : ''}
     ${showF ? `<section class="msec"><h4>Filed</h4><p class="grey">${d.filed} ${d.channel === 'texts' ? 'texts' : 'newsletters, receipts and notifications'} kept out of the way.</p></section>` : ''}</div>${top}</div>`;

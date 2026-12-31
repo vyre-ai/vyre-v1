@@ -307,12 +307,12 @@ test("a session using my GitHub: only the person it acts for can answer the push
       await ok(d, owner.token, "github.me.policy.set", { policy: { read: "always", push_branch: "always", push_default: "ask" } });
       const asMe = async (cap: string, input: unknown): Promise<unknown> => {
         if (cap === "threads.get") return { thread: { scopeType: "project", scopeId: "prj_site" } };
-        if (cap === "projects.get") return { project: { folderId: "fld_site" } };
-        if (cap === "git.status") return { remotes: [{ url: `https://github.com/${REPO}.git` }] };
         const r = await req(d, owner.token, cap, input);
         assert.equal(r.status, 200, `${cap}: ${JSON.stringify(r.data)}`);
         return r.data;
       };
+      // the person names the repository in their chat, which is what opens a private one without a question
+      await ok(d, owner.token, "chat.post", { threadId, body: `Please work on https://github.com/${REPO}`, idempotencyKey: "only-named" });
       const session = await githubEnv({ call: asMe, git: d.gitPort }, owner.id, threadId, agentId);
       const env = {
         PATH: process.env["PATH"] ?? "", HOME: tmp, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null", GIT_TERMINAL_PROMPT: "0",

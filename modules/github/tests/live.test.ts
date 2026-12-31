@@ -9,8 +9,8 @@ const mine = registry.capabilities
   .map((c) => c.name)
   .sort();
 
-test("github live: the handler map equals the manifest's 43 capabilities", () => {
-  assert.equal(mine.length, 43);
+test("github live: the handler map equals the manifest's 45 capabilities", () => {
+  assert.equal(mine.length, 45);
   assert.deepEqual(Object.keys(handlers).sort(), mine);
   for (const name of mine)
     assert.equal(typeof (handlers as Record<string, unknown>)[name], "function", `${name} has a handler function`);

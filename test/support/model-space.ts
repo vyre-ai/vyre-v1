@@ -59,7 +59,7 @@ async function fresh(extra: Record<string, unknown>, fn: (d: Daemon, owner: Who,
 const assistantOf = (d: Daemon, who: Who): Promise<string> => ownAgent((cap, input) => ok(d, who.token, cap, input));
 
 /** A fresh Space whose owner has a stand-in OpenAI account on their assistant: model turns are real, only the vendor is local. */
-export async function modelled(fn: (d: Daemon, owner: Who, lead: string, v: Awaited<ReturnType<typeof vendor>>) => Promise<void>): Promise<void> {
+export async function modelled(fn: (d: Daemon, owner: Who, lead: string, v: Awaited<ReturnType<typeof vendor>>, dir: string) => Promise<void>): Promise<void> {
   const v = await vendor();
   v.models.length = 0;
   v.models.push("gpt-6.1-sol");
@@ -69,11 +69,11 @@ export async function modelled(fn: (d: Daemon, owner: Who, lead: string, v: Awai
   globalThis.fetch = (u, i) => realFetch(String(u instanceof Request ? u.url : u).startsWith("https://api.openai.com") ? String(u).replace("https://api.openai.com", v.base) : u, i);
   const KEY = "sk-test-fixture-0123456789abcdef"; // secret-scan: fake
   try {
-    await fresh({ now: () => Date.now(), vault: { secret: async () => KEY, signRs256: async () => "" } }, async (d, owner) => {
+    await fresh({ now: () => Date.now(), vault: { secret: async () => KEY, signRs256: async () => "" } }, async (d, owner, dir) => {
       const lead = await assistantOf(d, owner);
       const provider = (await ok(d, owner.token, "providers.add", { providerKey: "openai", connection: "api_key", apiKey: KEY, scope: "mine" })).provider.id;
       await ok(d, owner.token, "providers.set_space_use", { providerId: provider, allow: true });
-      await fn(d, owner, lead, v);
+      await fn(d, owner, lead, v, dir);
     });
   } finally {
     globalThis.fetch = realFetch;

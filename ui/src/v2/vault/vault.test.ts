@@ -323,24 +323,6 @@ test("finding by what an item is for", async () => {
   assert.match(r.el.text, /Nothing matches/);
 });
 
-test("export asks first, lists every name with its value hidden, and needs a second yes", async () => {
-  const r = await rig();
-  await press(r, "export");
-  assert.match(r.el.text, /Export 12 secrets to a\s?\.env file\?/);
-  assert.match(r.el.text, /This waits for your OK\. An agent cannot export/);
-  await press(r, "askreview");
-  assert.match(r.el.text, /Stripe key value hidden/);
-  assert.match(r.el.text, /Company Visa ending 4410 value hidden/);
-  assert.doesNotMatch(r.el.text, /Contact address value hidden/);
-  await press(r, "askyes");
-  assert.match(r.el.text, /Exported/);
-  assert.ok(r.actions.some((a) => a["type"] === "export"));
-  const n = await rig();
-  await press(n, "export");
-  await press(n, "askno");
-  assert.doesNotMatch(n.el.text, /Export 12 secrets/);
-});
-
 test("the start tokens", async () => {
   assert.match((await rig(["for=calls"])).el.text, /Demo calls uses 5 of your 13 keys and logins\./);
   assert.match((await rig(["for=calls"])).el.text, /Sends the emails and reads replies/);
@@ -351,7 +333,6 @@ test("the start tokens", async () => {
   assert.match((await rig(["paste=login"])).el.text, /A login for premiuminboxes\.com/);
   assert.match((await rig(["providers"])).el.text, /This is a Gemini key|This is an? \w+ key/);
   assert.match((await rig(["generate"])).el.text, /Made a strong password/);
-  assert.match((await rig(["export"])).el.text, /Export 12 secrets/);
   assert.match((await rig(["shared"])).el.text, /Where it is used/);
   assert.match((await rig(["dnc"])).el.text, /Every send is checked against Do not contact: 412 people/);
   assert.match(

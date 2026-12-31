@@ -6,7 +6,7 @@
 // Needs a Chromium (CHROME_BIN) and a web export (VYRE_APP_DIST); VYRE_REQUIRE_CHROME=1 makes a missing one a failure.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bootFreshSpace, claimOnEdge, edge, dismissOnboarding } from "../apps/app/tests/real-app-harness.test.ts";
+import { bootFreshSpace, claimOnEdge, edgeOld, dismissOnboarding } from "../apps/app/tests/real-app-harness.test.ts";
 import { browserOrSkip } from "./support/mail-browser.ts";
 import {
   APP,
@@ -27,7 +27,7 @@ test("the desktop app: one address box, a relay Space opened in the browser by t
     return;
   }
   const space = await bootFreshSpace();
-  const web = await edge(env.dist, space.url);
+  const web = await edgeOld(env.dist, space.url);
   const browser = await env.chromium.launch({ executablePath: env.exe, args: ["--no-sandbox"] });
   try {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -41,7 +41,7 @@ test("the desktop app: one address box, a relay Space opened in the browser by t
     const page = await ctx.newPage();
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    await servePackaged(page, env.dist);
+    await servePackaged(page, env.dist, { old: true });
     await page.addInitScript(DESKTOP_SHELL);
     await vyreName(page, "lakeside", "Lakeside", () => "held");
     await vyreName(page, "northwnd", "", () => "free");

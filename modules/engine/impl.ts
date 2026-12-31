@@ -123,6 +123,14 @@ export const periodic = {
       closeLostTurns(ctx, lostSeen);
     },
   },
+  /** Built before the server listens: run_script and everything else the engine binds are there from the first request. */
+  "engine.ready": {
+    everyMs: 3_600_000,
+    beforeListen: true,
+    run: async (ctx: EngineCtx): Promise<void> => {
+      await ensureRuntime(ctx);
+    },
+  },
   "engine.runtime": {
     everyMs: 5_000,
     run: async (ctx: EngineCtx): Promise<void> => {

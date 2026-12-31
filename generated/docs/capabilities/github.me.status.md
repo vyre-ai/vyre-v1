@@ -36,6 +36,7 @@ type Out = {
   source?: "space" | "vyre";
   connectedAt?: number;
   needsReconnect: boolean;
+  own?: string;
 };
 ```
 
@@ -57,6 +58,7 @@ type Out = {
     "connectedAt": 1760000000000,
     "login": "example",
     "needsReconnect": true,
+    "own": "example",
     "source": "space"
   }
 }

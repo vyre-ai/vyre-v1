@@ -112,32 +112,70 @@ function needMore(have: number): null {
 }
 
 export type Need = "push_branch" | "push_default";
+/** Why a push asks whatever the settings say: it overwrites history, changes what GitHub runs by itself, deletes, makes a tag (GitHub often releases from one), is no branch at all, goes to a public repository that is not the project's own, or could not be checked. */
+export type Reason = "forced" | "jobs" | "delete" | "tag" | "other" | "public" | "unknown";
 export interface RefNeed {
   command: RefCommand;
   /** The ref without refs/heads/ or refs/tags/. */
   short: string;
   kind: "create" | "update" | "delete";
   need: Need;
-  /** Held for the person's OK even when their settings say Always: deleting the default branch. */
+  /** Held for the person's OK even when their settings say Always: it can not be taken back, or it does more than move a branch. */
   always: boolean;
+  reasons: Reason[];
 }
 
 export const isDelete = (c: RefCommand): boolean => ZERO.test(c.new);
 const shortOf = (ref: string): string => ref.replace(/^refs\/(?:heads|tags)\//, "");
 
-/** What each ref needs (defaults: the branch the server names as its default, or main and master when it names none): the default branch is push_default, anything else is push_branch (tags and deletes too), and deleting the default branch is held whatever the settings say. */
-export function needsOf(commands: readonly RefCommand[], defaults: readonly string[]): RefNeed[] {
+/** What each ref needs. The default branch (as the server names it; main and master when it names none) is push_default, anything else push_branch. A tag, a delete, a ref that is no branch, and every reason found by looking at the push (`found`, by ref) are held whatever the settings say. */
+export function needsOf(
+  commands: readonly RefCommand[],
+  defaults: readonly string[],
+  found: ReadonlyMap<string, readonly Reason[]> = new Map(),
+): RefNeed[] {
   return commands.map((command) => {
     const del = isDelete(command),
       onDefault = defaults.some((d) => command.ref === `refs/heads/${d}`);
+    const reasons = new Set<Reason>(found.get(command.ref) ?? []);
+    if (del) reasons.add("delete");
+    else if (command.ref.startsWith("refs/tags/")) reasons.add("tag");
+    else if (!command.ref.startsWith("refs/heads/")) reasons.add("other");
     return {
       command,
       short: shortOf(command.ref),
       kind: del ? "delete" : ZERO.test(command.old) ? "create" : "update",
       need: onDefault ? "push_default" : "push_branch",
-      always: del && onDefault,
+      always: reasons.size > 0,
+      reasons: [...reasons],
     };
   });
+}
+
+/** How a push is named to the person: "Push to main" for a card, "the push to main" inside a sentence, and what is special about it, or "". */
+export function sayPush(needs: readonly RefNeed[]): { title: string; phrase: string; why: string } {
+  const n = needs.length,
+    one = needs[0]!,
+    dels = needs.filter((x) => x.kind === "delete");
+  const noun = needs.every((x) => x.command.ref.startsWith("refs/tags/"))
+    ? "tags"
+    : needs.every((x) => x.command.ref.startsWith("refs/heads/"))
+      ? "branches"
+      : "branches and tags";
+  const name = n > 1 ? `${n} ${noun}` : one.command.ref.startsWith("refs/tags/") ? `the tag ${one.short}` : one.short;
+  const has = (r: Reason): boolean => needs.some((x) => x.reasons.includes(r));
+  const why = [
+    has("forced") ? "overwriting history" : "",
+    dels.length > 0 && dels.length < n ? `deleting ${dels.map((x) => x.short).slice(0, 3).join(", ")}${dels.length > 3 ? ` and ${dels.length - 3} more` : ""}` : "",
+    has("jobs") ? "changing its automatic jobs" : "",
+    has("unknown") ? "which Vyre could not check for lost history" : "",
+    has("public") ? "which anybody can read" : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
+  if (dels.length === n) return { title: `Delete ${name}`, phrase: `the delete of ${name}`, why };
+  if (one.need === "push_default") return { title: `Push to ${name}`, phrase: `the push to ${name}`, why };
+  return { title: `Push ${name}`, phrase: `the push of ${name}`, why };
 }
 
 /**
@@ -151,6 +189,13 @@ export function defaultBranchOf(advert: Uint8Array): { branch: string } | "empty
   return /\0[^\n]*\bagent=/.test(text) && /capabilities\^\{\}/.test(text) && !/ refs\//.test(text)
     ? "empty"
     : "unknown";
+}
+
+/** The commit the default branch stands at: the first object of the same advertisement (HEAD), or null. */
+export function defaultTipOf(advert: Uint8Array): string | null {
+  const text = Buffer.from(advert.subarray(0, Math.min(advert.length, 16 * 1024))).toString("latin1");
+  // the flush and the line's own length stand right before the object name
+  return /0000[0-9a-f]{4}([0-9a-f]{40}|[0-9a-f]{64}) HEAD\0/.exec(text)?.[1] ?? null;
 }
 
 /**
@@ -206,6 +251,7 @@ export function receiveAdvert(upload: Uint8Array): Buffer | null {
     "quiet",
     "atomic",
     "ofs-delta",
+    "no-thin", // a pack that stands on its own, so Vyre can read what is in it before GitHub gets it
     ...upCaps.filter((c) => c.startsWith("object-format=") || c.startsWith("agent=")),
   ];
   const out: Buffer[] = [pkt("# service=git-receive-pack\n"), FLUSH];

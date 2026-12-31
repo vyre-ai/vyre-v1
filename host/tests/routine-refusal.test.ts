@@ -59,6 +59,13 @@ test("a one-time alarm needs no schedule and no zone; one in the past, or with a
   assert.match((await said({ ...once, cron: "0 9 * * 1" }))!, /not two of them/);
 });
 
+test("an alarm absurdly far off, or on a watcher, is refused before anyone is asked", async () => {
+  const once = { agentId: "agt_1", title: "Ask once more", at: NOW + 60_000, prompt: "Hi." };
+  for (const at of [9e15, NOW + 11 * 365 * 86_400_000, Number.NaN, Number.POSITIVE_INFINITY]) assert.match((await said({ ...once, at }))!, /too far away/, String(at));
+  assert.equal(await said({ ...once, at: NOW + 5 * 365 * 86_400_000 }), null);
+  assert.match((await said({ ...once, kind: "watch" }))!, /not two of them/);
+});
+
 test("a service of the Space is not asked for a zone, and a schedule that never comes round is still refused", async () => {
   assert.equal(await said(save, { principal: { kind: "service", id: "svc_x" }, now: NOW }), null);
   assert.match((await said({ ...save, cron: "0 9 31 2 *", tz: "America/New_York" }))!, /never/);

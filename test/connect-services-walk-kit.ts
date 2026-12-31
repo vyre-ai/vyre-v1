@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { edge } from "../apps/app/tests/real-app-harness.test.ts";
+import { edgeOld } from "../apps/app/tests/real-app-harness.test.ts";
 import { loadConfig } from "../host/src/daemon/config.ts";
 import { boot, scriptedModel, stop } from "./support/eco-live.ts";
 import { agentFor, apiOf, claim, needChrome, withFetchStub } from "./connect-walk-kit.ts";
@@ -51,7 +51,7 @@ export async function servicesWalk(
       "1.2.3",
     ),
   });
-  const web = await edge(c.dist, d.url);
+  const web = await edgeOld(c.dist, d.url);
   const browser = await c.chromium.launch({ executablePath: c.exe, args: ["--no-sandbox"] });
   const log: string[] = [];
   try {

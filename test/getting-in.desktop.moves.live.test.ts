@@ -37,7 +37,7 @@ test("the desktop app finds a Space where it is now: moved to the relay, moved t
     const page = await ctx.newPage();
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    await servePackaged(page, env.dist);
+    await servePackaged(page, env.dist, { old: true });
     await page.addInitScript(DESKTOP_SHELL);
     // what past use left on this device: Harbor was signed in to here (at an address of its own), Lakeside was opened in the browser (it was on the relay)
     await page.addInitScript(() => {

@@ -223,7 +223,7 @@ test("walk: connect, reach, a refused repository, Ask me first, the policy and a
     const session = await githubEnv(port, PERSON, "thr_1", "agt_coder");
     assert.equal(session.env["VYRE_GIT_TOKEN"], "vgp_walk_session");
     assert.deepEqual(made, [
-      { person: PERSON, agentId: "agt_coder", threadId: "thr_1", repos: ["vyre-ai/website"], via: "address" },
+      { person: PERSON, agentId: "agt_coder", threadId: "thr_1", via: "address" },
     ]);
     assert.equal(session.env["GH_TOKEN"], undefined);
     assert.equal(

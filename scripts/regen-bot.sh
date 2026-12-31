@@ -11,7 +11,7 @@ cd "$(dirname "$0")/.."
 : "${BRANCH:?BRANCH is required}"
 DRY_RUN="${DRY_RUN:-0}"
 # The paths whose change makes the bot rerun the contracts gate and the affected tests even when generated/ was already current.
-TRIGGER_PATHS='^(manifests/|host/modules\.json|package\.json|.*/package\.json|tools/gen/|lib/snapshot\.ts|scripts/shots/prototype/vyre-v1\.html|scripts/shots/gen-prototype-seed\.mjs|\.github/workflows/regen\.yml|scripts/regen-bot\.sh)'
+TRIGGER_PATHS='^(manifests/|host/modules\.json|package\.json|.*/package\.json|tools/gen/|lib/snapshot\.ts|\.github/workflows/regen\.yml|scripts/regen-bot\.sh)'
 
 MAIN=0
 case "$BRANCH" in
@@ -34,7 +34,6 @@ status() { # state description
 }
 
 SNAP=docs/frozen/snapshots
-SEED=apps/app/src/fixtures/prototype-seed.generated.json
 MAX_ATTEMPTS=5
 committed=0
 attempt=0
@@ -50,21 +49,15 @@ while :; do
   # npm never runs on the workers' Macs, so the lockfile is refreshed here whenever a package.json changed.
   npm install --package-lock-only --ignore-scripts --no-audit --no-fund
 
-  echo "== prototype seed =="
-  # The prototype seed (apps/app/src/fixtures/prototype-seed.generated.json) is built from the prototype HTML by a pure-node script (about 10 s, no install). Same pattern as the lockfile.
-  if [ -f scripts/shots/gen-prototype-seed.mjs ]; then node scripts/shots/gen-prototype-seed.mjs --write; fi
-
   # Runs on every build/** push, whatever paths changed: a test-only push on top of a manifest change must still find generated/ current, so staleness is judged by regenerating, not by paths.
-  if [ -z "$(git status --porcelain -- generated $SNAP package-lock.json $SEED)" ]; then
+  if [ -z "$(git status --porcelain -- generated $SNAP package-lock.json)" ]; then
     echo "regen: generated/ already matches the manifests, nothing to commit"
     break
   fi
   git config user.name "Ilian Ibarra"
   git config user.email "130136633+irfad7@users.noreply.github.com"
   gen_changed="$(git status --porcelain -- generated $SNAP package-lock.json)"
-  seed_changed="$(git status --porcelain -- $SEED)"
   [ -n "$gen_changed" ] && { git add -A -- generated $SNAP package-lock.json; git commit -q -m "chore(gen): regenerate"; }
-  [ -n "$seed_changed" ] && { git add -A -- $SEED; git commit -q -m "chore(gen): prototype seed"; }
   if [ "$DRY_RUN" = "1" ]; then
     echo "dry run: committed locally, not pushing"
     break

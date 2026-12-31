@@ -9,7 +9,7 @@ import http from "node:http";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { claimOnEdge, dismissOnboarding, edge, startDaemon, stopper } from "./real-app-harness.test.ts";
+import { claimOnEdge, dismissOnboarding, edgeOld, startDaemon, stopper } from "./real-app-harness.test.ts";
 import { guardCrashes } from "./crash-guard.ts";
 
 type Mode = "up" | "relay404" | "dropped";
@@ -89,7 +89,7 @@ test("a copied artifact link: signed out, it asks to sign in and then lands ON t
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vyre-artifact-tab-"));
   const daemon = await startDaemon(dir, ["--space", "spc_fresh", "--space-name", "Fresh Co", "--address", origin]);
   daemonUrl = daemon.url;
-  const web = await edge(dist, daemon.url);
+  const web = await edgeOld(dist, daemon.url);
   inner = web.origin;
   const browser = await chromium.launch({ executablePath: exe, args: ["--no-sandbox"] });
   try {

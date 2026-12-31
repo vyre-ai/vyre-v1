@@ -428,11 +428,15 @@ export async function submit(ctx: ReportsCtx, input: { bundle: unknown; keepHere
   // the Review task the admins find in Needs you. It says what happened: a send below changes it (send_to_vyre)
   const policy = await readPolicy(ctx);
   const summary = summaryOf(bundle, policy === "off" ? KEPT_HERE : NOT_SENT_YET);
+  // the card shows why: their own words, only inside the closed project (the open task gets the bare why)
+  const typed = bundle.note?.trim();
+  const BARE_WHY = "A person sent feedback.";
+  const why = typed ? `"${typed}"` : BARE_WHY;
   const taskId = await fileTask(
     ctx,
-    { title, summary, why: "A person sent feedback.", source: { kind: "manual", id: reportId } },
+    { title, summary, why, source: { kind: "manual", id: reportId } },
     `reports.submit:${reportId}:review-task`,
-    { title: "Feedback came in", summary: bareSummary(reportId, policy === "off" ? KEPT_HERE : NOT_SENT_YET) },
+    { title: "Feedback came in", why: BARE_WHY, summary: bareSummary(reportId, policy === "off" ? KEPT_HERE : NOT_SENT_YET) },
   );
   if (!taskId)
     return failWith(ctx.trace.traceId, "internal.unexpected", "The review task for the report could not be made.");

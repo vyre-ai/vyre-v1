@@ -1,7 +1,7 @@
 // Shared helper for the r32-nav walks (a helper, not a walk): boots a fresh Space, claims it as the owner and returns a signed-in page. The viewport and scheme are the walk's choice.
 import fs from "node:fs";
 import path from "node:path";
-import { bootFreshSpace, claimOnEdge, edge, dismissOnboarding } from "./real-app-harness.test.ts";
+import { bootFreshSpace, claimOnEdge, edgeOld, dismissOnboarding } from "./real-app-harness.test.ts";
 
 export type Pg = import("playwright-core").Page;
 
@@ -33,7 +33,7 @@ export async function bootNav(o: {
   const shots = process.env["VYRE_NAV_SHOTS"] ?? "/tmp/vyre-nav-shots";
   fs.mkdirSync(shots, { recursive: true });
   const space = await bootFreshSpace();
-  const web = await edge(dist, space.url);
+  const web = await edgeOld(dist, space.url);
   const browser = await chromium.launch({ executablePath: exe, args: ["--no-sandbox"] });
   const context = await browser.newContext({
     viewport: { width: o.width, height: o.height },

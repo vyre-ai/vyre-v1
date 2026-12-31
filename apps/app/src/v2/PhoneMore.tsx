@@ -6,7 +6,7 @@ import { useOptionalShellRuntime } from "../shell/providers/runtime.tsx";
 import { createOlder } from "./older.ts";
 import type { PhoneScreen } from "./phone-nav.ts";
 
-export function PhoneMore(props: { screen: PhoneScreen; onOpen: (to: { kind: string }) => void }): ReactElement {
+export function PhoneMore(props: { screen: PhoneScreen; onOpen: (to: { kind: string; view?: string }) => void }): ReactElement {
   const rt = useOptionalShellRuntime();
   const ref = useRef<HTMLDivElement | null>(null);
   const { surface, id } = props.screen;
@@ -16,7 +16,11 @@ export function PhoneMore(props: { screen: PhoneScreen; onOpen: (to: { kind: str
   useEffect(() => {
     const el = ref.current;
     if (!el || !rt) return undefined;
-    putMore(el, { kind, surface: kind, ...(id ? { id } : {}) }, createOlder({ kind: rt.space.kind, permissions: rt.permissions, plain: rt.plainRole }), (to) => onOpen({ kind: to }));
+    putMore(el, { kind, surface: kind, ...(id ? { id } : {}) }, createOlder({ kind: rt.space.kind, permissions: rt.permissions, plain: rt.plainRole }), (to) => {
+      // "settings:spend" is a kind and the view inside it
+      const [at = "", view] = to.split(":");
+      onOpen(view ? { kind: at, view } : { kind: at });
+    });
     return () => el.replaceChildren();
   }, [rt, kind, id, onOpen]);
   return createElement("div", { ref, className: "x7-pmw", "data-testid": "phone-more", style: { position: "relative", display: "flex", alignItems: "center" } });

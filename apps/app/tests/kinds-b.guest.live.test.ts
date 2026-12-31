@@ -5,7 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { bootFreshSpace, edge } from "./real-app-harness.test.ts";
+import { bootFreshSpace, edgeOld } from "./real-app-harness.test.ts";
 import { claimOwner, joinGuest, joinMaya } from "./kinds-b-kit.test.ts";
 
 test("kinds-b guest: the People list of a channel and a press on a person row", async (t) => {
@@ -17,7 +17,7 @@ test("kinds-b guest: the People list of a channel and a press on a person row", 
   }
   const { chromium } = await import("playwright-core");
   const space = await bootFreshSpace();
-  const web = await edge(dist, space.url);
+  const web = await edgeOld(dist, space.url);
   const browser = await chromium.launch({
     executablePath: process.env["CHROME_BIN"] || chromium.executablePath(),
     args: ["--no-sandbox"],

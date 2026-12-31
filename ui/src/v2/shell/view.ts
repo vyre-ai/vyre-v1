@@ -6,7 +6,7 @@ import type { Checklist, Counts, Project, Screen, Space, FileLine } from "./type
 import { panelHtml } from "./card.ts";
 import type { MissedState } from "./missed.ts";
 import { blockingHtml, checklistHtml, fileLineHtml, headlineHtml } from "./home.ts";
-import { beginHtml, type Made } from "../begin.ts";
+import { beginHtml, type Hello, type Made } from "../begin.ts";
 import { namingHtml } from "./first-project.ts";
 import { oldCardsHtml, oldChatsHtml, oldLeftHtml, oldOfferHtml, oldPageHtml, openWork } from "./old-work.ts";
 import type { OldState } from "./old-work.ts";
@@ -61,6 +61,8 @@ export interface WallState {
   checklistOpen?: boolean; naming?: Naming | null;
   /** The company has a Dashboard page: it is a tab. Without one it is offered under +. */
   dashboard?: boolean;
+  /** Greets a person who has made no agent yet, with their own words. */
+  hello?: Hello | undefined;
   /** The agents somebody made. */
   made?: readonly Omit<Made, "face">[];
   /** Work found in the person's old chats, and the time its days are counted from. */
@@ -129,7 +131,7 @@ export function wallHtml(w: WallState): string {
         + (begin ? "" : (w.ideas ?? ""))
         + (!old ? "" : begin && !w.needs ? oldOfferHtml(old) : oldLeftHtml(old))
         + (w.naming ? namingHtml(w.naming) : "")
-        + (begin ? blockingHtml(w.checklist ?? null) + chats + (w.naming || old ? "" : beginHtml("data-act", (w.made ?? []).map((a) => ({ ...a, face: faceHtml({ id: a.id, name: a.name }, 32) })), w.checklist?.items.some((i) => i.key === "connect_ai_account" && !i.done) ?? false)) : w.projects.some(underWay) ? blockingHtml(w.checklist ?? null) : checklistHtml(opened(w.checklist ?? null, w.projects.length > 0), w.checklistOpen ?? false))
+        + (begin ? blockingHtml(w.checklist ?? null) + chats + (w.naming || old ? "" : beginHtml("data-act", (w.made ?? []).map((a) => ({ ...a, face: faceHtml({ id: a.id, name: a.name }, 32) })), w.checklist?.items.some((i) => i.key === "connect_ai_account" && !i.done) ?? false, w.hello)) : w.projects.some(underWay) ? blockingHtml(w.checklist ?? null) : checklistHtml(opened(w.checklist ?? null, w.projects.length > 0), w.checklistOpen ?? false))
         + (begin ? "" : chats);
       return `<div class="x7-screen" data-s="${k}">${lead}<div class="x7-wgrid">${cards}</div>${cards || begin ? "" : none}</div>`;
     })

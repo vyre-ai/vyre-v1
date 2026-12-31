@@ -7,6 +7,18 @@ export const LIMITS: Record<string, string[]> = {
   "computers/index.ts": ["24 hours", "7 days", "30 days"],
   // how long a removed column stays in Trash: TRASH_DAYS in modules/schema/projections.ts
   "data/column-jobs.ts": ["30 days"],
+  // when a waiting approval is sent as one email: backstopEmailAfterHours in modules/notifications
+  "settings/notify.ts": ["4 hours"],
+  // how long an export link lives: PULL_MS in modules/vault/handlers/g20.ts
+  "vault/export.ts": ["1 hour", "1 day", "7 days"],
+  // the time spans a person can choose there, sent to the server as they stand
+  "settings/speed.ts": ["15 minutes"],
+  // the biggest photo the screen sends: PHOTO_MAX_BYTES in the same file
+  "settings/photo.ts": ["2 MB"],
+  // how long an invite link may be asked to work: the choices the screen offers and sends
+  "settings/people.ts": ["1 day", "7 days", "30 days"],
+  // Google's own rule, not ours: an app left in Testing signs its people out after this long
+  "settings/signin.ts": ["7 days"],
 };
 
 /** What stood in the code on 25 Dec 2026: sample companies, drawings, and some words nobody has checked yet. Take a line out when you repair it. Never add one. */

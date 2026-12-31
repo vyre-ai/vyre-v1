@@ -5,6 +5,7 @@
 // Paths that never pass through a capability are gated where they read: a CLI engine's disk folders (mounts.engine_folders, routed here), the agent computer's mirror (files.read as the agent,
 // routed here), git trees (git.* here), search and memory indexes (they index files.agent_view), and blob-route previews (host/src/routes/blobs.ts asks blobFor below).
 
+import { hideForAgent } from "../../../lib/letter-hide.ts";
 import { FILE_CONTENT, agentBound } from "../../../lib/redact.ts";
 
 export interface GateSeed {
@@ -45,6 +46,12 @@ export interface AgentGate {
 
 /** Families whose reads hand back a file's content, name, path or a snippet of it. */
 const PREFIXES = ["files.", "sheets.", "previews.", "changesets.", "search.", "memory.", "git.", "mounts."];
+/** Reads of the mail: passwords, mailed codes and sign-in links are hidden in every one (lib/letter-hide.ts). */
+const MAIL = ["mail.", "inbox.", "google.gmail.", "ms.mail."];
+/** They read a letter whole on an agent's way and hand it no words of it: mail sends and files it as it is, and the Vault saves the login out of it. */
+const WHOLE_LETTER: ReadonlySet<string> = new Set(["mail", "vault-requests"]);
+const mailRead = (cap: string, effects: string): boolean => effects === "read" && MAIL.some((p) => cap.startsWith(p));
+
 /** Writes that would take a file out of its folder's layer, or put an earlier version nobody reviewed in place of the reviewed one. */
 export const CARRY_CAPS: ReadonlySet<string> = new Set([
   "files.copy",
@@ -166,6 +173,15 @@ export function createAgentGate(d: {
           d.warn?.("the read gate did not answer after a change", { cap, error: e instanceof Error ? e.message : String(e) });
           // the change stands, so it is not told as refused: an agent would do it again
           return { output: { note: "This is done. Vyre could not check which names agents may see, so the details are left out." } };
+        }
+      }
+      if (mailRead(cap, effects)) {
+        if (by && WHOLE_LETTER.has(by.module)) return { output };
+        try {
+          return { output: hideForAgent(output) };
+        } catch (e) {
+          d.warn?.("mail could not be checked for passwords", { cap, error: e instanceof Error ? e.message : String(e) });
+          return { refuse: unavailable(cap) };
         }
       }
       if (!gated(cap, effects)) return { output };

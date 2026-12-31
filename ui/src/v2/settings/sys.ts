@@ -10,6 +10,7 @@ import type { SysLoad } from "./sys-sample.ts";
 import { clockOf } from "./clock.ts";
 import { emptySys } from "./overlay.ts";
 import { createVoice } from './voice.ts';
+import { createChoices } from './ai-choices.ts';
 import { keyShareHtml, keyWhoHtml, mayShareKey, whoUnsaid, type MayShare } from "../key-who.ts";
 const P = (d: Dyn, w = 1.6) => `<svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const I = {
@@ -46,6 +47,7 @@ export function mountSys(el: Dyn, ctx0: SurfaceCtx): Surface {
   const still = (): boolean => stillBase() || (opts.start || []).includes("still");
   let redraw = (): void => {};
   const voice = createVoice(ctx.data, idem, () => redraw(), () => el.querySelector('[data-in=voicekey]'));
+  const choices = createChoices(ctx.data, () => clock.now(), () => redraw(), () => el.querySelector('[data-in=ac-find]'));
   const run = (D: SysLoad, may: MayShare) => {
   const { ACCTS, MORE, RUN, DEVICES, KEPT, FAILS } = D;
 /* ---------- state, kept in the module ---------- */
@@ -86,6 +88,8 @@ const grp = (label: Dyn, key: Dyn) => `<div class="sy-glab"><span>${label}</span
 const ics = (key: Dyn, extra = '') => `${extra}${ib('tip', 'info', 'What this page does', `data-k="${key}"`)}`;
 const tipOf = (key: Dyn) => ((S.tips as Dyn)[key] ? `<div class="sy-tip">${TIPS[key]()}</div>` : '');
 const tools = (key: Dyn, extra = '') => `<div class="sy-tools">${extra}${ib('tip', 'info', 'What this page does', `data-k="${key}"`)}</div>${(S.tips as Dyn)[key] ? `<div class="sy-tip">${TIPS[key]()}</div>` : ''}`;
+/** What the account's own page of Settings does for it (ai-page.ts): this list only leads there. */
+const MANAGE: Record<string, string> = { key: 'Change the key or remove', sub: 'Sign in again or remove', address: 'Rename or remove' };
 const aiRow = (a: Dyn, i: Dyn) => {
   const s = S.ai, open = rowOpen(s, a.id);
   const bar = SAMPLE ? `<span class="sy-bar${a.pct > 80 ? ' warn' : ''}"><i style="width:${a.pct}%"></i></span>` : '';
@@ -99,7 +103,7 @@ const aiRow = (a: Dyn, i: Dyn) => {
       ${may.ask && a.isKey ? keyShareHtml(a.shared, 'keyshare', a.id, a.spaceKey) : ''}${(s.said as Dyn)?.[a.id] ? `<p class="v-who-note" role="status">${E((s.said as Dyn)[a.id])}</p>` : ''}
       <div class="sy-fact"><span>Use</span><div><span class="sy-ln">${a.meter.map(E).join('. ')}</span></div></div>
       ${SAMPLE ? `<div class="sy-fact"><span>Signed in</span><div><span class="sy-ln">${E(a.signed)}${a.who ? `, by ${castName("jordan")}` : ''}</span></div></div>` : ''}
-      <div class="sy-acts">${!SAMPLE ? '' : (s.tested as Dyn)[a.id] ? `<span class="sy-ok">${I.check}A test message worked in ${(s.tested as Dyn)[a.id]} s</span>` : `${ib('test', 'play', 'Send a test message', `data-id="${a.id}"`)}`}</div>
+      <div class="sy-acts">${!SAMPLE ? `<button class="sy-quiet" data-a="manage" data-id="${a.id}">${MANAGE[a.kind] ?? MANAGE.key}</button>` : (s.tested as Dyn)[a.id] ? `<span class="sy-ok">${I.check}A test message worked in ${(s.tested as Dyn)[a.id]} s</span>` : `${ib('test', 'play', 'Send a test message', `data-id="${a.id}"`)}`}</div>
     </div>` : '';
   return `<div class="sy-row${open ? ' open' : ''}" data-id="${a.id}">
     <div class="sy-main" style="padding-right:0">${SAMPLE ? `<button class="sy-grip" data-a="grip" data-id="${a.id}" aria-label="Move ${E(a.n)}. Up and down arrows reorder.">${I.grip}</button><span class="sy-no">${i + 1}</span>` : ''}
@@ -134,7 +138,7 @@ const viewAI = () => {
     <div class="sy-glab"><span>Add an account</span></div><div class="sy-list sy-add">
       <button class="sy-addrow" data-a="signin" data-p="claude">${I.user}<span class="sy-t"><b>Sign in with Claude</b></span><span class="sy-chev">${I.chev}</span></button>
       <button class="sy-addrow" data-a="signin" data-p="chatgpt">${I.user}<span class="sy-t"><b>Sign in with ChatGPT</b></span><span class="sy-chev">${I.chev}</span></button>
-      <button class="sy-addrow" data-a="paste">${I.key}<span class="sy-t"><b>Paste a key</b></span><span class="sy-chev">${I.chev}</span></button>${keyPane}</div>${voice.html(I.key, I.chev)}</div>${sheet()}`;
+      <button class="sy-addrow" data-a="paste">${I.key}<span class="sy-t"><b>Paste a key</b></span><span class="sy-chev">${I.chev}</span></button>${keyPane}</div>${voice.html(I.key, I.chev)}${choices.html()}</div>${sheet()}`;
 };
 const kindOf = (v: Dyn) => { v = v.trim(); if (!v) return null;
   if (/^sk-ant/.test(v)) return { n: 'Anthropic key', a: 'an', models: ['Claude Opus', 'Claude Sonnet'], used: 'Claude work when the subscriptions are full.' };
@@ -228,11 +232,12 @@ const shut = () => { const sh = S.ai.sheet as Dyn; if (!sh) return; S.ai.sheet =
     const b = e.target.closest('[data-a]'); if (!b || !el.contains(b)) return;
     const a = b.dataset.a, id = b.dataset.id, o = O(), s = S.ai;
     if (a === 'scrim') { if (e.target === b) shut(); return; }
-    if (voice.press(a, b.dataset.v)) return;
+    if (voice.press(a, b.dataset.v) || (a && choices.press(a, b.dataset.v ?? ''))) return;
     if (a === 'grip') return;
     if (a === 'tip') { (S.tips as Dyn)[b.dataset.k] = !(S.tips as Dyn)[b.dataset.k]; R(); }
     else if (a === 'undoRm') { if (s.rmd) { s.order.splice(Math.min((s.rmd as Dyn).i, s.order.length), 0, (s.rmd as Dyn).id); s.rmd = null; R(); } }
     else if (a === 'toggle') { (s.open as Dyn)[id] = !(s.open as Dyn)[id]; R(); }
+    else if (a === 'manage') { if (o.onOpen) o.onOpen({ kind: 'settings', id: 'ai', at: id }); }
     else if (a === 'test') { (s.tested as Dyn)[id] = (0.8 + (id.length % 5) / 10 + 0.3).toFixed(1); R(); emit(o, { type: 'test', id }); }
     else if (a === 'run') { const r = RUN[b.dataset.k]; if (o.onOpen) o.onOpen({ kind: 'agent', id: b.dataset.k }); }
     else if (a === 'signin') { startSheet(b.dataset.p); R(); }
@@ -289,7 +294,7 @@ const shut = () => { const sh = S.ai.sheet as Dyn; if (!sh) return; S.ai.sheet =
     else if (a === 'xgo') { S.storage.xdone = true; emit(o, { type: 'export' }); R(); }
     else if (a === 'unpack') { S.storage.packed = true; R(); }
   });
-  on('input', (e: Dyn) => { if (e.target.dataset.in === 'voicekey') voice.type(e.target.value);
+  on('input', (e: Dyn) => { if (e.target.dataset.in === 'voicekey') voice.type(e.target.value); if (e.target.dataset.in === 'ac-find') choices.type(e.target.value);
     if (e.target.dataset.in === 'box') S.install.name = e.target.value;
     if (e.target.dataset.in === 'ename') { const was = /dana/i.test(S.storage.ename); S.storage.ename = e.target.value; const now = /dana/i.test(e.target.value); if (was !== now || e.target.value.trim().length <= 3) { const p = el.scrollTop; R(); const i = el.querySelector('[data-in=ename]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } el.scrollTop = p; } }
     if (e.target.dataset.in === 'sheetcode' && S.ai.sheet) S.ai.sheet.code = e.target.value;
@@ -369,7 +374,7 @@ api = {
   hint: () => hint(opts),
 };
   };
-  Promise.all([ctx.data.get('sys.load').catch(() => null), ctx.data.get('sys.accounts').catch(() => null), ctx.data.get('session.space').catch(() => null), mayShareKey(ctx.data, 'sys.may-share'), voice.load()]).then(([load, accts, space, may]) => {
+  Promise.all([ctx.data.get('sys.load').catch(() => null), ctx.data.get('sys.accounts').catch(() => null), ctx.data.get('session.space').catch(() => null), mayShareKey(ctx.data, 'sys.may-share'), voice.load(), choices.load()]).then(([load, accts, space, may]) => {
     if (gone) return;
     const base = cleanDeep(load ?? emptySys()) as Dyn;
     const named = (space as { name?: unknown } | null)?.name;

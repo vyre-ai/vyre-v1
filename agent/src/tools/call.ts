@@ -1,6 +1,7 @@
 // callTool (ARCH 6.7): every tool call is one capability invoke, as the agent acting for the asker. Nothing here decides access, Gate or audit; the invoke pipeline does,
 // and no mode (Ask, Allow, Auto) or plan state can make this module skip it. We only (a) refuse what was never offered this turn, (b) route the answer back as a tool result.
 import { heldAct, isAct } from "./home-gate.ts";
+import { noToolAnswer } from "./no-tool.ts";
 import { SAVE_FILES_NEXT, SAVE_FILES_TOOL, SAVE_LOGIN_CONNECTED, SAVE_LOGIN_NEXT, SAVE_LOGIN_TOOL, hasMailFiles, nextReads } from "./next.ts";
 import { hasLogin } from "../../../lib/letter-text.ts";
 import { HostError, makeError } from "../../../host/src/routes/errors.ts";
@@ -364,6 +365,7 @@ export function createToolSession(deps: CallDeps): ToolSession {
         asked.add(key);
       }
       const found = api.search(ctx, query);
+      const none = noToolAnswer(query, found);
       return {
         kind: "result",
         traceId,
@@ -373,6 +375,7 @@ export function createToolSession(deps: CallDeps): ToolSession {
             data: {
               // a short list: the engine refuses a direct call of anything not on it, so the answer says the way in
               ...(ctx.few ? { hint: "Call any of these that is not in your tool list through use_tool, with its name and arguments." } : {}),
+              ...none,
               tools: found.map((f) => ({
                 name: f.name,
                 summary: f.summary,

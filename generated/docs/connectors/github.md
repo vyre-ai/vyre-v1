@@ -49,6 +49,8 @@ Key github, module github. Mode api, owned by a space. Auth github_app.
 - github.me.connect
 - github.me.complete
 - github.me.status
+- github.me.own.get
+- github.me.own.set
 - github.me.disconnect
 - github.me.reach
 - github.me.policy.get

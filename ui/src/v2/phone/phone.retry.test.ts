@@ -145,3 +145,15 @@ test('while the agent is at work under its newest failure, after a reload or a l
   assert.match(viewThread(thread([fail]), { 'atwork:otto': true }, ''), /data-a="retry"/);
   assert.match(viewThread(thread([fail, { k: 'note', t: 'Later.' }]), { 'atwork:mira': true }, ''), /data-a="retry"/);
 });
+
+test("Try now and Continue still name the turn after the card is drawn again", async () => {
+  const sent: unknown[] = [];
+  const b = { dataset: { a: "wait", key: "continue_turn:trn_9" } as Record<string, string>, setAttribute: () => undefined };
+  // drawing the screen again puts the button back as it is written, as the phone does on the real page
+  const render = () => void (b.dataset = { a: "wait", key: "continue_turn:trn_9" });
+  const data = { act: async (_name: string, input: unknown) => (sent.push(input), { ok: true }), get: async () => thread([]) };
+  const h = { el: { contains: () => true }, ctx: () => ({ id: "g1:th1", data, later: () => () => undefined }), D: {}, u: { note: "", open: {} }, undoCancel: {}, render, view: () => "thread" } as unknown as Host;
+  makeClick(h)({ target: { closest: () => b } } as unknown as MouseEvent);
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(sent, [{ turn: "trn_9" }]);
+});

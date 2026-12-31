@@ -108,7 +108,19 @@ test("two requests with the same name keep a line each", async () => {
 
 test("any other link is still a link", async () => {
   const link = { type: "link_card", data: { icon: "record", lead: "Record", title: "Prices", target: { type: "record", id: "rec_prices01" } } };
-  assert.deepEqual((await open({ blocks: [link] })).lines(), ["Link: Prices"]);
+  assert.deepEqual((await open({ blocks: [link] })).lines(), ["Record: Prices"]);
+});
+
+test("the line of a card says what the thing is and opens it, and names nothing this reader may not open", async () => {
+  const card = (extra: object): Block => ({ type: "link_card", data: { icon: "task", lead: "Task moved", title: "Send the report", target: { type: "task", id: "tsk_report01" }, ...extra } });
+  const open_ = async (extra: object): Promise<{ text: string; open?: unknown }> => {
+    const { client } = world({ blocks: [card(extra)] });
+    const got = (await createLiveProvider(client, maps, createTestClock(NOW)).get("room.thread", { id: "c:th_c" })) as { messages: { k: string; text?: string; open?: unknown }[] };
+    const line = got.messages.find((m) => m.k === "line");
+    return { text: line?.text ?? "", ...(line?.open ? { open: line.open } : {}) };
+  };
+  assert.deepEqual(await open_({ body: "It is due today." }), { text: "Task moved: Send the report", open: { kind: "task", id: "tsk_report01", title: "Send the report" } });
+  assert.deepEqual(await open_({ body: "It is due today.", reach: "none" }), { text: "Task moved" });
 });
 
 test("an answer that is final is read once, however often the chat is read again", async () => {

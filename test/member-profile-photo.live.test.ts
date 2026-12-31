@@ -3,7 +3,7 @@
 // function the Settings screen calls, over her own session.
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { chooseProfilePhoto } from "../apps/app/src/shell/providers/settings-photo.ts";
+import { chooseProfilePhoto } from "../ui/src/v2/settings/photo.ts";
 import { bootHour, invite, join } from "./support/member-hour.ts";
 import type { Hour, Person } from "./support/member-hour.ts";
 

@@ -4,6 +4,7 @@ import test from 'node:test';
 import { maps } from './live.ts';
 import { mailLeave, mailSend, mailUnsend } from './mail-send.ts';
 import { viewMail, type MailUi } from './mail.ts';
+import { sendNew, startNew, typedNew } from './new-mail.ts';
 import type { Host } from './click.ts';
 import type { Mail, MailNeed } from './types.ts';
 
@@ -94,4 +95,28 @@ test('the list from the server keeps what is held, says it is only what needs yo
   assert.equal(texts.needs[0]!.held!.because, 'Dana Kim is on the Do not contact list.');
   assert.equal(texts.partial, true);
   assert.equal(maps.act!['phone.mailUnsend']!.cap, 'mail.send_cancel');
+});
+
+test('a mail written by hand goes from my own mailbox to the addresses typed; without one nothing is sent and the words stay', async () => {
+  let mine: { mailboxId: string } | null = null;
+  const sent: unknown[] = [];
+  const w = world(box(need()), { 'phone.mailMine': () => mine, 'phone.mailSend': () => { sent.push(1); return { status: 'queued' }; } });
+  startNew(w.h.u.mail);
+  await sendNew(w.h);
+  assert.match(w.html(), /Write the address it goes to\./);
+  typedNew(w.h.u.mail, 'nm-to', 'lee@north.example');
+  typedNew(w.h.u.mail, 'nm-body', 'See you then.');
+  await sendNew(w.h);
+  assert.match(w.html(), /No mailbox of yours is connected/);
+  assert.match(w.html(), /See you then\./);
+  assert.equal(sent.length, 0);
+  mine = { mailboxId: 'mbx_me' };
+  await sendNew(w.h);
+  assert.match(w.html(), /Sending to lee@north\.example\./);
+  assert.equal(sent.length, 1);
+});
+
+test('the mail send map takes typed addresses one by one, from the mailbox named', () => {
+  const to = maps.act!['phone.mailSend']!.input!({ id: 'c1', to: '', address: 'a@x.example, b@x.example', subject: 'Hi', body: '', key: 'k', send: { mailboxId: 'mbx_me' } }, undefined as never);
+  assert.deepEqual(to, { mailboxId: 'mbx_me', to: [{ address: 'a@x.example' }, { address: 'b@x.example' }], subject: 'Hi', idempotencyKey: 'k' });
 });

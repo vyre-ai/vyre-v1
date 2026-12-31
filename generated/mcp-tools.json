@@ -38739,6 +38739,21 @@
     },
     {
       "blocks": [],
+      "cap": "memory.learning.today",
+      "deferred": true,
+      "description": "What learning from your chats used today against your daily quota (model passes and input tokens), when it resets, and whether it learns with a model or by rules until then",
+      "effects": "read",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      },
+      "name": "learning_today",
+      "planMode": "allowed",
+      "toolset": "memory",
+      "v": 1
+    },
+    {
+      "blocks": [],
       "cap": "skills.load",
       "deferred": false,
       "description": "Load the full text of one skill by name (SKILL.md body and its supporting files); agent skills win over Space ones, Space ones over built-in",
@@ -72309,6 +72324,32 @@
     },
     {
       "blocks": [],
+      "cap": "settings.public_of",
+      "deferred": true,
+      "description": "A teammate's time zone, working hours, pronouns, title and a public phone, only when they set them themselves",
+      "effects": "read",
+      "inputSchema": {
+        "properties": {
+          "personId": {
+            "examples": [
+              "usr_a1b2c3"
+            ],
+            "pattern": "^usr_[a-z0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "personId"
+        ],
+        "type": "object"
+      },
+      "name": "teammate_about",
+      "planMode": "allowed",
+      "toolset": "agents",
+      "v": 1
+    },
+    {
+      "blocks": [],
       "cap": "telephony.answer",
       "deferred": false,
       "description": "Answer a ringing call",
@@ -75882,6 +75923,77 @@
     },
     {
       "blocks": [],
+      "cap": "threads.list_with_state",
+      "deferred": true,
+      "description": "The threads of a project, or of your chat with an agent, newest talk first, each with one line of state: done, waiting for you or someone, stopped and why, who is working on what, or when anyone last spoke. A thread you may not read is left out and not counted. threads.list stays as it was",
+      "effects": "read",
+      "inputSchema": {
+        "properties": {
+          "agentId": {
+            "examples": [
+              "agt_a1b2c3"
+            ],
+            "pattern": "^agt_[a-z0-9]+$",
+            "type": "string"
+          },
+          "cursor": {
+            "type": "string"
+          },
+          "limit": {
+            "maximum": 500,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "parentThreadId": {
+            "examples": [
+              "thr_a1b2c3"
+            ],
+            "pattern": "^thr_[a-z0-9]+$",
+            "type": "string"
+          },
+          "projectId": {
+            "examples": [
+              "prj_a1b2c3"
+            ],
+            "pattern": "^prj_[a-z0-9]+$",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "open",
+              "done",
+              "all"
+            ],
+            "type": "string"
+          },
+          "tzOffsetMin": {
+            "description": "Minutes east of UTC where the asker is",
+            "maximum": 840,
+            "minimum": -840,
+            "type": "integer"
+          },
+          "withArchived": {
+            "description": "Also the threads you archived, each with archived: true",
+            "type": "boolean"
+          },
+          "withLine": {
+            "description": "false leaves the line out, which is cheaper",
+            "type": "boolean"
+          },
+          "withSaid": {
+            "description": "System: with parentThreadId, a line of each thread's own words where that is safe. Answered to the server's engine only",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "name": "threads_state",
+      "planMode": "allowed",
+      "toolset": "chats",
+      "v": 1
+    },
+    {
+      "blocks": [],
       "cap": "threads.unarchive",
       "deferred": false,
       "description": "Put an archived chat back in my list",
@@ -76689,6 +76801,29 @@
     },
     {
       "blocks": [],
+      "cap": "vault.exports.link",
+      "deferred": false,
+      "description": "Get the download link of your own open export; the link you had before stops working",
+      "effects": "write",
+      "inputSchema": {
+        "properties": {
+          "exportId": {
+            "examples": [
+              "vex_a1b2c3"
+            ],
+            "pattern": "^vex_[a-z0-9]+$",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "vault_exports_link",
+      "planMode": "blocked",
+      "toolset": "vault",
+      "v": 1
+    },
+    {
+      "blocks": [],
       "cap": "vault.exports.list",
       "deferred": false,
       "description": "Export pull links that are still open",
@@ -77169,6 +77304,9 @@
       "effects": "read",
       "inputSchema": {
         "properties": {
+          "details": {
+            "type": "boolean"
+          },
           "itemId": {
             "examples": [
               "vit_a1b2c3"

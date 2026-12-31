@@ -27,6 +27,7 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "providers.test": Handler<"providers.test", X>;
   "providers.uses.set": Handler<"providers.uses.set", X>;
   "vault.export_env": Handler<"vault.export_env", X>;
+  "vault.exports.link": Handler<"vault.exports.link", X>;
   "vault.exports.list": Handler<"vault.exports.list", X>;
   "vault.exports.revoke": Handler<"vault.exports.revoke", X>;
   "vault.fill": Handler<"vault.fill", X>;

@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { bootFreshSpace, claimOnEdge, edge, dismissOnboarding } from "./real-app-harness.test.ts";
+import { bootFreshSpace, claimOnEdge, edgeOld, dismissOnboarding } from "./real-app-harness.test.ts";
 test("Desktop Personal creation keeps the app origin and claims a real Personal Space; unavailable startup retries", async (t) => {
   const dist = process.env["VYRE_APP_DIST"];
   if (!dist) {
@@ -13,7 +13,7 @@ test("Desktop Personal creation keeps the app origin and claims a real Personal 
   }
   const { chromium } = await import("playwright-core");
   const space = await bootFreshSpace("personal"),
-    web = await edge(dist, space.url),
+    web = await edgeOld(dist, space.url),
     browser = await chromium.launch({ executablePath: process.env["CHROME_BIN"] || chromium.executablePath() });
   try {
     const page = await browser.newPage({ viewport: { width: 1000, height: 760 } });

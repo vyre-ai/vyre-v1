@@ -4,13 +4,16 @@
 //   POST /git/github/<owner>/<repo>.git/git-receive-pack     (a push: the command list is read first, then the person's settings decide)
 // The session's git is pointed here by url.<space>/git/github/.insteadOf=https://github.com/ and a credential helper that hands over the proxy token (modules/engine/github-session.ts).
 //
-// DECISION: the proxy token is the only thing a session holds. It is made for one session, scoped to the repositories of that chat, ends after a few hours, and is revoked when the process ends.
+// DECISION: the proxy token is the only thing a session holds. It is made for one session of one chat, ends after a few hours, and is revoked when the process ends.
 //   A GitHub token is made only for the length of one request, through the one broker (github.token), and never leaves this file.
+// DECISION: which repositories a chat may open is asked again at every use (git-reach.ts): the project's own and the ones the person named are open, another private one is asked for once per chat, and a
+//   public one is read without any sign-in.
 // DECISION: every ref in a push is judged before anything is forwarded, and the push is all or nothing: one ref held, refused or denied means no ref lands.
-// DECISION: the default branch is push_default, any other branch, a tag or a delete is push_branch, and a delete of the default branch is held for the person's OK whatever their settings say.
+// DECISION: the default branch is push_default and any other ref push_branch. What can not be taken back (history overwritten, a delete), what does more than move a branch (a tag, a change of the automatic
+//   jobs), a push to a public repository that is not the project's, and a push that could not be checked are held for the person's OK whatever their settings say (git-check.ts).
 // DECISION: Ask me first parks the request. The git client stays connected (side-band progress lines when it can read them) until the person answers, the answer is no, or ten minutes pass.
 //   A no and a timeout end in git's own "remote rejected" line and GitHub is never called with a write token.
-// DECISION: the pack is streamed, never held. Only the command list (capped) is read, and every byte after it is handed on as it arrives.
+// DECISION: a push is taken onto disk first, checked, and handed on after every ref is cleared. Only the command list (capped) and one chunk at a time are in memory.
 import http from "node:http";
 import https from "node:https";
 import { sha256b64 } from "../../../kernel/src/seal/wire.ts";
@@ -20,6 +23,7 @@ import os from "node:os";
 import path from "node:path";
 import {
   defaultBranchOf,
+  defaultTipOf,
   MAX_COMMAND_BYTES,
   needsOf,
   oneLine,
@@ -29,23 +33,26 @@ import {
   refusedReport,
   remoteLine,
   repoOfPath,
+  sayPush,
 } from "../../../lib/git-proxy.ts";
-import type { RefNeed, Update } from "../../../lib/git-proxy.ts";
+import type { Reason, Update } from "../../../lib/git-proxy.ts";
+import { githubFacts, risksOf } from "./git-check.ts";
+import { createReach } from "./git-reach.ts";
 import type { CtxSeed, InvokeResult } from "../invoke.ts";
 import { safeUrl } from "../safe-url.ts";
 
 export const GIT_PATH = "/git/github/";
 export const PARK_MS = 10 * 60_000;
 const SESSION_MS = 6 * 3_600_000;
-const MAX_SESSIONS = 500;
-const MAX_SESSIONS_PERSON = 20;
+const MAX_SESSIONS = 2_000;
+const MAX_SESSIONS_PERSON = 100;
 /** Pushes waiting for an answer: per person, and for the whole process. */
 const MAX_PARKED = 4;
 const MAX_PARKED_ALL = 32;
 /** Advertisement fetches held in memory at once (each up to 16 MiB): per person, and for the whole process. */
-const MAX_ADVERT = 2;
-const MAX_ADVERT_ALL = 8;
-/** What a parked push may put on disk while it waits (its pack, so the connection finishes its upload and the server's normal request timeout is never in the way). */
+const MAX_ADVERT = 4;
+const MAX_ADVERT_ALL = 16;
+/** What one push may put on disk while it is checked and waits (its pack, so the connection finishes its upload and the server's normal request timeout is never in the way). */
 const MAX_SPOOL = 1024 ** 3;
 /** Bytes spooled at once: per person, and for the whole process. */
 const MAX_SPOOL_PERSON = 2 * 1024 ** 3;
@@ -56,7 +63,6 @@ export interface GitSessionIn {
   person: string;
   agentId?: string;
   threadId: string;
-  repos: readonly string[];
   /** "socket": the engine is behind a wall and reaches this only through the wall's own answer; its token is honoured nowhere else. */ via?:
     | "address"
     | "socket";
@@ -65,7 +71,6 @@ export interface GitSession {
   person: string;
   agentId: string;
   threadId: string;
-  repos: ReadonlySet<string>;
   expiresAt: number;
   local: boolean;
 }
@@ -106,8 +111,8 @@ type Hold = "held" | "approved" | "denied" | "expired";
 type Asked = { ok: string } | { held: string } | { refused: string };
 
 const sha = (s: string): string => sha256b64(s);
-const rand = (n: number): string =>
-  Buffer.from(globalThis.crypto.getRandomValues(new Uint8Array(n))).toString("base64url");
+const bytes = (n: number): Buffer => Buffer.from(globalThis.crypto.getRandomValues(new Uint8Array(n)));
+const rand = (n: number): string => bytes(n).toString("base64url");
 const sleep = (ms: number): Promise<void> =>
   new Promise((r) => {
     const t = setTimeout(r, ms);
@@ -189,7 +194,6 @@ export function createGitProxy(d: GitProxyDeps): {
         person: s.person,
         agentId: s.agentId ?? "",
         threadId: s.threadId,
-        repos: new Set(s.repos.map((r) => r.toLowerCase())),
         expiresAt,
         local: s.via === "socket",
       });
@@ -219,6 +223,30 @@ export function createGitProxy(d: GitProxyDeps): {
     }
   };
 
+  const reach = createReach({
+    upstream,
+    call: async (cap, input, person) => {
+      const r = await d.invoke(cap, input, {
+        space: d.space,
+        principal: { kind: "person", id: person },
+        origin: "engine",
+      } as CtxSeed);
+      if (r.status !== "ok") throw new Error(`${cap} was held`);
+      return r.output;
+    },
+  });
+  const api = upstream.hostname === "github.com" ? "https://api.github.com" : `${upstream.origin}/api`;
+
+  /** The person's own Always, Ask me first and Never, or nothing when they can not be read. */
+  async function modesOf(s: GitSession): Promise<Record<string, string>> {
+    try {
+      const r = await d.invoke("github.me.policy.get", {}, seed(s));
+      return (r.status === "ok" ? (r.output as { policy?: Record<string, string> } | null)?.policy : undefined) ?? {};
+    } catch {
+      return {};
+    }
+  }
+
   async function first(s: GitSession): Promise<string> {
     try {
       const r = await d.invoke("identity.whoami", {}, seed(s));
@@ -236,13 +264,15 @@ export function createGitProxy(d: GitProxyDeps): {
     action: "read" | "push_branch" | "push_default",
     force: boolean,
     consumer = "git.proxy",
+    reasons: readonly Reason[] = [],
   ): Promise<Asked> {
     if (!s.agentId) return { refused: "This session has no agent to ask for, so GitHub is not available to it." };
     try {
-      if (force) {
+      // what the person set to Never is refused by the broker in its own words; nobody is asked for it first
+      if (force && (await modesOf(s))[action] !== "never") {
         const a = await d.invoke(
           "github.me.approve",
-          { repo, action, consumer, idempotencyKey: `gitp-${globalThis.crypto.randomUUID()}` },
+          { repo, action, consumer, ...(reasons.length ? { reasons } : {}), idempotencyKey: `gitp-${globalThis.crypto.randomUUID()}` },
           agentSeed(s),
         );
         if (a.status === "held") return { held: a.taskId };
@@ -299,10 +329,14 @@ export function createGitProxy(d: GitProxyDeps): {
     }
   }
 
-  type Wait = { until: "ok"; token: string } | { until: "no"; message: string };
+  /** `asked`: the person was asked, so a no is their answer and no other way in is tried. */
+  type Wait = { until: "ok"; token: string } | { until: "no"; message: string; asked?: boolean };
   interface Say {
     title: string;
     phrase: string;
+    why?: string;
+    /** The whole line of the card, where "<title> on <repository>" does not say it. */
+    card?: string;
   }
 
   /**
@@ -317,16 +351,28 @@ export function createGitProxy(d: GitProxyDeps): {
     o: {
       force?: boolean;
       consumer?: string;
+      reasons?: readonly Reason[];
       onWait?: (who: string) => void;
       onTick?: (who: string) => void;
       gone: () => boolean;
     },
   ): Promise<Wait> {
-    let a = await ask(s, repo, action, o.force === true, o.consumer);
+    const a = await ask(s, repo, action, o.force === true, o.consumer, o.reasons);
     if ("ok" in a) return { until: "ok", token: a.ok };
     if ("refused" in a) return { until: "no", message: a.refused };
+    const w = await waitFor(s, repo, action, say, a.held, o);
+    return w.until === "ok" ? w : { ...w, asked: true };
+  }
+
+  async function waitFor(
+    s: GitSession,
+    repo: string,
+    action: "read" | "push_branch" | "push_default",
+    say: Say,
+    held: string,
+    o: Parameters<typeof obtain>[4],
+  ): Promise<Wait> {
     const who = await first(s);
-    const held = a.held;
     const key = s.person;
     if ((parked.get(key) ?? 0) >= MAX_PARKED || parkedAll >= MAX_PARKED_ALL)
       return {
@@ -337,7 +383,7 @@ export function createGitProxy(d: GitProxyDeps): {
     parkedAll++;
     let settled = false;
     try {
-      void card(s, a.held, `${say.title} on ${repo}`);
+      void card(s, held, say.card ?? `${say.title} on ${repo}${say.why ? `, ${say.why}` : ""}`);
       o.onWait?.(who);
       const deadline = now() + parkMs;
       let tick = now(),
@@ -347,10 +393,10 @@ export function createGitProxy(d: GitProxyDeps): {
         if (o.gone()) return { until: "no", message: "The push was cancelled." };
         for (const e of await d.gate.since(cursor).catch(() => [])) {
           cursor = Math.max(cursor, e.seq);
-          if (e.payload["taskId"] !== a.held) continue;
+          if (e.payload["taskId"] !== held) continue;
           if (e.name === "gate.approved") {
             settled = true;
-            a = await ask(s, repo, action, false, o.consumer);
+            const a = await ask(s, repo, action, false, o.consumer);
             return "ok" in a
               ? { until: "ok", token: a.ok }
               : {
@@ -489,20 +535,61 @@ export function createGitProxy(d: GitProxyDeps): {
     }
   }
 
-  /** The branch GitHub calls the default, read from the advertisement of upload-pack. A repository with no refs yet has none to protect; any other answer that cannot be read is null, and the push is refused. */
-  async function defaultsOf(repo: string, readToken: string): Promise<string[] | null> {
+  const signed = (token: string | null): http.OutgoingHttpHeaders => ({
+    ...(token ? { authorization: basic(token) } : {}),
+    "user-agent": "git/2.43 vyre-proxy",
+  });
+
+  /** The branch GitHub calls the default and the commit it stands at, read from the advertisement of upload-pack. A repository with no refs yet has none to protect; any other answer that cannot be read is null, and the push is refused. */
+  async function defaultsOf(
+    repo: string,
+    token: string | null,
+  ): Promise<{ names: string[]; tip: string | null } | null> {
     try {
-      const got = await getAll(
-        upstreamUrl(repo, "info/refs", "?service=git-upload-pack"),
-        { authorization: basic(readToken), "user-agent": "git/2.43 vyre-proxy" },
-        256 * 1024,
-      );
+      const got = await getAll(upstreamUrl(repo, "info/refs", "?service=git-upload-pack"), signed(token), 256 * 1024);
       if (got.status !== 200) return null;
       const b = defaultBranchOf(got.body);
-      return b === "unknown" ? null : b === "empty" ? ["main", "master"] : [b.branch];
+      if (b === "unknown") return null;
+      return b === "empty"
+        ? { names: ["main", "master"], tip: null }
+        : { names: [b.branch], tip: defaultTipOf(got.body) };
     } catch {
       return null;
     }
+  }
+
+  type Access =
+    | { ok: true; token: string | null; public: boolean | null; people?: readonly string[] }
+    | { ok: false; message: string };
+
+  /** May this chat open this repository now, and with what: a read token, or none for a public one. Asks the person where the rules say so. */
+  async function access(s: GitSession, repo: string, gone: () => boolean): Promise<Access> {
+    const r = await reach.of(s.person, s.threadId, repo);
+    const read: Say = { title: "Read", phrase: "the read" };
+    const open = await reach.isPublic(repo);
+    if (open === true) return { ok: true, token: null, public: true };
+    if (r.may === "no") return { ok: false, message: r.message };
+    if (!(await reach.connected(s.person)))
+      return {
+        ok: false,
+        message: `${repo} is not a public repository, and your GitHub is not connected. Connect it in Settings, GitHub, then try again.`,
+      };
+    if (r.may === "yes") {
+      const got = await obtain(s, repo, "read", read, { gone });
+      return got.until === "ok"
+        ? { ok: true, token: got.token, public: open }
+        : { ok: false, message: got.message };
+    }
+    const got = await obtain(
+      s,
+      repo,
+      "read",
+      { title: "Open", phrase: `opening ${repo}`, card: `Let this chat use ${repo}` },
+      { gone, force: true, consumer: `git.del:${bytes(24).toString("hex")}` },
+    );
+    if (got.until === "no") return { ok: false, message: got.message };
+    reach.allow(s.person, s.threadId, repo, r.people);
+    return { ok: true, token: got.token, public: open };
   }
 
   function relay(r: http.IncomingMessage, res: http.ServerResponse): void {
@@ -556,10 +643,8 @@ export function createGitProxy(d: GitProxyDeps): {
     res: http.ServerResponse,
     query: string,
   ): Promise<void> {
-    if (!s.repos.has(repo.toLowerCase()))
-      return plain(res, 403, `This session can read only the repositories of its chat. ${repo} is not one of them.`);
-    const got = await obtain(s, repo, "read", { title: "Read", phrase: "the read" }, { gone: () => res.destroyed });
-    if (got.until === "no") return plain(res, 403, got.message);
+    const got = await access(s, repo, () => res.destroyed);
+    if (!got.ok) return plain(res, 403, got.message);
     const token = got.token;
     const { req: up, response } = open(req.method ?? "GET", upstreamUrl(repo, tail, query), passHeaders(req, token));
     up.once("error", () => {
@@ -596,28 +681,12 @@ export function createGitProxy(d: GitProxyDeps): {
     }
   }
 
-  const sayOf = (needs: RefNeed[]): Say => {
-    const del = needs.every((n) => n.kind === "delete"),
-      n = needs.length,
-      one = needs[0]!.short;
-    if (del)
-      return n === 1
-        ? { title: `Delete ${one}`, phrase: `the delete of ${one}` }
-        : { title: `Delete ${n} branches`, phrase: `the delete of ${n} branches` };
-    if (needs[0]!.need === "push_default") return { title: `Push to ${one}`, phrase: `the push to ${one}` };
-    return n === 1
-      ? { title: `Push ${one}`, phrase: `the push of ${one}` }
-      : { title: `Push ${n} branches`, phrase: `the push of ${n} branches` };
-  };
-
   async function receive(
     s: GitSession,
     repo: string,
     req: http.IncomingMessage,
     res: http.ServerResponse,
   ): Promise<void> {
-    if (!s.repos.has(repo.toLowerCase()))
-      return plain(res, 403, `This session can push only to the repositories of its chat. ${repo} is not one of them.`);
     const enc = String(req.headers["content-encoding"] ?? "").toLowerCase();
     if (enc !== "" && enc !== "identity")
       return plain(res, 415, "Vyre reads a push as it arrives, so it cannot take one that is compressed.");
@@ -628,19 +697,21 @@ export function createGitProxy(d: GitProxyDeps): {
     res.once("close", () => {
       if (!res.writableEnded) gone = true;
     });
-    // While the push waits for the person, the rest of its body is taken off the connection onto disk, so the upload finishes at once and the server's ordinary request timeout never reaches a
+    // While the push is checked and waits for the person, the rest of its body is taken off the connection onto disk, so the upload finishes at once and the server's ordinary request timeout never reaches a
     // parked push. It is replayed to GitHub after the yes and deleted either way. Nothing is read into memory beyond one chunk.
     // The file is opened and its name removed at once: what is read back is the open file, never a path someone could swap, and a crash leaves nothing behind.
     interface Spool {
       done: Promise<boolean>;
       fh: fsp.FileHandle | null;
       bytes: number;
+      /** It did not fit, rather than broke off. */
+      full: boolean;
     }
     let spool: Spool | null = null;
     let stopSpool = false;
-    const startSpool = (): void => {
-      if (spool) return;
-      const sp: Spool = { done: Promise.resolve(false), fh: null, bytes: 0 };
+    /** `rest`: what was read past the command list already. */
+    const startSpool = (rest: Buffer): Spool => {
+      const sp: Spool = { done: Promise.resolve(false), fh: null, bytes: 0, full: false };
       spool = sp;
       sp.done = (async (): Promise<boolean> => {
         let ok = true,
@@ -653,10 +724,8 @@ export function createGitProxy(d: GitProxyDeps): {
           ok = false;
         }
         try {
-          for (;;) {
-            const n = await it.next();
-            if (n.done) break;
-            const c = n.value as Buffer;
+          for (let c: Buffer | null = rest; c; c = await next()) {
+            if (c.length === 0) continue;
             if (!ok || stopSpool) continue; // dropped: the push is over, too big or has nowhere to go; what is left is read and discarded
             if (
               at + c.length > MAX_SPOOL ||
@@ -664,12 +733,13 @@ export function createGitProxy(d: GitProxyDeps): {
               spooledAll + c.length > MAX_SPOOL_ALL
             ) {
               ok = false;
+              sp.full = true;
               continue;
             }
             spooled.set(s.person, (spooled.get(s.person) ?? 0) + c.length);
             spooledAll += c.length;
             sp.bytes += c.length;
-            await sp.fh!.write(c, 0, c.length, at);
+            for (let w = 0; w < c.length; ) w += (await sp.fh!.write(c, w, c.length - w, at + w)).bytesWritten;
             at += c.length;
           }
         } catch {
@@ -677,6 +747,11 @@ export function createGitProxy(d: GitProxyDeps): {
         }
         return ok && !stopSpool;
       })();
+      return sp;
+    };
+    const next = async (): Promise<Buffer | null> => {
+      const n = await it.next();
+      return n.done ? null : (n.value as Buffer);
     };
     /** Give the bytes back to the caps and close the file (which has no name, so closing it deletes it). */
     const releaseSpool = (): void => {
@@ -738,15 +813,41 @@ export function createGitProxy(d: GitProxyDeps): {
       } else plain(res, 403, message);
     };
 
+    // the whole push is taken in now, so nothing below, a check or a wait for the person, keeps its upload open
+    const sp = startSpool(Buffer.from(head.subarray(update.used)));
+    const may = await access(s, repo, () => gone);
+    if (!may.ok) return refuse(may.message);
     // the default branch, from a read of the repository, so a ref is judged by what GitHub calls the default and never by what the client says
-    const readTok = await obtain(s, repo, "read", { title: "Read", phrase: "the read" }, { gone: () => gone });
-    if (readTok.until === "no") return refuse(readTok.message);
-    const defaults = await defaultsOf(repo, readTok.token);
+    const defaults = await defaultsOf(repo, may.token);
     if (!defaults)
       return refuse(
         "Vyre could not tell which branch is the default branch of this repository, so it did not push. Try again.",
       );
-    const needs = needsOf(update.commands, defaults);
+    if (!may.token && !(await reach.connected(s.person)))
+      return refuse(
+        "Your GitHub is not connected, so nothing can be pushed. Connect it in Settings, GitHub, then try again.",
+      );
+    if (!(await sp.done) || !sp.fh)
+      return refuse(
+        sp.full
+          ? "This push is too large for Vyre to check right now (1 GB at most). Push it in smaller parts."
+          : "The push did not arrive whole, so nothing was sent to GitHub. Try again.",
+      );
+    if (gone) return refuse("The push was cancelled.");
+    const found = new Map<string, Reason[]>(
+      await risksOf({
+        dir: spoolDir,
+        pack: { fd: sp.fh.fd, size: sp.bytes },
+        commands: update.commands,
+        defaultTip: defaults.tip,
+        github: githubFacts(api, repo, may.token),
+      }),
+    );
+    // what is pushed to a public repository is out for everybody, so it is always the person's to say
+    if (may.public !== false)
+      for (const c of update.commands)
+        found.set(c.ref, [...(found.get(c.ref) ?? []), may.public === true ? "public" : "unknown"]);
+    const needs = needsOf(update.commands, defaults.names, found);
 
     // judged before anything is forwarded: the default branch first (it is the one most likely to wait), then the rest. One no is a no for the whole push.
     let writeToken: string | null = null;
@@ -761,7 +862,7 @@ export function createGitProxy(d: GitProxyDeps): {
     );
     for (const kind of kinds) {
       const mine = needs.filter((n) => n.need === kind),
-        say = sayOf(mine);
+        say = sayPush(mine);
       const got = await obtain(
         s,
         repo,
@@ -774,8 +875,9 @@ export function createGitProxy(d: GitProxyDeps): {
           : say,
         {
           force: mine.some((n) => n.always),
+          reasons: [...new Set(mine.flatMap((n) => n.reasons))],
           // every push, to any ref, is asked for as exactly that attempt, once: repo, refs, old and new objects, and a nonce of this attempt (modules/github/handlers/me.ts). A late yes to an attempt the
-          // proxy gave up on is for that nonce alone, so the same push tried again asks again. A delete of the default branch carries git.del and needs the approval even under Always.
+          // proxy gave up on is for that nonce alone, so the same push tried again asks again. A push that always asks carries git.del and needs the approval even under Always.
           consumer: `${mine.some((n) => n.always) ? "git.del" : "git.push"}:${Buffer.from(
             sha256b64(
               `${nonce}\n${repo}\n${mine
@@ -789,9 +891,13 @@ export function createGitProxy(d: GitProxyDeps): {
             .slice(0, 48)}`,
           gone: () => gone,
           onWait: (who) => {
-            startSpool();
             start();
-            if (begun.v) res.write(remoteLine(`Waiting for ${who} to approve ${say.phrase}. Approve it in Vyre.`));
+            if (begun.v)
+              res.write(
+                remoteLine(
+                  `Waiting for ${who} to approve ${say.phrase}${say.why ? `, ${say.why}` : ""}. Approve it in Vyre.`,
+                ),
+              );
           },
           onTick: (who) => {
             if (begun.v) res.write(remoteLine(`Still waiting for ${who} to approve ${say.phrase}...`));
@@ -803,7 +909,11 @@ export function createGitProxy(d: GitProxyDeps): {
     }
     if (!writeToken || gone) return refuse(gone ? "The push was cancelled." : "No token was made for this push.");
 
-    // all ref changes are cleared: forward the command list as it came, then the rest of the body as it arrives
+    // the person may have waited minutes with the answer: a chat they can not open any more pushes nothing
+    const still = await reach.of(s.person, s.threadId, repo);
+    if (still.may === "no") return refuse(still.message);
+
+    // all ref changes are cleared: forward the command list as it came, then the rest of the body from the open file
     const headers = passHeaders(req, writeToken);
     const { req: up, response } = open("POST", upstreamUrl(repo, "git-receive-pack", ""), headers);
     up.once("error", () => {
@@ -815,31 +925,14 @@ export function createGitProxy(d: GitProxyDeps): {
         if (!up.write(c)) await new Promise<void>((ok) => up.once("drain", ok));
       };
       try {
-        await send(head);
-        const sp = spool as Spool | null;
-        if (sp) {
-          // the rest of the body is in the open file: replayed in order, and released either way
-          try {
-            if (!(await sp.done) || !sp.fh) {
-              up.destroy();
-              return;
-            }
-            const size = sp.bytes;
-            if (size > 0)
-              for await (const c of sp.fh.createReadStream({ start: 0, end: size - 1, autoClose: false }))
-                await send(c as Buffer);
-          } finally {
-            releaseSpool();
-          }
-        } else {
-          for (;;) {
-            const n = await it.next();
-            if (n.done) break;
-            await send(n.value as Buffer);
-          }
-        }
+        await send(head.subarray(0, update.used));
+        if (sp.bytes > 0)
+          for await (const c of sp.fh!.createReadStream({ start: 0, end: sp.bytes - 1, autoClose: false }))
+            await send(c as Buffer);
       } catch {
         /* the client or GitHub went away */
+      } finally {
+        releaseSpool();
       }
       up.end();
     })();
@@ -893,8 +986,8 @@ export function createGitProxy(d: GitProxyDeps): {
   }
 
   /**
-   * The advertisement a push starts with. GitHub shows it only with write access, so it takes a write token: the first of the person's settings that lets a push through. Which refs the push
-   * changes is not known yet; the command list that follows is judged one ref at a time.
+   * The advertisement a push starts with, made from a fetch's: which refs the push changes is not known yet, so nobody is asked for it and no write token is made. The command list that follows is judged one
+   * ref at a time.
    */
   async function advertisePush(
     s: GitSession,
@@ -902,73 +995,37 @@ export function createGitProxy(d: GitProxyDeps): {
     req: http.IncomingMessage,
     res: http.ServerResponse,
   ): Promise<void> {
-    if (!s.repos.has(repo.toLowerCase()))
-      return plain(res, 403, `This session can push only to the repositories of its chat. ${repo} is not one of them.`);
-    // Nobody is asked here (the push that follows is the person's question, ref by ref). A kind of use the settings let run without asking makes a write token for GitHub's own advertisement; otherwise
-    // the advertisement is made from a fetch's, with a read token, and the hold comes at the push itself.
-    let modes: Record<string, string> = {};
+    const modes = await modesOf(s);
+    if ((["push_branch", "push_default"] as const).every((k) => modes[k] === "never"))
+      return plain(res, 403, "You set GitHub to never let anything push. Change it in Settings, GitHub.");
+    const rd = await access(s, repo, () => res.destroyed);
+    if (!rd.ok) return plain(res, 403, rd.message);
+    if ((adverts.get(s.person) ?? 0) >= MAX_ADVERT || advertsAll >= MAX_ADVERT_ALL)
+      return plain(res, 503, "Too many pushes are starting at once. Try again in a moment.", { "retry-after": "5" });
+    adverts.set(s.person, (adverts.get(s.person) ?? 0) + 1);
+    advertsAll++;
+    let got: { status: number; body: Buffer; cut: boolean };
     try {
-      const r = await d.invoke("github.me.policy.get", {}, seed(s));
-      modes = (r.status === "ok" ? (r.output as { policy?: Record<string, string> } | null)?.policy : undefined) ?? {};
-    } catch {
-      /* the read below says why */
-    }
-    const pick = (["push_branch", "push_default"] as const).find((k) => modes[k] === "always");
-    if (!pick) {
-      if ((["push_branch", "push_default"] as const).every((k) => modes[k] === "never"))
-        return plain(res, 403, "You set GitHub to never let anything push. Change it in Settings, GitHub.");
-      const rd = await obtain(s, repo, "read", { title: "Read", phrase: "the read" }, { gone: () => res.destroyed });
-      if (rd.until === "no") return plain(res, 403, rd.message);
-      if ((adverts.get(s.person) ?? 0) >= MAX_ADVERT || advertsAll >= MAX_ADVERT_ALL)
-        return plain(res, 503, "Too many pushes are starting at once. Try again in a moment.", { "retry-after": "5" });
-      adverts.set(s.person, (adverts.get(s.person) ?? 0) + 1);
-      advertsAll++;
-      let got: { status: number; body: Buffer; cut: boolean };
-      try {
-        got = await getWhole(
-          upstreamUrl(repo, "info/refs", "?service=git-upload-pack"),
-          { authorization: basic(rd.token), "user-agent": "git/2.43 vyre-proxy" },
-          16 * 1024 * 1024,
-        );
-      } catch {
-        return plain(res, 502, "GitHub could not be reached.");
-      } finally {
-        advertsAll--;
-        const n = (adverts.get(s.person) ?? 1) - 1;
-        if (n <= 0) adverts.delete(s.person);
-        else adverts.set(s.person, n);
-      }
-      const made = got.status === 200 && !got.cut ? receiveAdvert(got.body) : null;
-      if (!made) return plain(res, 502, "GitHub's answer could not be turned into a push. Try again.");
-      res.writeHead(200, {
-        "content-type": "application/x-git-receive-pack-advertisement",
-        "cache-control": "no-store",
-      });
-      res.end(made);
-      return;
-    }
-    const got = await ask(s, repo, pick, false);
-    if (!("ok" in got))
-      return plain(
-        res,
-        403,
-        "refused" in got
-          ? got.refused
-          : "Your GitHub settings ask before a session pushes. Change them in Settings, GitHub.",
+      got = await getWhole(
+        upstreamUrl(repo, "info/refs", "?service=git-upload-pack"),
+        signed(rd.token),
+        16 * 1024 * 1024,
       );
-    const { req: up, response } = open(
-      "GET",
-      upstreamUrl(repo, "info/refs", "?service=git-receive-pack"),
-      passHeaders(req, got.ok),
-    );
-    up.end();
-    let r: http.IncomingMessage;
-    try {
-      r = await response;
     } catch {
       return plain(res, 502, "GitHub could not be reached.");
+    } finally {
+      advertsAll--;
+      const n = (adverts.get(s.person) ?? 1) - 1;
+      if (n <= 0) adverts.delete(s.person);
+      else adverts.set(s.person, n);
     }
-    relay(r, res);
+    const made = got.status === 200 && !got.cut ? receiveAdvert(got.body) : null;
+    if (!made) return plain(res, 502, "GitHub's answer could not be turned into a push. Try again.");
+    res.writeHead(200, {
+      "content-type": "application/x-git-receive-pack-advertisement",
+      "cache-control": "no-store",
+    });
+    res.end(made);
   }
 
   return { port, handle, live: () => sessions.size };

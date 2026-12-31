@@ -7,7 +7,7 @@ import { ClaimError } from "../../claim/claim.ts";
 import { FAILURE_LINE } from "../../claim/logic.ts";
 import type { ClaimFailure } from "../../claim/logic.ts";
 import { makeRecoveryCode } from "../../join/recovery-code.ts";
-import { chooseProfilePhoto } from "../../shell/providers/settings-photo.ts";
+import { chooseProfilePhoto } from "../../../../../ui/src/v2/settings/photo.ts";
 import type { KeyValueStore } from "../../shell/session/stored.ts";
 
 type Caller = (cap: string, input: unknown) => Promise<unknown>;

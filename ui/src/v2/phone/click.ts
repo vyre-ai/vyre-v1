@@ -4,6 +4,7 @@ import { addAbsent } from '../room/absent.ts';
 import { startInBox } from '../begin.ts';
 import { writeInBox } from './typing.ts';
 import { mailLeave, mailSend, mailUnsend } from './mail-send.ts';
+import { dropNew, sendNew } from './new-mail.ts';
 import { copyContext } from '../copy-context.ts';
 import type { SurfaceCtx } from '../surface.ts';
 import type { Data, Ui } from './screens.ts';
@@ -36,6 +37,10 @@ export interface Host {
   files: { pick(camera?: boolean): Promise<void>; drop(i: number): void };
   /** A search result that has to be looked up before it opens. */
   hit(to: { kind?: unknown; id?: unknown }): void;
+  /** Under Home's greeting: their own words go to their Assistant. */
+  hello(): void;
+  /** One page of older messages in the open chat. */
+  earlier(): void;
   /** A new chat in a project: it opens, or the screen says why not. */
   newChat(project: string): void;
   /** Says, later, whether the person is still where they are now. */
@@ -95,6 +100,9 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
       if (!b || !el.contains(b)) return;
       const id = b.dataset['id'] ?? '';
       switch (b.dataset['a']) {
+        case 'earlier':
+          h.earlier();
+          break;
         case 'chromeopen':
           h.ctx().onOpen({ kind: 'work', id });
           break;
@@ -153,6 +161,10 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
           // an agent named on Home opens your chat with them, the way every door does
           if (way === 'meet') {
             h.ctx().onOpen({ kind: 'agent', id: b.dataset['id'] ?? '' });
+            break;
+          }
+          if (way === 'start') {
+            h.hello();
             break;
           }
           if (way === 'files') {
@@ -220,13 +232,15 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
           // Continue and Install run the turn again; the other buttons are done once pressed.
           if (b.dataset['a'] !== 'retry' && !pressWay(h, b)) break;
           const thread = h.ctx().id ?? '';
-          const key = 'r' + (b.dataset['turn'] ?? '');
+          // read before the screen is drawn again: that puts the button back as written, without the turn a wait line added
+          const turn = b.dataset['turn'] ?? '';
+          const key = 'r' + turn;
           if (u.open[key]) break;
           u.open[key] = true;
           const back = (): void => { u.open[key] = false; render(); };
           render();
           // the failure goes when it is tried again: read the chat at once rather than at the next change
-          void h.ctx().data.act('phone.retry', { turn: b.dataset['turn'] ?? '' })
+          void h.ctx().data.act('phone.retry', { turn })
             // a press the server dropped starts nothing and says nothing: the button comes back
             .then(() => void h.ctx().later(20_000, back))
             .then(() => h.ctx().data.get('phone.thread', { id: thread }))
@@ -510,6 +524,13 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
           break;
         case 'mfilter':
           u.mail.filter = (b.dataset['k'] ?? '') as MailUi['filter'];
+          render();
+          break;
+        case 'mnew-send':
+          void sendNew(h);
+          break;
+        case 'mnew-drop':
+          dropNew(u.mail);
           render();
           break;
         case 'msend':

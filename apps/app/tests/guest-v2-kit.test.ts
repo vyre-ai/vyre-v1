@@ -4,14 +4,14 @@ import type { TestContext } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { bootFreshSpace, edge } from "./real-app-harness.test.ts";
+import { bootFreshSpace, edge, edgeOld } from "./real-app-harness.test.ts";
 import { claimOwner, joinGuest } from "./guest-kit.test.ts";
 
 async function setUp(dist: string, out: string) {
   const { chromium } = await import("playwright-core");
   const space = await bootFreshSpace();
-  const old = await edge(dist, space.url);
-  const web = await edge(dist, space.url, undefined, 0, { front: true });
+  const old = await edgeOld(dist, space.url);
+  const web = await edge(dist, space.url);
   const browser = await chromium.launch({
     executablePath: process.env["CHROME_BIN"] || chromium.executablePath(),
     args: ["--no-sandbox"],

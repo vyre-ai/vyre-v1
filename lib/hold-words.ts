@@ -207,9 +207,29 @@ function inviteWords(input: Obj): string | null {
   return `invite ${who} to the Space as ${role}${things > 0 ? `, and share ${things} ${things === 1 ? "thing" : "things"} with them` : ""}`;
 }
 
+const PUSH_WHY: Record<string, string> = {
+  forced: "overwriting history",
+  delete: "deleting a branch or tag",
+  tag: "adding a tag",
+  other: "changing something that is no branch",
+  jobs: "changing its automatic jobs",
+  unknown: "which Vyre could not check for lost history",
+  public: "which anybody can read",
+};
+/** "push to northwind/site, overwriting history": what a GitHub approval is for, from the repository and a closed list of reasons. Null when only the plain phrase fits. */
+function githubWords(input: Obj): string | null {
+  const repo = str(input["repo"]);
+  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) return null;
+  if (input["action"] === "read") return `use your GitHub to open ${repo} in this chat`;
+  const given = Array.isArray(input["reasons"]) ? (input["reasons"] as unknown[]) : [];
+  const why = Object.keys(PUSH_WHY).filter((r) => given.includes(r)).map((r) => PUSH_WHY[r]);
+  return why.length > 0 ? `push to ${repo}, ${why.join(", ")}` : null;
+}
+
 export function wantsFromInput(cap: string, input: Obj | undefined, tables?: TableNames, empties?: Emptied): string | null {
   const move = taskMove(cap, obj(input), "a private task");
   if (move) return move;
+  if (cap === "github.me.approve") return githubWords(obj(input));
   if (cap === "members.invites.create") return inviteWords(obj(input));
   if (cap === "schema.apply") return tableWords(input, visibleAddress, tables, empties);
   // held for its words and not for a server: the card says a skill is added

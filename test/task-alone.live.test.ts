@@ -111,7 +111,13 @@ test("a task in no project is for the people on it", async () => {
     assert.equal(goal.status, 200, goal.body);
     if (goal.data.goal.status === "draft") assert.equal((await cal("goals.confirm", { goalId: goal.data.goal.id })).status, 200);
     await d.hooks?.pump?.();
-    const card = (await cal("tasks.list", { scope: "mine" })).data.tasks.find((t) => t.title.includes("paused on Heron"));
+    // the check-in fails on its own time, and the card follows it
+    const asked = async () => (await cal("tasks.list", { scope: "mine" })).data.tasks.find((t) => t.title.includes("paused on Heron"));
+    let card = await asked();
+    for (const until = Date.now() + 20_000; !card && Date.now() < until; card = await asked()) {
+      await new Promise((r) => setTimeout(r, 100));
+      await d.hooks?.pump?.();
+    }
     assert.ok(card, "the goal asks its owner about the check-ins");
     const cardIds = { taskId: card.id, threadId: card.threadId ?? goal.data.goal.threadId };
     const theirs = await Promise.all([bea("search.query", { q: "Heron" }), bea("tasks.list", {}), bea("notifications.list", {}), bea("home.page", {})]);

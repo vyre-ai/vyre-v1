@@ -136,6 +136,7 @@ const INPUTS: Record<string, (w: { factId: string; noteId: string; pageId: strin
   "memory.versions": (w) => ({ noteId: w.noteId }),
   "memory.profile.get": () => ({}),
   "memory.place.list": () => ({ placeKind: "chat", placeId: "thr_dana", history: true }),
+  "memory.learning.today": () => ({}),
 };
 const NO_CONTENT: Record<string, string> = {
   "memory.keys.get": "which account pays for upkeep: no memory text",

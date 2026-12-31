@@ -63,7 +63,7 @@ import { mdNodes } from "../md.ts";
 import { optionsIn } from "../options.ts";
 import { diagramCode } from "../md-diagram.ts";
 import { chatPanel, type ChatUi } from "./chatmenu.ts";
-import { withOlder, type Back, type Find } from "./find.ts";
+import { withOlder, beforeOf, type Back, type Find } from "./find.ts";
 import type { Spot } from "./spot.ts";
 import type { VNode } from "./vnode.ts";
 import { liveLine } from "./signin.ts";
@@ -565,7 +565,8 @@ export function listView(s: RoomState): VNode {
   }
   const shown = cut < 0 ? out : [h("div", { cls: "fr-old" }, out.slice(0, cut)), out[cut]!, h("div", { cls: "fr-now" }, out.slice(cut + 1))];
   const work = underChat(s);
-  return h("div", { cls: "rm-conv" }, out.length ? shown : work ? null : emptyView(s), work);
+  const more = beforeOf(s.back, v) === null ? null : h("button", { cls: "rm-earlier", act: "earlier", attrs: { type: "button" } }, "Show earlier messages");
+  return h("div", { cls: "rm-conv" }, more, out.length ? shown : work ? null : emptyView(s), work);
 }
 
 /* ---------------- the decision card and the composer ---------------- */

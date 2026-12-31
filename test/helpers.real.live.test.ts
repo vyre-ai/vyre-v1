@@ -11,7 +11,7 @@ import path from "node:path";
 import { workFolder } from "../modules/engine/sandbox.ts";
 import { makeBundle } from "../client/src/crypto/keys.ts";
 import { holdKeyOnOwnNode } from "../client/src/gateway/local-key.ts";
-import { edge } from "../apps/app/tests/real-app-harness.test.ts";
+import { edgeOld } from "../apps/app/tests/real-app-harness.test.ts";
 import { guardCrashes } from "../apps/app/tests/crash-guard.ts";
 import { loadConfig } from "../host/src/daemon/config.ts";
 import { boot, hostLog, scriptedModel, stop, waitFor, KEY } from "./support/eco-live.ts";
@@ -60,7 +60,7 @@ test("REAL MODEL: helpers are one row each, the lead answers once, a helper chat
       "1.2.3",
     ),
   });
-  const web = await edge(dist, d.url);
+  const web = await edgeOld(dist, d.url);
   const browser = await engine.launch(exe ? { executablePath: exe, args: ["--no-sandbox"] } : {});
   try {
     // the owner claims the Space the way a person does, and the key stays on this computer

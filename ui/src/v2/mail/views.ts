@@ -142,6 +142,12 @@ export function createViews(c: ViewCtx): { html(): string } {
     if (c.draft) {
       const d = c.draft, st = s.sent["c1"];
       if (st) return `<ul class="lst"><li class="sl rise">${st.kind === "held" ? `<span><b>Held for approval.</b> Nothing was sent to ${esc(d.to)} yet.${st.note ? " " + esc(st.note) : ""}</span>` : st.kind === "suppressed" ? `<span><b>Not sent.</b> ${esc(st.note ?? "A rule stopped it.")}</span>` : st.kind === "failed" ? `<span><b>This did not send.</b> Nothing else was affected.</span>` : st.kind === "sending" ? `<span>Sending to ${esc(d.to)}.</span>` : `<span>Sent to ${esc(d.to)}${d.text ? " by text" : ": " + esc(d.subj)}.</span>`}${live(st) ? ib("undo", I.undo, "Undo", 'data-id="c1"') : ""}</li></ul>`;
+      if (d.hand) return `<div class="card dc rise"><div class="dl"><span>New mail</span><span class="gap"></span><button class="xb" data-a="cdismiss" aria-label="Close" title="Close">${I.x}</button></div>
+        <label class="kv"><span class="k">To</span><span class="fld sm"><input data-cto="1" value="${esc(d.addr)}" data-focus="1" aria-label="To" autocomplete="off"></span></label>
+        <label class="kv"><span class="k">Subject</span><span class="fld sm"><input data-csubj="1" value="${esc(d.subj)}" aria-label="Subject" autocomplete="off"></span></label>
+        <textarea class="ta" data-cdraft="1" rows="6" aria-label="The message">${esc(d.body)}</textarea>
+        ${c.note ? `<div class="grey sm">${esc(c.note)}</div>` : ""}
+        <div class="ac"><button class="pri" data-a="send" data-id="c1">Send</button></div></div>`;
       return `<div class="card dc rise"><div class="dl">${face(AG, 18)}<span>${esc(A)} drafted this ${d.text ? "text" : "mail"}</span><span class="gap"></span><button class="xb" data-a="cdismiss" aria-label="Dismiss" title="Dismiss">${I.x}</button></div>
         <div class="kv"><span class="k">To</span><span>${person(d.to)} <span class="grey ${d.text ? "" : "mono"}">${esc(d.addr)}</span></span></div>
         ${d.text ? "" : `<div class="kv"><span class="k">Subject</span><span>${esc(d.subj)}</span></div>`}

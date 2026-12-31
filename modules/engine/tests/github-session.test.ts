@@ -1,7 +1,7 @@
 // GitHub for a CLI engine's process: the Space's git address and a proxy token for that process alone, never a GitHub token, and nothing when there is nothing to give.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { githubEnv, reposOfThread, withGithub } from "../github-session.ts";
+import { githubEnv, withGithub } from "../github-session.ts";
 import type { GithubSessionPort, GitProxyPort } from "../github-session.ts";
 import { withGitHost } from "../session.ts";
 
@@ -53,20 +53,6 @@ function rig(
   return { port, called, minted, revoked };
 }
 
-test("the repositories are the GitHub remotes of the chat's project folder, once each", async () => {
-  const r = rig();
-  assert.deepEqual(await reposOfThread(r.port.call, "usr_maya", "thr_1"), ["northwind/site"]);
-  assert.deepEqual(
-    r.called.map((c) => [c.cap, c.as]),
-    [
-      ["threads.get", "usr_maya"],
-      ["projects.get", "usr_maya"],
-      ["git.status", "usr_maya"],
-    ],
-  );
-  assert.deepEqual(await reposOfThread(rig({ scope: "none" }).port.call, "usr_maya", "thr_2"), []);
-});
-
 test("the environment points git at the Space with a proxy token, and holds no GitHub token", async () => {
   const r = rig();
   const g = await githubEnv(r.port, "usr_maya", "thr_1", "agt_coder");
@@ -85,7 +71,7 @@ test("the environment points git at the Space with a proxy token, and holds no G
   assert.equal(env["GIT_CONFIG_VALUE_1"], "", "the helpers git would try first are cleared for this address only");
   assert.match(env["GIT_CONFIG_VALUE_2"]!, /password=\$VYRE_GIT_TOKEN/);
   assert.deepEqual(r.minted, [
-    { person: "usr_maya", agentId: "agt_coder", threadId: "thr_1", repos: ["northwind/site"], via: "address" },
+    { person: "usr_maya", agentId: "agt_coder", threadId: "thr_1", via: "address" },
   ]);
   assert.deepEqual(r.revoked, []);
   g.end();
@@ -109,14 +95,10 @@ test("behind the wall the session names the git address the wall answers itself,
   );
 });
 
-test("nothing is given when the chat has no linked repository, GitHub is not connected, or there is no git address", async () => {
+test("nothing is given when there is no git address", async () => {
   for (const r of [
-    rig({ scope: "none" }),
-    rig({ connected: false }),
-    rig({ needsReconnect: true }),
     rig({ noGit: true }),
     rig({ base: "" }),
-    rig({ remotes: [{ url: "https://gitlab.com/x/y.git" }] }),
   ]) {
     const g = await githubEnv(r.port, "usr_maya", "thr_1");
     assert.deepEqual(g.env, {});

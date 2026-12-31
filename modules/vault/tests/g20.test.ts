@@ -6,7 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as v from "../handlers/index.ts";
 import * as g from "../handlers/g20.ts";
-import { exportEnv, exportPull } from "../handlers/use.ts";
+import { exportEnv, exportPull, exportsLink } from "../handlers/use.ts";
 import { AGENT, MAYA, ROB, SECRET, contractErrors, harness, refusedWith } from "../fixtures/harness.ts";
 import type { Harness } from "../fixtures/harness.ts";
 
@@ -618,4 +618,15 @@ test("login.check compares only with items the caller may read: an item the call
     "a use-only caller learns nothing about whether the guess is right",
   );
   assert.equal(await guess("https://viewable.example.com"), "known", "a caller who may read the item is told");
+});
+
+test("an agent is never handed an export link, not even for its own person\x27s export", async () => {
+  const h = harness();
+  await put(h, await folder(h, "mine"), "Dana login", login("dana", SECRET));
+  const made = out(await g.exportMine(h.ctx, { expiresIn: "1h" }));
+  h.actAs("agent", AGENT);
+  h.ctx.principal = { ...h.ctx.principal, onBehalfOf: MAYA } as typeof h.ctx.principal;
+  assert.equal(await refusedWith(exportsLink(h.ctx, { exportId: String(made.exportId) })), "permission.no_grant");
+  h.actAs("person", ROB);
+  assert.equal(await refusedWith(exportsLink(h.ctx, { exportId: String(made.exportId) })), "validation.not_found", "another person");
 });

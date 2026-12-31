@@ -10,6 +10,7 @@ import { linkMessagesWith } from "../../../../ui/src/v2/message-link.ts";
 import { linkOrigin, messageLink } from "../share/rows.ts";
 import { onOpenHeld, takeOpen } from "../shell/reach/open-link.ts";
 import { GuestRoute } from "./GuestRoute.tsx";
+import { captureGithubReturn } from "../../../../ui/src/v2/settings/github-return.ts";
 import { browserStore } from "../shell/session/stored.ts";
 import { unsentBox } from "../shell/session/unsent-box.ts";
 import { keepIn } from "../../../../ui/src/v2/outbox.ts";
@@ -75,6 +76,7 @@ export function V2Host({ runtime, onSignOut, onAddSpace, onSwitchSpace }: { runt
   const [addingPhone, setAddingPhone] = useState(false);
   // before any place is drawn: where this person's unsent words are kept
   useState(() => {
+    captureGithubReturn(); // GitHub sign-in: the code in the address is read before the shell rewrites it
     keepIn(unsentBox(browserStore(), runtime.space.id, runtime.me.id));
     keepDraftsIn(unsentBox(browserStore(), runtime.space.id, runtime.me.id, "drafts"));
     keepModelsIn(unsentBox(browserStore(), runtime.space.id, runtime.me.id, "models"));

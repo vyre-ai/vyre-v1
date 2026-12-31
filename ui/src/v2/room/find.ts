@@ -19,6 +19,8 @@ export interface Find {
 export interface Back {
   thread: string;
   older: Message[];
+  /** where the next page further back ends; null when the beginning is here */
+  before?: number | null;
 }
 
 export interface FindDeps {
@@ -34,6 +36,7 @@ const AGAIN_MS = 3000;
 export function createFind(d: FindDeps) {
   const { state, repaint } = d;
   let reading = false;
+  let paging = false;
   /** the chat changed since the older messages were last read; holds the number to read before */
   let stale: { from: number | null } | null = null;
 
@@ -48,7 +51,9 @@ export function createFind(d: FindDeps) {
     stale = null;
     let older: Message[] = [];
     let lost = false;
-    while (before !== null && !lost) {
+    // as far back as is held, no further: the beginning comes when it is asked for
+    const till = back.before ?? null;
+    while (before !== null && !lost && (till === null || before > till)) {
       const ask = d.data().get("room.older", { thread: back.thread, before }) as Promise<{ messages: Message[]; before: number | null }>;
       // no answer says nothing about the messages: they are read again at the next change
       const got = await ask.catch(() => null);
@@ -60,7 +65,7 @@ export function createFind(d: FindDeps) {
       before = got.before;
     }
     if (!lost && state.back?.thread === back.thread) {
-      state.back = { thread: back.thread, older };
+      state.back = { thread: back.thread, older, before };
       repaint();
     }
     d.later(AGAIN_MS, () => {
@@ -79,14 +84,36 @@ export function createFind(d: FindDeps) {
       if (dropped()) return;
       const older = state.back?.older ?? [];
       const have = new Set(older.map((m) => m.id));
-      state.back = { thread, older: [...got.messages.filter((m) => !have.has(m.id)), ...older] };
+      const held = state.back?.before;
       before = got.before;
+      state.back = { thread, older: [...got.messages.filter((m) => !have.has(m.id)), ...older], before: held === null || (held !== undefined && before !== null && held < before) ? held : before };
       repaint();
     }
   }
 
   return {
     refresh,
+    /** "Show earlier messages": one page more of what was said before what is here. */
+    async earlier(): Promise<void> {
+      const v = state.view;
+      const from = v ? beforeOf(state.back, v) : null;
+      if (!v || from === null || paging) return;
+      const thread = v.thread.id;
+      paging = true;
+      // held from before the wait: messages that slide out of the newest ones meanwhile are kept
+      if (state.back?.thread !== thread) state.back = { thread, older: [] };
+      try {
+        const got = (await d.data().get("room.older", { thread, before: from })) as { messages: Message[]; before: number | null };
+        if (state.back?.thread !== thread) return;
+        const have = new Set(state.back.older.map((m) => m.id));
+        state.back = { thread, older: [...got.messages.filter((m) => !have.has(m.id)), ...state.back.older], before: got.before };
+      } catch {
+        state.notice = "Older messages could not be read";
+      } finally {
+        paging = false;
+      }
+      repaint();
+    },
     /** Reads back until the chat holds the message; false when it has none such. */
     async reach(id: string, dropped: () => boolean): Promise<boolean> {
       const v = state.view;
@@ -142,4 +169,9 @@ export function withOlder(back: Back | null | undefined, messages: Message[]): M
   if (!back?.older.length) return messages;
   const have = new Set(messages.map((m) => m.id));
   return [...back.older.filter((m) => !have.has(m.id)), ...messages];
+}
+
+/** Where the page before everything here ends; null when there is nothing older. */
+export function beforeOf(back: Back | null | undefined, v: { thread: { id: string }; older?: number }): number | null {
+  return back?.thread === v.thread.id && back.before !== undefined ? back.before : (v.older ?? null);
 }

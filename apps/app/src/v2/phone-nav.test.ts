@@ -88,6 +88,10 @@ test("AI accounts, in the account sheet and under an answer that failed, opens A
   assert.notDeepEqual(phoneTarget({ kind: "settings", id: "ai" }), phoneTarget({ kind: "settings" }));
 });
 
+test("Replace the key opens the page of the account that was refused, where its key is changed", () => {
+  assert.deepEqual(phoneTarget({ kind: "settings", id: "ai", at: "prv_7" }), { surface: "settings", view: "settings", id: "prv_7" });
+});
+
 test("the people page of Settings opens on the people, from your list and from the Team page's invite", () => {
   for (const view of ["members", "team"]) assert.deepEqual(phoneTarget({ kind: "settings", view }), { surface: "settings", view: "members", id: "" });
 });

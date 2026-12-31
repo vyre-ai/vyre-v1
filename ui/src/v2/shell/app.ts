@@ -6,7 +6,7 @@ import type { PathMenu } from "./path-menu.ts";
 import type { MissedState } from "./missed.ts";
 import type { ChatRow, OldChat } from "./chat-list.ts";
 import type { Naming } from "./first-project.ts";
-import type { Made } from "../begin.ts";
+import type { Hello, Made } from "../begin.ts";
 import { addHtml, setHtml } from "./dom.ts";
 import { newNav } from "./nav.ts";
 import { noOldWork } from "./old-work.ts";
@@ -55,6 +55,7 @@ export interface ShellState {
   dashboard: boolean;
   /** The agents somebody made, for Home before there is a project. */
   made: Omit<Made, "face">[];
+  hello?: Hello | undefined;
   awayOn: string | null;
   /** The person has just come back: the need-you panel reads as the one catch-up. */
   catchup: CatchUp | null;
@@ -210,6 +211,7 @@ export function createApp(el: HTMLElement, ctx: ShellCtx): App {
     email: null,
     dashboard: false,
     made: [],
+    hello: undefined,
     awayOn: null,
     catchup: null,
     undone: new Set(),

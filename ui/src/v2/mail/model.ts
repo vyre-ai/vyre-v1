@@ -11,6 +11,7 @@ import type { Answered, DayAsk, DayEvent, DayOverview, Draft, Found, FoundLetter
 import { UNDO_MS, VIEWS, asView, cap, linksOf, mailFrameDoc, newCmp, MAIL_FRAME_CSP, MAIL_FRAME_CSP_PICTURES } from "./parts.ts";
 import type { Cmp, Host, Sent, State, ViewName } from "./parts.ts";
 import { createViews } from "./views.ts";
+import { DID_NOT_SEND, NO_MAILBOX, addresses, newMailInput, notReady, sameMail } from "./new-mail.ts";
 
 export { MAIL_FRAME_CSP, MAIL_FRAME_CSP_PICTURES, UNDO_MS, VIEWS, asView, linksOf, mailFrameDoc };
 export type { Host, State, ViewName };
@@ -25,7 +26,7 @@ export interface Model {
   ready: Promise<void>;
   html(): string;
   press(a: string, d: Record<string, string>): Promise<void>;
-  type(field: "draft" | "cdraft", id: string, value: string): void;
+  type(field: "draft" | "cdraft" | "cto" | "csubj", id: string, value: string): void;
   say(text: string): boolean;
   hint(): string;
   setView(v: string | undefined): void;
@@ -167,10 +168,27 @@ export function createModel(host: Host, init: { view?: string; start?: string[] 
     })()), wait);
   };
 
+  /** A mail written by hand. Anything that stops it leaves the card and its words where they were, with the reason. */
+  const sendHand = async (d: Draft): Promise<void> => {
+    const stop = (why: string): void => { delete s.sent["c1"]; s.cmp.note = why; changed(); };
+    const why = notReady(d);
+    if (why) return stop(why);
+    s.sent["c1"] = { kind: "sending", at: now() }; s.cmp.note = ""; changed();
+    try {
+      const box = (await host.data.get("mail.mine", {})) as { mailboxId: string } | null;
+      if (!box) return stop(NO_MAILBOX);
+      const input = newMailInput(d, box.mailboxId, keyFor("c1", sameMail(d)));
+      const r = (await host.data.act("mail.send", input)) as SendResult;
+      delete keys["c1"]; d.to = addresses(d.addr).join(", "); resolve("c1", r); act({ type: "send", ...input });
+    } catch (e) { return stop(said(e) ?? DID_NOT_SEND); }
+    arm("c1"); watch("c1"); changed(); tell();
+  };
+
   const doSend = async (id: string): Promise<void> => {
     if (s.sent[id]?.kind === "sending") return;
     if (id === "c1") {
       const d = s.cmp.draft; if (!d) return;
+      if (d.hand) return sendHand(d);
       s.sent["c1"] = { kind: "sending", at: now() }; changed();
       const input = { id: "c1", to: d.to, body: d.body, channel: d.text ? "text" as const : "mail" as const, key: keyFor("c1", d.body), ...(d.text ? { address: d.addr } : { address: d.addr, subject: d.subj }) };
       try { resolve("c1", (await host.data.act(d.text ? "text.send" : "mail.send", input)) as SendResult); delete keys["c1"]; act({ type: "send", ...input, ...(d.text ? { number: d.addr } : {}) }); } catch (e) { fail("c1", said(e)); }
@@ -283,6 +301,8 @@ export function createModel(host: Host, init: { view?: string; start?: string[] 
         r[key].value = d["v"] ?? ""; s.ropen = null; changed(); await host.data.act("mail.rule", { key, value: d["v"] }); act({ type: "rule", key, value: d["v"] }); break;
       }
       case "fopen": s.cmp.fopen = s.cmp.fopen === id ? null : id; break;
+      // an empty card for a mail written by hand. One already being written stays as it is
+      case "new": if (!s.cmp.draft?.hand || s.sent["c1"]) { if (s.sent["c1"]?.kind === "sending") break; s.cmp = { ...newCmp(), draft: { to: "", addr: "", subj: "", body: "", text: false, hand: true } }; delete s.sent["c1"]; } s.reveal = ".card.dc"; break;
       case "cdismiss": s.cmp.draft = null; s.cmp.text = ""; s.dadd = null; break;
       case "cedit": s.cmp.edit = !s.cmp.edit; break;
       case "person": { const p = (await host.data.get("person.get", { id })) as Person | null; s.person = p; s.reveal = ".pc"; break; }
@@ -326,9 +346,12 @@ export function createModel(host: Host, init: { view?: string; start?: string[] 
     changed();
   };
 
-  const type = (field: "draft" | "cdraft", id: string, value: string): void => {
+  const type = (field: "draft" | "cdraft" | "cto" | "csubj", id: string, value: string): void => {
     if (field === "draft") s.drafts[id] = value;
-    else if (s.cmp.draft) s.cmp.draft.body = value;
+    else if (!s.cmp.draft) return;
+    else if (field === "cdraft") s.cmp.draft.body = value;
+    else if (field === "cto") s.cmp.draft.addr = value;
+    else s.cmp.draft.subj = value;
   };
 
   /** The one composer speaks a sentence to this screen. */

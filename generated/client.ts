@@ -1369,6 +1369,10 @@ export function createClient(transport: Transport) {
         complete: call("github.me.complete", 1),
         connect: call("github.me.connect", 1),
         disconnect: call("github.me.disconnect", 1),
+        own: {
+          get: call("github.me.own.get", 1),
+          set: call("github.me.own.set", 1),
+        },
         policy: {
           get: call("github.me.policy.get", 1),
           set: call("github.me.policy.set", 1),
@@ -3466,6 +3470,7 @@ export function createClient(transport: Transport) {
       },
       export_env: call("vault.export_env", 1),
       exports: {
+        link: call("vault.exports.link", 1),
         list: call("vault.exports.list", 1),
         revoke: call("vault.exports.revoke", 1),
       },

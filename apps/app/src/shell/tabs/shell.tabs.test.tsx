@@ -1,5 +1,4 @@
 // Main tabs (spec 3.0, 4.7): per device and per Space, restored on return, not synced. The pure state, the controller over a device's storage, and the strip.
-// @reads ../../../../../scripts/shots/mounts/P-L9_21.tsx
 import test from "node:test";
 import assert from "node:assert/strict";
 import { renderToStaticMarkup } from "react-dom/server";

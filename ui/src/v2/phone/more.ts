@@ -10,7 +10,7 @@ export function phoneWindow(view: string): MoreWindow | null {
 }
 
 /** Puts the button, and the menu it opens, into `bar`. Nothing when this person can open nothing behind it on a phone. */
-export function putMore(bar: HTMLElement, w: MoreWindow, older: Older | undefined, go: (kind: string) => void): void {
+export function putMore(bar: HTMLElement, w: MoreWindow, older: Older | undefined, go: (kind: string) => void, here: (line: string) => void = () => {}): void {
   const doc = bar.ownerDocument;
   // the name box of a new project is on the computer's Home; the phone has its own New project under your picture
   const list = (): string => moreHtml(w, older, 0, 0).replace(/<button data-act="more-job" data-k="go:add-project"[^<]*<\/button>/, '');
@@ -42,6 +42,7 @@ export function putMore(bar: HTMLElement, w: MoreWindow, older: Older | undefine
       close();
       const to = newPlace(k);
       if (to) go(to);
+      else if (k.startsWith('here:')) here(k.slice(5));
       else openOld(older, k as OlderId);
     });
     bar.append(menu);

@@ -1,6 +1,6 @@
 // The Vault page on the product's own capabilities, one capability for each name: vault.items.list, providers.list, vault.health, access.principals.list, access.shares_of, vault.folders.list,
-// and for changes vault.share, vault.unshare, providers.add, vault.item.put, update, delete and restore. One capability answers a value, vault.item.reveal, and only for a press of Show or Copy.
-// What a person pastes passes through to vault.item.put or providers.add and is dropped. A name with no capability behind it (renew, a card limit, a site rule, export, a made password) has no map:
+// and for changes vault.share, vault.unshare, providers.add, vault.item.put, update, delete and restore. One capability answers a value, vault.item.reveal, and only for a press of Show or Copy. Export (vault.items.export_mine, vault.export_env, then vault.exports.link after an approval) answers a link to values, only for a press.
+// What a person pastes passes through to vault.item.put or providers.add and is dropped. A name with no capability behind it (renew, a card limit, a site rule, a made password) has no map:
 // the provider says "not available yet" and changes nothing. GAPS.md lists them.
 import { envLines } from "./envlines.ts";
 import type { LiveMap, LiveMaps } from "../provider/types.ts";
@@ -56,8 +56,12 @@ export const peopleOut = (answer: unknown, input: unknown): Holder[] => {
 export const sharesOut = (answer: unknown): { kind: string; id: string }[] => (((answer as Shares | null)?.shares) ?? []).filter((x) => x.through !== "owner").map((x) => x.grant.subject);
 /** One item opened: its fields by name, and what this person may do. A server that does not say offers nothing. */
 export const itemOut = (answer: unknown) => {
-  const a = answer as { may?: May; fields?: { key: string; secret: boolean }[] } | null;
-  return { may: a?.may ?? { reveal: false, change: false, delete: false }, fields: (a?.fields ?? []).map((f) => ({ key: f.key, secret: f.secret })) };
+  const a = answer as { item?: { folderId?: string }; may?: May; fields?: { key: string; secret: boolean }[]; hint?: string; uses?: { id: string; name: string; kind: string }[] } | null;
+  return {
+    may: a?.may ?? { reveal: false, change: false, delete: false }, fields: (a?.fields ?? []).map((f) => ({ key: f.key, secret: f.secret })),
+    ...(a?.item?.folderId ? { folderId: a.item.folderId } : {}),
+    ...(a?.hint ? { hint: a.hint } : {}), uses: (a?.uses ?? []).map((u) => ({ id: u.id, name: u.name, ...(u.id ? { open: { kind: u.kind === "automation" ? "loop" : u.kind, id: u.id } } : {}) })),
+  };
 };
 export const folderOut = (answer: unknown): string | null => ((answer as { folders?: { id: string }[] } | null)?.folders?.[0]?.id) ?? null;
 
@@ -74,6 +78,10 @@ const asksOut = (answer: unknown) => ((answer as { requests?: { id: string; name
 const pastOut = (answer: unknown) => ((answer as { entries?: { at: number; actor: { id: string }; action: string }[] } | null)?.entries ?? []).map((e) => ({ at: e.at, by: e.actor.id, action: e.action }));
 const envFields = (text: string) => envLines(text).map((l) => l.match(/^(?:export\s+)?([A-Za-z][A-Za-z0-9_]*)\s*=\s*["']?(.*?)["']?$/)).filter((m): m is RegExpMatchArray => !!m).map((m) => ({ key: m[1]!, value: m[2]!, secret: true }));
 
+// an export answers its link, or that it is held for approval
+const linkOut = (answer: unknown) => { const a = o(answer ?? {}); return a["status"] === "held" ? { ok: true, held: true } : { ok: true, value: a["pullUrl"] as string }; };
+const openOut = (answer: unknown) => ((answer as { exports?: { id: string; by: string; expiresAt: number; pulled: boolean }[] } | null)?.exports ?? []).map((e) => ({ id: e.id, by: e.by, expiresAt: e.expiresAt, pulled: e.pulled }));
+
 export const maps: LiveMaps = {
   get: {
     "vault.items": { cap: "vault.items.list", input: () => ({}), out: itemsOut },
@@ -82,14 +90,22 @@ export const maps: LiveMaps = {
     "vault.people": { cap: "access.principals.list", input: (x) => ({ kind: o(x)["kind"], status: "active" }), out: peopleOut },
     "vault.asks": { cap: "vault.requests.list", input: () => ({ mine: false, state: "waiting" }), out: asksOut },
     "vault.shares": { cap: "access.shares_of", input: (x) => ({ resource: { type: "vault_item", id: o(x)["id"] } }), out: sharesOut },
-    "vault.item": { cap: "vault.item.get", input: (x) => ({ itemId: o(x)["id"] }), out: itemOut },
+    "vault.item": { cap: "vault.item.get", input: (x) => ({ itemId: o(x)["id"], details: true }), out: itemOut },
     "vault.history": { cap: "vault.item.history", input: (x) => ({ itemId: o(x)["id"] }), out: pastOut },
+    "vault.exports": { cap: "vault.exports.list", input: () => ({}), out: openOut },
     "vault.may-share": { cap: "providers.space_key.get", input: () => ({}), out: (a) => { const k = o(a ?? {}); return { mayShare: k["mayManage"] === true, spaceKeyId: typeof k["providerId"] === "string" ? k["providerId"] : "" }; } },
     "vault.folder": { cap: "vault.folders.list", input: () => ({ scope: "mine" }), out: folderOut },
   },
   act: {
     "vault.reveal": act("vault.item.reveal", (x) => ({ itemId: x["id"], fields: [x["field"]], reason: x["why"] }), (a) => ({ ok: true, value: (a as { fields: { value: string }[] }).fields[0]?.value })),
     "vault.change": act("vault.item.update", (x) => ({ itemId: x["id"], fieldsSet: [{ key: x["field"], value: x["value"], secret: x["secret"] }] })),
+    "vault.rename": act("vault.item.update", (x) => ({ itemId: x["id"], name: x["name"] })),
+    "vault.field.add": act("vault.item.update", (x) => ({ itemId: x["id"], fieldsSet: [{ key: x["field"], value: x["value"], secret: true }] })),
+    "vault.field.remove": act("vault.item.update", (x) => ({ itemId: x["id"], fieldsRemove: [x["field"]] })),
+    "vault.export.mine": act("vault.items.export_mine", (x) => ({ expiresIn: x["expiresIn"] }), linkOut),
+    "vault.export.item": act("vault.export_env", (x) => ({ folderId: x["folderId"], itemIds: [x["id"]], expiresIn: x["expiresIn"] }), linkOut),
+    "vault.export.link": act("vault.exports.link", () => ({}), linkOut),
+    "vault.export.stop": act("vault.exports.revoke", (x) => ({ exportId: x["id"] })),
     "vault.delete": act("vault.item.delete", (x) => ({ itemId: x["id"] })),
     "vault.restore": act("vault.item.restore", (x) => ({ itemId: x["id"] })),
     "vault.ask.give": act("vault.requests.fulfil", (x) => ({ requestId: x["id"], fields: x["values"] })),

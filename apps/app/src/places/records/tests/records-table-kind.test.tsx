@@ -1,4 +1,3 @@
-// @reads ../../../../../../scripts/shots/mounts/P-L9d_01b.tsx
 // The table's header carries the view-kind switch: the same button and menu as the Board, Gallery and List, so a person can go from the table to a board and back from either side.
 import test from "node:test";
 import assert from "node:assert/strict";

@@ -21391,6 +21391,7 @@ export type GithubMeApproveIn = {
   repo: string;
   action: "read" | "push_branch" | "open_pr" | "comment" | "merge" | "push_default";
   consumer: string;
+  reasons?: Array<"forced" | "jobs" | "delete" | "tag" | "other" | "public" | "unknown">;
   idempotencyKey: string;
 };
 export type GithubMeApproveOut = {
@@ -21415,6 +21416,23 @@ export type GithubMeConnectOut = {
 export type GithubMeDisconnectIn = Record<string, unknown>;
 export type GithubMeDisconnectOut = {
   disconnected: boolean;
+};
+export type GithubMeOwnGetIn = {
+  look?: boolean;
+};
+export type GithubMeOwnGetOut = {
+  available: boolean;
+  on: boolean;
+  login?: string;
+  found?: string;
+  why?: "other" | "none" | "unread" | "changed";
+};
+export type GithubMeOwnSetIn = {
+  login?: string;
+};
+export type GithubMeOwnSetOut = {
+  on: boolean;
+  login?: string;
 };
 export type GithubMePolicyGetIn = Record<string, unknown>;
 export type GithubMePolicyGetOut = {
@@ -21467,6 +21485,7 @@ export type GithubMeStatusOut = {
   source?: "space" | "vyre";
   connectedAt?: number;
   needsReconnect: boolean;
+  own?: string;
 };
 export type GithubMeUsageIn = Record<string, unknown>;
 export type GithubMeUsageOut = {
@@ -56150,6 +56169,14 @@ export type VaultExportEnvOut = {
   pullUrl: string;
   expiresAt: number;
 };
+export type VaultExportsLinkIn = {
+  exportId?: string;
+};
+export type VaultExportsLinkOut = {
+  exportId: string;
+  pullUrl: string;
+  expiresAt: number;
+};
 export type VaultExportsListIn = {
   folderId?: string;
 };
@@ -56330,6 +56357,7 @@ export type VaultItemDiscardNewOut = {
 };
 export type VaultItemGetIn = {
   itemId: string;
+  details?: boolean;
 };
 export type VaultItemGetOut = {
   item: {
@@ -56356,6 +56384,12 @@ export type VaultItemGetOut = {
     createdAt: number;
     updatedAt: number;
   };
+  hint?: string;
+  uses?: Array<{
+      id: string;
+      name: string;
+      kind: "site" | "automation";
+    }>;
   fields: Array<{
       key: string;
       secret: boolean;
@@ -58530,6 +58564,8 @@ export interface CapMap {
   "github.me.complete": { in: GithubMeCompleteIn; out: GithubMeCompleteOut };
   "github.me.connect": { in: GithubMeConnectIn; out: GithubMeConnectOut };
   "github.me.disconnect": { in: GithubMeDisconnectIn; out: GithubMeDisconnectOut };
+  "github.me.own.get": { in: GithubMeOwnGetIn; out: GithubMeOwnGetOut };
+  "github.me.own.set": { in: GithubMeOwnSetIn; out: GithubMeOwnSetOut };
   "github.me.policy.get": { in: GithubMePolicyGetIn; out: GithubMePolicyGetOut };
   "github.me.policy.set": { in: GithubMePolicySetIn; out: GithubMePolicySetOut };
   "github.me.reach": { in: GithubMeReachIn; out: GithubMeReachOut };
@@ -60075,6 +60111,7 @@ export interface CapMap {
   "vault.connect_card.reopen": { in: VaultConnectCardReopenIn; out: VaultConnectCardReopenOut };
   "vault.connect_card.submit": { in: VaultConnectCardSubmitIn; out: VaultConnectCardSubmitOut };
   "vault.export_env": { in: VaultExportEnvIn; out: VaultExportEnvOut };
+  "vault.exports.link": { in: VaultExportsLinkIn; out: VaultExportsLinkOut };
   "vault.exports.list": { in: VaultExportsListIn; out: VaultExportsListOut };
   "vault.exports.revoke": { in: VaultExportsRevokeIn; out: VaultExportsRevokeOut };
   "vault.fill": { in: VaultFillIn; out: VaultFillOut };

@@ -65,6 +65,8 @@ import { draftRead, htmlAsWords, mustBeAsRead, wordsAsHtml } from "./draft-read.
 import { cleanCall } from "../../../lib/clean-mail.ts";
 import { draft } from "./drafts.ts";
 import { keepForUndo, undoneBeforeDue } from "./undo.ts";
+import { filesNow, forgetFiles, keepFiles } from "./queued-files.ts";
+import { pinFiles } from "../../../lib/pinned-files.ts";
 import { refusedSend } from "./shown-all.ts";
 import { isMarkedNoEffect, noEffect } from "../../../kernel/src/idempotency/index.ts";
 import { ownKey } from "../../../lib/own-key.ts";
@@ -713,6 +715,9 @@ async function sendIt(ctx: SendCtx, input: SendIn, single: boolean): Promise<Sen
   if (!comingBack && !ownRetry(ctx, input.idempotencyKey)) {
     stop = autoReplyGuard(ctx, input.replyToMessageId, actor, addressesOf(input));
   }
+  // a mail back at its time goes only with the files as they were at the yes; otherwise it stays as a held draft that says why
+  const kept = comingBack ? await filesNow(ctx, str(pending!, "id")) : null;
+  if (kept?.changed) stop = kept.changed;
   const composed = compose(ctx, input, pending);
   await asRead(ctx, pending);
   const p = await makePlan(ctx, input, composed, input.route, true);
@@ -720,7 +725,7 @@ async function sendIt(ctx: SendCtx, input: SendIn, single: boolean): Promise<Sen
   if (stop) {
     // at most MAX_HELD open held drafts per sender and mailbox: past it the reply is refused, naming the oldest, and nothing is dropped silently
     const mine = openHeld(ctx, str(p.box, "id"), ctx.principal.id);
-    if (mine.length >= MAX_HELD)
+    if (!comingBack && mine.length >= MAX_HELD)
       refuse(
         ctx,
         `Not sent. ${mine.length} automatic replies from this sender are already held in this mailbox. Send or delete them first. The oldest: ${mine
@@ -827,6 +832,8 @@ async function sendIt(ctx: SendCtx, input: SendIn, single: boolean): Promise<Sen
     // scheduled: the message waits as a queued row and a scheduled call delivers it
     if (!ctx.schedule)
       throw fail("internal.unavailable", ctx.trace.traceId, { message: "Scheduling is not available right now." });
+    const moved = await keepFiles(ctx, row, sendable.files);
+    if (moved) refuse(ctx, moved);
     writeRow(ctx, p, sendable, parent, pending, row, "queued", when, null);
     // the message is part of it: two people may use the same key, and the note that one message was taken back must not push out the other's
     const dueKey = `${input.idempotencyKey}:${row}:due`;
@@ -853,16 +860,24 @@ async function sendIt(ctx: SendCtx, input: SendIn, single: boolean): Promise<Sen
     });
   }
 
-  const sent = await deliver(
-    ctx,
-    p,
-    sendable,
-    parent,
-    pending,
-    row,
-    input.unsubscribe === true,
-    ownRetry(ctx, input.idempotencyKey) ? input.idempotencyKey : undefined,
-  );
+  // pinned while it goes: whoever loads a file bytes refuses one that moves under the send
+  const unpin = pinFiles(kept?.pins ?? []);
+  let sent: Delivered;
+  try {
+    sent = await deliver(
+      ctx,
+      p,
+      sendable,
+      parent,
+      pending,
+      row,
+      input.unsubscribe === true,
+      ownRetry(ctx, input.idempotencyKey) ? input.idempotencyKey : undefined,
+    );
+  } finally {
+    unpin();
+  }
+  forgetFiles(ctx, row);
   return remember(ctx, input.idempotencyKey, { messageId: sent.messageId, status: "sent", suppressed: refused });
 }
 

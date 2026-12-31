@@ -1,4 +1,3 @@
-// @reads ../../../../../../scripts/shots/mounts/P-L9e_01b.tsx
 // Files place finish (P-L9e_01c): the staged-writes banner (Review, Approve), back and forward, Upload and the filled New button, the more menu, the side-pane toggle, kind badges and
 // Made by faces. Screens render through react-dom/server over react-native-web from the sample Space's replica; the handlers are the ones the buttons call.
 import test from "node:test";

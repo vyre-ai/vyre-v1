@@ -98,7 +98,6 @@
   ],
   "vault": [
     "vault.discard",
-    "vault.export",
     "vault.limit",
     "vault.renew",
     "vault.site"

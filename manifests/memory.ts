@@ -959,6 +959,11 @@ export default defineManifest({
       "memory.learning.today",
       "What learning from your chats used today against your daily quota (model passes and input tokens), when it resets, and whether it learns with a model or by rules until then",
       {
+        level: "view",
+        tool: "memory",
+        mcpName: "learning_today",
+        deferred: true,
+        agent: { planMode: "allowed" },
         in: {},
         out: {
           day: t.str({ examples: ["2026-11-03"] }),

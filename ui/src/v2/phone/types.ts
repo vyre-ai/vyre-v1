@@ -5,7 +5,7 @@ import type { AskMessage } from '../room/card.ts';
 import type { JobMessage } from '../room/job.ts';
 import type { BriefMessage } from '../room/job-brief.ts';
 import type { OldWords } from '../room/old-words.ts';
-import type { Made } from '../begin.ts';
+import type { Hello, Made } from '../begin.ts';
 
 import type { Need } from '../mail/queries.ts';
 
@@ -76,6 +76,8 @@ export interface Home {
   ideas?: string;
   /** What Home says about the license: with a press for whoever can enter the code. */
   license?: LicenseLine;
+  /** Greets a person who has made no agent yet, with their own words. */
+  hello?: Hello;
   /** The agents somebody made. */
   made?: Omit<Made, 'face'>[];
   /** "14:20" while the person is away: one grey line. */

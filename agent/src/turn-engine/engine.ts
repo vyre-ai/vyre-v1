@@ -1607,6 +1607,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
     let resolveFailed = false;
     let resolveCode: string | undefined;
     let resolveMessage: string | undefined;
+    let resolveRefused = false;
     // a chain with no person behind it stops and asks: nothing is admitted, resolved or paid for, and the chat says a person has to ask
     const orphan = !wait && payer.personless === true;
     const refused = orphan
@@ -1636,6 +1637,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
             })
             .catch((e: unknown) => {
               resolveFailed = true;
+              resolveRefused = (e as { refused?: unknown } | null)?.refused === true;
               resolveCode = (e as { code?: unknown } | null)?.code as string | undefined;
               if (typeof resolveCode === "string" && resolveCode.startsWith("engine.") && e instanceof Error)
                 resolveMessage = e.message;
@@ -1893,6 +1895,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       if (account === null && resolveFailed)
         throw Object.assign(new Error(resolveMessage ?? "the account could not be resolved just now"), {
           code: typeof resolveCode === "string" ? resolveCode : "account_unavailable",
+          ...(resolveRefused ? { refused: true } : {}),
         }); // a resolver that is down is not "no key": no Unblock
       if (account === null) {
         // Nobody has a usable key for this turn: no session, the turn ends as failed (no_account) until they add one.
@@ -1913,6 +1916,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       const inTalk = (m: StoredMessage): boolean =>
         m.threadSeq >= (talk.from ?? 0) && m.threadSeq < (talk.until ?? Infinity);
       const failedRefs: string[] = [];
+      let onlyRefusedKeys = true;
       const busyTried = new Set<string>();
       let modelSwitches = 0;
       for (;;) {
@@ -2377,20 +2381,21 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
                 (!begunWork || (PLAN_FULL.has(ev.code) && opts.toolSafety !== undefined && item.ownClock !== true && leftFull.get(rowKey(st.thread.id, item.qseq)) !== paying.ref)) &&
                 failedRefs.length < MAX_FALLBACKS
               ) {
+                onlyRefusedKeys &&= ev.code === "provider.auth_failed" && paying.kind === "api_key";
                 try {
                   switchTo = await opts.nextAccount({
                     threadId: st.thread.id,
                     agentId: item.agentId,
                     askerId: asker,
                     unavailable: [...failedRefs, paying.ref],
-                    ...(ev.code === OVERLOADED ? { why: "overloaded" as const } : {}),
+                    ...(ev.code === OVERLOADED ? { why: "overloaded" as const } : onlyRefusedKeys ? { why: "refused" as const } : {}),
                   });
                 } catch (e) {
                   // the next account is there but a person has to say yes first: the turn ends saying that, not with the limit it hit
                   const code = (e as { code?: unknown } | null)?.code;
                   if (typeof code === "string") {
                     flush("text");
-                    turn.error = { code, message: e instanceof Error ? e.message : code };
+                    turn.error = { code, message: e instanceof Error ? e.message : code, ...((e as { refused?: unknown } | null)?.refused === true ? { refused: true as const } : {}) };
                     if (ev.resetsAt !== undefined) failResetsAt = ev.resetsAt;
                     ended = true;
                     break;
@@ -2437,7 +2442,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       }
     } catch (e) {
       const code = typeof (e as { code?: unknown }).code === "string" ? (e as { code: string }).code : "engine_error";
-      if (!run.cancelled) turn.error = { code, message: e instanceof Error ? e.message : "the turn failed" };
+      if (!run.cancelled) turn.error = { code, message: e instanceof Error ? e.message : "the turn failed", ...((e as { refused?: unknown }).refused === true ? { refused: true as const } : {}) };
     } finally {
       stopBeat();
       pokeRows.delete(`${st.thread.id}:${item.qseq}`);
@@ -2696,6 +2701,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
           : {}),
         ...(turn.waits === undefined ? {} : { waits: turn.waits }),
         ...(toldBefore ? { quiet: true } : {}),
+        ...(turn.error?.refused ? { refused: true as const } : {}),
       });
     }
     // The agent's answer is a message like any other: it can @mention the next agent, which counts a hop.

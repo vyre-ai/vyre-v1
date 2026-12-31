@@ -1,4 +1,3 @@
-// @reads ../../../../../../scripts/shots/mounts/P-L9d_07.tsx
 // Records > Schema map and Record types finish (P-L9d_07c): selecting a type opens the fields pane on the right; Record types is a grouped inset list of plural names with type icons and
 // source labels carrying the source app's icon. No letter tiles. Screens render through react-dom/server over react-native-web from the sample Space's replica.
 import test from "node:test";

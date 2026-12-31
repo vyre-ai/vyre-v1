@@ -332,6 +332,7 @@ export const sample: SampleSet = {
   'phone.old_chats': [],
   'phone.old_full': () => ({ messages: [] }),
   'phone.mail': () => buildMail('mail'),
+  'phone.mailMine': () => ({ mailboxId: 'mbx_sample' }),
   'phone.texts': () => buildMail('texts'),
   'phone.textSend': (input, h) => {
     mailState[(input as { id: string }).id] = 'sent';
@@ -398,6 +399,7 @@ export const sample: SampleSet = {
     { ideaId: "idea_3", text: "Sam's contract review and the board call are on the same afternoon.", why: "Two events on 6 January overlap.", mark: "useful" },
   ] }),
   'shell.look.set': () => null, 'shell.look.mark': () => null, 'shell.look.missed': () => null, 'shell.look.run': () => null,
+  'phone.hello': () => null,
   'phone.made': () => ({ count: 0, made: [] }),
   'phone.asks': () => ({ asks: waiting(), total: ASKS.length }),
   'phone.waiting': () => ({ listening: true, asks: [] }),

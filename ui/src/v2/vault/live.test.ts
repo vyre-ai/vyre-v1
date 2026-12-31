@@ -6,7 +6,7 @@ import { createLiveProvider } from "../provider/live.ts";
 import type { LiveClient } from "../provider/types.ts";
 import { FakeEl, flush } from "./fakedom.ts";
 import { mount } from "./index.ts";
-import { maps } from "./live.ts";
+import { maps, itemOut } from "./live.ts";
 import type { Done, Holder, VItem } from "./queries.ts";
 
 const items = [
@@ -115,11 +115,30 @@ test("a host the person allowed is the only extra thing stored, and it is checke
 test("what has no capability behind it is not mapped: refused, never invented", async () => {
   const { data, calls } = fake();
   const n = calls.length;
-  for (const [a, i] of [["vault.renew", { id: "vit_2" }], ["vault.limit", { agent: "agt_1", limit: 10 }], ["vault.site", { id: "vit_2", agent: "agt_1", right: "act", place: "own" }], ["vault.export", { confirmed: true }]] as const) {
+  for (const [a, i] of [["vault.renew", { id: "vit_2" }], ["vault.limit", { agent: "agt_1", limit: 10 }], ["vault.site", { id: "vit_2", agent: "agt_1", right: "act", place: "own" }]] as const) {
     await assert.rejects(() => data.act(a, i), /not available/, a);
   }
   assert.equal(calls.length, n);
   assert.ok(data.gaps().some((g) => g.name === "vault.renew"));
+});
+
+test("edit and export each go to their one capability, and a held export is said as held", async () => {
+  const item = (x: unknown) => x as Record<string, unknown>;
+  const send = (a: string, input: unknown) => (maps.act![a]!.input as (x: unknown) => unknown)(input);
+  assert.deepEqual(send("vault.rename", { id: "vit_2", name: "N" }), { itemId: "vit_2", name: "N" });
+  assert.deepEqual(send("vault.field.add", { id: "vit_2", field: "f", value: "v" }), { itemId: "vit_2", fieldsSet: [{ key: "f", value: "v", secret: true }] });
+  assert.deepEqual(send("vault.field.remove", { id: "vit_2", field: "f" }), { itemId: "vit_2", fieldsRemove: ["f"] });
+  assert.deepEqual(send("vault.export.mine", { expiresIn: "1h" }), { expiresIn: "1h" });
+  assert.deepEqual(send("vault.export.item", { id: "vit_2", folderId: "vfd_1", expiresIn: "7d" }), { folderId: "vfd_1", itemIds: ["vit_2"], expiresIn: "7d" });
+  assert.deepEqual(send("vault.export.stop", { id: "vex_1" }), { exportId: "vex_1" });
+  assert.equal(maps.act!["vault.export.mine"]!.cap, "vault.items.export_mine");
+  assert.equal(maps.act!["vault.export.item"]!.cap, "vault.export_env");
+  assert.deepEqual(send("vault.export.link", {}), {});
+  assert.equal(maps.act!["vault.export.link"]!.cap, "vault.exports.link");
+  const out = (answer: unknown) => item((maps.act!["vault.export.mine"]!.out as (a: unknown, i: unknown) => unknown)(answer, {}));
+  assert.deepEqual(out({ exportId: "vex_1", pullUrl: "u", expiresAt: 1 }), { ok: true, value: "u" });
+  assert.deepEqual(out({ status: "held", taskId: "tsk_1" }), { ok: true, held: true });
+  assert.equal(itemOut({ item: { folderId: "vfd_1" } }).folderId, "vfd_1");
 });
 
 test("the surface renders and works from the live provider, and shows no value", async () => {
@@ -163,4 +182,29 @@ test("a key for the whole company goes to providers.space_key.set, and Gemini is
   const k = "AIza" + "Q".repeat(20);
   await data.act("vault.add.ai-everyone", { provider: "Gemini", value: k });
   assert.deepEqual(calls.find((c) => c.cap === "providers.space_key.set")!.input, { providerKey: "google", apiKey: k });
+});
+
+test("an opened key shows its ending and where it is used, and pressing one opens it", async () => {
+  const calls: { cap: string; input: unknown }[] = [], opened: unknown[] = [];
+  const base = fake();
+  const client: LiveClient = {
+    async call(cap, input) {
+      calls.push({ cap, input });
+      if (cap !== "vault.item.get") return { items: cap === "vault.items.list" ? items : [] };
+      return {
+        may: { reveal: true, change: true, delete: false }, fields: [{ key: "api_key", secret: true }], hint: "sk_live_••••58fd",
+        uses: [{ id: "aut_1", name: "Invoices", kind: "automation" }, { id: "sit_1", name: "Website", kind: "site" }],
+      };
+    },
+  };
+  const el = new FakeEl();
+  mount(el as unknown as HTMLElement, { ...ctxOf(base.data), data: createLiveProvider(client, maps, createTestClock()), view: "vault", onOpen: (t) => { opened.push(t); } });
+  await flush();
+  el.press("toggle", "vit_1"); await flush();
+  assert.deepEqual(calls.filter((c) => c.cap === "vault.item.get").map((c) => c.input), [{ itemId: "vit_1", details: true }]);
+  assert.match(el.text, /sk_live_••••58fd/);
+  assert.match(el.text, /Where it is used Invoices and Website/);
+  el.pressData({ a: "useopen", id: "vit_1", u: "aut_1" }); await flush();
+  el.pressData({ a: "useopen", id: "vit_1", u: "sit_1" }); await flush();
+  assert.deepEqual(opened, [{ kind: "loop", id: "aut_1" }, { kind: "site", id: "sit_1" }]);
 });

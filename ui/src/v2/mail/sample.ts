@@ -224,6 +224,7 @@ export function sampleData(opts: { send?: (a: Queries["mail.send"]["in"]) => Sen
       case "mail.compose": return compose(i["text"] ?? "", (i["channel"] as "mail" | "text") ?? "mail");
       case "mail.find": return find(i["q"] ?? "", (i["channel"] as "mail" | "text") ?? "mail");
       case "mail.images": return null;
+      case "mail.mine": return { mailboxId: "mbx_sample" };
       case "mail.reword": return { text: reword(i["text"] ?? "", i["ask"] ?? "") };
       case "day.find": { const t = i["text"] ?? ""; return { time: "14:00", min: 840, line: t.charAt(0).toUpperCase() + t.slice(1).replace(/[.]*$/, "."), note: "Today at 14:00, the first free time. You are free until 15:00." }; }
       default: throw new Error("no such query: " + q);
@@ -242,7 +243,7 @@ export type { Msg };
 
 /** The registry's sample set: every query and action of queries.ts, answered from one sample provider. */
 const shared = sampleData();
-const GETS = ["mail.overview", "texts.overview", "day.overview", "person.get", "mail.compose", "mail.find", "mail.images", "mail.reword", "day.find"];
+const GETS = ["mail.overview", "texts.overview", "day.overview", "person.get", "mail.compose", "mail.find", "mail.images", "mail.reword", "day.find", "mail.mine"];
 const ACTS = ["mail.send", "text.send", "mail.undo", "mail.withdraw", "mail.discard", "mail.heart", "mail.rule", "day.answer", "day.add", "day.undo"];
 export const sample: SampleSet = {
   ...Object.fromEntries(GETS.map((n) => [n, (i: unknown) => shared.get(n, i)])),

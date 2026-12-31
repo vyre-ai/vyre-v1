@@ -1,5 +1,4 @@
 // The phone layout (P-L9_36): the rail lies along the bottom with the five places and a More menu button; a computer keeps the side rail; the Files header keeps New and one "..." menu.
-// @reads ../../../../../scripts/shots/mounts/P-L9_36.tsx
 import test from "node:test";
 import assert from "node:assert/strict";
 import { renderToStaticMarkup } from "react-dom/server";

@@ -1369,6 +1369,10 @@ export function stubs(ctx: CallCtx) {
         complete: call("github.me.complete"),
         connect: call("github.me.connect"),
         disconnect: call("github.me.disconnect"),
+        own: {
+          get: call("github.me.own.get"),
+          set: call("github.me.own.set"),
+        },
         policy: {
           get: call("github.me.policy.get"),
           set: call("github.me.policy.set"),
@@ -3466,6 +3470,7 @@ export function stubs(ctx: CallCtx) {
       },
       export_env: call("vault.export_env"),
       exports: {
+        link: call("vault.exports.link"),
         list: call("vault.exports.list"),
         revoke: call("vault.exports.revoke"),
       },

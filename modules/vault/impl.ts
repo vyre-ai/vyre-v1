@@ -64,6 +64,7 @@ export const handlers: Record<string, Handler> = {
   "vault.export_env": (ctx, i) => u.exportEnv(ctx, i),
   "vault.exports.list": (ctx, i) => u.exportsList(ctx, i),
   "vault.exports.revoke": (ctx, i) => u.exportsRevoke(ctx, i),
+  "vault.exports.link": (ctx, i) => u.exportsLink(ctx, i),
   "vault.report_scrub_miss": (ctx, i) => u.reportScrubMiss(ctx, i),
   "vault.key_used": (ctx, i) => u.keyUsed(ctx, i),
   "vault.watch_run": (ctx, i) => watchRun(ctx, i),

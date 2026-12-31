@@ -1,5 +1,4 @@
 // @reads /apps/app/app/+html.tsx
-// @reads /scripts/shots/app/app/+html.tsx
 // One root font (P-UI_08): the rule reaches the app root, a deep node through inheritance, an overlay menu and a canvas label host, on the skin's tokens.
 // The browser-computed families on real screens are the shots; this file proves the rule text and its install.
 import test from "node:test";
@@ -69,7 +68,7 @@ test("installRootFont adds one style element and is idempotent", () => {
 });
 
 test("the app document and the shots document both put the root font rule in the head", () => {
-  for (const rel of ["../../apps/app/app/+html.tsx", "../../scripts/shots/app/app/+html.tsx"]) {
+  for (const rel of ["../../apps/app/app/+html.tsx"]) {
     const src = fs.readFileSync(new URL(rel, import.meta.url), "utf8");
     assert.match(src, /import \{ rootFontCss \} from "@vyre\/ui\/src\/theme\/fonts\.ts"/, `${rel} imports the rule`);
     assert.match(

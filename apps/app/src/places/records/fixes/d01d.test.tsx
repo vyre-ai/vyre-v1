@@ -1,4 +1,3 @@
-// @reads ../../../../../../scripts/shots/mounts/P-L9d_01d.tsx
 // P-L9d_01d: the last polish of the Records table. Five stars a row with the missing ones outlined, a leading dot on each status and choice chip, this year's dates as "23 Oct", and the Starred
 // group of the sidebar from stars.list: a face for a person, the type's tile for the rest.
 import test from "node:test";

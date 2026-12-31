@@ -1,5 +1,4 @@
 // The shell on a phone (P-L9_35): a place with a sidebar shows its list or the opened body, never both; the body has a Back button; a computer shows both.
-// @reads ../../../../../scripts/shots/mounts/P-L9_35.tsx
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Text } from "react-native";

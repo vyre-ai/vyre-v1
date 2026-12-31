@@ -137,6 +137,7 @@ const NOT_HELD: [RegExp, string][] = [
     /^dashboard\.publish$/,
     "makes a page layout, names and places only, the company's Dashboard; it sends nothing and gives nobody a number or access, and the handler refuses everyone but the own press of a person who manages the Space (modules/dashboard/tests/dashboard.test.ts)",
   ],
+  [/^vault\.exports\.link$/, "a person only, and only their own open export: the handler refuses an agent, and it sends nothing to anyone"],
   [
     /^agents\.role_line\.replace$/,
     "server only: puts the plain role line on a teammate an earlier version made; a role is what an agent does, not where anything goes",

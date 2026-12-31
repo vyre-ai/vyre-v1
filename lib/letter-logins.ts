@@ -108,11 +108,18 @@ function passwordSpans(text: string): Span[] {
 /** Every text in the letter that may be a password. */
 export const passwordsIn = (text: string): string[] => [...new Set(passwordSpans(text).map((s) => s.value))];
 
-/** The letter as an agent may read it. */
-export function hideLogins(text: string): string {
+const DIGITS = /^(?:\d{4,8}|\d{3}[ -]\d{3})[.!]?$/u;
+/** The words right before the value: its own label, or the label on the line above. Only a label that itself says code counts. */
+const CODE_LABEL = /(?<![\p{L}])(?:pass[ -]?code|one[ -]?time (?:pass[ -]?(?:word|code)|code|pin)|verification (?:code|pass[ -]?code)|security code|(?:sign|log)[ -]?in code)[*_]{0,3}[^\S\n]{0,8}(?:is|[:=]|->|→|-|–)?[*_]{0,3}[>\s*_]{0,12}$/iu;
+/** A short number its own label calls a passcode or a one-time password: a mailed code, not a password somebody keeps. */
+const isMailedCode = (text: string, s: Span): boolean => DIGITS.test(s.value) && CODE_LABEL.test(text.slice(Math.max(0, s.at - 80), s.at));
+
+/** The letter as an agent may read it. `keepCodes` leaves mailed codes readable: an agent signs in with them until the Vault can fill them. */
+export function hideLogins(text: string, { keepCodes = false } = {}): string {
   let out = "";
   let from = 0;
   for (const s of passwordSpans(text)) {
+    if (keepCodes && isMailedCode(text, s)) continue;
     out += text.slice(from, s.at) + HIDDEN;
     from = s.end;
   }

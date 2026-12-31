@@ -1,4 +1,5 @@
 // The environment a test file runs in, one place for both runners (scripts/test-run.ts and scripts/test-run.mjs).
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -21,5 +22,7 @@ export function testEnv(base) {
   out.VYRE_AGENT_COMPUTER_IMAGE ??= "vyre/agent-computer:1";
   out.VYRE_SPACE_BROWSER_IMAGE ??= "vyre/space-browser:1";
   out.VYRE_WORKSPACE_IMAGE ??= "vyre/agent-workspace:1";
+  // every test server compiles the same source; shared, a start takes less than half as long
+  out.NODE_COMPILE_CACHE ??= path.join(base.TMPDIR || os.tmpdir(), `vyre-compile-cache-${process.getuid?.() ?? 0}`);
   return out;
 }

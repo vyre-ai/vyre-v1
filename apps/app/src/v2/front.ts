@@ -41,6 +41,8 @@ function placeOfThing(kind: string, id: string): string | null {
       return `p/${at}`;
     case "conversation":
       return `w/mail/${at}`;
+    // a page an agent made: the file window shows it by its id
+    case "artifact":
     case "file":
       return `w/file/${at}`;
     case "folder":

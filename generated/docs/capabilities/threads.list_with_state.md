@@ -17,7 +17,7 @@ The threads of a project, or of your chat with an agent, newest talk first, each
 | Audit | none |
 | Team Space only | no |
 | HTTP | POST /v1/threads/list_with_state |
-| MCP tool | none |
+| MCP tool | threads_state (chats, deferred) |
 | CLI | none |
 | Emits | none |
 

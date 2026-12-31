@@ -1,5 +1,7 @@
 // The Vault page as markup: a state in, a string out. Every value from data goes through esc().
 // A secret's value is never an input here: an item carries names, hosts, rules and the server's own masked hint.
+import { editFacts, type Editing } from "./edit.ts";
+import { exportCard, exportOne, type Exporting } from "./export.ts";
 import { whoName } from "../../../../lib/who.ts";
 import { keyWhoHtml, type KeyWho, type MayShare } from "../key-who.ts";
 import { castName } from '../cast.ts';
@@ -87,7 +89,10 @@ export interface View {
   envDone: boolean;
   gen: boolean;
   picked: Record<string, boolean>;
-  ask: { review?: boolean; done?: boolean } | null;
+  ask: Exporting | null;
+  edit: Record<string, Editing>;
+  /** what this device can do for the page */
+  can: { pick: boolean; copy: boolean };
   renewed: boolean;
   siteNote: Record<string, string>;
   provHint: boolean;
@@ -183,14 +188,6 @@ function result(v: View): string {
   return got("Vyre cannot tell what this is", "Paste a key, an address, or a login with its site.", btn("clear", "Clear", "", "plain"));
 }
 
-function askCard(v: View): string {
-  const a = v.ask; if (!a) return "";
-  const names = v.page.items.filter((x) => x.kind !== "plain").map((x) => x.name).concat(v.page.card ? ["Company Visa ending " + v.page.card.last] : []);
-  if (a.done) return `<div class="vt-got"><div class="vt-got-h"><div class="vt-got-t"><b>Exported</b><span>${names.length} secrets are in ${castName("northwind")}.env on your desktop. Only you can open it.</span></div>${okMark("Done")}</div></div>`;
-  return `<div class="vt-got vt-ask"><div class="vt-got-h"><div class="vt-got-t"><b>Export ${names.length} secrets to a .env file?</b><span>This waits for your OK. An agent cannot export, and the file never goes to a model.</span></div>${a.review ? "" : btn("askreview", "Review")}</div>
-    ${a.review ? `<div class="vt-who vt-scroll">${names.map((n) => `<div class="vt-pick" style="cursor:default"><span class="nm">${esc(n)}</span><span class="vt-dim" style="font-size:13px">value hidden</span></div>`).join("")}</div>` : ""}
-    <div class="vt-acts">${btn("askno", "Not now", "", "plain")}${a.review ? btn("askyes", `Export ${names.length} secrets`, "", "pri") : ""}</div></div>`;
-}
 
 /* ---------- an item ---------- */
 const alsoOf = (it: VItem, ctx: string | null) => it.uses.filter((u) => u.id !== (ctx || it.group));
@@ -230,8 +227,12 @@ export function siteNote(it: VItem, agent: Holder, prev: SiteRule, next: SiteRul
   return next.place === "chrome" ? `${N} now works in your Chrome, signed in as you. You will see it happen.` : `${N} now works in its own browser. Your Chrome is not touched.`;
 }
 
+/** What the list already knows, else what opening the item answered. */
+const usesOf = (v: View, it: VItem) => (it.uses.length ? it.uses : (v.secrets[it.id]?.uses ?? []));
+
 function itemMore(v: View, it: VItem): string {
-  const where = it.uses.length ? `<div class="vt-fact"><span class="k">Where it is used</span><div class="v"><span class="vt-sentence">${andList(it.uses.map((u) => `<button class="vt-word" data-a="useopen" data-u="${esc(u.id)}">${esc(u.name)}</button>`))}</span></div></div>` : "";
+  const used = usesOf(v, it);
+  const where = used.length ? `<div class="vt-fact"><span class="k">Where it is used</span><div class="v"><span class="vt-sentence">${andList(used.map((u) => (u.id ? `<button class="vt-word" data-a="useopen" data-u="${esc(u.id)}">${esc(u.name)}</button>` : esc(u.name))))}</span></div></div>` : "";
   let val: string;
   if (it.kind === "plain") val = "";
   else if (it.sites) val = `<div class="vt-fact"><span class="k">Login</span><div class="v"><span>${esc(it.user)}</span></div></div><div class="vt-fact"><span class="k">Password</span><div class="v"><span class="vt-code">••••••••••••••••</span><span class="vt-sub">Kept in the Vault. It is never shown.</span></div></div>`;
@@ -243,7 +244,7 @@ function itemMore(v: View, it: VItem): string {
   return `<div class="vt-more"><div class="vt-fact"><span class="k">What it is</span><div class="v"><span>${esc(it.what || it.short)}</span></div></div>${val}${allowFacts(it)}${wh}${where}
     ${it.used === "" ? "" : `<div class="vt-fact"><span class="k">Last used</span><div class="v"><span>${esc(it.used || "Not used yet")}</span></div></div>`}${next}
     ${it.check ? `<button class="vt-go" data-a="check" data-id="${esc(it.id)}"><span>${esc(it.check.line)}</span>${I.chev}</button>` : ""}
-    ${it.learn ? `<button class="vt-go" data-a="learned" data-id="${esc(it.learn)}"><span>${way}</span>${I.chev}</button>` : ""}${(v.secrets[it.id]?.may.change ? historyFacts(v.past[it.id], it.id, (w) => whoName(w, v.page.holders.find((h) => h.id === w)?.name), v.now) : "") + deleteFacts(v.secrets[it.id], it)}</div>`;
+    ${it.learn ? `<button class="vt-go" data-a="learned" data-id="${esc(it.learn)}"><span>${way}</span>${I.chev}</button>` : ""}${editFacts(v.edit[it.id], it, v.secrets[it.id])}${exportOne(it, v.secrets[it.id], v.can.copy)}${(v.secrets[it.id]?.may.change ? historyFacts(v.past[it.id], it.id, (w) => whoName(w, v.page.holders.find((h) => h.id === w)?.name), v.now) : "") + deleteFacts(v.secrets[it.id], it)}</div>`;
 }
 
 function visaRow(v: View): string {
@@ -254,6 +255,13 @@ function visaRow(v: View): string {
       <span class="vt-step"><button data-a="lim" data-i="${i}" data-d="-25" title="Lower the limit for ${esc(l.agent.name)}" aria-label="Lower the limit for ${esc(l.agent.name)}" ${l.limit <= l.used ? "disabled" : ""}>${I.minus}</button><span>$${l.limit}</span><button data-a="lim" data-i="${i}" data-d="25" title="Raise the limit for ${esc(l.agent.name)}" aria-label="Raise the limit for ${esc(l.agent.name)}">${I.plus}</button></span></div>`).join("")}
     <p class="vt-note">A monthly limit for each agent. A purchase over it asks you first. Vyre holds the card; an agent never sees the number.</p></div>` : "";
   return `<div class="vt-row${open ? " open" : ""}" data-row="visa"><div class="vt-main" role="button" tabindex="0" data-a="toggle" data-id="visa" aria-expanded="${open}"><span class="vt-gi">${I.card}</span><span class="vt-t"><b>Company Visa ending ${esc(c.last)}</b><span>$${used} of $${tot} in limits this month</span></span><span class="vt-r"><span class="vt-faces">${L.filter((l) => l.limit).map((l) => face(l.agent, 22)).join("")}</span><span class="vt-gauge">${bar(tot ? used / tot * 100 : 0)}</span><span class="vt-chev">${I.chev}</span></span></div>${more}</div>`;
+}
+
+/** Import a .env file, and export what is here as one */
+function foot(v: View, some: boolean): string {
+  const bring = v.can.pick ? `<button class="vt-link" data-a="envfile" style="padding-left:0">Import a .env file</button>` : "";
+  const take = some && v.can.copy ? `<button class="vt-link" data-a="export" title="A secret never reaches a model">Export as a .env file</button>` : "";
+  return bring || take ? `<p class="vt-foot">${I.lock}${bring}${take}</p>` : "";
 }
 
 /* ---------- the head and the groups ---------- */
@@ -285,7 +293,7 @@ export const PHONE_BOX = '<div class="vt-phonebox"><input data-pb="1" placeholde
 export function render(v: View): string {
   const T = v.page.items.length;
   const asked = askRows(v.asks, (id) => whoName(id, v.page.holders.find((h) => h.id === id)?.name));
-  if (!T && !v.page.card && !v.forId) return `<div class="vt-page"><div data-result>${result(v)}</div>${goneLine(v)}${asked}${askCard(v)}${v.cls ? "" : `<p class="vt-hint">Nothing here yet. Paste a key or a sign-in in the box below.</p>`}</div>`;
+  if (!T && !v.page.card && !v.forId) return `<div class="vt-page"><div data-result>${result(v)}</div>${goneLine(v)}${asked}${exportCard(v.ask, (id) => whoName(id, v.page.holders.find((h) => h.id === id)?.name))}${v.cls ? "" : `<p class="vt-hint">Nothing here yet. Paste a key or a sign-in in the box below.</p>`}${foot(v, false)}</div>`;
   if (v.forId) {
     const ctx = v.forId, its = v.page.items.filter((i) => i.uses.some((u) => u.id === ctx)), use = its[0]?.uses.find((u) => u.id === ctx);
     return `<div class="vt-page">
@@ -297,9 +305,9 @@ export function render(v: View): string {
   return `<div class="vt-page">
     <div data-result>${result(v)}</div>
     ${goneLine(v)}
-    ${asked}${askCard(v)}
+    ${asked}${exportCard(v.ask, (id) => whoName(id, v.page.holders.find((h) => h.id === id)?.name))}
     ${head(v)}
     ${groups}
     ${v.page.card ? `<section class="vt-g"><h2>Company card <span class="q">not counted above</span></h2><div class="vt-list">${visaRow(v)}</div></section>` : ""}
-    <p class="vt-foot">${I.lock}<button class="vt-link" data-a="export" title="A secret never reaches a model. Export as a .env file" style="padding-left:0">Export as a .env file</button></p></div>`;
+    ${foot(v, true)}</div>`;
 }

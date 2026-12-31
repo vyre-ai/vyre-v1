@@ -174,3 +174,41 @@ test("on a phone a found word later in a long old chat stays on that message aft
   await p.waitForFunction("!CSS.highlights.has('rm-spot')");
   await p.close();
 });
+
+test("on a phone \"Show earlier messages\" brings the older ones in above, without moving what is on screen", { skip: browser ? false : "no Chromium on this machine" }, async () => {
+  const out = await build({
+    stdin: {
+      contents: `import { mount } from "./index.ts";
+      import { createSampleProvider } from "../provider/sample.ts";
+      import { sample } from "./sample.ts";
+      const many = (p, n) => Array.from({ length: n }, (_, i) => ({ k: "m", id: p + i, by: "agt_mira", at: "", t: "Line " + p + i + " of the plan, long enough to take its own row." }));
+      const data = createSampleProvider({ ...sample, "session.me": () => ({ id: "usr_me" }),
+        "phone.older": ({ before }) => (before === 200 ? { messages: many("b", 20), before: 100 } : { messages: many("a", 20), before: null }),
+        "phone.thread": () => ({ project: { id: "c", n: "Chat" }, thread: { id: "th1", n: "Plan", who: ["agt_mira"], line: "", at: "", st: "active", q: "", asks: [], live: null, only: null }, messages: many("c", 30), older: 200 }) });
+      mount(document.getElementById("host"), { view: "thread", id: "c:th1", theme: "light", data, now: () => Date.now(), later: (ms, fn) => { const t = setTimeout(fn, ms); return () => clearTimeout(t); }, onAction() {}, onOpen() {} });`,
+      resolveDir: here,
+      loader: "ts",
+    },
+    bundle: true,
+    format: "iife",
+    write: false,
+    platform: "browser",
+    target: "es2022",
+  });
+  const p = await browser!.newPage({ viewport: { width: 390, height: 700 } });
+  p.setDefaultTimeout(5000);
+  await p.setContent('<!doctype html><meta charset="utf-8"><style>#host{position:fixed;inset:0}.at{position:absolute;inset:0;overflow:auto}</style><div id="host"></div>');
+  await p.addScriptTag({ content: out.outputFiles[0]!.text });
+  const more = p.getByRole("button", { name: "Show earlier messages" });
+  await more.waitFor();
+  await p.evaluate("document.querySelector('.at.thr').scrollTop = 0");
+  const top = async (): Promise<number> => (await p.getByText("Line c0 of").boundingBox())!.y;
+  const was = await top();
+  await more.click();
+  await p.getByText("Line b0 of").waitFor();
+  assert.ok(Math.abs((await top()) - was) < 4, "stayed: " + was + " " + (await top()));
+  await more.click();
+  await p.getByText("Line a0 of").waitFor();
+  assert.equal(await more.count(), 0);
+  await p.close();
+});

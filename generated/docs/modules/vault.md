@@ -4,7 +4,7 @@ Lane L7a. Kind module. Version 0.1.0.
 
 Requires: access.
 
-## Capabilities (64)
+## Capabilities (65)
 
 - [providers.add](../capabilities/providers.add.md): Connect a provider with a pasted API key (stored once, used by handle) or a local model address
 - [providers.catalog](../capabilities/providers.catalog.md): The provider gallery from the definition files: name, logo, connection kinds, model list source, engine
@@ -28,6 +28,7 @@ Requires: access.
 - [providers.test](../capabilities/providers.test.md): Test a provider connection and list the models it offers
 - [providers.uses.set](../capabilities/providers.uses.set.md): An owner or admin makes a shared provider a Space AI account: what it may pay for (team chats, automations, goals, agent work) and an optional monthly spend cap. The engine picks the cheapest Space account that fits a turn and is not capped
 - [vault.export_env](../capabilities/vault.export_env.md): Export a folder as a .env file: one pull link that expires after 1 hour, 1 day or 7 days; never for Restricted items; the folder owner is notified
+- [vault.exports.link](../capabilities/vault.exports.link.md): Get the download link of your own open export; the link you had before stops working
 - [vault.exports.list](../capabilities/vault.exports.list.md): Export pull links that are still open
 - [vault.exports.revoke](../capabilities/vault.exports.revoke.md): Close an export pull link early
 - [vault.fill](../capabilities/vault.fill.md): Fill a handle into a process at the last moment (env, request header, browser field, terminal) and scrub it from the output; the value stays in the filler

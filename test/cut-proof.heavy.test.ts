@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { execSync } from "node:child_process";
-import { claimOnEdge, edge, dismissOnboarding } from "../apps/app/tests/real-app-harness.test.ts";
+import { claimOnEdge, edgeOld, dismissOnboarding } from "../apps/app/tests/real-app-harness.test.ts";
 import { guardCrashes } from "../apps/app/tests/crash-guard.ts";
 
 const sh = (c: string): string => {
@@ -41,7 +41,7 @@ test(
     );
     const shots = process.env["VYRE_CUT_SHOTS"] ?? "/tmp/vyre-cut-shots";
     fs.mkdirSync(shots, { recursive: true });
-    const web = await edge(dist, url);
+    const web = await edgeOld(dist, url);
     const { chromium } = await import("playwright-core");
     const browser = await chromium.launch({ args: ["--no-sandbox"] });
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });

@@ -6,7 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { bootFreshSpace, claimOnEdge, edge } from "./real-app-harness.test.ts";
+import { bootFreshSpace, claimOnEdge, edgeOld } from "./real-app-harness.test.ts";
 import { guardCrashes } from "./crash-guard.ts";
 
 // A made-up key, invented for this test and not a key from anywhere: the test provider stand-in refuses any key containing "invalid" (fixtures/model-vendor.ts, host/src/seams/vault.ts), as a real provider refuses a bad one.
@@ -23,7 +23,7 @@ test("first hour on a server whose Space has no name: claim, setup, name, invite
   const exe = process.env["CHROME_BIN"] || chromium.executablePath();
   assert.ok(fs.existsSync(exe), `Chromium is required at ${exe}`);
   const space = await bootFreshSpace(undefined, true, true);
-  const web = await edge(dist, space.url);
+  const web = await edgeOld(dist, space.url);
   const browser = await chromium.launch({ executablePath: exe, args: ["--no-sandbox"] });
   const context = await browser.newContext({ viewport: { width: 1280, height: 860 } });
   const page = await context.newPage();

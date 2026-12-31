@@ -29,7 +29,6 @@ The page never receives a secret's value and never draws one. Everything below i
 | Per-agent rights on a login's site (none, read, act) and where it works (its own browser or your Chrome) | `vault.site_rights.list` and `vault.site_rights.set { itemId, agent, right, place }`. `vault.site_rules` today is the extension's never-fill list, a different thing | browser |
 | `vault.renew` (ask for a new key before it expires) | `{ itemId }` that raises a request to whoever owns the key | vault-requests |
 | Company card with a monthly limit for each agent | `vault.card.get` returning `{ last, limits: { agent, limit, used }[] }` and `vault.card.limit.set { agent, limit }` | vault (cards) |
-| `vault.export` from this page | `vault.items.export_mine` answers a pull link; the page needs a delivery it can say in words (a file on the desktop), held at the `secret_export` Gate | vault, gate |
 | Names of the people an item is shared with | `access.shares_of` gives ids; the page uses the principal list for names, so a person outside it shows nothing | access |
 | The count in an AI account's gauge (`pct`) | `providers.list` has `costCents` and `capCents`; a subscription has a session or week share that the row does not carry | vault (providers) |
 | Live refresh (`watch`) | a subscription on `vault.item_updated`, `vault.item_created`, `provider.added` | host |
@@ -38,5 +37,5 @@ The page never receives a secret's value and never draws one. Everything below i
 
 Reads: `vault.items` (vault.items.list), `vault.providers` (providers.list), `vault.health`, `vault.people` (access.principals.list, once for people and once for agents), `vault.shares` (access.shares_of, one small read for each item whose row does not say who), `vault.folder` (vault.folders.list).
 Actions: `vault.grant` (vault.share), `vault.revoke` (vault.unshare), `vault.add.ai` (providers.add), `vault.add.login` and `vault.add.env` (vault.item.put, in the person's folder; the whole paste is one secret field).
-Not mapped, so refused with "not available yet": `vault.renew`, `vault.limit`, `vault.site`, `vault.export`, `vault.discard`; and the reads `vault.groups`, `vault.card`, `vault.others` answer null.
+Not mapped, so refused with "not available yet": `vault.renew`, `vault.limit`, `vault.site`, `vault.discard`; and the reads `vault.groups`, `vault.card`, `vault.others` answer null.
 Generate one: the login is saved with `generate: { length: 20, symbols: true }` on `vault.item.put`, so the server makes and seals the password and the answer carries only the item's metadata. This needs the server change on `v2-secrets-2`; until it is merged a save with Generate on is refused by the server.

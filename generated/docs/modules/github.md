@@ -4,7 +4,7 @@ Lane L5. Kind connector. Version 0.1.0.
 
 Requires: nothing.
 
-## Capabilities (43)
+## Capabilities (45)
 
 - [github.actions.secrets](../capabilities/github.actions.secrets.md): How many Actions secrets a repository holds; null when GitHub would not say
 - [github.app.complete](../capabilities/github.app.complete.md): Finish the manifest flow: exchange the code, store the app key in the Vault and return the install link
@@ -24,6 +24,8 @@ Requires: nothing.
 - [github.me.complete](../capabilities/github.me.complete.md): Finish connecting my GitHub: GitHub sent me back with a code; trade it, learn who I am on GitHub and keep the refresh token in my Vault
 - [github.me.connect](../capabilities/github.me.connect.md): Start connecting my own GitHub: the address to send me to (the Space's own GitHub app when an admin set one up, else the default Vyre app), with PKCE. The refresh token ends up in my own Vault (Mine)
 - [github.me.disconnect](../capabilities/github.me.disconnect.md): Disconnect my GitHub: revoke it, delete the refresh token from my Vault and forget approvals
+- [github.me.own.get](../capabilities/github.me.own.get.md): Can the GitHub sign-in my own computer already has be used here, and did I say yes to it? With look: whose account it is, read now
+- [github.me.own.set](../capabilities/github.me.own.set.md): Let git in my chats use the GitHub sign-in my own computer already has, for the account I saw; without a login: stop using it
 - [github.me.policy.get](../capabilities/github.me.policy.get.md): What I let each kind of use do on GitHub: Always, Ask me first or Never
 - [github.me.policy.set](../capabilities/github.me.policy.set.md): Change what I let a kind of use do: read, push a branch, open a pull request, comment, merge, push to the default branch
 - [github.me.reach](../capabilities/github.me.reach.md): The repositories and organisations I reach through the app; each organisation says whether the app is installed on all repositories, chosen ones or not at all, and gives the address to install or ask

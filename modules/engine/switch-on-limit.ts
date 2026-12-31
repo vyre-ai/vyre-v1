@@ -36,6 +36,8 @@ export const isPaid = (a: Pick<ResolvedAccount, "kind" | "keyless">): boolean =>
 export const PAID_FALLBACK = "paid_fallback";
 /** What the model_switch card says when the first account ran out. */
 export const LIMIT_LINE = "The first account ran out of its limit, so this answer came from the next one.";
+/** What it says when the first key was not accepted. */
+export const REFUSED_LINE = "The first key was refused, so this answer came from the next one.";
 /** What it says when the vendor was busy (owner ruling, 3 Nov 2026: overloaded is not a limit; Vyre tried the same account once more first). */
 export const OVERLOADED_LINE =
   "The first account's service was overloaded, so after one more try this answer came from the next one.";
@@ -47,6 +49,20 @@ export function createLimitSwitch(d: LimitSwitchDeps): {
   const now = d.now ?? Date.now;
   const resting = new Map<string, Map<string, number>>();
   const key = (q: AccountQuery): string => `${q.threadId}|${q.agentId}`;
+  const refusedRefs = new Map<string, Set<string>>();
+  /** Whose key each account handed out was: true only for the asker's own. Not known (never handed out, or before a restart) counts as not theirs. */
+  const theirs = new Map<string, boolean>();
+  const isTheirs = (q: AccountQuery, a: ResolvedAccount): boolean => !a.shared && a.via !== "space" && a.payer === q.askerId;
+  const accountFor = async (q: AccountQuery): Promise<ResolvedAccount | null> => {
+    const a = await d.accountFor(q);
+    if (a) theirs.set(`${q.askerId}|${a.ref}`, isTheirs(q, a));
+    return a;
+  };
+  /** Every account passed over is a paid key the provider did not accept: nothing ran out. */
+  const afterRefusal = (q: AccountQuery): boolean => {
+    const gone = q.unavailable ?? [];
+    return q.why === "refused" || (gone.length > 0 && gone.every((r) => refusedRefs.get(key(q))?.has(r) === true));
+  };
   const restingRefs = (q: AccountQuery): string[] => {
     const m = resting.get(key(q));
     if (!m) return [];
@@ -70,13 +86,17 @@ export function createLimitSwitch(d: LimitSwitchDeps): {
     }
   }
 
+  /** The asker's own key in place of their own refused one: no new spending, and nobody else's money on either side. */
+  const ownForOwn = (q: AccountQuery, to: ResolvedAccount): boolean =>
+    afterRefusal(q) && isTheirs(q, to) && (q.unavailable ?? []).every((r) => theirs.get(`${q.askerId}|${r}`) === true);
+
   /**
    * Falling back to a paid key is a person's call (hole 7): the turn stops and they get one Need. It only applies to a fallback: an API key that is the person's first choice is simply what they use, and a key
    * on the agent's fallback list or in their own fallback order (reason backup_key) was already chosen for this.
    * A person's own key that somebody else chose (needsYes) asks its owner first, also when nothing ran out.
    */
   async function mustAsk(q: AccountQuery, to: ResolvedAccount): Promise<boolean> {
-    const fellBack = to.fellBack === true || (q.unavailable ?? []).length > 0;
+    const fellBack = (to.fellBack === true || (q.unavailable ?? []).length > 0) && !ownForOwn(q, to);
     const asks = to.needsYes === true || (fellBack && to.reason !== "backup_key");
     return isPaid(to) && asks && d.paidOk?.(q, to.ref) !== true;
   }
@@ -89,11 +109,11 @@ export function createLimitSwitch(d: LimitSwitchDeps): {
         error: e instanceof Error ? e.message : String(e),
       });
     }
-    throw Object.assign(new Error("A paid key could answer, and that is yours to decide."), { code: PAID_FALLBACK });
+    throw Object.assign(new Error("A paid key could answer, and that is yours to decide."), { code: PAID_FALLBACK, ...(afterRefusal(q) ? { refused: true } : {}) });
   }
 
   async function announce(q: AccountQuery, failed: string, to: ResolvedAccount): Promise<void> {
-    const reason = q.why === "overloaded" ? OVERLOADED_LINE : LIMIT_LINE;
+    const reason = q.why === "overloaded" ? OVERLOADED_LINE : q.why === "refused" ? REFUSED_LINE : LIMIT_LINE;
     if (!d.postAs) return;
     try {
       const s = await chatSettings(d.call, q.threadId, q.agentId, q.askerId);
@@ -132,20 +152,26 @@ export function createLimitSwitch(d: LimitSwitchDeps): {
   return {
     /** Before every turn: the account that pays, skipping the ones that just ran out in this chat. */
     resolve: async (q) => {
-      const first = (await d.accountFor(withResting(q))) ?? (restingRefs(q).length > 0 ? await d.accountFor(q) : null); // nothing else left: try the resting account again rather than stop
-      if (!first || !(await mustAsk(q, first))) return first;
+      const rested = withResting(q);
+      const first = (await accountFor(rested)) ?? (restingRefs(q).length > 0 ? await accountFor(q) : null); // nothing else left: try the resting account again rather than stop
+      if (!first || !(await mustAsk(rested, first))) return first;
       // the account that ran out may be back: try it before asking anyone to pay
       if (restingRefs(q).length > 0) {
-        const rested = await d.accountFor(q);
-        if (rested && !(await mustAsk(q, rested))) return rested;
+        const back = await accountFor(q);
+        if (back && !(await mustAsk(q, back))) return back;
       }
-      return stopFor(q, first);
+      return stopFor(rested, first);
     },
     /** After a limit or sign-in failure: the next usable account, or null when the agent keeps to one account or none is left. */
     async next(q) {
       const failed = (q.unavailable ?? []).at(-1);
       if (failed === undefined || !(await mayAct(q))) return null;
-      const to = await d.accountFor(withResting(q));
+      // remembered before the question, so the next turn and Try again know why this key is left out; a key that now fails for another reason is no longer a refused one
+      const refused = refusedRefs.get(key(q)) ?? new Set<string>();
+      if (q.why === "refused") refused.add(failed);
+      else refused.delete(failed);
+      refusedRefs.set(key(q), refused);
+      const to = await accountFor(withResting(q));
       if (!to) return null;
       if (await mustAsk(q, to)) return stopFor(q, { ...to, fellBack: true });
       // a busy vendor is not a limit: the account is not set aside, so the next turn tries it first again

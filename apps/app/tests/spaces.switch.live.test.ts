@@ -7,7 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
-import { bootFreshSpace, claimOnEdge, edge, REPO, dismissOnboarding } from "./real-app-harness.test.ts";
+import { bootFreshSpace, claimOnEdge, edgeOld, REPO, dismissOnboarding } from "./real-app-harness.test.ts";
 import type { Space } from "./real-app-harness.test.ts";
 async function secondSpace(): Promise<Space> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vyre-switch-team-"));
@@ -75,8 +75,8 @@ test("Production Space switcher uses two real saved sessions with isolated runti
   const { chromium } = await import("playwright-core");
   const personal = await bootFreshSpace("personal"),
     team = await secondSpace(),
-    a = await edge(dist, personal.url),
-    b = await edge(dist, team.url);
+    a = await edgeOld(dist, personal.url),
+    b = await edgeOld(dist, team.url);
   const browser = await chromium.launch({ executablePath: process.env["CHROME_BIN"] || chromium.executablePath() });
   let debugPage: import("playwright-core").Page | null = null;
   try {

@@ -16,6 +16,8 @@ import { fail } from "../../../host/src/routes/errors.ts";
 import { followAddress, keyWouldTravel } from "./key-address.ts";
 import { addressProblem } from "./provider-defs.ts";
 import { hostOf } from "./use.ts";
+import { keyHint } from "./item-details.ts";
+import { itemUses } from "./item-uses.ts";
 import {
   ENC_MINE,
   ENC_MINE_SEALED,
@@ -375,22 +377,35 @@ export async function itemsList(
   return { items: p.page.map((r) => metaOut(ctx, r)), counts, ...(p.next ? { next: p.next } : {}), total: p.total };
 }
 
-export async function itemGet(ctx: VaultCtx, input: { itemId: string }) {
+export async function itemGet(ctx: VaultCtx, input: { itemId: string; details?: boolean }) {
   ensure(ctx);
   const r = reachable(ctx, input.itemId, "use");
   const x = first(ctx.db.all(`SELECT * FROM vault_item_x WHERE "itemId" = ?`, str(r, "id")));
   const secrets = parseJson<Record<string, boolean>>(x?.["secrets"], {});
   const level = levelOf(ctx, r),
     person = ctx.principal.kind !== "agent";
+  const reveal = atLeast(level, "view") && mayHaveValue(ctx, r);
+  let hint: string | undefined;
+  if (input.details === true && reveal && str(r, "kind") === "api_key") {
+    try {
+      hint = keyHint(await openFields(ctx, r));
+    } catch (e) {
+      // the ending is a convenience: an item whose values cannot be opened right now still opens
+      ctx.log.warn("vault.item_hint not read", { itemId: str(r, "id"), cls: e instanceof Error ? e.name : "unknown" });
+    }
+  }
+  const uses = input.details === true && person ? await itemUses(ctx, r) : undefined;
   return {
     item: metaOut(ctx, r),
+    ...(hint ? { hint } : {}),
+    ...(uses ? { uses } : {}),
     fields: parseJson<string[]>(r["fieldKeys"], []).map((key) => ({
       key,
       secret: secrets[key] !== false,
       hasValue: true,
     })),
     may: {
-      reveal: atLeast(level, "view") && mayHaveValue(ctx, r),
+      reveal,
       change: person && atLeast(level, "edit"),
       delete: person && atLeast(level, "manage"),
     },

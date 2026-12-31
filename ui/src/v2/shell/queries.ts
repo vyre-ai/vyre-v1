@@ -7,7 +7,7 @@ import type { HomeSaid, HomeSayIn } from "../home-say.ts";
 import type { ChatRow, OldChat } from "./chat-list.ts";
 import type { PauseState } from "../pause.ts";
 import type { Account, Ask, Checklist, CatchUp, Hit, LockItem, Project, Screen, SpaceRef, FileState } from "./types.ts";
-import type { Made } from "../begin.ts";
+import type { Hello, Made } from "../begin.ts";
 import type { OldWork } from "./old-work.ts";
 
 export type Queries = {
@@ -55,6 +55,8 @@ export type Queries = {
   "shell.faces": { in: void; out: { count: number; made?: Omit<Made, "face">[] } };
   /** what "/" offers: the skills of this agent, as this person may see them */
   "shell.skills": { in: { agentId: string }; out: SlashAction[] };
+  /** Home's greeting for a person with no agent of their own yet. Null: nothing to greet them with. */
+  "shell.hello": { in: void; out: Hello | null };
   "shell.assistant": { in: void; out: { agentId: string; name: string } | null };
   /** How many AI accounts can answer. Null: the product cannot say (the shell then just tries). */
   "shell.accounts": { in: void; out: { count: number } | null };

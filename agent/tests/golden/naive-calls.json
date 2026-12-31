@@ -3158,6 +3158,7 @@
   "kits_versions": {
     "kitId": "kit_a1b2c3"
   },
+  "learning_today": {},
   "load_skill": {
     "name": "Quarterly planning"
   },
@@ -5885,6 +5886,9 @@
     "key": "Plan_Key",
     "value": "Quarterly planning"
   },
+  "teammate_about": {
+    "personId": "usr_a1b2c3"
+  },
   "telephony_answer": {
     "callId": "cal_a1b2c3"
   },
@@ -6204,6 +6208,7 @@
     "threadId": "thr_a1b2c3",
     "planMode": false
   },
+  "threads_state": {},
   "threads_unarchive": {
     "threadId": "thr_a1b2c3"
   },
@@ -6266,6 +6271,9 @@
   "vault_export_env": {
     "folderId": "vfd_a1b2c3",
     "expiresIn": "1h"
+  },
+  "vault_exports_link": {
+    "exportId": "vex_a1b2c3"
   },
   "vault_exports_list": {},
   "vault_exports_revoke": {

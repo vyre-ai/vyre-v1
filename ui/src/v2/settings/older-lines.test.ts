@@ -16,15 +16,15 @@ async function open(page: string, may: boolean) {
 }
 
 test("a line opens the old screen for the job", async () => {
-  const { el, opened } = await open("storage", true);
-  assert.ok(words(el).includes("Open backups"), words(el));
-  press(el, "older");
-  assert.deepEqual(opened, ["backups"]);
+  const { el, opened } = await open("general", true);
+  assert.ok(words(el).includes("Change the picture"), words(el));
+  press(el, "Change the picture");
+  assert.deepEqual(opened, ["general"]);
 });
 
 test("without the right to open it there is no line, only who looks after it", async () => {
   const { el } = await open("storage", false);
-  assert.ok(!words(el).includes("Open backups"));
+  assert.ok(!el.innerHTML.includes('data-a="older"'));
   assert.ok(words(el).includes("An owner or admin looks after storage and backups."));
 });
 
@@ -72,12 +72,10 @@ async function phone(page: string) {
 test("on a phone an owner line is a sentence, not a button that leads nowhere", async () => {
   const gone: Record<string, string> = {
     servers: "Change this on a computer.",
-    storage: "Change backups on a computer.",
-    ai: "Choose which models may be used on a computer.",
+    storage: "An owner or admin looks after storage and backups.",
     integrations: "Connect a service on a computer.",
     permissions: "Change this on a computer.",
-    general: "Change the workspace name on a computer.",
-    security: "Set sign-in rules for everyone on a computer.",
+    general: "Change the workspace picture on a computer.",
   };
   for (const [page, sentence] of Object.entries(gone)) {
     const el = await phone(page);
@@ -92,7 +90,7 @@ test("on a phone the owner is still asked for a license code", async () => {
 
 async function personal(page: string) {
   const el = fakeEl();
-  const k = fakeCtx({ "settings.license": { state: "none", features: [], spaceKey: "" } }, { view: "settings", start: ["still", ...(page ? [`page=${page}`] : [])] });
+  const k = fakeCtx({ "settings.license": { state: "none", features: [], spaceKey: "" }, "settings.whoami": { principal: { id: "me" } }, "settings.space-owner": { space: { owner: "me" } } }, { view: "settings", start: ["still", ...(page ? [`page=${page}`] : [])] });
   const gone = ["general", "backups", "export", "keys", "services", "models", "ai-see", "teams", "signin-rules", "network", "speed"];
   (k.ctx as { older?: unknown }).older = (id: string) => (gone.includes(id) ? "absent" : () => {});
   mount(el as unknown as HTMLElement, k.ctx);
@@ -101,9 +99,11 @@ async function personal(page: string) {
 }
 
 test("in a Personal Space a line with nothing behind it is gone, and so is a row with no lines", async () => {
-  assert.ok(!(await personal("")).innerHTML.includes("data-part=\"storage\""), "the storage row leads to nothing");
+  // The export is a part of the storage page now, and the server gives it to the owner of any Space, a Personal one too.
+  assert.ok((await personal("")).innerHTML.includes("data-part=\"storage\""), "the storage row leads to the export");
+  assert.ok(words(await personal("storage")).includes("Export everything"));
   const general = words(await personal("general"));
-  assert.ok(!general.includes("Change the workspace"), general);
+  assert.ok(!general.includes("Change the picture"), general);
   assert.ok(general.includes("Enter a license code"), "the person who owns it may still enter a code");
   const services = words(await personal("integrations"));
   assert.ok(!services.includes("Connect a service") && !services.includes("Manage keys"), services);
@@ -114,24 +114,24 @@ test("in a Personal Space a line with nothing behind it is gone, and so is a row
 test("a press that can no longer open a page says where to do it", async () => {
   let phone = false;
   const el = fakeEl();
-  const k = fakeCtx({}, { view: "settings", start: ["still", "page=storage"] });
+  const k = fakeCtx({}, { view: "settings", start: ["still", "page=general"] });
   (k.ctx as { older?: unknown }).older = () => (phone ? "computer" : () => {});
   mount(el as unknown as HTMLElement, k.ctx);
   await flush();
   phone = true;
-  press(el, "older");
-  assert.ok(words(el).includes("Change backups on a computer."), words(el));
+  press(el, "Change the picture");
+  assert.ok(words(el).includes("Change the workspace picture on a computer."), words(el));
 });
 
 test("the screen that is opened is told which part to come back to", async () => {
   const at: unknown[] = [];
   const el = fakeEl();
-  const k = fakeCtx({}, { view: "settings", start: ["still", "page=storage"] });
+  const k = fakeCtx({}, { view: "settings", start: ["still", "page=general"] });
   (k.ctx as { older?: unknown }).older = () => (part?: string) => at.push(part);
   mount(el as unknown as HTMLElement, k.ctx);
   await flush();
-  press(el, "older");
-  assert.deepEqual(at, ["storage"]);
+  press(el, "Change the picture");
+  assert.deepEqual(at, ["general"]);
 });
 
 test("the Team line leads to your agents and New agent", async () => {

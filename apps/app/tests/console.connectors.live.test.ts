@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createCapCaller } from "../../../client/src/gateway/index.ts";
 import { routes } from "../../../generated/routes.ts";
-import { bootFreshSpace, claimOnEdge, edge, dismissOnboarding } from "./real-app-harness.test.ts";
+import { bootFreshSpace, claimOnEdge, edgeOld, dismissOnboarding } from "./real-app-harness.test.ts";
 import { openConsole, openConsolePage } from "./console-nav.ts";
 import { guardCrashes } from "./crash-guard.ts";
 test("Connectors and connections: real draft publication, version restore, Files export and account lifecycle", async (t) => {
@@ -16,7 +16,7 @@ test("Connectors and connections: real draft publication, version restore, Files
   }
   const { chromium } = await import("playwright-core");
   const space = await bootFreshSpace(),
-    web = await edge(dist, space.url),
+    web = await edgeOld(dist, space.url),
     browser = await chromium.launch({ executablePath: process.env["CHROME_BIN"] || chromium.executablePath() });
   const page = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
   page.setDefaultTimeout(12000);

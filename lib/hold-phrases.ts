@@ -623,6 +623,7 @@ export const HOLD_PHRASES: Readonly<Record<string, string>> = {
   "git.protect": "change which branches are protected",
   "github.app.complete": "finish setting up the GitHub app",
   "github.me.complete": "finish connecting a GitHub account",
+  "github.me.own.set": "change whether git uses this computer's GitHub sign-in",
   "github.me.policy.set": "change what GitHub use is allowed",
   "github.runners.jit_config": "set up a build machine with GitHub",
   "github.token": "get a GitHub token",

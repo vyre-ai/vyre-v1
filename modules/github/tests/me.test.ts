@@ -11,6 +11,8 @@ import {
   meComplete,
   meConnect,
   meDisconnect,
+  meOwnGet,
+  meOwnSet,
   meReach,
   meStatus,
   meUsage,
@@ -557,4 +559,85 @@ test("a member who is not connected is told which app the sign-in will use, and 
     { connected: false, needsReconnect: false },
     "an app that cannot be read leaves the source out",
   );
+});
+
+/** A computer whose git is signed in to GitHub; `is` is what is true there now. */
+function computer(w: ReturnType<typeof world>) {
+  const is = { here: true, login: "octo" as string | null, looked: 0, taken: 0 };
+  const see = (): { login: string } | { why: "other" | "none" } => (!is.here ? { why: "other" } : is.login ? { login: is.login } : { why: "none" });
+  Object.assign(w.user, {
+    own: {
+      here: (p: string) => is.here && p === MAYA,
+      look: async () => (is.looked++, see()),
+      take: async (_p: string, login: string) => {
+        is.taken++;
+        const s = see();
+        return "why" in s ? s : s.login === login ? { handle: "#own_1", expiresAt: 5 } : { why: "changed" as const };
+      },
+    },
+  });
+  return is;
+}
+const GIT = { repo: "octo/any", action: "read" as const, consumer: "git.proxy" };
+
+test("own computer: nothing is looked at until the person asks, and nothing is used until they say yes to that account", async () => {
+  const w = world(), is = computer(w);
+  assert.deepEqual(await meOwnGet(w.h.ctx, {}), { available: true, on: false });
+  assert.equal((await meStatus(w.h.ctx)).own, undefined);
+  await assert.rejects(token(w.h.ctx, GIT));
+  assert.deepEqual([is.looked, is.taken], [0, 0]);
+  assert.deepEqual(await meOwnGet(w.h.ctx, { look: true }), { available: true, on: false, found: "octo" });
+  await refused(meOwnSet(w.h.ctx, { login: "someone-else" }), "validation.precondition_failed");
+  assert.equal((await meStatus(w.h.ctx)).own, undefined);
+  assert.deepEqual(await meOwnSet(w.h.ctx, { login: "Octo" }), { on: true, login: "octo" });
+  const s = await meStatus(w.h.ctx);
+  assert.deepEqual([s.connected, s.own], [false, "octo"]);
+  assert.deepEqual(await token(w.h.ctx, GIT), { handle: "#own_1", expiresAt: 5, repo: "octo/any", permissions: {} });
+  assert.deepEqual(meUsage(w.h.ctx).uses.map((u) => [u.consumer, u.repo]), [["git.proxy", "octo/any"]]);
+  assert.deepEqual(await meOwnSet(w.h.ctx, {}), { on: false });
+  await assert.rejects(token(w.h.ctx, GIT));
+  assert.equal(is.taken, 1);
+});
+
+test("own computer: only the person says yes, and an agent uses it only on that person's turn", async () => {
+  const w = world();
+  computer(w);
+  const agent = w.as({ principal: { kind: "agent", id: "agt_1" } as never, actingFor: MAYA });
+  await refused((async () => meOwnGet(agent, { look: true }))(), "permission.no_grant");
+  await refused((async () => meOwnSet(agent, { login: "octo" }))(), "permission.no_grant");
+  await meOwnSet(w.h.ctx, { login: "octo" });
+  assert.equal((await token(agent, GIT)).handle, "#own_1");
+  await refused(token(w.as({ principal: { kind: "agent", id: "agt_1" } as never }), GIT), "permission.no_grant");
+  await assert.rejects(token(w.as({ principal: { kind: "agent", id: "agt_1" } as never, actingFor: "usr_other1" }), GIT));
+});
+
+test("own computer: it is for git alone, and Ask me first and Never still count", async () => {
+  const w = world(), is = computer(w);
+  await meOwnSet(w.h.ctx, { login: "octo" });
+  await refused(token(w.h.ctx, { ...GIT, consumer: "agent.github" }), "validation.precondition_failed");
+  await refused(token(w.h.ctx, { ...GIT, action: "open_pr" }), "validation.precondition_failed");
+  await refused(token(w.h.ctx, { ...GIT, action: "push_default" }), "permission.needs_approval");
+  assert.equal(w.gate.held.length, 1);
+  policySet(w.h.ctx, { policy: { read: "never" } });
+  await assert.rejects(token(w.h.ctx, GIT), /never/);
+  assert.equal(is.taken, 0);
+});
+
+test("own computer: it stops when somebody joins or the account changes, and a connected GitHub goes first", async () => {
+  const w = world(), is = computer(w);
+  await meOwnSet(w.h.ctx, { login: "octo" });
+  is.login = "another";
+  await refused(token(w.h.ctx, GIT), "validation.precondition_failed");
+  is.login = "octo";
+  is.here = false;
+  assert.equal((await meStatus(w.h.ctx)).own, undefined);
+  assert.deepEqual(await meOwnGet(w.h.ctx, { look: true }), { available: false, on: false });
+  const before = is.taken;
+  await assert.rejects(token(w.h.ctx, GIT));
+  is.here = true;
+  await w.connect();
+  const t = await token(w.h.ctx, { ...GIT, repo: "vyre-ai/website" });
+  assert.notEqual(t.handle, "#own_1");
+  assert.equal(is.taken, before);
+  assert.equal((await meStatus(w.h.ctx)).own, undefined);
 });

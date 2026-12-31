@@ -61,6 +61,7 @@ import type { Defs } from "../../packages/contracts/src/jsonschema.ts";
 import { mintEventId } from "./ids.ts";
 import { clearKey, createRateLimiter, gateMissing, readOnlyHttp } from "../../kernel/src/door/index.ts";
 import type { RateLimiter } from "../../kernel/src/door/index.ts";
+import { withoutDownloadLinks } from "./stored-links.ts";
 import { isMarkedNoEffect, NoEffect, noEffect } from "../../kernel/src/idempotency/index.ts";
 export { NoEffect };
 import type { OwedCall, OwedEvents } from "./daemon/owed-events.ts";
@@ -1207,19 +1208,21 @@ export function createInvoke(deps: InvokeDeps): Invoke {
               // what a person typed is never kept, not even as a hash of it: the batch is told apart by its key and number (terminal.keys' own ledger), so the stored input leaves the keys out
               c.name === "terminal.keys" ? withoutTypedKeys(input) : input,
               run,
-              c.name.startsWith("memory.")
-                ? withoutPersonalWords
-                : c.name === "terminal.keys"
-                  ? withoutScreen
-                  : c.name === "talk.speak" || c.name === "talk.read_aloud"
-                    ? withoutAudio
-                    : undefined,
+              (kept: unknown) => withoutDownloadLinks(
+                c.name.startsWith("memory.")
+                  ? withoutPersonalWords(kept)
+                  : c.name === "terminal.keys"
+                    ? withoutScreen(kept)
+                    : c.name === "talk.speak" || c.name === "talk.read_aloud"
+                      ? withoutAudio(kept)
+                      : kept,
+              ),
               { dedupesByKey: (c as { dedupesByKey?: boolean }).dedupesByKey === true },
             )
           : await run();
       if (!ran && result.status === "held" && seed.principal.kind === "agent") stillAsked(deps.gate?.answered?.(result.taskId), result.taskId, c.name, traceId);
       if (seed.approval && rawKey && result.status === "ok")
-        await deps.idem?.settle?.(seed.principal.id, c.name, rawKey, input, result);
+        await deps.idem?.settle?.(seed.principal.id, c.name, rawKey, input, withoutDownloadLinks(result));
       span(result.status === "held" ? "held" : "ok");
       // a retry that worked after a refusal for input: one row, so the first-call record can say the second attempt succeeded
       if (seed.callMeta?.afterReject === true && depth === 0)

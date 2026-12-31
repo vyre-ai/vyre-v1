@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { claimOnEdge, dismissOnboarding, edge } from "../apps/app/tests/real-app-harness.test.ts";
+import { claimOnEdge, dismissOnboarding, edgeOld } from "../apps/app/tests/real-app-harness.test.ts";
 import { loadConfig } from "../host/src/daemon/config.ts";
 import { KEY, boot, scriptedModel, stop } from "./support/eco-live.ts";
 import { SPACE_KEY, vendor } from "./member-key-kit.ts";
@@ -162,7 +162,7 @@ export async function personalWalk(t: { skip(m: string): void }, SKINS: Skins, l
       "1.2.3",
     ),
   });
-  const web = await edge(c.dist, d.url);
+  const web = await edgeOld(c.dist, d.url);
   const browser = await c.chromium.launch({ executablePath: c.exe, args: ["--no-sandbox"] });
   const log: string[] = [];
   try {
@@ -366,7 +366,7 @@ export async function teamWalk(t: { skip(m: string): void }, SKINS: Skins, label
     connectorNetwork: network(reached),
     config: loadConfig(["--data-dir", dir, "--port", "0", "--space", "spc_7d1e0c2b9a4f5e6d8c3b2a19"], {}, "1.2.3"),
   });
-  const web = await edge(c.dist, d.url);
+  const web = await edgeOld(c.dist, d.url);
   const browser = await c.chromium.launch({ executablePath: c.exe, args: ["--no-sandbox"] });
   const log: string[] = [];
   const closers: Array<() => Promise<void>> = [];

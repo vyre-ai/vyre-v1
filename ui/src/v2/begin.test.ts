@@ -1,7 +1,8 @@
 // The first thing a new company sees on Home: what Vyre does for you, and three things to press. Gone with the first project.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { beginHtml, startInBox } from "./begin.ts";
+import { askOf, beginHtml, startInBox } from "./begin.ts";
+import { helloOf } from "./shell/assistant.ts";
 import { viewHome } from "./phone/home.ts";
 import { wallHtml } from "./shell/view.ts";
 
@@ -72,4 +73,34 @@ test("with no AI account an agent is asleep, not ready", () => {
   const html = beginHtml("data-a", nova, true);
   assert.match(html, /Nova is asleep\. It needs an AI account\./);
   assert.doesNotMatch(html, /is ready/);
+});
+
+const hello = { name: "Juno", said: "I run a small bakery and I am behind on answering my <customers>" };
+
+test("a person who has no agent of their own yet is met by name, with their own words and one press to begin", () => {
+  for (const [html, act] of [[wall({ hello }), "data-act"], [phone({ hello }), "data-a"]] as const) {
+    assert.match(words(html), /Juno is ready\. You said: .I run a small bakery and I am behind on answering my &lt;customers&gt;./);
+    assert.match(words(html), /Ask Juno where to start/);
+    assert.match(html, new RegExp(`${act}="begin" data-b="start"`));
+    assert.doesNotMatch(words(html), SAID);
+    for (const t of THREE) assert.match(words(html), new RegExp(t));
+  }
+});
+
+test("with no AI account there is nothing to ask yet, and a made agent is named as before", () => {
+  const noAi = { visible: true, items: [{ key: "connect_ai_account", title: "c", done: false }] };
+  assert.doesNotMatch(wall({ hello, checklist: noAi }), /data-b="start"/);
+  assert.doesNotMatch(wall({ hello, made: [{ id: "a", name: "Nora", status: "asleep" }] }), /data-b="start"/);
+});
+
+test("what is sent is what they said, and a question", () => {
+  assert.equal(askOf({ name: "Juno", said: "I run a bakery." }), "I run a bakery. Where should we start?");
+});
+
+test("their words are the first line of their own Memory about themselves; with none, or no Assistant, there is no greeting", () => {
+  const juno = [{ agentId: "a", kind: "assistant", name: "Juno" }];
+  assert.deepEqual(helloOf(juno, { private: [{ text: "I am working on Ovens." }, { text: "I run a bakery." }] }), { name: "Juno", said: "I run a bakery" });
+  assert.equal(helloOf(juno, { private: [] }), undefined);
+  assert.equal(helloOf([], { private: [{ text: "I run a bakery" }] }), undefined);
+  assert.equal(helloOf(juno, undefined), undefined);
 });

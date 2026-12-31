@@ -16,11 +16,12 @@ import { useOptionalShellRuntime } from "../shell/providers/runtime.tsx";
 import { useFolderConnect } from "./folder-connect.tsx";
 import { createAppClock } from "./clock.ts";
 import { openSocket } from "./socket.ts";
-import { createSurfaceHost } from "./host.ts";
+import { createSurfaceHost, NO_PAGE } from "./host.ts";
 import { createOlder } from "./older.ts";
 import type { HostController, HostState } from "./host.ts";
 import { sessionOf } from "./session.ts";
 import { chooseLook, followLook } from "../shell/providers/look-mode.ts";
+import type { Look } from "../places/settings/look.ts";
 import { Waiting } from "./Waiting.tsx";
 
 export interface V2SurfaceProps {
@@ -129,7 +130,7 @@ export function V2Surface(props: V2SurfaceProps): ReactElement {
         ...(talk.current ? { voiceSetup: (only?: "space") => talk.current?.setup(only) ?? Promise.resolve(false) } : {}),
         providerFor: (r, c) => (p.provider ? p.provider(c) : createLiveProvider(client ? (r.client ? r.client(client) : client) : NO_SPACE, r.maps, c)),
         onState: (s: HostState, e) => {
-          setFailure(s === "waiting" ? e : s === "failed" ? `Couldn't open ${p.name}. ${e ?? "This part did not open"}` : null);
+          setFailure(s === "waiting" ? e : s === "failed" ? (e === NO_PAGE ? e : `Couldn't open ${p.name}. ${e ?? "This part did not open"}`) : null);
           setDrawn(s === "mounted");
           if (s === "mounted" || s === "waiting" || s === "failed") latest.current.onReady?.();
         },
@@ -149,6 +150,7 @@ export function V2Surface(props: V2SurfaceProps): ReactElement {
         onAction: (a) => {
           // light or dark is the app's own business, the same on every screen
           if (a.type === "look-mode" && rt && (a.mode === "light" || a.mode === "dark" || a.mode === "device")) return void chooseLook(rt, a.mode);
+          if (a.type === "look" && rt && a.change && typeof a.change === "object") return void chooseLook(rt, a.change as Partial<Look>);
           latest.current.onAction?.(a);
         },
         onOpen: (t) => latest.current.onOpen?.(t),

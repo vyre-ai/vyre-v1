@@ -424,9 +424,14 @@ export default defineManifest({
       },
     ),
     read("vault.item.get", "One item: metadata and field keys, never values", {
-      in: { itemId: id.vaultItem },
+      in: {
+        itemId: id.vaultItem,
+        details: t.opt(t.bool()),
+      },
       out: {
         item: itemMeta,
+        hint: t.opt(t.str()),
+        uses: t.opt(t.arr(t.obj({ id: t.str(), name: t.str(), kind: t.enm("site", "automation") }))),
         fields: t.arr(t.obj({ key: fieldKey, secret: t.bool(), hasValue: t.bool() })),
         may: t.opt(t.obj({ reveal: t.bool(), change: t.bool(), delete: t.bool() })),
       },
@@ -828,6 +833,13 @@ export default defineManifest({
       out: ok,
       perm: "vault.export",
       emits: ["vault.export_revoked"],
+      audit: "always",
+      tool: "vault",
+    }),
+    write("vault.exports.link", "Get the download link of your own open export; the link you had before stops working", {
+      ...V,
+      in: { exportId: t.opt(t.id("vex")) },
+      out: { exportId: t.id("vex"), pullUrl: url, expiresAt: t.ts() },
       audit: "always",
       tool: "vault",
     }),

@@ -549,7 +549,9 @@ export function statusView(
   // a full AI plan: the work was not lost and goes on by itself, so this is a wait, with the way to start it now
   const paid = str(d.code) === "paid_fallback";
   if ((paid || str(d.code) === "provider.rate_limited") && typeof d.waits === "number" && Number.isFinite(d.waits)) {
-    const text = paid
+    const text = paid && d.refused === true
+      ? `Your AI key was refused. Another key could answer and needs your OK: say yes in Tasks.`
+      : paid
       ? `This account is out for now. This goes on by itself when it is back, or at once if you say yes to the paid key in Tasks.`
       : `Your AI account reached its usage limit. This goes on by itself ${resetWords(d.waits)}.`;
     return str(d.turnId) !== ""
@@ -557,6 +559,7 @@ export function statusView(
       : { kind: "note", id: b.id, text };
   }
   let w = wordsFor(str(d.code));
+  if (paid && d.refused === true) w = { message: "Your AI key was refused. Another key could answer and needs your OK.", cause: "Say yes in your Tasks.", retryable: false };
   // these say which model, which rule or whose limit in their own words
   const own = ["engine.model_unavailable", "engine.policy_model", "engine.spend_limit"].includes(str(d.code));
   if (own && str(d.detail) !== "") w = { ...w, message: str(d.detail) };

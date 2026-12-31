@@ -2,8 +2,9 @@
 // The no-dead-buttons gate. Boots the real app (the production web export on a booted daemon, the shots harness), serves it under the desktop app's real CSP, visits every place and every state a click opens,
 // clicks every interactive element from a fresh state and fails when a click changes nothing a person could see within 1.5 s. Run it on WebKit (the Mac app's engine) and on Chromium.
 //   node scripts/click/dead-buttons.mjs --dist apps/app/dist [--browser webkit|chromium] [--csp tauri|none] [--spaces personal,team] [--out shots-out/dead-buttons] [--workers 4]
-//        [--max-screens 40] [--places home,chat,...] [--update-baseline] [--no-gate]
+//        [--front (the 2.0 screens)] [--phone] [--as owner,member,guest (team only)] [--max-screens 40] [--places home,chat,...] [--update-baseline] [--no-gate]
 // Exit 1 when a DEAD element is not in scripts/click/dead-baseline.json (empty by decision: there is no allowlist). There is no opt-out attribute: scripts/lint/no-noop-opt-out.ts fails any data-noop-ok. A container with role list, listbox, grid, tree, tablist, menu, radiogroup, toolbar, table or region that only holds focus for arrow keys is not a click target (its items are); everything else focusable is.
+import { ownAgent } from "../../fixtures/own-agent.ts";
 import fs from "node:fs";
 import os from "node:os";
 import { spawnSync } from "node:child_process";
@@ -14,6 +15,8 @@ import { bootFreshSpace, claimOnEdge, edge } from "../../apps/app/tests/real-app
 import { createCapCaller } from "../../client/src/gateway/index.ts";
 import { routes } from "../../generated/routes.ts";
 import * as P from "./page-side.mjs";
+import { unproven, v2PlaceOf, v2Seeds, isOld } from "./v2-places.mjs";
+import { joinAs } from "./v2-people.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)),
   REPO = path.resolve(HERE, "../..");
@@ -82,9 +85,10 @@ const slug = (s) =>
     .slice(0, 60)
     .toLowerCase();
 
-async function newWorker(browser, origin, session, nonce, csp, shotDir, spaceName, snapshot) {
+async function newWorker(browser, origin, session, nonce, csp, shotDir, spaceName, snapshot, phone) {
   const ctx = await browser.newContext({
-    viewport: { width: 1280, height: 800 },
+    viewport: phone ? { width: 390, height: 844 } : { width: 1280, height: 800 },
+    hasTouch: Boolean(phone),
     deviceScaleFactor: 1,
     reducedMotion: "reduce",
     storageState: { cookies: [], origins: [{ origin, localStorage: [{ name: "vyre.session.v1", value: session }] }] },
@@ -470,7 +474,7 @@ const P_outline = (i) => {
   }
 };
 
-export async function crawl({ browser, space, name, web, csp, workers, maxScreens, maxMinutes, places, out, log }) {
+export async function crawl({ browser, space, name, web, csp, workers, maxScreens, maxMinutes, places, out, log, front, phone }) {
   const nonce = Buffer.from(String(Math.random()))
     .toString("base64")
     .replace(/[^a-z0-9]/gi, "")
@@ -486,17 +490,20 @@ export async function crawl({ browser, space, name, web, csp, workers, maxScreen
         csp,
         path.join(out, "shots", name),
         name,
-        space.snapshot,
-      ),
+        space.snapshot, phone),
     );
   for (const w of ws)
     w.onLoadError = (e) => loadErrors.push({ space: name, screen: screenKey(e.url), ...e, url: undefined });
-  const seedUrls = [`${web.origin}/home?firstrun=1`, ...places.map((p) => `${web.origin}/${p}`)];
+  // the place a screen is counted under; on the 2.0 walk an old page has none and is not followed
+  const placeOf = front ? v2PlaceOf : (u) => new URL(u).pathname.split("/")[1] || "home";
+  const seedUrls = front
+    ? v2Seeds(web.origin, space.made)
+    : [`${web.origin}/home?firstrun=1`, ...places.map((p) => `${web.origin}/${p}`)];
   const queue = seedUrls.map((url) => ({
     url,
     steps: [],
     depth: 0,
-    place: new URL(url).search.includes("firstrun") ? "onboarding" : new URL(url).pathname.slice(1),
+    place: new URL(url).search.includes("firstrun") ? "onboarding" : placeOf(url),
   }));
   const screens = new Map(); // screenKey -> true
   const perPlace = new Map();
@@ -508,7 +515,8 @@ export async function crawl({ browser, space, name, web, csp, workers, maxScreen
     refused = [],
     failed = [],
     loadErrors = [],
-    stats = { clicks: 0, screens: 0, units: 0, noop: 0, cspViolations: 0 };
+    old = [],
+    stats = { clicks: 0, screens: 0, units: 0, noop: 0, cspViolations: 0, unvisited: 0 };
   const sigCount = new Map();
   const cspSeen = new Set();
   const chromeDone = new Set();
@@ -656,8 +664,9 @@ export async function crawl({ browser, space, name, web, csp, workers, maxScreen
       if (r.navigated || (r.url && new URL(r.url).origin !== w.origin)) {
         if (new URL(r.url).origin === w.origin) {
           const key = screenKey(r.url);
-          const k = new URL(r.url).pathname.split("/")[1] || "home";
-          if (!screens.has(key) && (perPlace.get(k) ?? 0) < maxScreens && screens.size < maxScreens * 12) {
+          const k = placeOf(r.url);
+          if (front && isOld(r.url, w.origin)) old.push({ space: name, screen: screenKey(unit.url), label: e.label, to: screenKey(r.url) });
+          if (k !== null && !screens.has(key) && (perPlace.get(k) ?? 0) < maxScreens && screens.size < maxScreens * 12) {
             screens.set(key, true);
             perPlace.set(k, (perPlace.get(k) ?? 0) + 1);
             stats.screens++;
@@ -683,6 +692,7 @@ export async function crawl({ browser, space, name, web, csp, workers, maxScreen
   const runWorker = async (w) => {
     for (;;) {
       if (now() > deadline) {
+        stats.unvisited += pending.length + queue.length;
         if (pending.length || queue.length)
           log(`time budget spent: ${pending.length + queue.length} states not visited`);
         pending.length = 0;
@@ -750,7 +760,7 @@ export async function crawl({ browser, space, name, web, csp, workers, maxScreen
   if (harnessError) throw harnessError;
   const cspList = [...new Set(ws.flatMap((w) => [...(w.cspMsgs ?? [])]))];
   stats.cspViolations = cspList.length;
-  return { csp: cspList, dead, quiet, disabled, skipped, current, refused, failed, loadErrors, stats };
+  return { old, csp: cspList, dead, quiet, disabled, skipped, current, refused, failed, loadErrors, stats };
 }
 
 /** The baseline key of a dead element: the same element on the same screen is the same entry from run to run. */
@@ -841,11 +851,13 @@ export function reportMd(all, meta) {
 
 /** What a person has after a first day: a project with a file, a chat with a message, an automation. Each is best effort; a refusal is logged and the crawl goes on with what exists. */
 async function seed(web, session, log) {
+  const made = {};
   const token = JSON.parse(session).sessions[web.origin].token;
   const api = createCapCaller({ baseUrl: web.origin, token: () => token, routes: async () => routes });
   const tries = [
     async () => {
       const p = await api("projects.create", { type: "project", title: "Release plan", idempotencyKey: "dead.p1" });
+      made.project = p.id;
       await api("files.create", {
         folderId: p.folderId,
         name: "notes.md",
@@ -860,7 +872,8 @@ async function seed(web, session, log) {
         title: "Welcome chat",
         first: "Hello from the crawl",
       });
-      log(`seeded chat ${c?.thread?.id ?? ""}`);
+      made.chat = c?.thread?.id;
+      log(`seeded chat ${made.chat ?? ""}`);
     },
     async () => {
       await api("automations.create", { name: "Weekly summary", idempotencyKey: "dead.a1" });
@@ -876,6 +889,7 @@ async function seed(web, session, log) {
       log(`seed step refused: ${String(e?.message ?? e).slice(0, 140)}`);
     }
   }
+  return made;
 }
 
 /** The owner claim makes keys (a slow Argon2 in the page), and a hosted Linux WebKit has taken over 30 s for it. The claim is not what is under test, so it runs in Chromium when one is installed (the real-app steps use it in the same job) and the session it makes is carried into the engine under test. On failure the page's text, console and a screenshot are saved and printed, so a CI run says what it saw. */
@@ -897,14 +911,17 @@ async function sessionFor(kind, web, space, browser, out) {
   });
   page.on("pageerror", (e) => logs.push(`pageerror ${e.message.slice(0, 200)}`));
   try {
-    await page.goto(claimOnEdge(space.claim, web.origin), { waitUntil: "load", timeout: 90000 });
-    await page.getByTestId("claim-name").fill("Olivia Owner", { timeout: 60000 });
-    await page.getByTestId("claim-username").fill("olivia");
-    await page.getByTestId("claim-password").fill("correct horse battery 9");
-    await page.getByTestId("claim-confirm").fill("correct horse battery 9");
-    await page.getByTestId("claim-next").click();
-    await page.getByTestId("claim-create").click();
-    await page.getByTestId("shell").waitFor({ timeout: 120000 });
+    // welcome=0: the plain claim form, filled as test/walk-kit.ts fills it. The first-start pages have their own tests; this walk is about what comes after.
+    await page.goto(claimOnEdge(space.claim, web.origin).replace("/claim/", "/v2/claim/").replace("#", "?welcome=0#"), { waitUntil: "load", timeout: 90000 });
+    for (const [field, value] of [["cname", "Olivia Owner"], ["cuser", "olivia"], ["cpw", "correct horse battery 9"], ["cpw2", "correct horse battery 9"]]) await page.locator(`[data-k=${field}]`).fill(value, { timeout: 60000 });
+    await page.locator("[data-a=cgo]").click();
+    await page.locator("[data-a=csaved]").click({ timeout: 120000 });
+    await page.locator("[data-a=csaved]").waitFor({ state: "detached", timeout: 120000 });
+    // the 2.0 claim keeps its session where the app does; an agent of their own, or the first start stands where the app should
+    await page.waitForFunction(() => (localStorage.getItem("vyre.session.v1") ?? "").includes("token"), undefined, { timeout: 120000 });
+    const token = JSON.parse(await page.evaluate(() => localStorage.getItem("vyre.session.v1"))).sessions[web.origin].token;
+    await ownAgent(async (cap, input) => (await (await fetch(`${web.origin}/v1/${cap.replaceAll(".", "/")}`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}`, "idempotency-key": `walk-${cap}` }, body: JSON.stringify(input) })).json()).data);
+    await page.goto(web.origin, { waitUntil: "load", timeout: 90000 });
   } catch (e) {
     fs.mkdirSync(out, { recursive: true });
     await page.screenshot({ path: path.join(out, `claim-failed-${kind}.png`) }).catch(() => undefined);
@@ -941,6 +958,7 @@ export async function main(argv) {
   const engine = args.browser || "webkit",
     csp = args.csp || "tauri";
   const kinds = (args.spaces || "personal,team").split(",");
+  const roles = String(args.as || "owner").split(",");
   const places = args.places ? String(args.places).split(",") : PLACES;
   const workers = Number(args.workers || 4),
     maxScreens = Number(args["max-screens"] || 40);
@@ -954,6 +972,7 @@ export async function main(argv) {
   const launcher = (pw.default ?? pw)[engine];
   const browser = await launcher.launch(engine === "chromium" ? { args: ["--no-sandbox"] } : {});
   const all = {
+    old: [],
     csp: [],
     dead: [],
     quiet: [],
@@ -963,7 +982,7 @@ export async function main(argv) {
     refused: [],
     failed: [],
     loadErrors: [],
-    stats: { clicks: 0, units: 0, screens: 0, noop: 0, cspViolations: 0 },
+    stats: { clicks: 0, units: 0, screens: 0, noop: 0, cspViolations: 0, unvisited: 0 },
   };
   const t0 = now();
   // The daemon is a child of this process. Watch it, so a run that loses it says when, with its memory and the load, instead of showing a wall of failure panels.
@@ -998,16 +1017,35 @@ export async function main(argv) {
   try {
     for (const kind of kinds) {
       const space = await bootFreshSpace(kind === "team" ? undefined : "personal");
-      const web = await edge(dist, space.url);
+      let web = await edge(dist, space.url);
       try {
         const made = await sessionFor(kind, web, space, browser, out);
         space.session = made.session;
         space.snapshot = made.snapshot;
-        await seed(web, space.session, (m) => console.log(m));
+        space.made = await seed(web, space.session, (m) => console.log(m));
+        if (args.front) {
+          // signed in and seeded on the old screens; now the same address serves the app as a customer gets it
+          const port = Number(new URL(web.origin).port);
+          web.close();
+          web = await edge(dist, space.url, undefined, port, { front: true });
+        }
+        const owner = { session: space.session, snapshot: space.snapshot };
+        // everybody joins before anybody presses: the owner's walk changes things, and may switch off the way in
+        const people = [];
+        for (const role of kind === "team" ? roles : ["owner"]) {
+          const who = role === "owner" ? owner : await joinAs(role, owner.session, web, browser);
+          if (who.landed) console.log(`${role} joined and landed on ${who.landed}`);
+          people.push({ role, who });
+        }
+        // colleagues first, the owner last
+        for (const { role, who } of people.reverse()) {
+          space.session = who.session;
+          space.snapshot = who.snapshot;
+          const label = role === "owner" ? kind : `${kind}-${role}`;
         const r = await crawl({
           browser,
           space,
-          name: kind,
+          name: label,
           web,
           csp,
           workers,
@@ -1016,9 +1054,12 @@ export async function main(argv) {
           places,
           out,
           log: (m) => console.log(m),
+          front: Boolean(args.front),
+          phone: Boolean(args.phone),
         });
-        for (const k of ["csp", "dead", "quiet", "disabled", "skipped", "current", "refused", "failed", "loadErrors"]) all[k].push(...r[k]);
+        for (const k of ["old", "csp", "dead", "quiet", "disabled", "skipped", "current", "refused", "failed", "loadErrors"]) all[k].push(...r[k]);
         for (const k of Object.keys(all.stats)) all.stats[k] += r.stats[k];
+        }
       } finally {
         web.close();
         await space.stop();
@@ -1047,7 +1088,17 @@ export async function main(argv) {
     console.log(`wrote ${BASELINE}`);
     return 0;
   }
+  for (const o of all.old) console.log(`OLD ${o.space} ${o.screen} "${o.label}" opens ${o.to}`);
   if (args["no-gate"]) return 0;
+  if (all.old.length) {
+    console.error(`${all.old.length} press(es) open a page of the old screens`);
+    return 1;
+  }
+  const why = args.front ? unproven({ ...all.stats, loadErrors: all.loadErrors }) : [];
+  if (why.length) {
+    console.error(`the walk of the 2.0 screens proves nothing: ${why.join("; ")}`);
+    return 1;
+  }
   const known = new Set(fs.existsSync(BASELINE) ? JSON.parse(fs.readFileSync(BASELINE, "utf8")).dead : []);
   const fresh = all.dead.filter((d) => !known.has(deadKey(d)));
   if (fresh.length) {

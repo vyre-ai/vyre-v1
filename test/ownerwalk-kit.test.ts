@@ -12,7 +12,7 @@ import { fakePlatform } from "../host/src/platform/index.ts";
 import { loadConfig } from "../host/src/daemon/config.ts";
 import { CODE_ROOT, startDaemon } from "../host/src/daemon/daemon.ts";
 import type { Daemon } from "../host/src/daemon/daemon.ts";
-import { claimOnEdge, dismissOnboarding, edge } from "../apps/app/tests/real-app-harness.test.ts";
+import { claimOnEdge, dismissOnboarding, edgeOld } from "../apps/app/tests/real-app-harness.test.ts";
 import type { Edge } from "../apps/app/tests/real-app-harness.test.ts";
 
 export const PASSWORD = "fixture password 123";
@@ -65,7 +65,7 @@ export async function bootWalk(
   const exe = process.env["CHROME_BIN"] || chromium.executablePath();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vyre-ownerwalk-"));
   let daemonUrl = "";
-  const web = await edge(dist, () => daemonUrl);
+  const web = await edgeOld(dist, () => daemonUrl);
   const boot = (): ReturnType<typeof startDaemon> =>
     startDaemon({
       config: loadConfig(

@@ -27,6 +27,7 @@ export const handlers: Handlers<HandlerCtx> = {
   "providers.test": async (ctx) => { throw new VyreErr(notImplemented("providers.test", ctx.trace)); },
   "providers.uses.set": async (ctx) => { throw new VyreErr(notImplemented("providers.uses.set", ctx.trace)); },
   "vault.export_env": async (ctx) => { throw new VyreErr(notImplemented("vault.export_env", ctx.trace)); },
+  "vault.exports.link": async (ctx) => { throw new VyreErr(notImplemented("vault.exports.link", ctx.trace)); },
   "vault.exports.list": async (ctx) => { throw new VyreErr(notImplemented("vault.exports.list", ctx.trace)); },
   "vault.exports.revoke": async (ctx) => { throw new VyreErr(notImplemented("vault.exports.revoke", ctx.trace)); },
   "vault.fill": async (ctx) => { throw new VyreErr(notImplemented("vault.fill", ctx.trace)); },

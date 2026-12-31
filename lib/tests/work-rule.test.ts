@@ -10,6 +10,7 @@ test("the work rule says to finish, to take a message in the middle along, and w
     /until everything they asked is really done/,
     /What you say you will do next, do now/,
     /only "stop" stops you/,
+    /quick test before any long way round/,
     /Never repeat what just failed unchanged/,
     /another sensible way that is allowed/,
     /End only when it is done/,

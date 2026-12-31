@@ -19,7 +19,11 @@ export interface FakeGit {
   seen: Seen[];
   tokens: Map<string, "read" | "write">;
   /** Answer the upload-pack advertisement of a read token with 503 (a push cannot learn the default branch), when set after the first clone. */
-  failAdvert: { on: boolean };
+  failAdvert: { on: boolean; /** Let this many through first: GitHub goes quiet once the push has started. */ skip?: number };
+  /** Repositories anybody may read without a sign-in. */
+  open: Set<string>;
+  /** The API answers 503, so a push can not be compared with what GitHub has. */
+  failApi: { on: boolean };
   gitDir(repo: string): string;
   /** The commit a ref points at in the server's repository, or null. */
   ref(repo: string, ref: string): string | null;
@@ -41,6 +45,35 @@ const git = (cwd: string, ...args: string[]): string =>
       GIT_COMMITTER_EMAIL: "t@t",
     },
   }).trim();
+
+/** The two questions the door asks of GitHub's API: how two commits stand to each other, and what is in the top folder of a commit or folder. Null for anything GitHub does not have. */
+function api(bare: string, tail: string): unknown {
+  const has = (o: string): boolean => {
+    try {
+      git(bare, "cat-file", "-e", o);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const c = /^compare\/([0-9a-f]{40})\.\.\.([0-9a-f]{40})$/.exec(tail);
+  if (c) {
+    const [base, head] = [c[1]!, c[2]!];
+    if (!has(base) || !has(head)) return null;
+    const n = (range: string): number => Number(git(bare, "rev-list", "--count", range));
+    const ahead = n(`${base}..${head}`),
+      behind = n(`${head}..${base}`);
+    return { status: ahead && behind ? "diverged" : ahead ? "ahead" : behind ? "behind" : "identical" };
+  }
+  const t = /^git\/trees\/([0-9a-f]{40})$/.exec(tail);
+  if (!t || !has(t[1]!)) return null;
+  const tree = git(bare, "ls-tree", t[1]!)
+    .split("\n")
+    .filter(Boolean)
+    .map((l) => /^(\d+) (\w+) ([0-9a-f]+)\t(.*)$/.exec(l)!)
+    .map((m) => ({ mode: m[1], type: m[2], sha: m[3], path: m[4] }));
+  return { tree, truncated: false };
+}
 
 /** Make a bare repository `<owner>/<name>.git` with one commit on `branch`. */
 export function seedRepo(root: string, repo: string, branch = "main"): void {
@@ -66,17 +99,22 @@ export async function fakeGithubGit(repos: string[] = ["vyre-ai/website"], branc
   for (const r of repos) seedRepo(root, r, branch);
   const seen: Seen[] = [];
   const tokens = new Map<string, "read" | "write">();
-  const failAdvert = { on: false };
+  const failAdvert: { on: boolean; skip?: number } = { on: false },
+    failApi = { on: false };
+  const open = new Set<string>();
   const server = http.createServer((req, res) => {
     const url = new URL(req.url ?? "/", "http://x");
     const m = /^Basic (.+)$/i.exec(String(req.headers.authorization ?? ""));
     const pass = m ? Buffer.from(m[1]!, "base64").toString("utf8").split(":").slice(1).join(":") : "";
-    const kind: Seen["kind"] = !m ? "none" : (tokens.get(pass) ?? "unknown");
+    const bearer = /^Bearer (.+)$/i.exec(String(req.headers.authorization ?? ""))?.[1];
+    const kind: Seen["kind"] = !m && !bearer ? "none" : (tokens.get(bearer ?? pass) ?? "unknown");
+    const asked = /^\/api\/repos\/([^/]+\/[^/]+)\/(.+)$/.exec(url.pathname);
+    const repoName = asked?.[1] ?? /^\/([^/]+\/[^/]+?)\.git\//.exec(url.pathname)?.[1] ?? "";
     const isPush = url.pathname.endsWith("/git-receive-pack") || url.searchParams.get("service") === "git-receive-pack";
     const log = (status: number): void => {
       seen.push({ method: req.method ?? "GET", path: url.pathname, query: url.search, kind, status });
     };
-    if (kind === "none" || kind === "unknown") {
+    if (kind === "unknown" || (kind === "none" && (isPush || !open.has(repoName)))) {
       log(401);
       res.writeHead(401, { "www-authenticate": 'Basic realm="GitHub"' });
       res.end("Authentication required\n");
@@ -88,10 +126,19 @@ export async function fakeGithubGit(repos: string[] = ["vyre-ai/website"], branc
       res.end("Write access to repository not granted.\n");
       return;
     }
-    if (failAdvert.on && url.searchParams.get("service") === "git-upload-pack") {
+    if (failAdvert.on && url.searchParams.get("service") === "git-upload-pack" && (failAdvert.skip ?? 0) > 0) failAdvert.skip!--;
+    else if (failAdvert.on && url.searchParams.get("service") === "git-upload-pack") {
       log(503);
       res.writeHead(503);
       res.end("down\n");
+      return;
+    }
+    if (asked) {
+      const got = failApi.on ? undefined : api(path.join(root, `${asked[1]}.git`), asked[2]!);
+      const status = got === undefined ? 503 : got === null ? 404 : 200;
+      log(status);
+      res.writeHead(status, { "content-type": "application/json" });
+      res.end(JSON.stringify(got ?? { message: "Not Found" }));
       return;
     }
     log(200);
@@ -155,6 +202,8 @@ export async function fakeGithubGit(repos: string[] = ["vyre-ai/website"], branc
     seen,
     tokens,
     failAdvert,
+    failApi,
+    open,
     gitDir: (repo) => path.join(root, `${repo}.git`),
     ref: (repo, ref) => {
       try {

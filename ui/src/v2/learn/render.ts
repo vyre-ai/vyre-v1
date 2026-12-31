@@ -94,8 +94,8 @@ function row(it: Item): string {
   return `<button class="kr" data-a="open" data-id="${esc(it.id)}"><span class="k1"><span class="kn">${esc(stripBidi(it.name))}${it.kind === "connection" ? '<span class="kk">MCP server</span>' : ""}</span><span class="kl">${esc(stripBidi(it.line))}</span></span><span class="k2">${esc(to)}</span><span class="k3${hl}">${esc(doneWords(it))}</span><span class="k4">${writer(it.by)}</span></button>`;
 }
 
-export function viewKnow(v: View): string {
-  if (!v.items.length) return `<div class="kh">Nothing here yet.</div>${v.msg ? `<div class="find-n">${esc(v.msg)}</div>` : ""}`;
+export function viewKnow(v: View, bar: string): string {
+  if (!v.items.length) return `<div class="kh">Nothing here yet.</div>${bar}${v.msg ? `<div class="find-n">${esc(v.msg)}</div>` : ""}`;
   const tab = v.tab;
   const all = v.items.filter((x) => tab === "all" || (tab === "skills" ? x.kind === "skill" : x.kind !== "skill"));
   const need = all.filter((x) => ["trial", "draft", "held"].includes(x.state) || openSug(v, x).length > 0);
@@ -108,6 +108,7 @@ export function viewKnow(v: View): string {
   const nC = `<button class="pw" data-a="tab" data-id="connectors">${cnt(v, "connector")} ${cnt(v, "connector") === 1 ? "connector" : "connectors"}</button>`;
   return `<div class="kh">${esc(v.place.org || "This Space")} follows ${nS} and has ${nC}: ${cntKind(v, "app")} ${cntKind(v, "app") === 1 ? "app" : "apps"} its agents learned and ${cntKind(v, "connection")} MCP ${cntKind(v, "connection") === 1 ? "server" : "servers"}.</div>
     <div class="ks">${esc(secondLine(v))}</div>
+    ${bar}
     ${v.undo ? `<div class="kmsg">${esc(v.undo.text)} <button class="ibt" data-a="undo" title="Undo" aria-label="Undo">${I.undo}</button></div>` : ""}
     <div class="tabs" role="tablist">${tabs}</div>
     ${need.length ? head3("Needs review") + need.map(row).join("") : ""}
@@ -158,7 +159,7 @@ function partsOf(v: View, it: Item): string {
   }).join("");
 }
 
-export function itemPage(v: View, it: Item): string {
+export function itemPage(v: View, it: Item, part = ""): string {
   const sug = openSug(v, it);
   const needs = [
     ...it.needs.keys.map((k) => `<div class="nd"><button class="pw" data-a="key" data-id="${esc(it.id)}">${esc(k)}</button></div>`),
@@ -185,6 +186,7 @@ export function itemPage(v: View, it: Item): string {
     ${sec("Requires", needs)}
     ${sec("Shared with", who)}
     ${usage ? sec("Usage", usage) : ""}
+    ${part}
     ${sec("Version history", sugs + vs)}
     ${v.msg ? `<div class="find-n">${esc(v.msg)}</div>` : ""}<div class="padb"></div>`;
 }
@@ -210,8 +212,11 @@ export function connPage(v: View): string {
   ${c.done ? `<div class="acts" style="margin-top:22px"><span class="dim">Connected. New tools it offers later arrive Off.</span> ${pw("openconn", "Open it", c.existing || "")}</div>` : `<div class="acts" style="margin-top:24px"><button class="btn pri" data-a="connectgo">Connect it</button><button class="btn" data-a="back">Not now</button></div>`}`;
 }
 
-export function render(v: View): string {
+/** What the connector panels add: buttons above the list, and a part of one connector's page. Both are markup already made safe. */
+export interface Extra { bar: string; item: string }
+
+export function render(v: View, extra: Extra = { bar: "", item: "" }): string {
   if (v.nav === "connect" && v.conn) return connPage(v);
-  if (v.nav) { const it = v.items.find((x) => x.id === v.nav); if (it) return itemPage(v, it); }
-  return viewKnow(v);
+  if (v.nav) { const it = v.items.find((x) => x.id === v.nav); if (it) return itemPage(v, it, extra.item); }
+  return viewKnow(v, extra.bar);
 }

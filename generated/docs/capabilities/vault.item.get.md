@@ -26,6 +26,7 @@ One item: metadata and field keys, never values
 ```ts
 type In = {
   itemId: string;
+  details?: boolean;
 };
 ```
 
@@ -57,6 +58,12 @@ type Out = {
     createdAt: number;
     updatedAt: number;
   };
+  hint?: string;
+  uses?: Array<{
+      id: string;
+      name: string;
+      kind: "site" | "automation";
+    }>;
   fields: Array<{
       key: string;
       secret: boolean;
@@ -84,6 +91,7 @@ type Out = {
 {
   "name": "example",
   "input": {
+    "details": true,
     "itemId": "vit_a1b2c3"
   },
   "output": {
@@ -94,6 +102,7 @@ type Out = {
         "secret": true
       }
     ],
+    "hint": "example",
     "item": {
       "allowedHosts": [
         "example"
@@ -132,7 +141,14 @@ type Out = {
       "change": true,
       "delete": true,
       "reveal": true
-    }
+    },
+    "uses": [
+      {
+        "id": "example",
+        "kind": "site",
+        "name": "example"
+      }
+    ]
   }
 }
 ```

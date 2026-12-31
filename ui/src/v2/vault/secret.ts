@@ -3,7 +3,7 @@
 // state, hide after a minute, and are dropped when the item closes or the page goes.
 import { esc } from "../esc.ts";
 import type { SurfaceCtx } from "../surface.ts";
-import type { Done, May, VItem } from "./queries.ts";
+import type { Done, May, Use, VItem } from "./queries.ts";
 
 export const HIDE_AFTER_MS = 60_000;
 export interface Secret {
@@ -13,6 +13,10 @@ export interface Secret {
   changing: string | null;
   asking: boolean;
   msg: string;
+  /** The masked ending of a key, for a person who may show it. */
+  hint?: string | undefined;
+  uses?: Use[] | undefined;
+  folderId?: string | undefined;
 }
 export type Secrets = Record<string, Secret>;
 
@@ -25,7 +29,7 @@ export function secretFacts(s: Secret | undefined, it: VItem): string {
   if (!s || (!s.may.reveal && !s.may.change)) return "";
   return s.fields.map((f) => {
     const shown = s.shown[f.key], changing = s.changing === f.key;
-    const value = shown !== undefined ? `<span class="vt-code">${esc(shown)}</span>` : `<span class="vt-code">••••••••••••</span>`;
+    const value = shown !== undefined ? `<span class="vt-code">${esc(shown)}</span>` : `<span class="vt-code">${esc((f.secret && s.hint) || "••••••••••••")}</span>`;
     const acts = [
       s.may.reveal ? (shown !== undefined ? button("hide", it.id, f.key, "Hide") : button("show", it.id, f.key, "Show")) + button("copy", it.id, f.key, "Copy") : "",
       s.may.change && !changing ? button("change", it.id, f.key, "Change", "vt-btn plain sm") : "",
@@ -69,8 +73,8 @@ export function secretsOf(host: SecretHost) {
   return {
     /** Read what may be done with an item as it opens. A server that cannot say offers nothing. */
     async open(id: string): Promise<void> {
-      const x = (await host.ctx().data.get("vault.item", { id }).then((a) => a, () => null)) as Pick<Secret, "may" | "fields"> | null;
-      secrets[id] = { may: x?.may ?? NONE, fields: x?.fields ?? [], shown: {}, changing: null, asking: false, msg: "" };
+      const x = (await host.ctx().data.get("vault.item", { id }).then((a) => a, () => null)) as Pick<Secret, "may" | "fields" | "hint" | "uses" | "folderId"> | null;
+      secrets[id] = { may: x?.may ?? NONE, fields: x?.fields ?? [], shown: {}, changing: null, asking: false, msg: "", hint: x?.hint, uses: x?.uses, folderId: x?.folderId };
     },
     close: forget,
     clear() { for (const id of Object.keys(secrets)) forget(id); },

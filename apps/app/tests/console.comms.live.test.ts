@@ -8,7 +8,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { createCapCaller } from "../../../client/src/gateway/index.ts";
 import { routes } from "../../../generated/routes.ts";
-import { claimOnEdge, edge, dismissOnboarding } from "./real-app-harness.test.ts";
+import { claimOnEdge, edgeOld, dismissOnboarding } from "./real-app-harness.test.ts";
 import { bootCommsSpace } from "./comms-owned-fixture.ts";
 import { openConsole, openConsolePage } from "./console-nav.ts";
 import { guardCrashes } from "./crash-guard.ts";
@@ -20,7 +20,7 @@ test("Comms Console: real inbox routes/privacy/access, number routing/hours and 
   }
   const { chromium } = await import("playwright-core");
   const space = await bootCommsSpace(),
-    web = await edge(dist, space.url),
+    web = await edgeOld(dist, space.url),
     browser = await chromium.launch({ executablePath: process.env["CHROME_BIN"] || chromium.executablePath() });
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   page.setDefaultTimeout(12000);

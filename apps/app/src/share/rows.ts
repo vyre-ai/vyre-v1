@@ -89,6 +89,7 @@ export function setLinkOrigin(address: string | null): void {
     origin: linkOrigin(),
     artifactLink: (id) => itemLink("site", id),
     copy: (l) => void copyLinkText(l),
+    callback: () => callbackOrigin(),
   });
 }
 

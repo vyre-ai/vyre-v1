@@ -1,4 +1,3 @@
-// @reads ../../../../../../scripts/shots/mounts/P-L9d_04.tsx
 // Records > record page: the sections a type lays its page out in (and each person's folds on top), the completeness ring, a field edited in place that writes exactly once (and says why when it cannot),
 // Undo, relation cards with a peek, `[[` links, the relationship map and the right pane. The page opens under the navigate budget.
 import test from "node:test";

@@ -21,7 +21,7 @@ import { applySkinToWindow } from "./settings-skin.ts";
 import { lookApplier } from "./settings-look.ts";
 import { nameOf } from "./misc-common.ts";
 import { openAskPane } from "../ask/pane.ts";
-import { chooseProfilePhoto } from "./settings-photo.ts";
+import { chooseProfilePhoto } from "../../../../../ui/src/v2/settings/photo.ts";
 import { loadSecurity } from "./settings-security.ts";
 import { adminTarget } from "./settings-admin.ts";
 import { useConsolePages } from "../reach/viewer.ts";

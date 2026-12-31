@@ -1,7 +1,7 @@
 // Every read and action of the phone. The desktop surfaces answer the same data in other layouts; the phone adds only what is its own.
 import type { SlashAction } from "../at-list.ts";
 import type { HomeSaid, HomeSayIn } from '../home-say.ts';
-import type { Made } from '../begin.ts';
+import type { Hello, Made } from '../begin.ts';
 import type { PauseState } from '../pause.ts';
 import type { OldChat } from '../shell/chat-list.ts';
 import type { OldArchiveMessage } from '../room/old-words.ts';
@@ -26,6 +26,8 @@ export interface Queries {
   'phone.unread': { in: Record<string, never>; out: { count: number } | null };
   /** The license line of Home, or null when there is nothing to say. */
   'phone.license': { in: Record<string, never>; out: LicenseLine | null };
+  /** Home's greeting for a person with no agent of their own yet. */
+  'phone.hello': { in: Record<string, never>; out: Hello | null };
   /** The agents somebody made, for Home before there is a project. */
   'phone.made': { in: Record<string, never>; out: { made?: Omit<Made, 'face'>[] } };
   /** Everything waiting for the person, in full. */
@@ -36,6 +38,7 @@ export interface Queries {
   'phone.mail': { in: Record<string, never>; out: Mail };
   'phone.texts': { in: Record<string, never>; out: Mail };
   'phone.mailState': { in: { messageId: string }; out: { status: string } };
+  'phone.mailMine': { in: Record<string, never>; out: { mailboxId: string } | null };
   /** Skills and connectors: every one, with what it needs from the person. */
   'phone.knows': { in: Record<string, never>; out: Knows };
   /** A project's head and Overview. */

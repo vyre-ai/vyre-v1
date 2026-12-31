@@ -192,6 +192,9 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     const old = root.querySelector<HTMLElement>("#rm-scroll");
     if (old) look(old);
     const top = old?.scrollTop ?? 0;
+    // older messages come in above: what was first stays where it is on the screen
+    const first = old?.querySelector<HTMLElement>(".msg[data-mk]");
+    const firstAt = first?.offsetTop ?? 0;
     const fromBottom = old ? old.scrollHeight - old.scrollTop : 0;
     const named = !!root.querySelector("#rm-cmname");
     painting = true;
@@ -277,7 +280,7 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
       else {
         // older messages arrive above while finding: what is on screen stays on screen
         // otherwise the writing box was measured again, which can have pushed the reader; a place that did not move is not set, so a scroll under way goes on
-        const stay = room.state.find?.loading ? sc.scrollHeight - fromBottom : top;
+        const stay = room.state.find?.loading ? sc.scrollHeight - fromBottom : top + (first?.isConnected ? first.offsetTop - firstAt : 0);
         if (sc.scrollTop !== stay) sc.scrollTop = stay;
       }
       lastTop = sc.scrollTop;

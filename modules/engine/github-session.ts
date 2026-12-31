@@ -1,6 +1,6 @@
 // GitHub for a CLI engine's session (lane l-ci-runners, then l-hooks-gitproxy): Claude Code, Codex and Grok push and fetch through the Space's own git address, with a proxy token that lives in the process's environment
-// and ends with it. No GitHub token ever reaches the process. The Space decides each push under the person's own settings: a branch goes through, the default branch waits for the person's OK. A person with no connected
-// GitHub, or a chat with no linked repository, gets nothing.
+// and ends with it. No GitHub token ever reaches the process. The Space decides each push under the person's own settings: a branch goes through, the default branch waits for the person's OK. Every
+// chat gets it: which repositories it may open is decided there, at each use (host/src/seams/git-reach.ts).
 // DECISION: git reads the helper from GIT_CONFIG_COUNT, GIT_CONFIG_KEY_n and GIT_CONFIG_VALUE_n, so nothing is written to the work folder's config and nothing outlives the process.
 import type { LaunchSpec } from "../../agent/src/drivers/cli/types.ts";
 import fs from "node:fs";
@@ -12,46 +12,12 @@ export interface GithubSessionPort {
   log?(msg: string, attrs?: Record<string, unknown>): void;
 }
 
-const REMOTE = /^https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/i;
-
-/** The GitHub repositories of the project a chat belongs to (the remotes of its Files folder), or none. */
-export async function reposOfThread(
-  call: GithubSessionPort["call"],
-  person: string,
-  threadId: string,
-): Promise<string[]> {
-  if (threadId.startsWith("oneshot_")) return []; // a one-shot job belongs to no project
-  try {
-    const t = (await call("threads.get", { threadId }, person)) as {
-      thread?: { scopeType?: string; scopeId?: string };
-    };
-    if (t.thread?.scopeType !== "project" || !t.thread.scopeId) return [];
-    const folderId = (
-      (await call("projects.get", { projectId: t.thread.scopeId }, person)) as { project?: { folderId?: string } }
-    ).project?.folderId;
-    if (!folderId) return [];
-    const remotes =
-      ((await call("git.status", { folderId }, person)) as { remotes?: Array<{ url: string }> }).remotes ?? [];
-    return [
-      ...new Set(
-        remotes
-          .map((r) => REMOTE.exec(r.url))
-          .filter((m): m is RegExpExecArray => m !== null)
-          .map((m) => `${m[1]}/${m[2]}`),
-      ),
-    ].slice(0, 20);
-  } catch {
-    return [];
-  }
-}
-
 /** What a session gets to push and fetch through the Space (host/src/seams/git-proxy.ts). */
 export interface GitProxyPort {
   mint(s: {
     person: string;
     agentId?: string;
     threadId: string;
-    repos: readonly string[];
     via?: "address" | "socket";
   }): { token: string; expiresAt: number };
   revoke(token: string): void;
@@ -79,17 +45,9 @@ export async function githubEnv(
 ): Promise<{ env: Record<string, string>; end(): void }> {
   const none = { env: {}, end: () => undefined };
   if (!port.git || (via === "address" && !/^https?:\/\//.test(port.git.base()))) return none;
-  const repos = await reposOfThread(port.call, person, threadId);
-  if (repos.length === 0) return none;
-  try {
-    const me = (await port.call("github.me.status", {}, person)) as { connected?: boolean; needsReconnect?: boolean };
-    if (!me.connected || me.needsReconnect) return none;
-  } catch {
-    return none;
-  }
   let minted: { token: string; expiresAt: number };
   try {
-    minted = port.git.mint({ person, ...(agentId ? { agentId } : {}), threadId, repos, via });
+    minted = port.git.mint({ person, ...(agentId ? { agentId } : {}), threadId, via });
   } catch (e) {
     port.log?.("github: a session gets no git address", { error: e instanceof Error ? e.message : String(e) });
     return none;

@@ -156,7 +156,7 @@ export interface TurnRow {
   endedAt: number | null;
   tokensIn: number;
   tokensOut: number;
-  error: { code: string; message: string; taskId?: string } | null;
+  error: { code: string; message: string; taskId?: string; /** a paid key would answer in place of one that was refused, and waits for a yes */ refused?: true } | null;
   /** It failed on an account limit and its work goes on by itself at this time (epoch ms): not an end. */
   waits?: number;
   /** Receive of the triggering message to first text, minus the provider's own latency. The send budget row. */
@@ -316,6 +316,7 @@ export type EngineEvent =
       /** a usage-limit failure that said when the account is usable again (epoch ms) */ resetsAt?: number;
       /** the work is not over: it goes on by itself at this time (epoch ms) */ waits?: number;
       /** with waits: the chat was already told that this work waits */ quiet?: true;
+      /** code paid_fallback: it is asked because a key was refused, not because a plan ran out */ refused?: true;
     }
   | {
       type: "turn.cancelled";
@@ -513,8 +514,8 @@ export interface AccountQuery {
   /** Accounts that already failed this turn: the answer skips them and follows the agent's order. */ unavailable?: readonly string[];
   /** What caused the turn, so the right Space AI accounts may pay (owner ruling 9): a chat message, a wake-up, or an agent acting unasked (a watcher: agent work). Absent: a chat. */
   kind?: "chat" | "wake" | "agent_work";
-  /** Why the last account was left: "overloaded" is the vendor being busy, not a limit, so it is not set aside to rest and the chat says it was busy. */
-  why?: "overloaded";
+  /** Why the last account was left. "overloaded" is the vendor being busy, not a limit, so it is not set aside to rest. "refused": every account that failed this turn is a paid key the provider did not accept. */
+  why?: "overloaded" | "refused";
   /** A look for another account while the first is set aside (a locked key): finding none is expected and is not said in the log. Only a turn that really has no account says so. */
   probe?: true;
   /** This caller stops the turn and asks when the answer says needsYes. Without it, a key that needs a yes is passed over. */

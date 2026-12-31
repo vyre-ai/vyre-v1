@@ -14,7 +14,7 @@ import { fakePlatform } from "../host/src/platform/index.ts";
 import { loadConfig } from "../host/src/daemon/config.ts";
 import { CODE_ROOT, startDaemon } from "../host/src/daemon/daemon.ts";
 import { standIn } from "./memory-live-kit.ts";
-import { claimOnEdge, dismissOnboarding, edge, ownAgent } from "../apps/app/tests/real-app-harness.test.ts";
+import { claimOnEdge, dismissOnboarding, edgeOld, ownAgent } from "../apps/app/tests/real-app-harness.test.ts";
 
 const PASSWORD = "fixture password 123";
 const SHOTS = process.env["VYRE_WALK_SHOTS"] ?? "shots-evidence/personal-walk";
@@ -33,7 +33,7 @@ test("a fresh Personal Space: the first hour works end to end in the real app", 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vyre-walk-"));
   // the edge listens first and keeps its port; the daemon takes any port and is told the edge's address (a port picked, given back and bound later can be taken in between)
   let daemonUrl = "";
-  const web = await edge(dist, () => daemonUrl);
+  const web = await edgeOld(dist, () => daemonUrl);
   // This walk is a person on a computer that cannot run an agent's workspace (its platform answers only docker info). The daemon reads the workspace image name from the env, and a box that happens to
   // hold the real image would start a workspace here, so the walk names an image that cannot exist: the Terminal step sees "No computer to open a terminal on" on every box, CI included.
   process.env["VYRE_WORKSPACE_IMAGE"] = "vyre/agent-workspace:walk-no-such-image";

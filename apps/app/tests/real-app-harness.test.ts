@@ -90,14 +90,17 @@ export interface Edge {
 
 const OLD_SCREENS = '<script>try{sessionStorage.setItem("vyre.old","1")}catch{}</script>';
 
-/** The app's export on one origin, with the gateway (/v1, /sync, /healthz, the Space's blobs) and the live socket (/live) passed through to the daemon. */
+/** edge() for a kept walk of an old screen. Goes when the last such walk goes. */
+export const edgeOld = (dist: string, daemonUrl: string | (() => string), tls?: { key: string; cert: string }, port = 0): Promise<Edge> => edge(dist, daemonUrl, tls, port, { old: true });
+
+/** The app's export on one origin, as a customer gets it: the plain address is Vyre 2.0. With the gateway (/v1, /sync, /healthz, the Space's blobs) and the live socket (/live) passed through to the daemon. */
 export function edge(
   dist: string,
   daemonUrl: string | (() => string),
   tls?: { key: string; cert: string },
   port = 0,
-  /** `front: true` serves the app as a customer gets it, where the plain address is Vyre 2.0. Without it every page carries the mark `?old` sets, so a walk of an old screen reaches it by its old address. A walk of 2.0 goes to /v2 by name. */
-  o: { front?: boolean } = {},
+  /** Only for a walk of an old screen that is still kept: every page carries the mark `?old` sets. Ask through edgeOld(). */
+  o: { old?: boolean } = {},
 ): Promise<Edge> {
   // a function gives the daemon's address when the first request needs it: the edge can listen (and so hold its port) before the daemon it fronts has finished starting
   const targetNow = (): URL => new URL(typeof daemonUrl === "function" ? daemonUrl() : daemonUrl);
@@ -162,7 +165,7 @@ export function edge(
     let file = cands.find((c) => c.startsWith(base) && fs.existsSync(c) && fs.statSync(c).isFile());
     if (!file) file = path.join(base, "index.html");
     res.writeHead(200, { "content-type": TYPES[path.extname(file)] ?? "application/octet-stream" });
-    if (!o.front && file.endsWith(".html")) res.end(fs.readFileSync(file, "utf8").replace("<head>", `<head>${OLD_SCREENS}`));
+    if (o.old && file.endsWith(".html")) res.end(fs.readFileSync(file, "utf8").replace("<head>", `<head>${OLD_SCREENS}`));
     else fs.createReadStream(file).pipe(res);
   };
   const server = tls ? https.createServer(tls, handle) : http.createServer(handle);
@@ -256,7 +259,7 @@ export async function ownAgent(call: (cap: string, input: Record<string, unknown
 
 export function claimOnEdge(link: string, origin: string): string {
   const u = new URL(link);
-  // nothing is added to the link: edge() already asks for the old screens, and a claim or invite link is read as it was written
+  // nothing is added to the link: edge() changes no address, and a claim or invite link is read as it was written
   return `${origin}${u.pathname}${u.hash}`;
 }
 

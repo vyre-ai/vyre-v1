@@ -45,6 +45,7 @@ export async function messageErase(ctx: MailCtx, input: { messageId: string; ide
   ctx.db.run(`DELETE FROM mail_link_box WHERE "messageId" = ?`, id);
   try {
     ctx.db.run(`DELETE FROM mail_idem WHERE "refId" = ?`, id);
+    ctx.db.run(`DELETE FROM mail_idem WHERE "idemKey" = ? AND kind = ?`, id, "queued_files"); // its file names
   } catch (e) {
     if (!/no (such )?table/i.test(e instanceof Error ? e.message : String(e))) throw e;
   }

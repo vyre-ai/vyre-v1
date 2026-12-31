@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { bootFreshSpace, claimOnEdge, edge, dismissOnboarding } from "./real-app-harness.test.ts";
+import { bootFreshSpace, claimOnEdge, edgeOld, dismissOnboarding } from "./real-app-harness.test.ts";
 import { openConsolePage } from "./console-nav.ts";
 import { guardCrashes } from "./crash-guard.ts";
 test("production Usage shows named metered breakdowns, authorized personal and Space limits and the real spend editor", async (t) => {
@@ -14,7 +14,7 @@ test("production Usage shows named metered breakdowns, authorized personal and S
   }
   const { chromium } = await import("playwright-core");
   const space = await bootFreshSpace(),
-    web = await edge(dist, space.url),
+    web = await edgeOld(dist, space.url),
     browser = await chromium.launch({
       executablePath: process.env.CHROME_BIN || chromium.executablePath(),
       args: ["--no-sandbox"],

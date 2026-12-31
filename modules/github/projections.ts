@@ -62,7 +62,16 @@ export interface UserTokens {
   expiresAt: number;
   /** a ticket the host minted for the GitHub identity just verified; identity.github_link takes it in place of a code */ linkTicket?: string;
 }
+/** Why the sign-in of the person's own computer can not be used (host/src/seams/own-git.ts). */
+export type OwnWhy = "other" | "none" | "unread" | "changed";
+/** The GitHub sign-in the person's own computer already has. The token never comes here: `take` gives a handle only the git door can use. */
+export interface OwnHost {
+  here(person: string): boolean;
+  look(person: string): Promise<{ login: string } | { why: OwnWhy }>;
+  take(person: string, login: string): Promise<{ handle: string; expiresAt: number } | { why: OwnWhy }>;
+}
 export interface UserHost {
+  own?: OwnHost;
   /** The OAuth client to use: the Space's own GitHub App when an admin set one up, otherwise the default Vyre app. */
   app(ctx: GithubCtx): Promise<{ clientId: string; source: "space" | "vyre" }>;
   exchange(ctx: GithubCtx, a: { code: string; verifier: string; redirectUri: string }): Promise<UserTokens>;
@@ -173,8 +182,14 @@ export function ensureMe(ctx: Pick<GithubCtx, "db">): void {
   } catch {
     for (const statement of statements(meSql)) ctx.db.run(statement);
   }
+  try {
+    ctx.db.all(`SELECT "person" FROM github_own WHERE "person" = ?`, "probe");
+  } catch {
+    for (const statement of statements(ownSql)) ctx.db.run(statement);
+  }
   readyMe.add(ctx.db);
 }
+const ownSql = readFileSync(fileURLToPath(new URL("./migrations/0003_github_own.sql", import.meta.url)), "utf8");
 const migrationSql = readFileSync(fileURLToPath(new URL("./migrations/0001_github.sql", import.meta.url)), "utf8");
 
 export function statements(sql: string): string[] {

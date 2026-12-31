@@ -29,7 +29,7 @@ import { installMessage } from "./install.ts";
 import { chromeMessage } from "./chrome-card.ts";
 import { chromeActs } from "./chrome-card-live.ts";
 import { commandActs, commandTail, commandWhere } from "./command-live.ts";
-import { SHUT, filesOf, madeLine, madeOf } from "./made.ts";
+import { SHUT, filesOf, linkedOpen, madeLine, madeOf } from "./made.ts";
 import { named, unread, openedOf, withNames } from "./openline.ts";
 import { withReplies } from "./replies.ts";
 import { jobActs, withJobs } from "./job-live.ts";
@@ -152,7 +152,7 @@ export function messagesOf(r: Row): Message[] {
       const request = requestIn(b);
       // a line of Vyre's own already says it in its words; the same thing twice in one message is said once
       const written = r.kind !== "agent" && r.kind !== "text" && r.body.trim() !== "";
-      if (line && !written && !out.some((m) => m.k === "line" && m.text === line && m.request === request)) out.push({ k: "line", id: r.messageId + ":" + b.id, day: "", at: "", ts: r.createdAt, text: line, ...(request ? { request } : {}), ...(b.type === "browser_screenshot" && obj(b.data)["live"] === true && str(obj(b.data)["agentId"]) ? { live: str(obj(b.data)["agentId"]) } : {}), ...(b.type === "tab_opened" ? openedOf(obj(b.data)) : {}) });
+      if (line && !written && !out.some((m) => m.k === "line" && m.text === line && m.request === request)) out.push({ k: "line", id: r.messageId + ":" + b.id, day: "", at: "", ts: r.createdAt, text: line, ...linkedOpen(b), ...(request ? { request } : {}), ...(b.type === "browser_screenshot" && obj(b.data)["live"] === true && str(obj(b.data)["agentId"]) ? { live: str(obj(b.data)["agentId"]) } : {}), ...(b.type === "tab_opened" ? openedOf(obj(b.data)) : {}) });
       continue;
     }
     const base = { id: r.messageId + ":" + b.id, day: "", at: "", ts: r.createdAt };

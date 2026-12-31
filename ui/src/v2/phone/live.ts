@@ -237,6 +237,7 @@ export const maps: LiveMaps = {
       out: async (raw, i, also): Promise<Home> => ({ space: '', needs: 0, asksApart: true, messages: 0, cards: ((await through(shellProjects, raw, i, also)) as Project[]).map(cardOf), placeholder: 'Ask or start anything' }),
     },
     'phone.made': get(shellMaps, 'shell.faces'),
+    'phone.hello': get(shellMaps, 'shell.hello'),
     // new messages: the same read as the number at the top of the computer
     'phone.unread': get(shellMaps, 'shell.count.messages'),
     // the line about a file an agent was asked about, asked under the computer's name so both Homes use one reader
@@ -353,6 +354,7 @@ export const maps: LiveMaps = {
     'phone.mail': { ...get(mailMaps, 'mail.overview'), out: async (raw, i, also, call) => mailOf('mail', await through(get(mailMaps, 'mail.overview'), raw, i, also, call) as MailOverview) },
     'phone.texts': { ...get(mailMaps, 'texts.overview'), out: async (raw, i) => mailOf('texts', await through(get(mailMaps, 'texts.overview'), raw, i) as TextsOverview) },
     'phone.mailState': get(mailMaps, 'mail.state'),
+    'phone.mailMine': get(mailMaps, 'mail.mine'),
     // the huddle: the huddle surface's call snapshot
     'phone.huddle': { ...get(huddleMaps, 'huddle.call'), out: async (raw, i) => huddleOf(str(rec(i)['id']), await through(get(huddleMaps, 'huddle.call'), raw, i) as Call) },
     // what a project cost: the engine's own spend answer, micros to dollars, zero rows dropped

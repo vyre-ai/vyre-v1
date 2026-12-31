@@ -5,7 +5,7 @@
 // Needs a Chromium (CHROME_BIN) and a web export (VYRE_APP_DIST); VYRE_REQUIRE_CHROME=1 makes a missing one a failure.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bootFreshSpace, claimOnEdge, edge, dismissOnboarding } from "../apps/app/tests/real-app-harness.test.ts";
+import { bootFreshSpace, claimOnEdge, edgeOld, dismissOnboarding } from "../apps/app/tests/real-app-harness.test.ts";
 import { browserOrSkip } from "./support/mail-browser.ts";
 import { claimOwner, shoot, signOut } from "./getting-in-kit.test.ts";
 import { pageUntil } from "./page-until.ts";
@@ -19,7 +19,7 @@ test("a browser at the Space's address: Your Spaces after Sign Out, and a server
   const space = await bootFreshSpace(undefined, true);
   let up = true;
   // the Space's address stays where it is; the server behind it can be down (the edge answers 502, as a proxy does)
-  const web = await edge(env.dist, () => (up ? space.url : "http://127.0.0.1:9"));
+  const web = await edgeOld(env.dist, () => (up ? space.url : "http://127.0.0.1:9"));
   const browser = await env.chromium.launch({ executablePath: env.exe, args: ["--no-sandbox"] });
   try {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });

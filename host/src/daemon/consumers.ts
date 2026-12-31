@@ -247,6 +247,7 @@ export interface PeriodicDef {
   module: string;
   everyMs: number;
   /** run once as soon as the scheduler starts (a boot check), then every everyMs */ immediate?: boolean;
+  /** run and waited for before the server listens: what the first request already needs */ beforeListen?: boolean;
   /** not spread over the minute with the other jobs (the scheduler's stagger): it runs at its boundary */
   exact?: boolean;
   run(ctx: Ctx): Promise<unknown> | unknown;
@@ -297,6 +298,9 @@ export function collectHooks(module: string, ns: Record<string, unknown>): Modul
         typeof def["run"] !== "function"
       )
         continue;
+      // a field nobody reads is a mistake, not something to drop: "beforeListen" was lost here and the job ran late, with no word (31 Dec 2026)
+      const unread = Object.keys(def).filter((k) => !["everyMs", "immediate", "exact", "beforeListen", "run"].includes(k));
+      if (unread.length > 0) throw new Error(`periodic job ${name} of ${module}: the host does not read ${unread.join(", ")}`);
       const run = def["run"] as (ctx: Ctx) => Promise<unknown> | unknown;
       out.periodic.push({
         name,
@@ -304,6 +308,7 @@ export function collectHooks(module: string, ns: Record<string, unknown>): Modul
         everyMs: def["everyMs"],
         ...(def["immediate"] === true ? { immediate: true } : {}),
         ...(def["exact"] === true ? { exact: true } : {}),
+        ...(def["beforeListen"] === true ? { beforeListen: true } : {}),
         run: (ctx) => run(ctx),
       });
     }

@@ -22,7 +22,7 @@ export function previewRows(
   const size = win ? ` · window ${win.width}×${win.height}` : "";
   const out: PreviewRow[] = [
     { field: "context", label: "Where", value: where },
-    { field: "traceIds", label: "Last 20 trace ids", value: b.traceIds.length ? join(b.traceIds) : "None yet" },
+    { field: "traceIds", label: "Last 20 actions", value: b.traceIds.length ? join(b.traceIds) : "None yet" },
     { field: "events", label: "Recent events", value: b.events.length ? join(b.events.map((e) => e.type)) : "None" },
     {
       field: "errors",

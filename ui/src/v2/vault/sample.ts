@@ -102,7 +102,13 @@ export function createSampleData(): Data {
       return ok({ added: n });
     },
     "vault.discard": () => ok(),
-    "vault.export": () => ok(),
+    "vault.rename": () => ok(),
+    "vault.field.add": () => ok(),
+    "vault.field.remove": () => ok(),
+    "vault.export.mine": () => ({ ok: true, value: "https://northwind.example/exports/sample" }),
+    "vault.export.item": () => ({ ok: true, value: "https://northwind.example/exports/sample" }),
+    "vault.export.link": () => ({ ok: true, value: "https://northwind.example/exports/sample" }),
+    "vault.export.stop": () => ok(),
     "vault.folder.make": () => ok(),
     "vault.ask.give": () => ({ ok: false }),
     "vault.ask.no": () => ok(),
@@ -114,6 +120,7 @@ export function createSampleData(): Data {
     "vault.people": ({ kind }) => page.holders.filter((h) => h.kind === kind),
     "vault.asks": () => [],
     "vault.history": () => [],
+    "vault.exports": () => [],
     "vault.others": () => page.holders.filter((h) => h.kind !== "person" && h.kind !== "agent"),
     "vault.shares": () => null as unknown as { kind: string; id: string }[],
     "vault.folder": () => "f_mine",
@@ -131,8 +138,8 @@ export function createSampleData(): Data {
 }
 
 /** The sample set the app's sample mode reads: every name answers from one sample provider (state kept for the life of the page, as the goal surface does). */
-const READS = ["vault.items", "vault.providers", "vault.health", "vault.people", "vault.others", "vault.asks", "vault.shares", "vault.folder", "vault.groups", "vault.card", "vault.item", "vault.history", "vault.may-share"];
-const ACTS = ["vault.folder.make", "vault.grant", "vault.revoke", "vault.renew", "vault.limit", "vault.site", "vault.add.ai", "vault.add.ai-everyone", "vault.add.login", "vault.add.env", "vault.discard", "vault.export", "vault.reveal", "vault.ask.give", "vault.ask.no", "vault.change", "vault.delete", "vault.restore"];
+const READS = ["vault.items", "vault.providers", "vault.health", "vault.people", "vault.others", "vault.asks", "vault.shares", "vault.folder", "vault.groups", "vault.card", "vault.item", "vault.history", "vault.may-share", "vault.exports"];
+const ACTS = ["vault.folder.make", "vault.grant", "vault.revoke", "vault.renew", "vault.limit", "vault.site", "vault.add.ai", "vault.add.ai-everyone", "vault.add.login", "vault.add.env", "vault.discard", "vault.rename", "vault.field.add", "vault.field.remove", "vault.export.mine", "vault.export.item", "vault.export.link", "vault.export.stop", "vault.reveal", "vault.ask.give", "vault.ask.no", "vault.change", "vault.delete", "vault.restore"];
 export const sample: SampleSet = (() => {
   const d = createSampleData();
   return Object.fromEntries([...READS, ...ACTS].map((n) => [n, (input: unknown) => (ACTS.includes(n) ? d.act(n, input) : d.get(n, input))]));

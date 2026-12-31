@@ -1,13 +1,13 @@
 // Screens of the app as it was that still do what a 2.0 screen does not yet. The host knows what this person may open: a line for a screen they may not open is left out.
 export type OlderId =
-  | "computers" | "backups" | "export" | "services" | "general" | "models" | "ai-see" | "approvals"
-  | "signin-rules" | "email" | "signin" | "network" | "speed" | "profile" | "appearance" | "notifications" | "ai"
+  | "computers" | "backups" | "services" | "general" | "approvals"
+  | "email" | "network" | "speed"
   /* one thing, on the page of the app as it was that opens it */
   | `automation:${string}` | `file:${string}`
   /* a page of the app as it was, behind a window's "More" (more.ts) */
-  | "mail-new" | "dial" | "record-types"
-  | "vault-all" | "vault-requests" | "connect-app" | "automations-all" | "forms" | "sites" | "templates"
-  | "numbers" | "requests" | "audit" | "spend";
+  | "dial" | "record-types"
+  | "automations-all" | "forms" | "sites" | "templates"
+  | "numbers";
 
 /** The opener of a screen (`at`: the part of 2.0 to come back to); "computer" when it is this person's but does not open on a phone; "absent" when this kind of Space has no such thing; null when it is for somebody else. */
 export type Older = (id: OlderId) => ((at?: string) => void) | "computer" | "absent" | null;
