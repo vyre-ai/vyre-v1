@@ -1,0 +1,39 @@
+# One question, asked on a rented Mac and never on a person's: can an agent read and press inside any app's window from behind, without moving the pointer or bringing the window forward?
+# Runs by hand or on its own branch only. No secrets, read-only token.
+name: spike-any-app-mac
+on:
+  workflow_dispatch:
+  push:
+    branches: [prep/n10-any-app]
+permissions:
+  contents: read
+jobs:
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-14, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Get the driver, no install scripts
+        run: |
+          mkdir -p "$RUNNER_TEMP/drv" "$RUNNER_TEMP/out" && cd "$RUNNER_TEMP/drv"
+          npm init -y >/dev/null && npm install --ignore-scripts @trycua/cua-driver@0.91.0
+          du -sh node_modules/@trycua/*
+          printf 'import CoreGraphics\nlet p = CGEvent(source: nil)!.location\nprint(Int(p.x), Int(p.y))\n' > "$RUNNER_TEMP/pointer.swift"
+          swiftc "$RUNNER_TEMP/pointer.swift" -o "$RUNNER_TEMP/out/pointer"
+      - name: Press, type and read from behind
+        run: node spikes/any-app/act.mjs "$RUNNER_TEMP/drv/node_modules/@trycua/cua-driver/dist/index.js" "$RUNNER_TEMP/out"
+      - name: Picture of the screen
+        if: always()
+        run: screencapture -x "$RUNNER_TEMP/out/screen.png" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: any-app-${{ matrix.os }}
+          path: ${{ runner.temp }}/out
