@@ -1,4 +1,5 @@
 // The room's behaviour, with no document in it: state in, trees out, presses and keys in. `mount` (index.ts) is the thin layer that draws the trees.
+import { markChosen } from "./cos-note.ts";
 import { createFull } from "./account-full.ts";
 import { boxAnswer } from "./box-answer.ts";
 import { SHUT } from "../provider/shut.ts";
@@ -51,6 +52,7 @@ import { createAgain, troubleOf } from "./again.ts";
 import { startInBox } from "../begin.ts";
 import { forGuest, guestMay } from "./guest.ts";
 import type { GuestLevel } from "./guest.ts";
+import { readCatchUp } from "./catch-up.ts";
 import { createChatMenu } from "./chatmenu.ts";
 import { createFind } from "./find.ts";
 import { threadArchive } from "./thread-archive.ts";
@@ -66,12 +68,15 @@ import { goOnHere, readCameOver } from "./came-over.ts";
 import { compactNow, readFull } from "./full.ts";
 import { readFolderNotes } from "./folder-notes.ts";
 import { readShorter } from "../shorter.ts";
+import { exportChat } from "./export.ts";
+import { saveFile } from "../save-file.ts";
+import { createChapters } from "./chapters.ts";
 import { createLive } from "./turns.ts";
 import { createUnder } from "./under.ts";
 import { alsoIn, CANNOT_KEEP, deliver, forget, keep, keyFor, letGo, lostFiles, onHeld, onItsWay, pending, opening, resend, said, takeOld, unsent, waitingAny } from "../outbox.ts";
 import type { Unsent } from "../outbox.ts";
 import { createMsgActions } from "./msg.ts";
-import { firstName, placeholderFor, roomView } from "./view.ts";
+import { firstName, placeholderFor, roomView, nameOf } from "./view.ts";
 import type { RoomState } from "./view.ts";
 import type { VNode } from "./vnode.ts";
 
@@ -264,6 +269,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
         if (my === gen) oldFullAsked = "";
       });
   };
+  const chapters = createChapters({ state, data: () => ctx.data, repaint: () => repaint() });
   const setView = (v: ThreadView | null): void => {
     if (v && state.view?.thread.id === v.thread.id) find.keep(state.view.messages, v.messages);
     state.view = v;
@@ -387,6 +393,16 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     }
     const [head, view] = read;
     setView(tidy.view(view));
+    state.catchup = null;
+    state.chapters = null;
+    state.jump = null;
+    if (state.view) void chapters.read(state.view);
+    if (state.view)
+      void readCatchUp(ctx.data, state.view, (by) => nameOf(state, by), state.people.get(state.me)?.name.split(" ")[0] ?? "").then((line) => {
+        if (!alive || my !== gen || !line) return;
+        state.catchup = { thread: id, line };
+        repaint();
+      });
     const row = state.threads.find((t) => t.id === id);
     state.head = (head as RoomHead | null) ?? (state.view || row ? plainHead(state.project, project, row ?? (state.view as ThreadView).thread) : null);
     state.menu.open = false;
@@ -870,6 +886,8 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
       await pressJob(ctx, job, name);
       return repaint();
     }
+    case "chapter":
+      return chapters.jump(data["id"] ?? "");
     case "findclose":
       focus = "field";
       return find.close();
@@ -967,6 +985,11 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     case "invited-done":
       delete state.links?.[data["id"] ?? ""];
       return repaint();
+    case "cos-mark": {
+      await ctx.data.act("room.look.mark", { idea: data["idea"], mark: data["mark"] });
+      markChosen(state.openNotes, data["idea"] ?? "", data["mark"] ?? "");
+      return repaint();
+    }
     case "post-take": {
       const v = state.view;
       if (!v) return;
@@ -1290,7 +1313,9 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
   const chat = createChatMenu({
     state,
     data: () => ctx.data,
+    copy: () => ctx.copy,
     repaint,
+    export: (title, wanted) => exportChat({ state, data: () => ctx.data, repaint }, title, wanted, ctx.save ?? ((name, blob) => saveFile(document.body, name, blob, ctx.later)), ctx.now),
     reload: async () => {
       state.threads = await readThreads();
       // another chat is on its way: that one goes on opening

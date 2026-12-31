@@ -5,3 +5,6 @@ type Make = (thread: string, message: string) => string;
 let make: Make = () => "";
 export const linkMessagesWith = (f: Make): void => void (make = f);
 export const messageAddress: Make = (thread, message) => make(thread, message);
+
+/** The same maker with no message gives the address of the whole chat. */
+export const chatAddress = (thread: string): string => make(thread, "");

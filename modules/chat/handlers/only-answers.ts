@@ -7,6 +7,11 @@ import type { ChatCtx, ThreadRec } from "../projections.ts";
 /** Whether this answer has to be read as the agent's words. Read from the chat and every chat above it. What cannot be told counts as outside. */
 export async function answersOutsideWords(ctx: ChatCtx, thread: ThreadRec, body: string, card: boolean): Promise<boolean> {
   if (!card && !isGoAhead(body)) return false;
+  return outsideIn(ctx, thread);
+}
+
+/** Whether words from outside ever came into this chat or a chat above it. */
+export async function outsideIn(ctx: ChatCtx, thread: ThreadRec): Promise<boolean> {
   const ids = chatsAbove(ctx.db, thread);
   if (ids === undefined || !ctx.call) return true;
   try {

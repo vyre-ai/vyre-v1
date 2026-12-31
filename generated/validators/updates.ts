@@ -6,6 +6,7 @@ import type { Check, Leaf } from './core.ts';
 const L_1ee76cd395: Leaf = { "t":["string"],"en":["\"ok\"","\"failed\"","\"rolled_back\""] };
 const L_446a505861: Leaf = { "t":["string"] };
 const L_5585f7c65b: Leaf = { "t":["integer"] };
+const L_7de05b4d56: Leaf = { "t":["string"],"en":["\"idle\"","\"updating\"","\"done\"","\"current\"","\"went-back\"","\"unreachable\"","\"failed\"","\"custom\"","\"off\""] };
 const L_8097af741a: Leaf = { "t":["string"], re: new RegExp("^\\d+\\.\\d+\\.\\d+") };
 const L_941f74a340: Leaf = { "t":["object"] };
 const L_cc9df9d019: Leaf = { "t":["string"], re: new RegExp("^run_[a-z0-9]+$") };
@@ -268,6 +269,7 @@ if ("managedElsewhere" in o0) lf(o0["managedElsewhere"], p + "/managedElsewhere"
 if ("channel" in o0) lf(o0["channel"], p + "/channel", e, L_efeeebc7aa);
 if ("available" in o0) lf(o0["available"], p + "/available", e, L_8097af741a);
 if ("lastResult" in o0) lf(o0["lastResult"], p + "/lastResult", e, L_1ee76cd395);
+if ("server" in o0) lf(o0["server"], p + "/server", e, L_7de05b4d56);
 }
 }
 }

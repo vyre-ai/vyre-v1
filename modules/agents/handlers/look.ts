@@ -148,6 +148,39 @@ export async function lookRun(ctx: AgentsCtx) {
   }
 }
 
+/** The part of the day, in the person's own zone, in which the Chief of Staff may speak up: from 08:00, and not after 20:00. */
+const SPEAK_FROM = 8;
+const SPEAK_TO = 20;
+const hourIn = (at: number, zone: string): number => Number(new Intl.DateTimeFormat("en-GB", { timeZone: zone, hour: "2-digit", hourCycle: "h23" }).format(at));
+
+/** Whose look may run and speak now: it is on, it is their daytime, and nothing was said today. */
+export function lookDue(ctx: AgentsCtx): { people: string[] } {
+  ensure(ctx.db);
+  const now = ctx.now();
+  const rows = ctx.db.all("SELECT personId, zone, toldDay FROM agents_look WHERE onAt IS NOT NULL") as unknown as { personId: string; zone: string; toldDay: string | null }[];
+  return { people: rows.filter(r => r.toldDay !== dayIn(now, r.zone) && hourIn(now, r.zone) >= SPEAK_FROM && hourIn(now, r.zone) < SPEAK_TO).map(r => r.personId) };
+}
+
+/** Takes today's one message for this person and says which agent writes it: their Chief of Staff. Nothing when today is taken, the look is off or they have no Chief of Staff. */
+export function lookClaim(ctx: AgentsCtx, input: { personId: string }): { agentId?: string; agentName?: string } {
+  ensure(ctx.db);
+  const chief = (ctx.db.all("SELECT id, name FROM agents_agent WHERE ownerId = ? AND chiefAt IS NOT NULL AND deletedAt IS NULL AND paused = 0 ORDER BY chiefAt DESC LIMIT 1", input.personId) as unknown as { id: string; name: string }[])[0];
+  const r = rowOf(ctx, input.personId);
+  if (!chief || !r || r.onAt == null) return {};
+  const day = dayIn(ctx.now(), r.zone);
+  /* only what was found today: a run that could not happen leaves yesterday's ideas standing, and they are not said again as today's */
+  if (r.ranDay !== day) return {};
+  const taken = ctx.db.run("UPDATE agents_look SET toldDay = ? WHERE personId = ? AND (toldDay IS NULL OR toldDay <> ?)", day, input.personId, day);
+  return taken.changes === 0 ? {} : { agentId: chief.id, agentName: chief.name };
+}
+
+/** The message was not written: today is free again. */
+export function lookUnclaim(ctx: AgentsCtx, input: { personId: string }): Record<string, never> {
+  ensure(ctx.db);
+  ctx.db.run("UPDATE agents_look SET toldDay = NULL WHERE personId = ?", input.personId);
+  return {};
+}
+
 /** A person who leaves takes all of it with them: the switch, the ideas and what they wrote. */
 export function forgetLook(ctx: AgentsCtx, personId: string): void {
   for (const table of ["agents_look", "agents_idea", "agents_missed"]) ctx.db.run(`DELETE FROM ${table} WHERE personId = ?`, personId);

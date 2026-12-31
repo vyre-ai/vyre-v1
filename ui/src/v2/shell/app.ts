@@ -17,7 +17,7 @@ import type { Notch } from "./notch.ts";
 import type { Queries } from "./queries.ts";
 import { newStage } from "./stage.ts";
 import type { Pane, Stage, Target } from "./stage.ts";
-import type { Account, Ask, CatchUp, Checklist, Counts, Hit, Project, Screen, ShellCtx, Space, SpaceRef, Surface } from "./types.ts";
+import type { Archived, Account, Ask, CatchUp, Checklist, Counts, Hit, Project, Screen, ShellCtx, Space, SpaceRef, Surface } from "./types.ts";
 import { composerHtml } from "./view.ts";
 import type { Recent } from "./recent.ts";
 import type { Attach } from "./attach.ts";
@@ -72,6 +72,9 @@ export interface ShellState {
   shared: boolean;
   /** Work found in the person's old chats. */
   old: OldState;
+  /** The archived projects, and whether their line on Home is open. */
+  archived: Archived[];
+  archivedOpen: boolean;
   /** The Space that holds the person's old chats, from the moment Home says so until the app is opened again. */
   chatsIn: string;
   /** The app was told that the person has seen that line. */
@@ -222,6 +225,8 @@ export function createApp(el: HTMLElement, ctx: ShellCtx): App {
     naming: null,
     shared: false,
     old: noOldWork(),
+    archived: [],
+    archivedOpen: false,
     chatsIn: "",
     chatsTold: false,
     recent: { chats: [], people: {} },

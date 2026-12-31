@@ -57,7 +57,7 @@ const BY_MODULE: Record<string, string> = {
   mounts: "account_pause add database_add database_change doc_insert_text doc_replace_text local_report nudge sheet_append sheet_write update",
   ms: "calendar.create_event calendar.respond calendar.subscribe calendar.update_event consent.setup drive.create_folder drive.subscribe drive.update_item drive.upload_item mail.create_draft mail.send_message mail.subscribe mail.update_message receive_notification teams.recordings.subscribe user.complete user.send_message workbook.append_rows workbook.update_range",
   network: "certificate_renew domain_set enroll enroll_status local_service_add my_computer_code peer_server_code phone_claim server_join_code",
-  notes: "clip create label share to_record to_task",
+  notes: "clip create label share to_task",
   notifications: "act push.register rules.set urgent_words.set",
   numbers: "approve dismiss mine",
   plugins: "agent_template.use allow.set config.set connection.add connection.add_mine connection.checked connection.remove connection.update connections.policy_set install marketplace.add marketplace.remove uninstall",

@@ -39,6 +39,7 @@ type Out = {
     at: number;
   };
   answeredBy?: string;
+  beganBy?: string;
   routineBy?: string;
   goalWake?: string;
 };
@@ -67,6 +68,7 @@ type Out = {
       ],
       "person": "usr_a1b2c3"
     },
+    "beganBy": "usr_a1b2c3",
     "goalWake": "example",
     "kind": "message",
     "routine": true,

@@ -422,6 +422,51 @@ test("a share refused for what was asked closes the question; the same answer to
   }
 });
 
+const signedOut = (reason?: string) => () => {
+  throw Object.assign(new Error("signed out"), { error: { code: "auth.unauthenticated", message: reason === "vault_locked" ? "Sign in to open your Vault." : "You are signed out.", ...(reason ? { details: { reason } } : {}) } });
+};
+
+test("Allow on a question whose asker the Space no longer has never says the person is signed out: it says what is true, and closes", async () => {
+  for (const answer of [
+    () => ({ principal: { status: "removed" } }),
+    () => {
+      throw Object.assign(new Error("no such principal"), { error: { code: "validation.not_found" } });
+    },
+  ]) {
+    const h = harness({ authorize: (_w, a) => a.level === "manage" });
+    h.callee("mail.send", signedOut());
+    h.callee("gate.deny", (i) => h.call("gate.deny", i, { ...person(alice), callerCap: "gate.release" }));
+    const p = await park(h);
+    h.callee("access.principals.get", answer);
+    await assert.rejects(
+      () => release(h, p),
+      (e: { error?: { message?: string } }) => {
+        assert.match(e.error?.message ?? "", /Whoever asked for this is no longer in the Space, so nothing was done\./);
+        assert.match(e.error?.message ?? "", /This question is closed\./);
+        assert.doesNotMatch(e.error?.message ?? "", /signed out/);
+        return true;
+      },
+    );
+    assert.notEqual(findHold(h.db, p.holdId)!.state, "held");
+  }
+});
+
+test("Allow refused while the asker is still here (a locked Vault) keeps the question open and shows the refusal's own words", async () => {
+  const h = harness({ authorize: (_w, a) => a.level === "manage" });
+  h.callee("mail.send", signedOut("vault_locked"));
+  h.callee("access.principals.get", () => ({ principal: { status: "active" } }));
+  const p = await park(h);
+  await assert.rejects(
+    () => release(h, p),
+    (e: { error?: { message?: string } }) => {
+      assert.match(e.error?.message ?? "", /Sign in to open your Vault\./);
+      assert.doesNotMatch(e.error?.message ?? "", /no longer in the Space|This question is closed/);
+      return true;
+    },
+  );
+  assert.equal(findHold(h.db, p.holdId)!.state, "held");
+});
+
 // ---- timeouts: golden 7 ----
 
 async function fireDue(h: Harness, fired: Set<string>, trace: string[]): Promise<void> {

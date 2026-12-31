@@ -1,9 +1,11 @@
 // The chat's own menu on the computer: a panel under the head, one question before anything is taken away, and Undo after.
 import { agentMain } from "./agent-side.ts";
-import { actsFor, askFor, callFor, doneFor, factsOf, mayRename, pickFor, type Call, type ChatAct, type ChatFacts } from "../chatmenu/chatmenu.ts";
+import { actsFor, askFor, callFor, doneFor, factsOf, mayRename, pickFor, reportFromHere, type Call, type ChatAct, type ChatFacts } from "../chatmenu/chatmenu.ts";
 import type { SurfaceData } from "../surface.ts";
 import type { Person, Thread } from "./queries.ts";
 import { h, outline } from "./vnode.ts";
+import { chatAddress } from "../message-link.ts";
+import type { Copy } from "../copy.ts";
 import type { VNode } from "./vnode.ts";
 
 export interface ChatUi {
@@ -20,9 +22,12 @@ export interface ChatUi {
 }
 
 export interface ChatMenuDeps {
-  state: { chat: ChatUi | null; me: string; people: Map<string, Person>; view: { thread: { id: string } } | null; menu: { open: boolean }; pop: unknown; mate?: string | undefined; threads: readonly Thread[]; head?: { solo?: boolean | undefined } | null; composer?: { lead: string } | null };
+  state: { chat: ChatUi | null; me: string; people: Map<string, Person>; view: { thread: { id: string } } | null; menu: { open: boolean }; pop: unknown; mate?: string | undefined; threads: readonly Thread[]; head?: { solo?: boolean | undefined } | null; composer?: { lead: string } | null; project?: { id: string } | null | undefined };
   data(): SurfaceData;
+  copy(): Copy | undefined;
   repaint(): void;
+  /** Keep the whole chat as a file; false when the menu was left before it was all read. */
+  export(title: string, wanted: () => boolean): Promise<boolean>;
   /** The chat was renamed or its people changed: read it again. */
   reload(): Promise<unknown>;
   /** The chat on screen is no longer one I am looking at. */
@@ -121,6 +126,38 @@ export function createChatMenu(d: ChatMenuDeps): ChatMenu {
     return run;
   };
 
+  const link = async (m: ChatUi): Promise<void> => {
+    const address = m.facts ? chatAddress(m.facts.threadId) : "";
+    const copy = d.copy();
+    m.err = "";
+    try {
+      if (!address || !copy) throw new Error("There is no address to give yet.");
+      await copy(address);
+      m.done = { words: "Link copied.", closes: false };
+      m.step = "done";
+    } catch (e) {
+      m.err = words(e);
+    }
+    repaint();
+  };
+
+  const exportChat = async (m: ChatUi): Promise<void> => {
+    if (m.busy || !m.facts) return;
+    m.busy = true;
+    m.err = "";
+    repaint();
+    try {
+      if (await d.export(m.facts.name, () => state.chat === m)) {
+        m.done = { words: "Saved as Markdown.", closes: false };
+        m.step = "done";
+      }
+    } catch {
+      m.err = "The whole chat could not be read, so nothing was saved.";
+    }
+    m.busy = false;
+    repaint();
+  };
+
   const close = (): void => {
     if (state.chat?.title) void saveName(state.chat);
     const gone = state.chat?.done?.closes === true;
@@ -186,6 +223,12 @@ export function createChatMenu(d: ChatMenuDeps): ChatMenu {
       if (!m) return true;
       const step = m.step === "done" ? "" : m.step;
       if (name === "cmx") close();
+      else if (name === "cmlink") void link(m);
+      else if (name === "cmexport") void exportChat(m);
+      else if (name === "cmreport") {
+        close();
+        reportFromHere();
+      }
       else if (name === "cmundo") void undo(m);
       else if (name === "cmthen") void also(m);
       else if (name === "cmyes" && step) void run(m, step);
@@ -251,7 +294,7 @@ function body(m: ChatUi): { title: string; kids: (VNode | null)[] } {
   if (pick) return { title: pick.title, kids: [h("p", { cls: "hint" }, pick.words), ...pick.list.map((p) => button("cmwho", p.name, "opt", { id: p.id }))] };
   const q = k ? askFor(k, f) : null;
   if (q) return { title: q.title, kids: [h("p", { cls: "hint" }, q.words), button("cmyes", q.yes, "opt cm-bad"), button("cmx", "Cancel")] };
-  return { title: f.name || "Chat", kids: [button("findopen", "Find in this chat"), chromeLine(m), ...actsFor(f).map((a) => button("cmact", a.label, a.danger ? "opt cm-bad" : "opt", { k: a.k }))] };
+  return { title: f.name || "Chat", kids: [button("findopen", "Find in this chat"), button("cmlink", "Copy link"), button("cmexport", m.busy ? "Exporting" : "Export"), chromeLine(m), ...actsFor(f).map((a) => button("cmact", a.label, a.danger ? "opt cm-bad" : "opt", { k: a.k })), button("cmreport", "Report a problem")] };
 }
 
 export function chatPanel(m: ChatUi | null, narrow: VNode[] = []): VNode | null {

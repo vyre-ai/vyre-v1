@@ -1,4 +1,5 @@
 // A project as its list of threads, and one thread. Pure functions of the data; every value from data goes through esc().
+import { cosHtml } from '../room/cos-note.ts';
 import type { ShortName } from '../shorter.ts';
 import { sentForLine } from '../room/sent-for.ts';
 import { absentWords } from '../room/absent.ts';
@@ -164,7 +165,7 @@ function message(m: Msg, open: Record<string, boolean>, i: number, p: People, dr
       const under = m.replies ? `<button class="ms-re${m.replies.waits ? ' ask' : ''}" data-a="thread-note" data-id="${E(m.replies.thread)}">${E(repliesLine(m.replies, m.replies.by.map((k) => (k === p.me ? 'you' : nameOf(k, p)))))}</button>` : '';
       const mk = m.id ? ` data-mk="${E(m.id)}"` : '';
       if (m.by === 'jordan' || (p.me && m.by === p.me)) return `<div class="ms me"${mk}>${filesHtml(m.files)}${m.t ? `<div class="ms-t">${E(m.t)}</div>` : ''}<div class="ms-m">${E(m.at)}</div>${under}</div>${absent && absent.message === m.id ? absentLine(absent, p) : ''}`;
-      return `<div class="ms" data-k="${E(m.by)}"${mk}><div class="ms-m">${who(m.by, 22, 'awake', p)}<b>${E(nameOf(m.by, p))}</b><span>${E(m.at)}</span>${m.sentFor ? `<span>${E(sentForLine(m.sentFor, p.me, (k) => nameOf(k, p)))}</span>` : ''}</div>${m.work ? workedHtml(m.work, 'w' + (m.id ?? i), open) : ''}<div class="ms-t md">${mdHtml(m.t, { name: named(p), open: true, choose })}</div>${filesHtml(m.files)}${m.goal ? `<div class="ms-go">${startLine(drafts[m.goal] || null, m.goal)}<button class="hb-b" data-a="goal" data-id="${E(m.goal)}">Open goal</button></div>` : ''}${under}</div>`;
+      return `<div class="ms" data-k="${E(m.by)}"${mk}><div class="ms-m">${who(m.by, 22, 'awake', p)}<b>${E(nameOf(m.by, p))}</b><span>${E(m.at)}</span>${m.sentFor ? `<span>${E(sentForLine(m.sentFor, p.me, (k) => nameOf(k, p)))}</span>` : ''}</div>${m.work ? workedHtml(m.work, 'w' + (m.id ?? i), open) : ''}<div class="ms-t md">${m.cos ? `<p>${E(m.t)}</p>` : mdHtml(m.t, { name: named(p), open: true, choose })}</div>${filesHtml(m.files)}${m.cos ? cosHtml(m.cos, open) : ''}${m.goal ? `<div class="ms-go">${startLine(drafts[m.goal] || null, m.goal)}<button class="hb-b" data-a="goal" data-id="${E(m.goal)}">Open goal</button></div>` : ''}${under}</div>`;
     }
   }
 }

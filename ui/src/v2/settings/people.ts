@@ -8,6 +8,7 @@ import { ROLE_MEANS, removalLines, removalPlan, type Removal } from "./people-wo
 import { topRole } from "./role-order.ts";
 
 import { makeMemberAccess } from "./member-access.ts";
+import { makeMemberWhy } from "./member-why.ts";
 
 interface Person { id: string; name: string; status: string; roles: string[]; title?: string }
 interface Role { id: string; name: string }
@@ -104,8 +105,8 @@ export function makePeople(c: Dyn) {
       : E(role);
     const remove = !self && can("members.remove") && f.rm !== p.id ? ` ${pw("Remove", "tm-rm", `data-id="${E(p.id)}"`, "q")}` : "";
     // their devices and a reset code: another person's sign-in is for whoever may manage access
-    const signin = !self && can("access.manage") ? ` ${pw("Sign-in", "tm-acc-open", `data-id="${E(p.id)}"`, "q")}` : "";
-    return L(`${word ? `${E(p.name)} is ${word}.` : `${E(p.name)}.`}${title}${signin}${remove}`) + access.html(p.id) + (f.rm === p.id ? removing(p) : "");
+    const signin = !self && can("access.manage") ? ` ${pw("Sign-in", "tm-acc-open", `data-id="${E(p.id)}"`, "q")} ${pw("Access", "tm-why-open", `data-id="${E(p.id)}"`, "q")}` : "";
+    return L(`${word ? `${E(p.name)} is ${word}.` : `${E(p.name)}.`}${title}${signin}${remove}`) + access.html(p.id) + opens.html(p.id) + (f.rm === p.id ? removing(p) : "");
   }
 
   /** The code their join screen shows, so the two of them can compare it. A link without one shows nothing. */
@@ -150,6 +151,7 @@ export function makePeople(c: Dyn) {
     } });
 
   const access = makeMemberAccess({ ask, act, redraw, L, pw, btn, fmtAt, nonce, copied, after: c.after });
+  const opens = makeMemberWhy({ ask, act, redraw, L, pw, btn, fmtAt, nonce, now: c.now });
 
   /** The people part of the page. */
   function html(): string {
@@ -232,7 +234,8 @@ export function makePeople(c: Dyn) {
   /** A press on a thing of this page (data-a starts "tm-", given without it). */
   function press(name: string, id: string, v: string): void {
     closeMenu();
-    if (name.startsWith("acc-")) { access.press(name.slice(4), id, person(id)); return; }
+    if (name.startsWith("why-")) { access.close(); opens.press(name.slice(4), id, person(id)); return; }
+    if (name.startsWith("acc-")) { opens.close(); access.press(name.slice(4), id, person(id)); return; }
     if (name.startsWith("join")) { asking.press(name.slice(4), id, v); return; }
     if (name === "invite" && !(f.inviting && f.link)) Object.assign(f, { inviting: true, link: "", email: "", sentTo: "", mailed: "", note: "", days: 7 }), start.reset();
     else if (name === "invitex") f.inviting = false;

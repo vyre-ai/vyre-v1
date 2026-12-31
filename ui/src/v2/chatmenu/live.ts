@@ -13,6 +13,13 @@ async function filesOf(client: LiveClient, recordId: string, folderId: string): 
   return readFilesOpen((c, i) => client.call(c, i), recordId, folderId);
 }
 
+/** Whether this person muted this chat or channel. Not known reads as not muted. */
+async function mutedNow(t: Record<string, unknown>, client: LiveClient): Promise<boolean> {
+  const channel = t['kind'] === 'channel' && t['channelId'];
+  const list = await client.call('notifications.mute.list', {}).then((r) => rec(r)['mutes'] as { target: { kind: string; id: string } }[] | undefined, () => undefined);
+  return list?.some((m) => m.target.kind === (channel ? 'channel' : 'thread') && m.target.id === String(channel || t['threadId'])) ?? false;
+}
+
 /** The project this chat belongs to, with who is in it and whether this person may add to it. A side chat kept to named people is not the project's to add to. */
 async function projectOf(t: Record<string, unknown>, client: LiveClient): Promise<{ id: string; members: string[]; mayAdd: boolean; name?: string; recordId?: string; open?: true; lead?: string; files?: FilesOpen } | undefined> {
   let id = t['reach'] === 'project' ? String(t['projectId'] ?? '') : '';
@@ -44,14 +51,16 @@ export const chatMenuMaps: LiveMaps = {
         const thread = rec(raw)['thread'];
         const t = rec(thread);
         if (!client || !thread) return thread ?? null;
-        const project = await projectOf(t, client);
-        if (t['kind'] !== 'channel' || !t['channelId']) return { ...t, ...(project ? { project } : {}) };
+        const [project, muted] = await Promise.all([projectOf(t, client), mutedNow(t, client)]);
+        if (t['kind'] !== 'channel' || !t['channelId']) return { ...t, muted, ...(project ? { project } : {}) };
         const channel = rec(rec(await client.call('channels.get', { channelId: t['channelId'] }))['channel']);
-        return { ...t, mayManage: channel['mayManage'] === true, ...(project ? { project } : {}) };
+        return { ...t, muted, mayManage: channel['mayManage'] === true, ...(project ? { project } : {}) };
       },
     },
   },
   act: {
+    'chatmenu.mute': does('notifications.mute.set'),
+    'chatmenu.unmute': does('notifications.mute.clear'),
     'chatmenu.rename': does('threads.update'),
     'chatmenu.renameChannel': does('channels.update'),
     'chatmenu.add': does('threads.members.add'),

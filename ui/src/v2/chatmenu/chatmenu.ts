@@ -16,6 +16,8 @@ export interface ChatFacts {
   mayManage: boolean;
   /** Your one chat with an agent: the server does not rename it. */
   oneChat?: boolean | undefined;
+  /** Whether I have muted its notifications. */
+  muted?: boolean;
   /** The other people in it. */
   people: Who[];
   /** People who could be added. */
@@ -24,7 +26,7 @@ export interface ChatFacts {
   project?: { id: string; add: Who[]; /** Whether I manage it, so may rename and archive it. */ manage?: true; /** Its own name and record, read for someone who manages it. */ name?: string; recordId?: string; /** The whole company can open it. */ open?: true; lead?: string; /** Who can open its files, when that may be said. */ files?: FilesOpen };
 }
 
-export type ChatAct = 'rename' | 'add' | 'remove' | 'archive' | 'delete' | 'leave' | 'join' | 'closechannel' | 'renameproject' | 'archiveproject';
+export type ChatAct = 'rename' | 'add' | 'remove' | 'archive' | 'delete' | 'leave' | 'join' | 'closechannel' | 'renameproject' | 'archiveproject' | 'mute' | 'unmute';
 
 export interface MenuItem {
   k: ChatAct;
@@ -55,6 +57,7 @@ export function factsOf(row: unknown, who: { me: string; names: Record<string, s
     name: t.title ?? '',
     joined: members.includes(who.me),
     mayManage: t.mayManage !== false,
+    muted: (row as { muted?: boolean } | null)?.muted === true,
     people: members.filter((id) => id !== who.me).map(named),
     others: listed(pool.filter((id) => !members.includes(id))),
     ...(p ? { project: { id: p.id, add: p.mayAdd ? [...outside(pool), ...outside(agents)] : [], ...(p.mayAdd ? { manage: true as const } : {}), ...(p.recordId ? { name: p.name ?? '', recordId: p.recordId } : {}), ...(p.open ? { open: true as const } : {}), ...(p.lead ? { lead: p.lead } : {}), ...(p.files ? { files: p.files } : {}) } } : {}),
@@ -72,9 +75,10 @@ export function actsFor(f: ChatFacts): MenuItem[] {
   // beside "Archive project" the other one says which of the two it closes
   const shut = whole.length ? 'Archive chat' : 'Archive';
   const own = item('rename', whole.length ? 'Rename chat' : 'Rename');
-  if (f.channelId && !f.mayManage) return [...(f.project ? add : []), last('leave', 'Leave'), ...whole];
-  if (f.channelId) return [own, ...add, ...remove, last('leave', 'Leave'), last('closechannel', shut), ...whole];
-  return [...(f.oneChat ? [] : [own]), ...add, ...remove, item('archive', shut), f.people.length ? last('leave', 'Leave chat') : last('delete', 'Delete chat'), ...whole];
+  const mute = f.muted ? item('unmute', 'Unmute') : item('mute', 'Mute');
+  if (f.channelId && !f.mayManage) return [...(f.project ? add : []), mute, last('leave', 'Leave'), ...whole];
+  if (f.channelId) return [own, ...add, ...remove, mute, last('leave', 'Leave'), last('closechannel', shut), ...whole];
+  return [...(f.oneChat ? [] : [own]), ...add, ...remove, mute, item('archive', shut), f.people.length ? last('leave', 'Leave chat') : last('delete', 'Delete chat'), ...whole];
 }
 
 /** Whether this person may give the chat a name: a guest never, an old shared room only when they may manage it. */
@@ -93,8 +97,13 @@ export function askFor(k: ChatAct, f: ChatFacts): { title: string; words: string
 export function callFor(k: ChatAct, f: ChatFacts, value = ''): Call {
   const thread = { threadId: f.threadId };
   const ch = f.channelId ? { channelId: f.channelId } : null;
+  const target = f.channelId ? { kind: 'channel', id: f.channelId } : { kind: 'thread', id: f.threadId };
   const call = (act: string, input: Record<string, unknown>): Call => ({ act, input });
   switch (k) {
+    case 'mute':
+      return call('mute', { target, minutes: Number(value) });
+    case 'unmute':
+      return call('unmute', { target });
     case 'rename':
       return ch ? call('renameChannel', { ...ch, name: value }) : call('rename', { ...thread, title: value });
     case 'add':
@@ -119,6 +128,8 @@ export function callFor(k: ChatAct, f: ChatFacts, value = ''): Call {
 
 /** The actions that need a person picked: who is offered, and what picking them does. */
 export function pickFor(k: ChatAct, f: ChatFacts): { title: string; words: string; list: Who[] } | null {
+  // the server mutes for one hour when not told how long, so "until I turn it back on" is said as a year
+  if (k === 'mute') return { title: 'Mute', words: 'You stop getting notifications from it.', list: [{ id: '60', name: 'For 1 hour' }, { id: '480', name: 'For 8 hours' }, { id: '1440', name: 'For 1 day' }, { id: '525600', name: 'Until I turn it back on' }] };
   if (k === 'add' && f.project) return { title: ADD_PROJECT, words: 'They join the project and can open its chats.', list: f.project.add };
   if (k === 'add') return { title: 'Add people', words: f.channelId ? 'They can read all of it.' : 'The chat becomes a group chat.', list: f.others };
   if (k === 'remove') return { title: 'Remove people', words: 'Press a name to take them out. They lose this chat.', list: f.people };
@@ -138,6 +149,10 @@ export function doneFor(k: ChatAct, f: ChatFacts, value = ''): Done {
   const thread = { threadId: f.threadId };
   const ch = { channelId: f.channelId };
   switch (k) {
+    case 'mute':
+      return { words: 'Muted.', closes: false, undo: callFor('unmute', f) };
+    case 'unmute':
+      return { words: 'Notifications are on again.', closes: false };
     case 'delete':
       return { words: 'Chat deleted.', closes: true, undo: { act: 'restore', input: thread } };
     case 'archive':
@@ -164,4 +179,9 @@ export function doneFor(k: ChatAct, f: ChatFacts, value = ''): Done {
     default:
       return { words: 'Renamed.', closes: false };
   }
+}
+
+/** Opens the app's "Report a problem" sheet. The shell listens for this event; the drawings here cannot import its React code. */
+export function reportFromHere(): void {
+  (globalThis as { window?: EventTarget }).window?.dispatchEvent(new CustomEvent('vyre:report-problem', { detail: {} }));
 }

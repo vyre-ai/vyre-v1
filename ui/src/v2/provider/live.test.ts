@@ -223,6 +223,12 @@ test("when the server cannot be reached the person reads a sentence, not the bro
   await assert.rejects(p.act("a", {}), (e: unknown) => e instanceof DataError && e.sentence === "Couldn’t reach Vyre. Check your connection and try again.");
 });
 
+test("a fault in our own code is not said to be the person's connection", async () => {
+  const c = fakeClient();
+  const p = createLiveProvider(c, { act: { a: { cap: "chat.post", input: () => (undefined as unknown as { x: { y: string } }).x.y } } }, clock());
+  await assert.rejects(p.act("a", {}), (e: unknown) => e instanceof DataError && e.code !== "network" && !/reach|connection/i.test(e.sentence));
+});
+
 test("a watch on what the person set up stays quiet when only work moved, after it has an answer", async () => {
   const c = fakeClient();
   c.answers["connections.list"] = [];
@@ -421,4 +427,34 @@ test("a peek answers from this device alone, and gives nothing when a part was n
   assert.deepEqual(await p.peek!("q", {}), [{ id: "saved" }]);
   assert.equal(await p.peek!("more", {}), undefined);
   assert.equal(c.calls.length, 0);
+});
+
+test("a server error between a lost read and the next answer still says the server is back", async () => {
+  const c = fakeClient();
+  c.answers["chats.list"] = [{ id: 1 }];
+  const call = c.call.bind(c);
+  let mode: "ok" | "lost" | "internal" = "ok";
+  c.call = (async (...a: Parameters<typeof call>) => {
+    if (mode === "lost") throw new TypeError("Failed to fetch");
+    if (mode === "internal") throw Object.assign(new Error("internal"), { code: "internal", status: 500 });
+    return call(...a);
+  }) as typeof c.call;
+  const p = createLiveProvider(c, { get: { "phone.thread": { cap: "chats.list" } } }, clock());
+  let answers = 0;
+  const off = p.watch("phone.thread", {}, () => { answers++; });
+  await tick();
+  assert.equal(answers, 1);
+  mode = "lost";
+  c.fire();
+  await tick();
+  assert.equal(answers, 1, "the lost read kept the screen silent");
+  mode = "internal";
+  c.fire();
+  await tick();
+  assert.equal(answers, 1, "the server error kept the screen silent");
+  mode = "ok";
+  c.fire();
+  await tick();
+  off();
+  assert.equal(answers, 2, "the screen hears nothing when the server is back after an error");
 });

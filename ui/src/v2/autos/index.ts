@@ -3,7 +3,8 @@ import { shape } from "../shape.ts";
 import type { Surface, SurfaceCtx } from "../surface.ts";
 import { esc } from "../esc.ts";
 import { fileBox } from "../view/file-box.ts";
-import { listHtml } from "./list.ts";
+import { foundHtml, listHtml } from "./list.ts";
+import { rowMenu } from "./menu.ts";
 import type { Auto, Keeper } from "./queries.ts";
 import { NO_AGENT_LINE } from "../../../../lib/agent-kind.ts";
 
@@ -18,6 +19,8 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
   let failed = false;
   const open = new Set<string>();
   let note = "";
+  let good = false;
+  let find = "";
   let sent = 0;
   const ac = new AbortController();
   const offs: (() => void)[] = [];
@@ -34,11 +37,12 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
     return true;
   };
 
+  const how = () => ({ keepers, people, open, now: ctx.now(), find, menu: menu.html });
   const body = (): string => {
     if (failed) return `<p class="note">Automations could not be read. <button class="lk" data-a="retry">Try again</button></p>`;
     if (!list) return `<h1>Automations</h1>${shape("rows", 5)}`;
     if (!list.rows.length) return `<h1>Nothing runs by itself yet.</h1><p class="sub">Say what should happen, and when. For example: every Monday, send me last week's numbers.</p>`;
-    return listHtml(list.rows, keepers, people, open, list.total, ctx.now());
+    return listHtml(list.rows, keepers, people, open, list.total, ctx.now(), find, menu.html);
   };
   const draw = (): void => {
     if (gone) return;
@@ -46,18 +50,36 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
     const active = el.ownerDocument.activeElement as HTMLElement | null;
     const had = active && el.contains(active) ? `${active.dataset["a"]}|${active.dataset["id"] ?? active.dataset["k"] ?? ""}` : "";
     const top = el.scrollTop;
-    const said = note ? `<p class="note" role="alert">${esc(note)}</p>` : "";
+    const said = note ? `<p class="note said" role="${good ? "status" : "alert"}">${esc(note)}</p>` : "";
+    /* typing in the search or the new name goes on where it was */
+    const caret = active instanceof HTMLInputElement && had ? [active.selectionStart, active.selectionEnd] : null;
     const typing = box.typing();
     el.innerHTML = `<div class="col"><p class="top"><button class="lk0" data-a="team">See team</button></p>${said}${body()}</div>`; // standard-ok: every value from data goes through esc()
     el.classList.toggle("boxed", ctx.ownBox === true);
     box.place(el, ctx.ownBox === true, typing);
     el.scrollTop = top;
     if (had) Array.from(el.querySelectorAll<HTMLElement>("[data-a]")).find((x) => `${x.dataset["a"]}|${x.dataset["id"] ?? x.dataset["k"] ?? ""}` === had)?.focus({ preventScroll: true });
+    const now = el.ownerDocument.activeElement;
+    if (caret && now instanceof HTMLInputElement) now.setSelectionRange(caret[0] ?? null, caret[1] ?? null);
   };
+
+  const menu = rowMenu({
+    el,
+    ctx: () => ctx,
+    row: (id) => list?.rows.find((x) => x.id === id),
+    draw: () => draw(),
+    said: (text, ok) => {
+      note = text;
+      good = ok;
+      draw();
+    },
+    signal: ac.signal,
+  });
 
   /* A sentence about what should happen is the assistant's to build: it drafts it, and the person accepts it there. */
   const tell = async (text: string): Promise<void> => {
     note = "";
+    good = false;
     try {
       const me = (await ctx.data.get("autos.assistant")) as { id: string; name: string } | null;
       if (!me) {
@@ -105,10 +127,14 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
   el.addEventListener(
     "click",
     (e) => {
-      const b = (e.target as HTMLElement).closest<HTMLElement>("[data-a]");
-      if (!b || !el.contains(b)) return;
+      const hit = (e.target as HTMLElement).closest<HTMLElement>("[data-a]");
+      /* asked before the menu is put away: that redraws, and the pressed thing is no longer in the page */
+      const b = hit && el.contains(hit) ? hit : null;
+      menu.outside(e.target as HTMLElement);
+      if (!b) return;
       const { a, id, k } = b.dataset;
-      if (a === "open") ctx.onOpen({ kind: "loop", id: id ?? "" });
+      if (a === "menu" || a?.startsWith("m-")) menu.press(a, id ?? "");
+      else if (a === "open") ctx.onOpen({ kind: "loop", id: id ?? "" });
       else if (a === "agent") ctx.onOpen({ kind: "agent", id: id ?? "", title: keepers.find((x) => x.id === id)?.name ?? "" });
       else if (a === "team") ctx.onOpen({ kind: "team" });
       else if (a === "more") {
@@ -122,6 +148,19 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
         draw();
         void load();
       }
+    },
+    { signal: ac.signal },
+  );
+
+  /* only the rows are redrawn, so the search box is never taken from under the person */
+  el.addEventListener(
+    "input",
+    (e) => {
+      const t = e.target as HTMLInputElement;
+      const found = el.querySelector(".found");
+      if (t.dataset["a"] !== "find" || !list || !found) return;
+      find = t.value;
+      found.innerHTML = foundHtml(list.rows, how()); // standard-ok: every value from data goes through esc()
     },
     { signal: ac.signal },
   );

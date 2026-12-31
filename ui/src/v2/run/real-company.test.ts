@@ -255,11 +255,9 @@ test("an automation that stopped last time says so on its own page, and why", as
   assert.match(words(el), /Stopped last time: something it works on is not there any more\./);
 });
 
-test("its page shows the steps it really has and the runs it really did, and adding or moving them opens the page as it was", async () => {
+test("its page shows the steps it really has and the runs it really did, to somebody who may not change them", async () => {
   const el = Object.assign(fakeEl(), { removeAttribute: () => undefined, setAttribute: () => undefined });
   const k = fakeCtx({}, { view: "loop", id: AUTOMATION.id, now: () => Date.UTC(2026, 11, 17, 7, 20) });
-  const went: string[] = [];
-  k.ctx.older = (id) => () => void went.push(id);
   const asked: Array<[string, unknown]> = [];
   const nodes = [{ id: "n_1", key: "wait", input: { forDuration: "2d" } }, { id: "n_2", key: "ai", title: "Sort the replies", input: {} }];
   const runs = [
@@ -282,15 +280,14 @@ test("its page shows the steps it really has and the runs it really did, and add
   mount(el as unknown as HTMLElement, k.ctx);
   await flush();
   await flush();
-  assert.match(words(el), /1 Wait 2 days Exact 2 Sort the replies Uses AI Add, remove or move steps/);
+  assert.match(words(el), /1 Wait 2 days Exact 2 Sort the replies Uses AI/);
+  assert.doesNotMatch(words(el), /Add a step|move steps/);
   assert.doesNotMatch(el.innerHTML, /data-a="(grip|rm)"/, "nothing here saves a change to the steps, so none is offered");
   assert.deepEqual(asked.find(([c]) => c === "runs.list")?.[1], { scope: "subject", subject: { type: "automation", id: "auto_1" }, limit: 5 });
-  press(el, "Add, remove or move steps");
   press(el, "runs");
   assert.match(words(el), /20 min ago Did not finish Failed .*12 December Sent 4 reminders/);
   press(el, "onerun");
   assert.match(el.innerHTML, /aria-expanded="true"/, "a past run opens on this page");
-  assert.deepEqual(went, ["automation:auto_1"]);
 });
 
 test("its page says it has not run yet, and offers no old page to somebody who may not open it", async () => {

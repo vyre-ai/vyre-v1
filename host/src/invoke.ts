@@ -35,6 +35,7 @@ import type { GoalHeld } from "./gateway/words-land.ts";
 import type { WordsLand } from "../../lib/closed-words.ts";
 import { goalsNow } from "./seams/answer-kept.ts";
 import { readPlace } from "./seams/answer-reads.ts";
+import { showsGoal } from "./seams/goal-shown.ts"; // standard-ok: five repairs since beta 32 grow this file by 41 lines, one over the limit of 40; split it after the release
 import { ownGoals } from "./seams/own-goal.ts";
 import { backIntoGoal, lookBrings, onlyFromLook, onlyItsName, type OwnLook } from "./seams/own-look.ts";
 import { asName } from "./seams/answer-names.ts";
@@ -62,7 +63,7 @@ import { mintEventId } from "./ids.ts";
 import { clearKey, createRateLimiter, gateMissing, readOnlyHttp } from "../../kernel/src/door/index.ts";
 import type { RateLimiter } from "../../kernel/src/door/index.ts";
 import { withoutDownloadLinks } from "./stored-links.ts";
-import { isMarkedNoEffect, NoEffect, noEffect } from "../../kernel/src/idempotency/index.ts";
+import { isMarkedNoEffect, NoEffect, noEffect, sayNothingLeft } from "../../kernel/src/idempotency/index.ts";
 export { NoEffect };
 import type { OwedCall, OwedEvents } from "./daemon/owed-events.ts";
 import { handOnToNamed, NOTES_ITSELF, ONLY_FINE, notePlaces, noteReads, noteLeftOut, takeFallback } from "./seams/answer-reads.ts";
@@ -502,6 +503,8 @@ export interface InvokeDeps {
   onlyOpened?: (seed: CtxSeed, goalId: string) => readonly string[];
   /** everybody who may open this goal now; null while that is not known */
   goalOpeners?: (goalId: string) => readonly string[] | null;
+  /** the project and the chat this goal hangs on */
+  goalAt?: (goalId: string) => { projectId?: string; threadId?: string };
   /** what a goal hangs on and who its people are: the words of its plan land with them */
   goalHeld?: (goalId: string) => GoalHeld | undefined;
   /** An agent gets the last messages with its order, without reading them by a call: a closed chat it works in counts as read. */
@@ -854,6 +857,13 @@ function writeUnexpected(
     /* logging never throws into a call */
   }
 }
+/** When all that is wrong is that there is too much of something, a person can do something about it, so it is said. Anything else keeps the general line: the reason is in `details`. */
+function tooMuch(problems: readonly string[]): { message?: string } {
+  const all = (rule: string): boolean => problems.every((p) => p.endsWith(`: ${rule}`));
+  if (all("too long")) return { message: "That text is too long. Make it shorter and try again." };
+  if (all("too many items")) return { message: "That is too many at once. Do it in smaller parts." };
+  return {};
+}
 /** The rules the generated validators (generated/validators/core.ts) put after a path. A text that is not one of them is not kept: it could carry what the caller wrote. */
 const INPUT_RULE =
   /^(?:required|not the constant|not in enum|too short|too long|pattern|below minimum|above maximum|too few items|too many items|matches none of anyOf|expected (?:string|number|integer|boolean|array|object|null)(?:\|(?:string|number|integer|boolean|array|object|null))* got (?:string|number|integer|boolean|array|object|null))$/;
@@ -990,6 +1000,8 @@ export function madeForGrant(
 
 /** What lets another device in as the person. */
 const LETS_IN: ReadonlySet<string> = new Set(["identity.pair_create", "identity.scan_start", "identity.scan_approve", "identity.scan_cancel"]);
+// Changing the server's version or channel: a yes on a card would update the whole company's server, so an agent or an app from outside is refused and nobody is asked.
+const UPDATE_CHANGES: ReadonlySet<string> = new Set(["updates.channel_set", "updates.apply", "updates.rollback"]);
 const SERVER_ONLY: ReadonlySet<string> = new Set(["gate.grants.take", "gate.grants.goal", "gate.judge", "mcp.session.mint", "devices.register", "devices.epoch_bump"]);
 
 /** The capabilities of the connectors module that call a connected app with the key it was set up with. */
@@ -1041,6 +1053,8 @@ export function createInvoke(deps: InvokeDeps): Invoke {
     };
     const traceId = trace.traceId;
     let cap: CapabilityDef | undefined;
+    // how far this call got: not yet asked, on its way through the checks, or handed to its handler
+    let reached: "no" | "checks" | "handler" = "no";
     const span = (status: SpanRecord["status"], code?: string): void => {
       deps.onSpan?.({
         traceId,
@@ -1086,7 +1100,7 @@ export function createInvoke(deps: InvokeDeps): Invoke {
       // 2 validate
       const problems = deps.validateInput(c.name, c.v, given);
       if (problems.length)
-        throw fail("validation.bad_input", traceId, { details: { errors: problems.slice(0, 20), cap: c.name } });
+        throw fail("validation.bad_input", traceId, { ...tooMuch(problems), details: { errors: problems.slice(0, 20), cap: c.name } });
 
       // A preview never enters idempotency, Gate, module handlers or ctx.call.
       // The closed read facade returns a final synchronous authority/redaction
@@ -1188,8 +1202,13 @@ export function createInvoke(deps: InvokeDeps): Invoke {
       }
       // what an agent from outside may not write by itself, because of what it read, its person is asked about; nothing was changed yet, for a refusal from a call inside it never gets here (refusedInside)
       let ran = false;
-      const steps = (began?: () => void): Promise<InvokeResult> => {
+      const steps = (keep?: () => void): Promise<InvokeResult> => {
         ran = true;
+        reached = "checks";
+        const began = (): void => {
+          reached = "handler";
+          keep?.();
+        };
         return stepsFour(c, input, seed, trace, depth, collectionRateChecked, began).catch((e: unknown) => {
           const { details } = toVyreError(e instanceof NoEffect ? e.inner : e, traceId).error;
           if (depth === 0 && mayBeAsked(c.name) && asksAboutWords(c.name, seed, details)) return stepsFour(c, input, askAboutWords(seed), trace, depth, true, began);
@@ -1231,6 +1250,7 @@ export function createInvoke(deps: InvokeDeps): Invoke {
       return { ...result, traceId };
     } catch (e) {
       // a handler that was certain nothing left said so with NoEffect (the key was freed); the caller sees the error it meant to raise
+      const nothing = e instanceof NoEffect || isMarkedNoEffect(e) || (reached as string) === "checks";
       if (e instanceof NoEffect) e = e.inner;
       if ((e as { code?: unknown } | null)?.code === "idem_conflict")
         e = fail("validation.precondition_failed", traceId, {
@@ -1280,7 +1300,7 @@ export function createInvoke(deps: InvokeDeps): Invoke {
         ...(seed.run ? { runId: seed.run } : {}),
       });
       if ((seed.depth ?? 0) === 0) forgetCallSecrets(traceId);
-      throw new HostError(error);
+      throw nothing ? sayNothingLeft(new HostError(error)) : new HostError(error);
     }
   };
 
@@ -1659,6 +1679,13 @@ export function createInvoke(deps: InvokeDeps): Invoke {
         await deps.audit?.(audit("deny", "person_only"));
         throw fail("permission.role_lacks_permission", traceId, {
           message: "Only a person lets another phone or computer in, from one they are signed in on, so nobody was asked. Tell them, then go on.",
+          details: { cap: c.name, reason: "person_only" },
+        });
+      }
+      if ((seed.principal.kind === "agent" || seed.forAgent !== undefined) && UPDATE_CHANGES.has(c.name)) {
+        await deps.audit?.(audit("deny", "person_only"));
+        throw fail("permission.role_lacks_permission", traceId, {
+          message: "Only a person updates the server, in Settings, so nobody was asked. Tell them, then go on.",
           details: { cap: c.name, reason: "person_only" },
         });
       }
@@ -2269,7 +2296,8 @@ export function createInvoke(deps: InvokeDeps): Invoke {
     let answer = finishOutput ? await finishOutput() : output;
     answer = await handBack(c, input, answer, seed, traceId, { top: depth === 0 || approved, opened: openedBy(seed, depth, approved), startedAt });
     if (noteGiven) answer = await noteGiven(answer);
-    noteChangedGoal(c, seed, approved ? 0 : depth, goalOpenersBefore, answer);
+    noteChangedGoal(c, seed, approved ? 0 : depth, goalId, goalOpenersBefore, answer);
+    noteChangedNote(c, seed, approved ? 0 : depth, input, answer);
     if (seed.run !== undefined && seed.callerModule === "steps-core" && c.effects === "read") await deps.runShown?.(seed.run, c.name, resource, answer);
     if (c.effects !== "read") deps.wroteFile?.(c.name, input, answer, agentIn(seed, approved ? 0 : depth));
     // words an agent put somewhere else take what it had read along (seams/answer-reads.ts)
@@ -2468,20 +2496,33 @@ export function createInvoke(deps: InvokeDeps): Invoke {
 
   const changesGoal = (c: CapabilityDef): boolean => c.name.startsWith("goals.") && c.name !== "goals.create" && c.effects !== "read";
   const wroteGoals = ownGoals();
-  /** A change to a goal answers with the whole goal, so it counts as opening it. `openers`: who could open it before the change.
+  /** A change to a goal answers with the whole goal or a part of it (seams/goal-shown.ts), so it counts as opening it. `openers`: who could open it before the change.
    *  A new goal holds only what the agent wrote, and so does starting it when that shows no more (seams/own-goal.ts). */
-  function noteChangedGoal(c: CapabilityDef, seed: CtxSeed, depth: number, openers: readonly string[], answer: unknown): void {
-    const goal = (answer as { goal?: { id?: unknown } } | null)?.goal;
+  function noteChangedGoal(c: CapabilityDef, seed: CtxSeed, depth: number, goalId: unknown, openers: readonly string[], answer: unknown): void {
+    const whole = (answer as { goal?: { id?: unknown } } | null)?.goal;
+    const part = whole === undefined && typeof goalId === "string" && showsGoal(c.name, answer);
+    const goal = part ? { id: goalId, ...deps.goalAt?.(goalId) } : whole;
     const wrote = c.name === "goals.create";
     const by = (wrote || changesGoal(c)) && typeof goal?.id === "string" ? agentIn(seed, depth) : undefined;
     if (!by || !deps.typeOf) return;
     const at = by.places.map((thread) => ({ thread, agent: by.agent, asker: by.asker }));
     if (wrote) return at.forEach((place) => wroteGoals.wrote(place, goal));
     const { reads } = givenTo("goals.get", { type: "space", id: seed.space }, { goal }, deps.typeOf, openToAll, false);
+    // part of a goal that hangs on nothing yet: nobody can tell who may open it
+    if (part && !reads.some((r) => r.goal !== undefined)) return at.forEach((place) => noteReads(place, [{ type: "*", id: null }]));
     for (const place of at) {
       const news = c.name === "goals.confirm" ? wroteGoals.news(place, goal) : null;
       noteReads(place, news ?? reads.flatMap((r) => (r.goal === undefined ? [] : [{ ...r, openers }])));
     }
+  }
+
+  /** A change to a note (a pin, a label) answers with the whole note, so it counts as opening it. A new one holds only what the agent wrote. */
+  function noteChangedNote(c: CapabilityDef, seed: CtxSeed, depth: number, input: unknown, answer: unknown): void {
+    if (!c.name.startsWith("notes.") || c.effects === "read" || (input as { noteId?: unknown } | null)?.noteId === undefined) return;
+    const by = (answer as { note?: unknown } | null)?.note === undefined ? undefined : agentIn(seed, depth);
+    if (!by || !deps.typeOf) return;
+    const { reads } = givenTo("notes.get", { type: "space", id: seed.space }, answer, deps.typeOf, openToAll);
+    for (const thread of by.places) noteReads({ thread, agent: by.agent, asker: by.asker }, reads);
   }
 
   /** An answer without what somebody who reads this chat may not open. The agent's own files are its own. */

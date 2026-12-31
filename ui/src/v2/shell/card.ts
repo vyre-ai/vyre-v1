@@ -5,6 +5,7 @@ import { setHtml } from "./dom.ts";
 import { written } from "./measure.ts";
 import { missedHtml } from "./missed.ts";
 import type { MissedState } from "./missed.ts";
+import { projectArchiveButton } from "./project-archive.ts";
 import { dm, figure, isOff, kind, picture, state } from "./tile.ts";
 import type { Project } from "./types.ts";
 import { esc, faceHtml, ic, moneyOf } from "./util.ts";
@@ -42,7 +43,7 @@ export function panelHtml(p: Project, openAsk: string | null, missed: MissedStat
   const lead1 = p.team[0];
   /* the picture is the face's own body colour, the same in light and dark, as the face is */
   const colour = lead1 && !isOff(p) ? COLOURS[recipe(lead1.id).colour]?.body : undefined;
-  return `<div class="x7-panel x7-c2 x7-tile${ask ? " blocked" : ""}${isOff(p) ? " paused" : ""}${open ? " asking" : ""}${flat ? " flat" : ""}"${colour ? ` style="--c:${colour}"` : ""} role="button" tabindex="0" data-act="open-project" data-id="${esc(p.id)}">${head}${foot}</div>`;
+  return `<div class="x7-panel x7-c2 x7-tile${ask ? " blocked" : ""}${isOff(p) ? " paused" : ""}${open ? " asking" : ""}${flat ? " flat" : ""}"${colour ? ` style="--c:${colour}"` : ""} role="button" tabindex="0" data-act="open-project" data-id="${esc(p.id)}">${head}${foot}${projectArchiveButton(p)}</div>`;
 }
 
 const ridden = new WeakSet<ParentNode>();

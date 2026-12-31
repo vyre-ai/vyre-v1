@@ -582,6 +582,18 @@ export async function get(ctx: GoalsCtx, input: In) {
   };
 }
 
+/** The ids of the archived projects the asker is in. */
+async function archived(ctx: GoalsCtx): Promise<Set<string>> {
+  const ids = new Set<string>();
+  let cursor: string | undefined;
+  do {
+    const r = await tryCall<{ projects?: Array<{ projectId: string }>; next?: string }>(ctx, "projects.list", { archived: true, limit: 100, ...(cursor ? { cursor } : {}) });
+    for (const p of r?.projects ?? []) ids.add(p.projectId);
+    cursor = r?.next;
+  } while (cursor);
+  return ids;
+}
+
 export async function list(ctx: GoalsCtx, input: In) {
   ensure(ctx.db);
   const who = me(ctx);
@@ -611,7 +623,10 @@ export async function list(ctx: GoalsCtx, input: In) {
     default:
       goals = allGoals(ctx.db);
   }
+  // an archived project leaves the lists, and its goals with it; asked by the project, a record or a task, they are still read
+  const gone = input.scope === "project" || input.scope === "record" || input.scope === "task" ? new Set<string>() : await archived(ctx);
   const seen = goals
+    .filter((g) => !gone.has(g.projectId ?? ""))
     .filter((g) => {
       try {
         visible(ctx, g.id);
@@ -1030,7 +1045,7 @@ export async function resume(ctx: GoalsCtx, input: In) {
   if (g.status !== "paused")
     raise(ctx, "validation.precondition_failed", "Only a paused goal resumes.", { reason: "not_paused" });
   if (overBudget(g))
-    raise(ctx, "validation.precondition_failed", `The budget is used (${budgetLine(g)}). Raise it first.`, {
+    raise(ctx, "validation.precondition_failed", "The budget is used. Raise it first.", {
       reason: "over_budget",
     });
   mustHaveLead(ctx, g);
@@ -1364,11 +1379,12 @@ export async function complete(ctx: GoalsCtx, input: In) {
     raise(ctx, "validation.precondition_failed", "The lead agent writes the retrospective.", { reason: "not_lead" });
   const retro = input.retro as Retro;
   if (!ENDED.has(g.status)) {
+    // a refusal is not noted as reading the goal (invoke.ts, noteChangedGoal), so it never tells its number
     if (g.finish.kind !== "owner")
       raise(
         ctx,
         "validation.precondition_failed",
-        `The goal is not over: ${numberLine(g)}. It ends when the source says so or at the deadline.`,
+        "The goal is not over. It ends when the source says so or at the deadline.",
         { reason: "not_ended" },
       );
     const r = await ask(ctx, {

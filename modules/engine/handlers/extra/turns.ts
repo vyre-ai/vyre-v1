@@ -441,6 +441,8 @@ export async function turnRecord(
     waits?: number;
     /** the goal wake-up (`<wakeId>:<attempt>`) the agent had last begun when this turn ended */
     goalWake?: string;
+    /** names of what a person's own request changed (turn-engine didOf); only on a completed turn */
+    did?: string[];
     info?: TurnInfo;
   },
 ): Promise<{ turn: TurnOut }> {
@@ -575,7 +577,9 @@ export async function turnRecord(
     agentId = input.agentId;
   const wakeOf = input.goalWake === undefined ? {} : { goalWake: input.goalWake };
   if (input.phase === "completed") {
-    ctx.emit("turn.completed", threadId, { turnId: input.turnId, threadId, agentId, tokensIn, tokensOut, costMicros, ...wakeOf });
+    const askedBy = str(row["asker"]);
+    const work = input.did?.length && askedBy ? { did: input.did, askedBy } : {};
+    ctx.emit("turn.completed", threadId, { turnId: input.turnId, threadId, agentId, tokensIn, tokensOut, costMicros, ...wakeOf, ...work });
     await clearStuck(ctx, { agentId, asker: str(row["asker"]) });
     const durationMs = now - num(row["started_at"]);
     if (durationMs >= LONG_TASK_MS)

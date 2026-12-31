@@ -100,6 +100,8 @@ export function harness(o: HarnessOptions = {}) {
         const got = (await ctx.call("files.read", { fileId: body["fileId"], as: "text" })) as { text?: string };
         return { state: "clear", name: "", path: "", text: got.text ?? "" };
       }
+      // no turn is running unless a test says whose message is being answered
+      if (cap === "engine.turn.asked_by") return { kind: "none", routine: false };
       if (cap === "gate.text.outside")
         return { outside: (body["ids"] as string[]).filter((i) => (o.outside ?? []).includes(i)) };
       if (cap === "agents.get")

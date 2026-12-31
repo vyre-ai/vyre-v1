@@ -60,6 +60,17 @@ export function goalHeld(db: Db, goalId: string): readonly string[] | undefined 
   }
 }
 
+/** The project and the chat a goal hangs on. Neither: it hangs on nothing yet, or it can not be read. */
+export function goalAt(db: Db, goalId: string): { projectId?: string; threadId?: string } {
+  try {
+    const row = goalRow(db, goalId)?.row;
+    const [projectId, threadId] = [there([row?.project_id])[0], there([row?.thread_id])[0]];
+    return { ...(projectId !== undefined && { projectId }), ...(threadId !== undefined && { threadId }) };
+  } catch {
+    return {}; // standard-ok: not known counts as closed to everybody else
+  }
+}
+
 /** What the server knows of who may open what. Each may throw while access is being read again. */
 export interface WhoOpens {
   everyone(): readonly string[];

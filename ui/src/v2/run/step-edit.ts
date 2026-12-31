@@ -2,7 +2,8 @@
 import { E, fieldWords } from './words.ts';
 import { said } from './one-run.ts';
 import type { Host } from './host.ts';
-import type { Definition, StepForm } from './queries.ts';
+import { addStep, canRemove, lastStep, moveStep, removeStep } from './step-graph.ts';
+import type { Definition, StepBuild, StepForm } from './queries.ts';
 
 export interface EditField {
   name: string;
@@ -19,6 +20,18 @@ export interface StepEdit {
   failed?: boolean;
   /** What is in each box now, by field name; `title` is the step's name. */
   values: Record<string, string>;
+  busy?: boolean;
+  note?: string;
+  /** Remove was pressed once: the page has said what it will do and waits for the second press. */
+  sure?: boolean;
+}
+
+export interface StepAdd {
+  automationId: string;
+  /** The step it goes after; empty at the end of the list. */
+  after: string;
+  build?: StepBuild;
+  failed?: boolean;
   busy?: boolean;
   note?: string;
 }
@@ -94,7 +107,24 @@ export function stepEditHtml(o: StepEdit): string {
   if (!form) return '<div class="rn-se"><p class="rn-ln1">Reading this step.</p></div>';
   const fields = form.fields.map((f) => `<label class="rn-sef"><span>${E(label(f.name))}</span>${box(f, o.values[f.name] ?? f.value)}</label>`).join('');
   const name = `<label class="rn-sef"><span>Name of this step</span><input class="rn-inp" data-se="1" data-k="title" value="${E(o.values['title'] ?? form.title)}" placeholder="${E(form.kindWords)}"></label>`;
-  return `<div class="rn-se">${name}${fields}<div class="rn-acts"><button class="rn-btn pri" data-a="savestep"${o.busy ? ' disabled' : ''}>Save</button><button class="rn-btn plain" data-a="editstep" data-k="${E(o.step)}">Cancel</button></div>${o.note ? `<p class="rn-ln1" role="status">${E(o.note)}</p>` : ''}</div>`;
+  const mv = (by: -1 | 1, what: string): string => (moveStep(form.definition, o.step, by) ? `<button class="rn-btn plain" data-a="movestep" data-k="${by}"${o.busy ? ' disabled' : ''}>${what}</button>` : '');
+  const remove = !canRemove(form.definition, o.step)
+    ? ''
+    : o.sure
+      ? `<span class="rn-ln1">This step is taken out of the automation.</span><button class="rn-btn pri" data-a="rmstep"${o.busy ? ' disabled' : ''}>Remove it</button><button class="rn-btn plain" data-a="keepstep">Keep it</button>`
+      : '<button class="rn-btn plain" data-a="rmstep">Remove step</button>';
+  const shape = `<div class="rn-acts">${mv(-1, 'Move up')}${mv(1, 'Move down')}<button class="rn-btn plain" data-a="addstep" data-k="${E(o.step)}">Add a step below</button>${remove}</div>`;
+  return `<div class="rn-se">${name}${fields}<div class="rn-acts"><button class="rn-btn pri" data-a="savestep"${o.busy ? ' disabled' : ''}>Save</button><button class="rn-btn plain" data-a="editstep" data-k="${E(o.step)}">Cancel</button></div>${shape}${o.note ? `<p class="rn-ln1" role="status">${E(o.note)}</p>` : ''}</div>`;
+}
+
+/** The kinds of step that can be added, opened where "Add a step" was pressed. */
+export function stepAddHtml(a: StepAdd): string {
+  const body = a.failed
+    ? '<p class="rn-ln1">The kinds of step could not be read.</p>'
+    : !a.build
+      ? '<p class="rn-ln1">Reading what can be added.</p>'
+      : `<div class="rn-acts">${a.build.kinds.map((k) => `<button class="rn-btn" data-a="newstep" data-k="${E(k.key)}"${a.busy ? ' disabled' : ''}>${E(k.title)}</button>`).join('')}<button class="rn-btn plain" data-a="addstep" data-k="${E(a.after)}">Cancel</button></div>`;
+  return `<div class="rn-se">${body}${a.note ? `<p class="rn-ln1" role="status">${E(a.note)}</p>` : ''}</div>`;
 }
 
 const OVERTAKEN = 'This automation was changed after your edits, so they can not go live. Throw them away to go on.';
@@ -165,8 +195,77 @@ export function makeStepEdit(h: Host, automationId: () => string, after: () => P
     if (h.S.draft) h.S.draft.busy = false;
     await after();
   };
+  /** Add, move or remove: the whole definition is saved, with what it was read at, so a change made meanwhile is never written over. */
+  const reshape = async (from: { automationId: string; busy?: boolean; note?: string }, at: { version: number; rev?: number }, definition: Definition): Promise<boolean> => {
+    if (h.S.draft?.stale) {
+      from.note = `Not saved. ${OVERTAKEN}`;
+      h.R();
+      return false;
+    }
+    from.busy = true;
+    delete from.note;
+    h.R();
+    try {
+      await h.act('run.saveStep', { id: from.automationId, definition, ...(at.rev === undefined ? { expectedVersion: at.version } : { expectedRev: at.rev }) });
+      delete h.S.edit;
+      delete h.S.add;
+      if (h.S.draft) delete h.S.draft.note;
+      await after();
+      return true;
+    } catch (e) {
+      from.busy = false;
+      const clash = (e as { code?: unknown } | null)?.code === 'validation.version_conflict';
+      if (clash) await after();
+      from.note = clash ? 'Not saved. Someone else changed this automation. Close this and try again.' : said(e, 'It was not saved.');
+      h.R();
+      return false;
+    }
+  };
+  const openAdd = async (key: string): Promise<void> => {
+    if (h.S.add?.after === key) {
+      delete h.S.add;
+      return h.R();
+    }
+    const a: StepAdd = { automationId: automationId(), after: key };
+    h.S.add = a;
+    delete h.S.edit;
+    h.R();
+    try {
+      a.build = (await h.ctx().data.get('run.build', { id: a.automationId })) as StepBuild;
+    } catch {
+      a.failed = true;
+    }
+    h.R();
+  };
+  const addNew = async (a: StepAdd, kind: string): Promise<void> => {
+    if (!a.build || a.busy) return;
+    const next = addStep(a.build.definition, a.after || lastStep(a.build.definition), kind);
+    if (await reshape(a, a.build, next.def)) await open(next.id);
+  };
+  const move = async (o: StepEdit, by: -1 | 1): Promise<void> => {
+    const next = o.form && !o.busy ? moveStep(o.form.definition, o.step, by) : null;
+    if (o.form && next && (await reshape(o, o.form, next))) await open(o.step);
+  };
+  const remove = async (o: StepEdit): Promise<void> => {
+    if (!o.form || o.busy) return;
+    if (!o.sure) {
+      o.sure = true;
+      return h.R();
+    }
+    await reshape(o, o.form, removeStep(o.form.definition, o.step));
+  };
   return {
     press(what, key) {
+      if (what === 'addstep') return void openAdd(key);
+      if (what === 'newstep' && h.S.add) return void addNew(h.S.add, key);
+      if (what === 'movestep' && h.S.edit) return void move(h.S.edit, key === '-1' ? -1 : 1);
+      if (what === 'rmstep' && h.S.edit) return void remove(h.S.edit);
+      if (what === 'keepstep' && h.S.edit) {
+        h.S.edit.sure = false;
+        return h.R();
+      }
+      if (what === 'editstep') delete h.S.add;
+
       if (what === 'editstep') void open(key);
       else if (what === 'savestep' && h.S.edit) void save(h.S.edit);
       else if (what === 'golive') void settle('run.goLive', 'It was not made live.');

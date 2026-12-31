@@ -66,6 +66,7 @@ import type {
   WaitRow,
 } from "../projections.ts";
 import { isKeptForRestart } from "../../../host/src/routes/errors.ts";
+import { nothingLeft } from "../../../kernel/src/idempotency/index.ts";
 
 type In = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -973,6 +974,10 @@ export const LOST_STEP = "run.lost_step";
 export const LOST_STEP_WORDS =
   "The server stopped while this step was running, so it may or may not have gone out. Check, then retry the run from this step.";
 
+/** An outward step asked to try again by itself, when its first try may have gone out: the answer was lost on the way back. */
+export const MAYBE_GONE_WORDS =
+  "It may or may not have gone out, so it was not tried again. Check, then retry the run from this step.";
+
 export interface RetryPolicy {
   max: number;
   backoff: "none" | "linear" | "exp";
@@ -999,6 +1004,13 @@ export interface PlanStep {
   sample?: unknown;
   /** next step when this one is skipped and does not run; null ends the run */
   next?: string | null;
+}
+/** A step someone outside can tell was run twice: an outward act, and two the catalogue calls less (an event with guests invites them, code with a host may post to it). For the repeat rule only. */
+function reachesOthers(step: PlanStep): boolean {
+  if (step.effects === "outward") return true;
+  const field = step.key === "calendar.create_event" ? "attendees" : step.key === "code" ? "hosts" : null;
+  const v = field ? (step.input as Record<string, unknown> | undefined)?.[field] : undefined;
+  return Array.isArray(v) ? v.length > 0 : Boolean(v);
 }
 export interface StepResult {
   output?: unknown;
@@ -1049,6 +1061,12 @@ export interface StepCall {
   priorAt?: number;
 }
 export type Executor = (step: PlanStep, call: StepCall) => Promise<StepResult>;
+
+/** Where a Run goes after a step: what the step answered, else what the plan says of it, else the one after it on the plan. null ends the Run. */
+function following(said: string | null | undefined, step: PlanStep, plan: readonly PlanStep[], idx: number): string | undefined {
+  const to = said !== undefined ? said : step.next;
+  return to === undefined ? plan[idx + 1]?.id : (to ?? undefined);
+}
 export interface DriveOptions {
   /** a ceiling on step rows in one drive of one Run (loops); default 500 */
   maxSteps?: number;
@@ -1081,6 +1099,8 @@ interface Caught {
   code: string;
   message: string;
   retryable: boolean;
+  /** the step is certain that nothing went out */
+  nothingLeft?: true;
   reason?: string;
   /** The input the engine refused, when the refusal names one ("/assigned: ..."): a failure sentence says it in words. */
   field?: string;
@@ -1105,6 +1125,7 @@ function caught(e: unknown): Caught {
       code: he.code,
       message: typeof he.message === "string" ? he.message : he.code,
       retryable: he.retryable !== false,
+      ...(nothingLeft(e) ? { nothingLeft: true as const } : {}),
       ...(typeof he.details?.reason === "string" ? { reason: he.details.reason } : {}),
       ...(field ? { field } : {}),
     };
@@ -1235,7 +1256,7 @@ export async function drive(
 
     if (last && (last.state === "succeeded" || last.state === "skipped")) {
       outputs[cur] = parseJson(last.outputJson);
-      cur = last.nextStep === undefined ? plan[idx + 1]?.id : (last.nextStep ?? undefined);
+      cur = following(last.nextStep, step, plan, idx);
       continue;
     }
     // Skip before any running row, so a crash cannot send an outward step the milestone already passed.
@@ -1258,7 +1279,7 @@ export async function drive(
         ...(step.next !== undefined ? { nextStep: step.next } : {}),
       });
       outputs[cur] = output;
-      cur = step.next !== undefined ? (step.next ?? undefined) : plan[idx + 1]?.id;
+      cur = following(undefined, step, plan, idx);
       continue;
     }
     // before the step has a row: an outward step with a row and no answer counts as one that may have gone out
@@ -1406,7 +1427,14 @@ export async function drive(
           wait: { on: { event: "license.changed", at: ctx.now() + PAUSE_LOOK_MS } },
         });
       }
-      if (c.retryable && attempt <= policy.max) {
+      const again = c.retryable && attempt <= policy.max;
+      // each try has a key of its own, so the other side cannot tell the second from a new one: an outward act is repeated only when the first certainly did not go out
+      if (again && reachesOthers(step) && !sandbox && !c.nothingLeft) {
+        const error = { code: LOST_STEP, message: `${c.message} ${MAYBE_GONE_WORDS}` };
+        saveStep(ctx.db, { ...rowOf(ctx.db, runId, cur, attempt), state: "failed", error, endedAt: ctx.now() });
+        return failRun(ctx, run, { ...error, step: cur });
+      }
+      if (again) {
         const retryAt = ctx.now() + backoffMs(policy, attempt);
         saveStep(ctx.db, {
           ...rowOf(ctx.db, runId, cur, attempt),
@@ -1462,7 +1490,7 @@ export async function drive(
         note.slice(0, 500),
       );
     outputs[cur] = result.output;
-    cur = result.next === undefined ? plan[idx + 1]?.id : (result.next ?? undefined);
+    cur = following(result.next, step, plan, idx);
   }
 
   run = findRun(ctx.db, runId)!;

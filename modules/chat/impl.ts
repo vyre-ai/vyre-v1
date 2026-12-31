@@ -1,4 +1,5 @@
 // chat module entry (lane L2). The host loads the generated stubs while host/modules.json says `status: 'stub'` and this file once it says `live` (ruling 25).
+import { cosChat, cosSay } from "./handlers/agent-dm.ts";
 import { dropOthersPicks, setModelHistory } from "./handlers/others-picks.ts";
 import { nameMains, renameMains } from "./handlers/agent-main.ts";
 import { freshStartChat, freshStartChatsLeft, freshStartClearChats } from "./handlers/fresh-start.ts";
@@ -210,6 +211,9 @@ function ownedBy(ctx: ChatCtx, i: { person: string; heirs?: { to: string; owner:
 }
 
 export const hostCalls = {
+  /** The Chief of Staff's morning line: handlers/agent-dm.ts. */
+  "chat.cos_chat": (ctx: ChatCtx, i: Parameters<typeof cosChat>[1]) => cosChat(ctx, i),
+  "chat.cos_say": (ctx: ChatCtx, i: Parameters<typeof cosSay>[1]) => cosSay(ctx, i),
   /** The printout of a fresh start: see handlers/fresh-start.ts. */
   "chat.fresh_start": (ctx: ChatCtx) => freshStartChat(ctx),
   "chat.fresh_start_left": (ctx: ChatCtx, i: { before: number }) => freshStartChatsLeft(ctx, i),

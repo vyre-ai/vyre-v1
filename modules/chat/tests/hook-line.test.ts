@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { INTAKE, harness } from "../fixtures/harness.ts";
-import { hookLine, hookLineResolve, ruleLine } from "../handlers/hook-line.ts";
+import { boardLine, hookLine, hookLineResolve, ruleLine } from "../handlers/hook-line.ts";
 import { start } from "../handlers/thread.ts";
 
 const chatOf = async (hn: ReturnType<typeof harness>): Promise<string> =>
@@ -111,4 +111,14 @@ test("the same reason is said once until an agent answers, and its Try again sta
   assert.equal((blockOf(hn, first) as { turnId?: string }).turnId, "trn_2");
   assert.notEqual(say("trn_3", "Your Vyre license has ended.").messageId, first, "another reason is its own line");
   assert.notEqual(say("trn_4").messageId, first, "and after it the first reason is said anew");
+});
+
+test("the line that a live board could not be shown is Vyre\x27s own: only the projects module writes it, and nobody else\x27s name is on it", async () => {
+  const hn = harness({ calls: {} });
+  const threadId = await chatOf(hn);
+  assert.throws(() => boardLine(hn.ctx, { threadId }), /Only Vyre/);
+  assert.throws(() => boardLine(asHooks(hn), { threadId }), /Only Vyre/);
+  const { messageId } = boardLine({ ...hn.ctx, depth: 1, callerModule: "projects" } as typeof hn.ctx, { threadId });
+  const row = hn.rows("SELECT author, kind FROM chat_message WHERE id = ?", messageId)[0]!;
+  assert.deepEqual([row["author"], row["kind"]], ["svc_host", "quiet"]);
 });

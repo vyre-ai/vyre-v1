@@ -336,8 +336,10 @@ html[data-vf-still] .ak-gone:is(.v2-phone *){animation:none} .at:is(.v2-phone *)
 /* the work lines stand on the box, over the chat, which makes room for them */
 .v2-phone .at.pg:has(~ .cm-dock){padding-bottom:200px}
 .v2-phone .cm-dock>.wk-dock{margin:0;padding:2px 6px;border-radius:14px;background:var(--main)}
-.v2-phone .at.thr:has(~ .cm-dock > .wk-dock){padding-bottom:200px}
-.v2-phone .pca.pin:has(+ .cm-dock > .wk-dock){bottom:160px}
+.v2-phone .at.thr:has(~ .cm-dock > .wk-dock){padding-bottom:calc(var(--dock,152px) + 48px)}
+.v2-phone .at.thr:has(~ .cm-dock > .wk-dock):has(~ .pca.pin){padding-bottom:calc(var(--dock,152px) + 132px)}
+/* --dock is how high the box and its lines are now (writing.ts) */
+.v2-phone .pca.pin:has(+ .cm-dock > .wk-dock){bottom:calc(var(--dock,120px) + 40px)}
 .v2-phone .wk-open,.v2-phone .wk-stop,.v2-phone .wk-head .ib{min-height:44px}
 .v2-phone .wk-head .ib{width:44px}
 /* the work opens as a bottom sheet over the chat; the panel still fills the screen, and the top bar stays above the scrim so Back can close the sheet first */
@@ -366,6 +368,12 @@ button.bs-g:is(.v2-phone *){border:0;background:none;padding:0}
 .sw:is(.v2-phone *):is(.open,:has(.sw-act:focus-visible))>.sw-act{transform:none}
 .sw-act:is(.v2-phone *):focus-visible{outline-offset:-3px}
 @media (prefers-reduced-motion:reduce){.sw:is(.v2-phone *)>.row2,.sw-act:is(.v2-phone *){transition:none}}
+.wgrid>.sw:is(.v2-phone *){grid-column:span 2;min-width:0;margin:0 -16px;padding:0 16px}
+.wgrid>.sw:is(.v2-phone *)>.wg{transition:transform .18s ease}
+.wgrid>.sw:is(.v2-phone *)>.sw-act{opacity:0;top:0;right:16px;border-radius:20px}
+.wgrid>.sw:is(.v2-phone *):is(.open,:has(.sw-act:focus-visible))>.wg{transform:translateX(-106px)}
+.wgrid>.sw:is(.v2-phone *):is(.open,:has(.sw-act:focus-visible))>.sw-act{opacity:1}
+@media (prefers-reduced-motion:reduce){.wgrid>.sw:is(.v2-phone *)>.wg{transition:none}}
 .sw-foot:is(.v2-phone *){display:block;width:100%;min-height:48px;border-top:1px solid var(--line);text-align:left;font-size:15px;color:var(--ink3)}
 .sw-was:is(.v2-phone *){display:flex;align-items:center;gap:12px;border-top:1px solid var(--line)}
 .sw-was:is(.v2-phone *)>.row2{flex:1;min-width:0;border-top:0}
@@ -376,7 +384,19 @@ button.bs-g:is(.v2-phone *){border:0;background:none;padding:0}
 .v2-phone .cm-follows{margin:0;padding:0 6px;font-size:12px;line-height:1.6;color:var(--ink3);white-space:nowrap;overflow-x:auto;scrollbar-width:none;touch-action:pan-x} .v2-phone .cm-follows button{display:inline-block;width:auto;min-height:0;padding:6px 0;border:0;background:none;font:inherit;color:inherit;white-space:nowrap;vertical-align:baseline}
 .v2-phone .pca.pin:has(+ .cm-dock > .cm-follows){bottom:192px} .v2-phone .at.thr:has(~ .cm-dock > .cm-follows){padding-bottom:240px} .v2-phone .at.thr:has(~ .cm-dock > .cm-follows):has(~ .pca.pin){padding-bottom:286px}
 .v2-phone .ms-earlier{display:block;margin:0 auto 14px;height:44px;padding:0 18px;border-radius:22px;font-size:15px;font-weight:600;color:var(--ink2)}
+/* no room for it beside the words: its own row under them, which opens only when the command goes on for a few seconds */
+.v2-phone .wk-line:has(>.wk-move){flex-wrap:wrap}
+.v2-phone .wk-line:has(>.wk-move)>.wk-open{flex-basis:0}
+.v2-phone .wk-line>.wk-move{order:1;flex-basis:100%;padding-left:36px;text-align:left;margin-top:-8px;overflow:hidden;animation-name:wk-late-row}
+@keyframes wk-late-row{from{visibility:hidden;height:0;min-height:0}to{visibility:visible}}
 
+/* under a line the Chief of Staff said by itself (room/cos-note.ts) */
+.v2-phone .cos-foot{margin-top:6px}
+.v2-phone .cos-foot .cos-row{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;font-size:var(--fs-13)}
+.v2-phone .cos-foot .cos-marks{display:flex;flex-wrap:wrap;gap:4px 14px;margin-left:auto}
+.v2-phone .cos-foot [aria-pressed="true"]{color:var(--ink);font-weight:500}
+.v2-phone .cos-foot .cos-why{margin:6px 0 0;font-size:var(--fs-13);color:var(--ink2);text-wrap:pretty}
+.v2-phone .cos-foot .cos-b{min-height:32px;padding:4px 0;color:var(--ink2)}
 /* voice stands where Send stands while the box is empty; with words, a file or a working agent it gives way */
 .v2-phone .cm.v-box .vm{display:none;width:44px;height:44px;border-radius:50%;place-items:center;flex:none}
 .v2-phone .cm.v-box:not(.has):not(.working) .vm{display:grid;background:var(--act);color:var(--act-ink)}

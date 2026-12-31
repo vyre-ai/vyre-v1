@@ -94,13 +94,13 @@ export function queuePeek(ctx: EngineCtx, input: { threadId: string }): { messag
   return { messages: r.map((x) => str(x["message_id"])) };
 }
 
-/** This message is that person's own: typed, or an answer they pressed. */
-const answered = (ctx: EngineCtx, id: string | undefined, person: string): boolean =>
+/** This message is that person's own: typed, or an answer they pressed. `own`: only an answer that counts as their word, pressed where nothing from outside had come in. */
+const answered = (ctx: EngineCtx, id: string | undefined, person: string, own = false): boolean =>
   id !== undefined &&
   rows(
     ctx,
     `SELECT 1 AS x FROM engine_messages WHERE id = ? AND thread_id = ? AND author_kind = 'person' AND author_id = ?
-     AND (id IN (SELECT message_id FROM engine_typed_message) OR id IN (SELECT message_id FROM engine_pressed_message))`,
+     AND (id IN (SELECT message_id FROM engine_typed_message) OR id IN (SELECT message_id FROM engine_pressed_message${own ? " WHERE own = 1" : ""}))`,
     id,
     ctx.thread,
     person,
@@ -139,7 +139,8 @@ const madeIn = (turn: EngineCtx["turn"], person: string): boolean =>
  * watcher's turn never count. No running turn for this agent in this chat answers "none": nobody asked.
  * `goalWake`: the goal wake-up (`<wakeId>:<attempt>`) the agent had last begun in this chat, "" when none.
  * `routineBy`: a routine's turn, and that routine is this person's own word as it stands (routineWord below).
- * `answeredBy`: nobody asked, but the turn is a person's own answer (an option they pressed). It is never their order; it only says that a question may be put in front of that person.
+ * `answeredBy`: nobody asked, but the turn is a person's own answer (an option they pressed). That alone is not their order; it only says that a question may be put in front of that person.
+ * `beganBy`: as answeredBy, and nothing from outside had come into the chat when they pressed: on their own computer that is their word (lib/owner-asked.ts ownWord).
  */
 export async function turnAskedBy(
   ctx: EngineCtx,
@@ -149,6 +150,7 @@ export async function turnAskedBy(
   routine: boolean;
   askedBy?: { person: string; messageIds: string[]; at: number };
   answeredBy?: string;
+  beganBy?: string;
   routineBy?: string;
   goalWake?: string;
 }> {
@@ -216,7 +218,8 @@ export async function turnAskedBy(
   // one that the person did not type themselves is read in this turn too: then the turn as a whole is not what they asked for
   if (!first || person === undefined || !madeIn(ctx.turn, person) || str(run["from_principal"]) !== person || together.some((id) => !mine.some((m) => m.id === id))) {
     const by = str(run["from_principal"]);
-    return { kind, routine, goalWake, ...([ids[0], ...together].every((id) => answered(ctx, id, by)) ? { answeredBy: by } : {}) };
+    return { kind, routine, goalWake, ...([ids[0], ...together].every((id) => answered(ctx, id, by)) ? { answeredBy: by } : {}),
+      ...(madeIn(ctx.turn, by) && [ids[0], ...together].every((id) => answered(ctx, id, by, true)) ? { beganBy: by } : {}) };
   }
   return {
     kind,

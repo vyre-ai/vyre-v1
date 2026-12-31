@@ -9310,6 +9310,13 @@ export type ChatAsksOfOut = {
   next?: string;
   total?: number;
 };
+export type ChatBoardLineIn = {
+  threadId: string;
+  idempotencyKey: string;
+};
+export type ChatBoardLineOut = {
+  messageId: string;
+};
 export type ChatCatchUpIn = {
   threadId: string;
 };
@@ -15344,6 +15351,8 @@ export type EngineCrewStartIn = {
   model?: string;
   provider?: string;
   effort?: "low" | "medium" | "high" | "max";
+  account?: string;
+  why?: string;
   taskId?: string;
   idempotencyKey: string;
 };
@@ -15977,6 +15986,22 @@ export type EngineMyAiOut = {
           resetsAt?: number;
         };
         note?: string;
+      };
+      use: {
+        today: {
+          turns: number;
+          input: number;
+          cachedInput: number;
+          output: number;
+          costMicros: number;
+        };
+        month: {
+          turns: number;
+          input: number;
+          cachedInput: number;
+          output: number;
+          costMicros: number;
+        };
       };
     }>;
   use: {
@@ -16627,6 +16652,7 @@ export type EngineTurnAskedByOut = {
     at: number;
   };
   answeredBy?: string;
+  beganBy?: string;
   routineBy?: string;
   goalWake?: string;
 };
@@ -16868,6 +16894,7 @@ export type EngineTurnRecordIn = {
   resetsAt?: number;
   waits?: number;
   goalWake?: string;
+  did?: Array<string>;
   info?: {
     effort?: string;
     account?: {
@@ -36789,6 +36816,7 @@ export type NotificationsDelegateResolveIn = {
     type: "space" | "record_type" | "record" | "project" | "folder" | "file" | "channel" | "thread" | "inbox" | "mailbox" | "vault_folder" | "vault_item" | "automation_group" | "automation" | "agent" | "connector" | "connection" | "site" | "form" | "kit" | "terminal" | "computer" | "task" | "run" | "number" | "domain" | "calendar" | "skill";
     id: string;
   };
+  self?: boolean;
 };
 export type NotificationsDelegateResolveOut = {
   delegate?: {
@@ -55863,6 +55891,7 @@ export type UpdatesStatusOut = {
   channel: "stable" | "beta" | "nightly";
   available?: string;
   lastResult?: "ok" | "failed" | "rolled_back";
+  server?: "idle" | "updating" | "done" | "current" | "went-back" | "unreachable" | "failed" | "custom" | "off";
 };
 export type VaultConnectIn = {
   service: string;
@@ -57960,6 +57989,7 @@ export interface CapMap {
   "chat.ask_level": { in: ChatAskLevelIn; out: ChatAskLevelOut };
   "chat.ask_suggest": { in: ChatAskSuggestIn; out: ChatAskSuggestOut };
   "chat.asks_of": { in: ChatAsksOfIn; out: ChatAsksOfOut };
+  "chat.board_line": { in: ChatBoardLineIn; out: ChatBoardLineOut };
   "chat.catch_up": { in: ChatCatchUpIn; out: ChatCatchUpOut };
   "chat.chapters": { in: ChatChaptersIn; out: ChatChaptersOut };
   "chat.chapters_write": { in: ChatChaptersWriteIn; out: ChatChaptersWriteOut };
@@ -62624,6 +62654,7 @@ export type MessageReceivedPayload = {
     messageId: string;
   };
   pressed?: boolean;
+  ownAnswer?: boolean;
   poke?: {
     agentId: string;
     by: string;
@@ -64540,6 +64571,8 @@ export type TurnCompletedPayload = {
   tokensOut: number;
   costMicros: number;
   goalWake?: string;
+  askedBy?: string;
+  did?: Array<string>;
 };
 export type TurnEngineSwitchedPayload = {
   threadId: string;

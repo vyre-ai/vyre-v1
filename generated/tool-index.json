@@ -2667,7 +2667,7 @@
     {
       "deferred": false,
       "name": "crew_start",
-      "summary": "Start a teammate on a brief in any chat. It works on its own branch of its own copy of the repository: the chat's project's, else the chat's work folder on this computer. Nothing to set up first",
+      "summary": "Start a teammate on a brief in any chat, on its own branch and copy of the chat's project repository or work folder",
       "toolset": "chats"
     },
     {
@@ -7023,7 +7023,7 @@
     {
       "deferred": false,
       "name": "my_ai",
-      "summary": "What AI this chat runs on and what else the person may use now: model, account and who paid, each usable account with models and limits (or not readable), and use today and this month. Ask it for what model, what else, what is left, /usage",
+      "summary": "This chat's model, account and who paid; accounts the person may use with models, limits and use; use today and this month. For which model, what is left, /usage",
       "toolset": "meta"
     },
     {

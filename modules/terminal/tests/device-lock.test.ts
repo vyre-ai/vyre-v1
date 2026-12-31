@@ -49,6 +49,15 @@ test("the person asked for it: the command runs on their computer, with no card"
   assert.equal(host.count("run"), 1);
 });
 
+test("an answer the person pressed runs there; one somebody else pressed does not", async () => {
+  const { host, agent } = setup();
+  assert.equal(await why(run(agent(answer({ kind: "message", routine: false, answeredBy: "usr_dana", beganBy: "usr_dana" })))), "ran");
+  assert.deepEqual(await why(run(agent(answer({ kind: "message", routine: false, beganBy: "usr_ravi" })))), NOT_ASKED);
+  // pressed in a chat that had read something from outside: theirs, and not their word
+  assert.deepEqual(await why(run(agent(answer({ kind: "message", routine: false, answeredBy: "usr_dana" })))), NOT_ASKED);
+  assert.equal(host.count("run"), 1);
+});
+
 test("a routine that is the person's own word runs there while they are away; one that is not does not", async () => {
   const { host, agent } = setup();
   assert.equal(await why(run(agent(answer({ kind: "wake", routine: true, routineBy: "usr_dana" })))), "ran");
@@ -57,13 +66,12 @@ test("a routine that is the person's own word runs there while they are away; on
   assert.equal(host.count("run"), 1);
 });
 
-test("nobody else's word opens it: a mail's wake, a helper's report, another person, a pressed answer, a proof that can not be read", async () => {
+test("nobody else's word opens it: a mail's wake, a helper's report, another person, a proof that can not be read", async () => {
   const { host, agent } = setup();
   for (const r of [
     { kind: "wake", routine: false },
     { kind: "handoff", routine: false },
     { kind: "message", routine: false },
-    { kind: "message", routine: false, answeredBy: "usr_dana" },
     { kind: "message", routine: false, askedBy: { person: "usr_ravi", messageIds: ["m"], at: 1 } },
     { kind: "message", routine: false, askedBy: { person: "usr_dana", messageIds: [], at: 1 } },
     { kind: "none", routine: false },

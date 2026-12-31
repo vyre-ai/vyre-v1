@@ -450,7 +450,7 @@ test("handing over walks the delegate chain and never widens access", async () =
   assert.equal(h.events[0]!.name, "task.delegated");
   assert.deepEqual(h.calls[0], {
     cap: "notifications.delegate.resolve",
-    input: { person: bob.id, resource: { type: "task", id } },
+    input: { person: bob.id, resource: { type: "task", id }, self: true },
   });
   const hist = await h.call("tasks.history", { taskId: id }, { id: cara.id });
   assert.equal(hist.entries[0].note, "I am away");

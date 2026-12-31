@@ -148,10 +148,11 @@ export function itemLink(type: string, id: string, origin?: string): string {
   return `${o}/open/${kindOf(type)}/${id}`;
 }
 
-/** One message's own link: /open/message/<threadId>/<messageId> on the Space's address; with no public address on the desktop app, the in-app form of its chat. */
+/** With no message id, the chat's own link. One message's own link: /open/message/<threadId>/<messageId> on the Space's address; with no public address on the desktop app, the in-app form of its chat. */
 export function messageLink(threadId: string, messageId: string, origin?: string): string {
   const o = origin ?? (linkOrigin() || localWebOrigin());
   if (o === "") return inAppLink("thread", threadId);
+  if (!messageId) return itemLink("thread", threadId, o);
   return `${o}/open/message/${encodeURIComponent(threadId)}/${encodeURIComponent(messageId)}`;
 }
 

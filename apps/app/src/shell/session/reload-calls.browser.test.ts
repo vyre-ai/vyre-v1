@@ -118,7 +118,9 @@ async function visit(then: (reload: Reload) => Promise<void>): Promise<void> {
     if (url.pathname === "/app.js") return route.fulfill({ contentType: "text/javascript", body: js });
     const cap = capAt.get(`${req.method()} ${url.pathname}`);
     if (!cap) return route.fulfill({ status: 404, body: "{}" });
-    seen.push(cap);
+    // the archived projects are another question than the active ones, under the same name
+    const gone = cap === "projects.list" && /archived/.test(`${url.search}${req.postData() ?? ""}`);
+    seen.push(gone ? `${cap}:archived` : cap);
     if (quiet.includes(cap)) return undefined;
     await new Promise((r) => setTimeout(r, 300)); // a server is never there at once, and a call still on its way is what the next one shares
     return route.fulfill({ contentType: "application/json", body: JSON.stringify({ data: ANSWERS[cap] ?? {} }) });
@@ -148,7 +150,7 @@ test("a reload asks for each thing once, and Home waits only for what it shows",
     const seen = await reload([], 2500);
     const said = `${seen.length} calls: ${[...seen].sort().join(" ")}`;
     assert.deepEqual([...new Set(seen.filter((c, i) => seen.indexOf(c) !== i))], [], `asked twice, ${said}`);
-    assert.ok(seen.length <= 23, said); // 23: Home shows the last talks above the box, and the ideas card; one call each
+    assert.ok(seen.length <= 24, said); // 24: Home shows the last talks above the box, the ideas card and the Archived line; one call each
     assert.equal(seen.filter((c) => c.startsWith("engine.spend")).length, 1, "the money of all projects is one call");
     // the projects are drawn while everything Home does not show there is still unanswered
     const drawn = await reload(BESIDE, 0);

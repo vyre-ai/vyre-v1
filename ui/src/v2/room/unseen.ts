@@ -49,7 +49,7 @@ const REQUEST: (typeof WORDS)[string] = ["Asked for an OK", "Asked for an OK:", 
 /** The steps of an agent's work: its answer stands above them. The registry does not list them, so a test names them. */
 const STEPS = ["tool_call", "tool_result", "tool_steps"];
 /** Drawn by the chat itself, or a mark that is about the message and not a thing in it. */
-const DRAWN = new Set([...STEPS, "plan", "question", "turn_status", "from_thread", "fork_origin", "helper_note", "job_brief", "refs", "on_behalf", "relay", "agent_dm", "talk_key"]);
+const DRAWN = new Set([...STEPS, "plan", "question", "turn_status", "from_thread", "fork_origin", "helper_note", "job_brief", "refs", "on_behalf", "relay", "agent_dm", "talk_key", "cos_note"]);
 export const UNKNOWN = "Something is here that this chat cannot show yet";
 const LONGEST = 160;
 

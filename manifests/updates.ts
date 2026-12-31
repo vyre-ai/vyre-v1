@@ -41,6 +41,10 @@ export default defineManifest({
         channel,
         available: t.opt(version),
         lastResult: t.opt(t.enm("ok", "failed", "rolled_back")),
+        // a containerised server: what the machine it runs on last answered about updating it ("off" means updating was switched off there)
+        server: t.opt(
+          t.enm("idle", "updating", "done", "current", "went-back", "unreachable", "failed", "custom", "off"),
+        ),
       },
       perm: "server.update",
       tool: "engineer",

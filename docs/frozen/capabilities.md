@@ -1327,4 +1327,11 @@ Signed: 27 Nov 2026, lead.
 
 - `engine.turn.asked_by@1`: the output gains the optional `routineBy`: the person whose own word the routine is that started this turn. They saved it themselves or asked for it in a message of their own, nobody changed it since, it does not wait for a mail or a message, and nothing else is read in the same turn. `askedBy` is as it was: a routine is still nobody's message. A call that is stamped as made in a wake-up, or in a turn somebody else's message started, no longer counts as asked when the person's next message already runs. Input, level, permission, events and errors are the same.
 - Why: a command on a person's own computer runs on their word only (`modules/terminal/device-lock.ts`), and a job they set up for the night is their word while they sleep.
-- Tests: modules/engine/tests/routine-asked.test.ts, modules/agents/tests/routine-word.test.ts, test/terminal.own-word.live.test.ts, test/terminal.agent-word.live.test.ts. Snapshot: `docs/frozen/snapshots/engine.json`. Signed: not yet.
+- Tests: modules/engine/tests/routine-asked.test.ts, modules/agents/tests/routine-word.test.ts, test/terminal.own-word.live.test.ts, test/terminal.agent-word.live.test.ts. Snapshot: `docs/frozen/snapshots/engine.json`. Signed: lead, 31 Dec 2026.
+
+## 31 Dec 2026: a pressed answer is the person's word where nothing from outside came in (v2-n10-yes)
+
+- `engine.turn.asked_by@1`: the output gains the optional `beganBy`: the person whose word this work began with though they did not type it. Here: they pressed an answer in a chat that nothing from outside had come into at that moment. `answeredBy` is as it was.
+- The event `message.received@1` gains the optional `ownAnswer`, only with `pressed` and only when that is so. Judged by the server when it is pressed; what cannot be told counts as outside.
+- Why: a command on a person's own computer runs on their word only (`modules/terminal/device-lock.ts`). A press in a clean chat is that; after a mail or a page the words on the button may be a stranger's.
+- Tests: modules/engine/tests/asked-by.test.ts, modules/engine/tests/bridge.test.ts, modules/terminal/tests/device-lock.test.ts, test/terminal.press-after-outside.live.test.ts, test/terminal.own-word.live.test.ts. Snapshots: `docs/frozen/snapshots/engine.json`, `docs/frozen/snapshots/chat.json`. Signed: lead, 31 Dec 2026.

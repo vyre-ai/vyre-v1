@@ -5,6 +5,7 @@ import { beginHtml } from '../begin.ts';
 import { faceSvg, normState } from '../faces/draw.ts';
 import { esc } from '../esc.ts';
 import { lookSigns } from './account.ts';
+import { cardSwipe, goneProjects } from './archive.ts';
 import { I } from './icons.ts';
 import type { Asks, Card, CatchUp, Home } from './types.ts';
 const AGENTS = ['mira', 'otto', 'sage', 'rook', 'assistant'];
@@ -122,6 +123,6 @@ export function viewHome(h: Home, draft: string, person: string, menu = false, n
     ${h.file ? `<button class="hm-lic" data-a="file-line" data-id="${E(h.file.file)}">${E(fileSays(h.file))}</button>` : ''}
     ${h.license ? (h.license.press ? `<button class="hm-lic" ${h.license.to ? `data-a="me-go" data-to="${h.license.to}"` : 'data-a="settings"'}>${E(h.license.text)}</button>` : `<p class="hm-lic">${E(h.license.text)}</p>`) : ''}
     ${h.needs && h.cards.length && !h.catchup ? `<button class="hm-lic" data-a="asks">${needWords(h.needs)}</button>` : ''}
-    <div class="scrs"><div class="scrt"><div class="scr">${h.cards.length || h.needs || h.catchup ? (h.ideas ?? '') : ''}<div class="wgrid">${h.catchup ? catchup(h.catchup) : ''}${cards.map((c) => card(c, clock)).join('')}${h.cards.length || h.catchup ? '' : (h.needs ? `<p class="wempty"><button data-a="asks">${needWords(h.needs)}</button></p>` : beginHtml('data-a', (h.made ?? []).map((a) => ({ ...a, face: face(a.id, 32) })), h.license?.to === 'ai', h.hello))}</div></div></div></div></div>
+    <div class="scrs"><div class="scrt"><div class="scr">${h.cards.length || h.needs || h.catchup ? (h.ideas ?? '') : ''}<div class="wgrid">${h.catchup ? catchup(h.catchup) : ''}${cards.map((c) => cardSwipe(card(c, clock), c.id, c.n, c.projectId, h.swiped === c.id)).join('')}${h.cards.length || h.catchup ? '' : (h.needs ? `<p class="wempty"><button data-a="asks">${needWords(h.needs)}</button></p>` : beginHtml('data-a', (h.made ?? []).map((a) => ({ ...a, face: face(a.id, 32) })), h.license?.to === 'ai', h.hello))}</div>${goneProjects(h.gone ?? [], !!h.goneOpen)}</div></div></div></div>
     ${composer(h.placeholder, draft)}</div>`;
 }

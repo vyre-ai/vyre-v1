@@ -2,7 +2,7 @@
 import { placeOf } from "../../../../ui/src/v2/shell/place.ts";
 import type { SurfaceTarget } from "../../../../ui/src/v2/surface.ts";
 import { NOT_REACHED } from "../../../../ui/src/v2/provider/types.ts";
-import { errorSentence } from "../errors/details.ts";
+import { sayFailure } from "./say-failure.ts";
 import { isDenial } from "../shell/reach/target.ts";
 import type { ShellRuntime } from "../shell/providers/runtime.tsx";
 import { FIND, placePath, plainPart } from "./path.ts";
@@ -37,4 +37,4 @@ export async function findPlace({ kind, id }: { kind: string; id: string }, call
 }
 
 /** Why the place was not found, for the person who pressed the link. */
-export const notFoundWords = (e: unknown): string => (e instanceof TypeError ? NOT_REACHED : errorSentence(e));
+export const notFoundWords = (e: unknown): string => (e instanceof TypeError ? NOT_REACHED : sayFailure(e));

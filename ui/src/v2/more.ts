@@ -15,7 +15,7 @@ export interface MoreWindow {
 
 const job = (id: Job["id"], label: string): Job => ({ id, label });
 
-const AUTOMATIONS = [job("automations-all", "Change steps or retry a run")];
+const AUTOMATIONS = [job("automations-all", "Change steps or retry a run"), job("go:forms", "Forms")];
 const SETTINGS = [job("numbers", "Phone numbers"), job("go:settings:team", "Requests for access"), job("go:settings:spend", "Money spent")];
 
 const BY_KIND: Record<string, (id: string | undefined) => Job[]> = {
@@ -36,7 +36,7 @@ const BY_KIND: Record<string, (id: string | undefined) => Job[]> = {
   ai: () => SETTINGS,
   customize: () => SETTINGS,
   sys: () => SETTINGS,
-  apps: () => [job("forms", "Forms"), job("sites", "Websites"), job("templates", "Templates")],
+  apps: () => [job("go:forms", "Forms"), job("forms", "Form design, bookings and answers"), job("sites", "Websites"), job("templates", "Templates")],
 };
 
 export function jobsFor(w: MoreWindow): Job[] {

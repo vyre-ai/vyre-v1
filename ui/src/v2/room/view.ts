@@ -1,4 +1,5 @@
 // The room as trees. Same DOM classes as the prototype (head, msg, note, askc, comp), scoped under .v2-room by room.css.
+import { cosView } from "./cos-note.ts";
 import type { FollowedFile } from "./folder-notes.ts";
 import { factView } from "./fact.ts";
 import { sentForLine } from "./sent-for.ts";
@@ -65,6 +66,7 @@ import { diagramCode } from "../md-diagram.ts";
 import { chatPanel, type ChatUi } from "./chatmenu.ts";
 import { withOlder, beforeOf, type Back, type Find } from "./find.ts";
 import type { Spot } from "./spot.ts";
+import { chapterMarks, type Chapters } from "./chapters.ts";
 import type { VNode } from "./vnode.ts";
 import { liveLine } from "./signin.ts";
 import { workedHead, workedView, writingDots } from "./work.ts";
@@ -78,11 +80,16 @@ export interface RoomState {
   /** the card whose own answer is written in the message box */
   boxed?: string;
   chat: ChatUi | null;
+  /** the summary of what is new in the open chat (catch-up.ts) */
+  catchup?: { thread: string; line: string } | null;
   find?: Find | null;
   /** the message a search result opened the chat at, while it is marked */
   spot?: Spot | null;
   /** the whole old chat of the open imported chat, when it was read, and the message it shows as */
   oldFull?: { id: string; words: OldWords } | null;
+  chapters?: Chapters | null;
+  /** messages a pressed chapter goes to; the mount scrolls to the first one drawn and forgets them */
+  jump?: string[] | null;
   /** older messages read for finding, kept after the bar is closed */
   back?: Back | null;
   /** The chat whose title may be pressed to rename it. */
@@ -459,7 +466,7 @@ export function msgView(s: RoomState, m: Message, lastMineId: string | null, cho
         "div",
         { cls: "msg", data: { mk: m.id, agent: m.by } },
         face(s, m.by, 32),
-        h("div", { cls: "bd" }, h("div", { cls: "hd" }, h("b", null, nameOf(s, m.by)), h("span", null, m.at), wrote ? h("span", { cls: "rm-model" }, stampWords(wrote)) : null, mark, m.work ? workedHead(m.id, m.work, !!s.openNotes["work:" + m.id]) : null, bar), to, m.work ? workedView(m.id, m.work, !!s.openNotes["work:" + m.id], (id) => firstName(s, id)) : null, h("div", { cls: "md" }, mdNodes(m.text, { code: diagramCode, copy: true, open: true, choose, name: refName(s) })), m.goal ? goalButtons(s, m.goal) : null, m.blocks?.map(blockView)),
+        h("div", { cls: "bd" }, h("div", { cls: "hd" }, h("b", null, nameOf(s, m.by)), h("span", null, m.at), wrote ? h("span", { cls: "rm-model" }, stampWords(wrote)) : null, mark, m.work ? workedHead(m.id, m.work, !!s.openNotes["work:" + m.id]) : null, bar), to, m.work ? workedView(m.id, m.work, !!s.openNotes["work:" + m.id], (id) => firstName(s, id)) : null, h("div", { cls: "md" }, m.cos ? h("p", null, m.text) : mdNodes(m.text, { code: diagramCode, copy: true, open: true, choose, name: refName(s) })), m.cos ? cosView(m.cos, s.openNotes) : null, m.goal ? goalButtons(s, m.goal) : null, m.blocks?.map(blockView)),
       );
     }
     case "note": {
@@ -532,7 +539,7 @@ export function listView(s: RoomState): VNode {
   let from = 0; // where the talk that is being listed starts
   for (const e of layout({ ...v, messages: settled(withOlder(s.back, v.messages), (t) => s.holds[t]?.result, (t) => s.holds[t]?.again) })) {
     if (e.kind === "day") out.push(h("div", { cls: "day", data: { key: e.key } }, e.label));
-    else if (e.kind === "since") out.push(h("div", { cls: "since", data: { key: e.key } }, h("span", null, "Since you were here")));
+    else if (e.kind === "since") out.push(h("div", { cls: "since", data: { key: e.key } }, h("span", null, "Since you were here")), ...(s.catchup?.thread === v.thread.id ? [h("p", { cls: "rm-catchup" }, s.catchup.line)] : []));
     else {
       const line = e.msg.k === "note" && e.msg.fresh ? e.msg : null;
       if (line) {
@@ -664,7 +671,7 @@ export function findView(s: RoomState): VNode | null {
 }
 
 export function roomView(s: RoomState): VNode {
-  return h("div", { cls: "rm" + (s.side ? " has-side" : "") + (sideOpen(s) && !s.hosted ? " has-work" : "") }, headView(s), findView(s), s.side ? sideView(s) : null, h("div", { cls: "rm-scroll", attrs: { id: "rm-scroll" } }, listView(s)), s.lost === SHUT || (s.gone && !s.view) ? null : composerView(s), s.hosted ? null : sidePanel(s));
+  return h("div", { cls: "rm" + (s.side ? " has-side" : "") + (sideOpen(s) && !s.hosted ? " has-work" : "") }, headView(s), findView(s), chapterMarks(s), s.side ? sideView(s) : null, h("div", { cls: "rm-scroll", attrs: { id: "rm-scroll" } }, listView(s)), s.lost === SHUT || (s.gone && !s.view) ? null : composerView(s), s.hosted ? null : sidePanel(s));
 }
 
 export { COMPOSER_NAME_AT, rowOrder };

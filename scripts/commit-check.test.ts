@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -43,4 +43,11 @@ test("with nothing staged the check lets the commit through", () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// Seen in a hook: a test that runs `git init` in a folder of its own writes into the real repo when GIT_DIR is set.
+test("what the check starts gets none of the hook's git settings", () => {
+  const src = readFileSync(new URL("./commit-check.ts", import.meta.url), "utf8");
+  assert.match(src, /startsWith\("GIT_"\)/);
+  assert.match(src, /spawn\(cmd, rest, \{ cwd: root, env: cleanEnv \}\)/);
 });

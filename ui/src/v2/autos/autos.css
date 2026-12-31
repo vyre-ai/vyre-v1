@@ -33,9 +33,23 @@
 .v2-autos .nm { color:var(--ink2); }
 .v2-autos .rows { display:flex; flex-direction:column; min-width:0; }
 .v2-autos .rw { display:flex; align-items:center; gap:18px; width:calc(100% + 24px); padding:11px 12px; margin:0 -12px; border-radius:14px; position:relative; }
-.v2-autos .rw + .rw::before { content:""; position:absolute; left:12px; right:12px; top:0; height:1px; background:var(--line); }
+.v2-autos .rl { display:flex; align-items:center; gap:4px; position:relative; }
+.v2-autos .rl .rw { flex:1; min-width:0; width:auto; margin-right:0; }
+.v2-autos .rl + .rl .rw::before { content:""; position:absolute; left:12px; right:12px; top:0; height:1px; background:var(--line); }
 .v2-autos button.rw:hover { background:var(--hover); }
-.v2-autos button.rw:hover::before, .v2-autos button.rw:hover + .rw::before { opacity:0; }
+.v2-autos button.rw:hover::before, .v2-autos .rl:has(.rw:hover) + .rl .rw::before { opacity:0; }
+.v2-autos .dots { flex:none; width:32px; height:32px; border-radius:9px; text-align:center; color:var(--ink3); }
+.v2-autos .dots:hover, .v2-autos .dots[aria-expanded="true"] { background:var(--hover); color:var(--ink); }
+.v2-autos .mn7 { position:absolute; right:0; top:calc(100% - 6px); z-index:5; width:max-content; min-width:190px; max-width:min(280px,100%); padding:6px; border-radius:14px; background:var(--main); border:1px solid var(--line2); box-shadow:var(--shadow2); }
+.v2-autos .mn7 button { display:block; width:100%; padding:8px 10px; border-radius:9px; font-size:14.5px; }
+.v2-autos .mn7 button:is(:hover,:focus-visible) { background:var(--hover); outline:none; }
+.v2-autos .mn7 p { padding:8px 10px; font-size:13.5px; line-height:19px; color:var(--ink2); overflow-wrap:anywhere; }
+.v2-autos .mn7 .two { display:flex; gap:6px; margin-top:4px; }
+.v2-autos .mn7 .two button { text-align:center; }
+.v2-autos .mn7 .bad { color:var(--red); }
+.v2-autos .mn7 input, .v2-autos .find { width:100%; padding:8px 10px; border-radius:9px; border:1px solid var(--line2); background:var(--field); color:var(--ink); font:inherit; }
+.v2-autos .find { display:block; max-width:320px; margin-top:16px; }
+.v2-autos .said { position:sticky; top:8px; z-index:4; background:var(--main); }
 .v2-autos .tt { flex:1; min-width:0; display:flex; flex-direction:column; }
 .v2-autos .tt b { font-size:15.5px; font-weight:500; overflow-wrap:anywhere; }
 .v2-autos .tt em { font-size:13.5px; color:var(--ink3); overflow-wrap:anywhere; }

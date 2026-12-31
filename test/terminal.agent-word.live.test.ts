@@ -41,6 +41,7 @@ test("another agent's message is not the person's word: asked by an agent, an ag
     assert.match(own, /TOOL RESULT ok/, own);
     const terminalId = (JSON.parse(own.replace(/^[\s\S]*?TOOL RESULT ok /, "")) as { data: { terminalId: string } })
       .data.terminalId;
+    // the agent names its post like a pressed answer: that name is the button's, and only a person's own post is read for it
     for (const input of [
       { command: `touch ${mark}`, idempotencyKey: "in-1" },
       { command: `touch ${mark}`, terminalId, idempotencyKey: "in-2" },
@@ -50,7 +51,7 @@ test("another agent's message is not the person's word: asked by an agent, an ag
           threadId,
           body: tool("terminal_run", input),
           mentions: [{ kind: "agent", id: bo }],
-          idempotencyKey: `pass-${input.idempotencyKey}`,
+          idempotencyKey: `pick_${input.idempotencyKey}`,
         }),
         bo,
       );

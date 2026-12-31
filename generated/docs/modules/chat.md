@@ -4,7 +4,7 @@ Lane L2. Kind module. Version 0.1.0.
 
 Requires: engine, hooks, mcp, members.
 
-## Capabilities (144)
+## Capabilities (145)
 
 - [channels.agent_watch.set](../capabilities/channels.agent_watch.set.md): Let an agent act unmentioned in a channel ("watches this channel"); every such act is logged like a routine
 - [channels.agents.add](../capabilities/channels.agents.add.md): Invite an agent into a channel; agents listen by default
@@ -33,6 +33,7 @@ Requires: engine, hooks, mcp, members.
 - [chat.ask_level](../capabilities/chat.ask_level.md): The level the caller has on the object an Ask pane is about (view, use, edit or manage), null when none: the Ask pane's tools never go past it
 - [chat.ask_suggest](../capabilities/chat.ask_suggest.md): Suggested agent for an Ask pane: the agent that booked the event, else the contact agent, else the person last used
 - [chat.asks_of](../capabilities/chat.asks_of.md): Ask panes opened on one object (the pane history of a record, file, event, page, site or automation)
+- [chat.board_line](../capabilities/chat.board_line.md): Projects module only: one quiet line under Vyre's own name when a project's live board could not be shown. The words are fixed and it wakes no agent
 - [chat.catch_up](../capabilities/chat.catch_up.md): What you missed in a thread since you last read it: counts, who wrote, tasks and decisions that landed, and messages with an @ in them. A plain read, kept until something new arrives
 - [chat.chapters](../capabilities/chat.chapters.md): The chapters of a long chat: start (a Fresh context line, a 3 hour gap, or 80 messages), title and one line of what was settled. Empty for 40 messages or fewer
 - [chat.chapters_write](../capabilities/chat.chapters_write.md): Head closed chapters of a long chat, each at most once ever: a cheap model on the asker's own api_key account (never a subscription, never someone else's), only for a chapter the asker opened, at most about 750 tokens in and 40 out. Anything else keeps the plain words. Never holds a post

@@ -32,9 +32,16 @@ export interface Actions {
   /** Your one chat with your assistant. */
   "autos.main": { in: { agentId: string }; out: { threadId: string } };
   "autos.say": { in: { threadId: string; text: string; key: string }; out: { ok: boolean } };
+  "autos.rename": { in: { id: string; name: string }; out: { ok: boolean } };
+  "autos.copy": { in: { id: string }; out: { ok: boolean } };
+  "autos.setEnabled": { in: { id: string; enabled: boolean }; out: { ok: boolean } };
+  "autos.runNow": { in: { id: string }; out: { ok: boolean } };
+  "autos.delete": { in: { id: string }; out: { ok: boolean } };
 }
 export interface Queries {
   "autos.list": { in: Record<string, never>; out: { rows: Auto[]; total: number } };
+  /** What the person may do with one; refused when its name is hidden from them. */
+  "autos.one": { in: { id: string }; out: { canEdit: boolean; kind: string; ownerId: string } };
   "autos.keepers": { in: Record<string, never>; out: { keepers: Keeper[] } };
   /** The person's own assistant; null when they have none. */
   "autos.assistant": { in: Record<string, never>; out: { id: string; name: string } | null };

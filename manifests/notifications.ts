@@ -591,7 +591,7 @@ export default defineManifest({
       "notifications.delegate.resolve",
       "Walk a person's delegate chain for an item and return the first holder who can act on it (access evaluated for each)",
       {
-        in: { person: t.str(), resource: resourceRef },
+        in: { person: t.str(), resource: resourceRef, self: t.opt(t.bool({ description: "Ask the person first, unless they are away" })) },
         out: { delegate: t.opt(t.obj({ kind: t.enm("person", "role"), id: t.str() })), walked: t.int() },
       },
     ),

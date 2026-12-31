@@ -9,6 +9,8 @@ import { assertItemMayGo, assertKeyMayGo } from "../key-run.ts";
 import { requestPublic } from "../public-fetch.ts";
 import type { FetchDeps } from "../public-fetch.ts";
 import { raise } from "../projections.ts";
+import { fail } from "../../../host/src/routes/errors.ts";
+import { noEffect } from "../../../kernel/src/idempotency/index.ts";
 import type { AutoCtx } from "../projections.ts";
 
 /** What the host gives this module to fill a Vault handle for one call. The ctx is the capability's own (the host checks it is the same call that asked). */
@@ -209,7 +211,8 @@ async function request(
         : /not a public host|Only an https|cannot be opened|username or password/.test(result.reason)
           ? "validation.bad_input"
           : "provider.network";
-    raise(ctx, code, scrub(result.reason, secrets));
+    const failed = fail(code, ctx.trace.traceId, { message: scrub(result.reason, secrets) });
+    throw result.sent === false ? noEffect(failed) : failed;
   }
   const responseHeaders: Record<string, string> = {};
   for (const [name, value] of Object.entries(result.headers))

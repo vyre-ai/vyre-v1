@@ -2122,6 +2122,19 @@ export default defineManifest({
       },
     ),
     write(
+      "chat.board_line",
+      "Projects module only: one quiet line under Vyre's own name when a project's live board could not be shown. The words are fixed and it wakes no agent",
+      {
+        in: threadT,
+        out: { messageId: id.message },
+        on: ["thread", "/threadId"],
+        level: "use",
+        agent: false,
+        idem: "key",
+        errors: ["validation.not_found", "permission.no_grant"],
+      },
+    ),
+    write(
       "chat.note_offer.answer",
       "Save or dismiss an offer to keep something from this chat as a note. Save makes the person's own private note that links back to the message",
       {
@@ -2963,6 +2976,8 @@ export default defineManifest({
         jobOf: t.opt(t.obj({ threadId: id.thread, messageId: id.message })),
         // an option an agent offered, pressed by a person, or an answer after outside words: it orders nothing and ends the orders before it
         pressed: t.opt(t.bool()),
+        // with pressed: nothing from outside ever came into the chat, so the answer counts as the person's own word on their own computer
+        ownAnswer: t.opt(t.bool()),
         poke: t.opt(t.obj({ agentId: id.agent, by: id.user, outside: t.opt(t.bool()) })),
       },
       subject: ["thread", "/threadId"],

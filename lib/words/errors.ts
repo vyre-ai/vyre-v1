@@ -35,7 +35,7 @@ export const ERROR_WORDS: Readonly<Record<string, Words>> = {
   "rate_limit.exceeded": { what: "That is too many requests in a short time.", next: "Wait a moment and try again." },
   "validation.bad_input": {
     what: "Something in what you entered is not right.",
-    next: "Check the highlighted fields and try again.",
+    next: "Check it and try again.",
   },
   "validation.unknown_capability": VERSION_GAP,
   "validation.not_found": {
@@ -213,6 +213,24 @@ export function problemWords(e: unknown, fallback?: string): Described {
     next: w.next,
     details: [code, traceId, plain || message === undefined ? "" : message.slice(0, 200)].filter(Boolean).join(" · "),
   };
+}
+
+/** What a browser says about a mistake in the page's own code. Some of these are a TypeError, the same kind a lost connection is, so the words decide. */
+const PAGE_FAULT =
+  /\bis not (?:a function|iterable|an object|a constructor|defined)\b|\bCannot (?:read|set|destructure|convert|access)\b|\b(?:is|are|of|or) (?:undefined|null)\b/;
+export const isPageFault = (e: unknown): boolean =>
+  e instanceof Error && typeof (e as { code?: unknown }).code !== "string" && PAGE_FAULT.test(e.message);
+
+/**
+ * The whole line for a failure on a 2.0 screen: what happened, and what to do now. The Space's own sentence stays as it is. When it has none, or says only the general line of its code, the
+ * catalogue's next step comes with it, so nobody is left with half an answer. A fault in the page's code is never shown in the browser's words.
+ */
+export function wholeLine(e: unknown): string {
+  const x = (e ?? {}) as { code?: unknown; message?: unknown };
+  const raw = typeof x.message === "string" ? x.message.trim() : "";
+  const said = raw === "" || /[.!?]$/.test(raw) ? raw : `${raw}.`; // the first letter stays: it can be a file's name
+  const w = (typeof x.code === "string" ? ERROR_WORDS[x.code] : undefined) ?? ERROR_WORDS["internal.unexpected"]!;
+  return said === "" || said === w.what || isPageFault(e) ? `${w.what} ${w.next}` : said;
 }
 
 /** A name a caller wrote that is safe to say back: plain characters, short, and not an id (an id is never shown, and a name that is one is not repeated). */

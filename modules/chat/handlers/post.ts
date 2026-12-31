@@ -49,7 +49,7 @@ import { mentionOfAnswered } from "./answered-agent.ts";
 import { reopenThread } from "./done.ts";
 import { isMainChat } from "./agent-main.ts";
 import { namedInReach } from "./named-agents.ts";
-import { answersOutsideWords } from "./only-answers.ts";
+import { answersOutsideWords, outsideIn } from "./only-answers.ts";
 import { withoutKeys } from "./pasted.ts";
 
 export interface Mention {
@@ -76,7 +76,7 @@ const BLOCK_TYPE = /^[a-z][a-z0-9_]*$/;
 /** Blocks that wait for an answer have their own tools (they need a row to answer against); a plain post cannot carry them. */
 const OWN_TOOL = new Set(["question", "plan"]);
 /** Blocks only the server writes: who an agent's message to a teammate speaks for, a line that carries a teammate's reply back, the state of a message that waits (handlers/agent-dm.ts). */
-const SERVER_ONLY = new Set(["on_behalf", "relay", "agent_dm", "note_offer", "hook", "card_answer"]);
+const SERVER_ONLY = new Set(["cos_note", "on_behalf", "relay", "agent_dm", "note_offer", "hook", "card_answer"]);
 /** The mark on a message that only carries a card's answer to the agent: every screen leaves it out, since the card's own line says it. Only Vyre writes it, so typed words can never be hidden this way. */
 export const CARD_ANSWER = "card_answer";
 /** A line the engine writes for the agent alone, such as a reminder how to hand a task on: people are never shown it (handlers/g24c.ts). */
@@ -239,6 +239,8 @@ export function deliver(
     nobodyHere?: boolean;
     /** An option an agent offered, or an answer after outside words: the agent's words, so never the person's own order. It still ends the orders before it. */
     pressed?: boolean;
+    /** the pressed option stood in a chat that nothing from outside ever came into */
+    ownAnswer?: boolean;
     /** A line the system leaves in a person's name (a connect card's answer): never the person's typed words, whatever the call's origin. */
     quiet?: boolean;
     /** The person's own words from Home, put into the thread of their job by Vyre (own-thread.ts): typed there, so typed here. */
@@ -278,6 +280,7 @@ export function deliver(
       : {}),
     // a person typed this: not a line Vyre writes itself (system, quiet), whoever's press led to it, and not a line a module or the server posted in their name. Only these words can ask for an outward act (chat design, hole 3)
     ...(opts.fromHome || typed ? (opts.pressed === true ? { pressed: true } : { typed: true }) : {}),
+    ...(typed && opts.ownAnswer === true ? { ownAnswer: true } : {}),
     ...(home ? { home: true } : {}),
     // typed on Home, whatever the words: they answer nothing that was said in the chat, which Home does not show
     ...(typed && saidOnHome(ctx) ? { onHome: true } : {}),
@@ -528,7 +531,10 @@ export async function post(ctx: ChatCtx, input: PostInput) {
     (await reviewerCalled(ctx, thread, body));
 
   const answered = answeredCard(ctx, thread, author, input.idempotencyKey);
-  const agentsWords = author.kind === "person" && (pressedOption(ctx, thread, body, input.idempotencyKey) || (await answersOutsideWords(ctx, thread, body, answered)));
+  const option = author.kind === "person" && pressedOption(ctx, thread, body, input.idempotencyKey);
+  const agentsWords = option || (author.kind === "person" && (await answersOutsideWords(ctx, thread, body, answered)));
+  // nothing from outside can have put the option there: then pressing it is as good as typing it (engine beganBy)
+  const ownAnswer = option && !(await outsideIn(ctx, thread));
 
   const posted = together(ctx, () => {
     const already = once.made();
@@ -564,6 +570,7 @@ export async function post(ctx: ChatCtx, input: PostInput) {
         copy: review && !mentions.some((m) => m.kind === "agent"),
         answered,
         pressed: agentsWords,
+        ownAnswer,
         nobodyHere: agentsOf(ctx.db, thread.id).length === 0 && agentsOf(ctx.db, rootOf(ctx, thread).id).length === 0,
       },
     );

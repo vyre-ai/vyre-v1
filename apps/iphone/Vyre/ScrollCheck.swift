@@ -8,6 +8,7 @@
         @State private var count = 200
         @State private var text = ""
         @State private var sent: String?
+        @State private var writing = false
 
         var body: some View {
             ScrollView {
@@ -33,6 +34,9 @@
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack {
                     Text("Replied \(replied)")
+                    // the test starts the answer once it has scrolled up: growing from launch, it pushed the last message
+                    // off the screen before a slow machine had looked
+                    if CommandLine.arguments.contains("-writing") { Button("Write") { writing = true } }
                     HStack {
                         TextField("Box", text: $text)
                         Button("Send") {
@@ -45,8 +49,8 @@
                 }
                 .background(.regularMaterial)
             }
-            .task {
-                while !Task.isCancelled {
+            .task(id: writing) {
+                while writing && !Task.isCancelled {
                     try? await Task.sleep(for: .milliseconds(120))
                     words += " some more words"
                 }

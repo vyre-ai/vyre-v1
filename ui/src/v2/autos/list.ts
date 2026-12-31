@@ -56,15 +56,23 @@ const strip = (a: Auto, now: number): string => {
   return `<span class="tk" data-none="1"><em>${word}</em></span>`;
 };
 
-const row = (a: Auto, now: number): string => {
-  const title = a.does ? `${cap(a.does)}` : a.name;
+const shown = (a: Auto): string => (a.does ? cap(a.does) : a.name);
+
+const row = (a: Auto, now: number, menu: (a: Auto) => string): string => {
+  const title = shown(a);
   const ai = a.usesAi ? '<span class="ai">Uses AI</span>' : "No AI, costs nothing.";
   /* two can do the same thing: the name a person gave it tells them apart */
   const named = a.name.trim().toLowerCase() === title.toLowerCase() ? "" : `<span class="nm">${esc(a.name)}</span>. `;
-  return `<button class="rw" data-a="open" data-id="${esc(a.id)}"><span class="tt"><b>${esc(title)}</b><em>${named}${esc(a.when)}. ${wrong(a)}${ai}</em></span>${strip(a, now)}</button>`;
+  return `<div class="rl" data-id="${esc(a.id)}"><button class="rw" data-a="open" data-id="${esc(a.id)}"><span class="tt"><b>${esc(title)}</b><em>${named}${esc(a.when)}. ${wrong(a)}${ai}</em></span>${strip(a, now)}</button>${menu(a)}</div>`;
 };
 
-export function listHtml(rows: readonly Auto[], keepers: readonly Keeper[], people: ReadonlyMap<string, string>, open: ReadonlySet<string>, total: number, now: number): string {
+type Shown = { keepers: readonly Keeper[]; people: ReadonlyMap<string, string>; open: ReadonlySet<string>; now: number; find: string; menu: (a: Auto) => string };
+
+/** The rows under their keepers. While a name is searched for, every match shows. */
+export function foundHtml(all: readonly Auto[], { keepers, people, open, now, find, menu }: Shown): string {
+  const q = find.trim().toLowerCase();
+  const rows = q ? all.filter((a) => a.name.toLowerCase().includes(q) || shown(a).toLowerCase().includes(q)) : all;
+  if (!rows.length) return `<p class="sub">No automation has that name.</p>`;
   const groups = new Map<string, { who: Keeper | undefined; name: string; rows: Auto[] }>();
   for (const a of rows) {
     const who = keeperFor(a, keepers);
@@ -79,14 +87,19 @@ export function listHtml(rows: readonly Auto[], keepers: readonly Keeper[], peop
   const order = [...groups.keys()].sort((x, y) => groups.get(x)!.name.localeCompare(groups.get(y)!.name));
   const section = (key: string): string => {
     const g = groups.get(key)!;
-    const n = open.has(key) ? g.rows.length : Math.min(g.rows.length, FIRST);
+    const n = q || open.has(key) ? g.rows.length : Math.min(g.rows.length, FIRST);
     const kf = g.who
       ? `<button class="kf" data-a="agent" data-id="${esc(g.who.id)}">${face(g.who.face, 58)}<b>${esc(g.who.name)}</b></button>`
       : `<div class="kf"><span class="nof" aria-hidden="true">${esc(g.name.charAt(0).toUpperCase())}</span><b>${esc(g.name)}</b></div>`;
     const more = g.rows.length > n ? `<button class="mr" data-a="more" data-k="${esc(key)}">${g.rows.length - n} more</button>` : "";
-    return `<section class="kr" data-k="${esc(key)}">${kf}<div class="rows">${g.rows.slice(0, n).map((a) => row(a, now)).join("")}${more}</div></section>`;
+    return `<section class="kr" data-k="${esc(key)}">${kf}<div class="rows">${g.rows.slice(0, n).map((a) => row(a, now, menu)).join("")}${more}</div></section>`;
   };
+  return order.map(section).join("");
+}
+
+export function listHtml(rows: readonly Auto[], keepers: readonly Keeper[], people: ReadonlyMap<string, string>, open: ReadonlySet<string>, total: number, now: number, find = "", menu: Shown["menu"] = () => ""): string {
+  const how: Shown = { keepers, people, open, now, find, menu };
   const h = headline(rows);
   const cut = total > rows.length ? `<p class="note">The first ${rows.length} of ${total} are shown.</p>` : "";
-  return `<h1>${esc(h.say)}</h1>${h.sub ? `<p class="sub">${esc(h.sub)}</p>` : ""}${order.map(section).join("")}${cut}`;
+  return `<h1>${esc(h.say)}</h1>${h.sub ? `<p class="sub">${esc(h.sub)}</p>` : ""}<input class="find" type="search" data-a="find" aria-label="Find an automation" placeholder="Find an automation" value="${esc(how.find)}"><div class="found">${foundHtml(rows, how)}</div>${cut}`;
 }

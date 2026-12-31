@@ -29,6 +29,8 @@ export interface Queries {
   /** Home's greeting for a person with no agent of their own yet. */
   'phone.hello': { in: Record<string, never>; out: Hello | null };
   /** The agents somebody made, for Home before there is a project. */
+  /** The archived projects, for the line under Home's cards. */
+  'phone.gone': { in: Record<string, never>; out: { id: string; title: string }[] };
   'phone.made': { in: Record<string, never>; out: { made?: Omit<Made, 'face'>[] } };
   /** Everything waiting for the person, in full. */
   'phone.asks': { in: Record<string, never>; out: Asks };

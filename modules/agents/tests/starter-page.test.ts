@@ -19,7 +19,7 @@ const LESSON = "- 2026-12-20: Write to Omar in Arabic, because he asked for it."
 test("the words of the default pages changed: put the print they had before in EARLIER, then today's here", () => {
   assert.deepEqual(
     [pagePrint(AGENT_MD_DEFAULT("Ann", "drafts letters")), pagePrint(ASSISTANT_AGENT_MD("Dana’s Assistant"))],
-    ["1072324fad89e8ca", "ff0946c4aab2f530"],
+    ["1072324fad89e8ca", "c748216a9ed3880f"],
   );
 });
 

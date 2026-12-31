@@ -10,7 +10,8 @@
 // (rate_limit.exceeded): waiting a day silently is worse than telling the sender. Outside the window the text is queued and sent by a scheduled call.
 // DECISION: pictures (mediaFileIds) need a public address for each file, which the Space does not give Twilio yet, so a text with pictures is refused with a plain message rather than sent without them.
 import { HostError, fail } from "../../../host/src/routes/errors.ts";
-import { noEffect } from "../../../kernel/src/idempotency/index.ts";
+import { saidNo } from "../../../lib/provider-no.ts";
+import { noEffect, nothingLeft } from "../../../kernel/src/idempotency/index.ts";
 import {
   actorOf,
   bad,
@@ -401,9 +402,9 @@ export async function sendSms(ctx: TelCtx, input: SendIn): Promise<SendOut> {
       channel: "sms",
       reason: (e as { error?: { code?: string } } | null)?.error?.code ?? "failed",
     });
-    // Twilio turned the request down (4xx), so nobody got it; the mark does not survive the call to it
+    // Twilio turned the request down (4xx) or was never reached, so nobody got it; the mark does not survive the call to it
     const status = (e as { error?: { details?: { status?: unknown } } } | null)?.error?.details?.status;
-    throw typeof status === "number" && status >= 400 && status < 500 ? noEffect(e as object) : e;
+    throw saidNo(e) || nothingLeft(e) || (typeof status === "number" && status >= 400 && status < 500) ? noEffect(e as object) : e;
   }
   const sid = text(sent.sid);
   if (sid === "") {

@@ -15,6 +15,7 @@ import type { FetchFn } from "../host/src/platform/probes.ts";
 import { loadConfig } from "../host/src/daemon/config.ts";
 import { CODE_ROOT, startDaemon } from "../host/src/daemon/daemon.ts";
 import { boundValues } from "../modules/terminal/projections.ts";
+import { placeholderFor } from "../sandbox/src/egress-secrets.ts";
 import type { Daemon } from "../host/src/daemon/daemon.ts";
 import type { SeamFetch } from "../host/src/seams/ports.ts";
 
@@ -43,6 +44,8 @@ const ID_TOKEN = jwt({
   "https://api.openai.com/auth": { chatgpt_account_id: "acct-dana", chatgpt_user_id: "user-dana" },
 });
 const digest = (t: string): string => `${t.length}:${t.slice(-4)}`;
+/** What the CLI's file holds in place of a pass: a stand-in the network edge swaps back (modules/engine/signin-standin.ts). The pass itself never reaches the agent's folder. */
+const standIn = placeholderFor;
 
 function seededDir(): string {
   const core = bootCore();
@@ -207,7 +210,7 @@ test(
 
       // ---- turn 1: the pass has an hour left, so it is renewed before the CLI starts
       assert.deepEqual(renewals, [], "signing in renews nothing");
-      assert.match(await ask("authcheck"), new RegExp(`codex signed in as ${digest(NEW)} mode 600`), "the first turn runs on the renewed pass");
+      assert.match(await ask("authcheck"), new RegExp(`codex signed in as ${digest(standIn(NEW))} mode 600`), "the first turn runs on the renewed pass");
       assert.deepEqual(renewals, [REFRESH], "renewed once, with the Vault's key");
       const lines = await refreshedLine();
       assert.equal(lines.length, 1, "and saved before the turn used it");
@@ -228,7 +231,7 @@ test(
 
       // ---- turn 2: the CLI writes its own newer file, and it is not taken
       assert.match(await ask("authrefresh r1"), /codex refreshed to /);
-      assert.match(await ask("authcheck"), new RegExp(`codex signed in as ${digest(NEW)} mode 600`), "the next turn starts from the Vault, not from what the CLI wrote");
+      assert.match(await ask("authcheck"), new RegExp(`codex signed in as ${digest(standIn(NEW))} mode 600`), "the next turn starts from the Vault, not from what the CLI wrote");
       const rows = ((await ok("providers.list", {})).providers as Any[]).filter((p) => p.providerKey === "codex");
       assert.deepEqual(
         rows.map((p) => [p.id, p.handle, p.state]),
@@ -262,7 +265,7 @@ test(
           const f = authFile();
           if (f === null) return null;
           try {
-            return (JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")) as Any).tokens.access_token === `${NEW}-r2`
+            return (JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")) as Any).tokens.access_token === `${standIn(NEW)}-r2`
               ? true
               : null;
           } catch {
@@ -338,7 +341,7 @@ test(
         () => `the cut-off message was not run again: ${log(false).slice(0, 3000)}`,
       );
       assert.equal((await refreshedLine()).length, 1, "nothing was saved from the left file or from that run");
-      assert.match(await ask("authcheck"), new RegExp(`codex signed in as ${digest(NEW)} mode 600`), "and the next turn runs on the Vault's pass");
+      assert.match(await ask("authcheck"), new RegExp(`codex signed in as ${digest(standIn(NEW))} mode 600`), "and the next turn runs on the Vault's pass");
       assert.equal(log().includes(CRASHED), false);
     } finally {
       await d.stop().catch(() => undefined);

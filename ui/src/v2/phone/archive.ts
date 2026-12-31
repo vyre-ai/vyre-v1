@@ -5,7 +5,7 @@ import { doneFor, factsOf } from '../chatmenu/chatmenu.ts';
 import type { ChatRow } from '../shell/chat-list.ts';
 import { findPage } from './chat-find.ts';
 import type { Host } from './click.ts';
-import type { ThreadRow, Threads } from './types.ts';
+import type { FindResult, ThreadRow, Threads } from './types.ts';
 
 /** A row with its Archive button, which is off to the right until the row is slid or the button has the keyboard. */
 export const swipeRow = (row: string, id: string, name: string, open: boolean): string =>
@@ -63,6 +63,50 @@ export async function archiveRow(h: Host, id: string, back: boolean): Promise<vo
   u.menu = { at, facts, step: 'done', text: '', err: '', busy: false, done: { ...done, closes: false }, undone: () => set(false) };
   render();
 }
+
+/** Home: a card slides to Archive the project it belongs to. A card of no project stays as it is. */
+export const cardSwipe = (html: string, id: string, name: string, project: string | undefined, open: boolean): string =>
+  project ? swipeRow(html, id, name, open) : html;
+
+/** Home's archived projects, under the cards. */
+export const goneProjects = (rows: readonly { id: string; title: string }[], open: boolean): string =>
+  archivedFoot(rows.map((p) => backRow(`<button class="row2" data-a="room" data-id="${E(p.id)}"><span class="r2t"><b>${E(p.title)}</b></span></button>`, p.id, p.title)), open);
+
+/** Archive the project of a card (`id` is the card's), or bring a project back (`id` is the project's). */
+export async function archiveProject(h: Host, id: string, back: boolean): Promise<void> {
+  const { u, D, render } = h;
+  const card = back ? undefined : D.home?.cards.find((c) => c.id === id);
+  const projectId = back ? id : card?.projectId;
+  if (!projectId) return;
+  const { data } = h.ctx();
+  const reread = async (): Promise<void> => {
+    const [home, gone] = await Promise.all([data.get('phone.home', {}), data.get('phone.gone', {})]);
+    D.home = home as typeof D.home;
+    D.gone = gone as typeof D.gone;
+    render();
+  };
+  u.swiped = '';
+  try {
+    await data.act(back ? 'chatmenu.unarchiveProject' : 'chatmenu.archiveProject', { projectId });
+  } catch (e) {
+    u.oops = (e as { sentence?: string }).sentence ?? 'That did not work. Try again.';
+    return render();
+  }
+  await reread();
+  if (!card) return;
+  const facts = { ...factsOf({ threadId: '', title: card.n }, D.people), project: { id: projectId } as NonNullable<ReturnType<typeof factsOf>['project']> };
+  u.menu = { at: 'home', facts, step: 'done', text: '', err: '', busy: false, done: doneFor('archiveproject', facts), undone: reread };
+  render();
+}
+
+/** Find still shows an archived project; its row says so. */
+export const markGone = (find: FindResult, rows: readonly { id: string }[]): FindResult => ({
+  ...find,
+  groups: find.groups.map((g) => ({ ...g, items: g.items.map((i) => {
+    const to = i.open as { kind?: string; id?: string } | undefined;
+    return to?.kind === "project" && rows.some((p) => p.id === to.id) ? { ...i, r: "Archived project" } : i;
+  }) })),
+});
 
 /** How far a finger goes sideways before the row follows. */
 const SLIDE = 32;

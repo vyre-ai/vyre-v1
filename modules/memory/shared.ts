@@ -3,7 +3,7 @@
 import { insertFact, normal } from "./factcore.ts";
 import type { NewFact } from "./factcore.ts";
 import { disagree, otherThing } from "./clash.ts";
-import { sameSubject, kindOf, placeOf } from "./place.ts";
+import { sameSubject, kindOf } from "./place.ts";
 import type { Place } from "./place.ts";
 import { mintId, readFact, rowsOf, str } from "./projections.ts";
 import type { Fact, MemCtx } from "./projections.ts";
@@ -39,11 +39,7 @@ function neighbours(ctx: MemCtx, n: SharedIn, placeKind: string, placeId: string
   return rows.map((r) => readFact(ctx, r)).filter((f) => f.text !== "");
 }
 
-export async function writeShared(ctx: MemCtx, n: SharedIn): Promise<SharedOut> {
-  return writeSharedWith(ctx, n, await placeOf(ctx, n.threadId));
-}
-
-/** The same with the place already known, so the per-turn learn pass (which cannot wait) writes through the one door too. */
+/** The place is known before (placeOf), so nothing waits between the last look and the write. */
 export function writeSharedWith(ctx: MemCtx, n: SharedIn, place: Place): SharedOut {
   const kind = kindOf(n.kind);
   const common: NewFact = {

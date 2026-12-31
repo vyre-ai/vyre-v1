@@ -58,5 +58,6 @@ test("a Space that does not answer is said, never taken for a thing that is gone
 
 test("a Space that was not reached is said in our words, a refusal in the Space's own", () => {
   assert.equal(notFoundWords(new TypeError("Failed to fetch")), "Couldn’t reach Vyre. Check your connection and try again.");
-  assert.equal(notFoundWords({ code: "internal.unexpected", message: "Something went wrong on our side." }), "Something went wrong on our side.");
+  assert.equal(notFoundWords({ code: "internal.unexpected", message: "Something went wrong on our side." }), "Something went wrong on our side. Try again. If it keeps happening, report a problem.");
+  assert.equal(notFoundWords({ code: "permission.no_grant", message: "Ask Dana to share it." }), "Ask Dana to share it.");
 });

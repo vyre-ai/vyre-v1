@@ -13,12 +13,12 @@ export const settle = async (): Promise<void> => {
   for (let i = 0; i < 200; i++) await Promise.resolve();
 };
 
-export async function boot(opts: { start?: string[]; data?: SurfaceCtx["data"]; id?: string } = {}): Promise<{ room: Room; sample: SampleData; paints: () => number; actions: { type: string; [k: string]: unknown }[]; opened: unknown[]; clock: ReturnType<typeof createTestClock> }> {
+export async function boot(opts: { start?: string[]; data?: SurfaceCtx["data"]; id?: string; copy?: SurfaceCtx["copy"]; save?: SurfaceCtx["save"] } = {}): Promise<{ room: Room; sample: SampleData; paints: () => number; actions: { type: string; [k: string]: unknown }[]; opened: unknown[]; clock: ReturnType<typeof createTestClock> }> {
   const sample = createSampleData();
   const clock = createTestClock();
   const actions: { type: string; [k: string]: unknown }[] = [];
   const opened: unknown[] = [];
-  const ctx: SurfaceCtx = { view: "room", id: opts.id ?? "calls", theme: "light", ...(opts.start ? { start: opts.start } : {}), data: opts.data ?? sample.data, now: clock.now, later: clock.later, onAction: (a) => actions.push(a), onOpen: (t) => opened.push(t) };
+  const ctx: SurfaceCtx = { view: "room", id: opts.id ?? "calls", theme: "light", ...(opts.start ? { start: opts.start } : {}), data: opts.data ?? sample.data, ...(opts.copy ? { copy: opts.copy } : {}), ...(opts.save ? { save: opts.save } : {}), now: clock.now, later: clock.later, onAction: (a) => actions.push(a), onOpen: (t) => opened.push(t) };
   let n = 0;
   const room = createRoom(ctx, () => n++);
   await room.ready;

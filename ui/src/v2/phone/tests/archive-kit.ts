@@ -53,7 +53,7 @@ export const close = async (): Promise<void> => void (await browser?.close());
 
 export interface Opened { page: Page; acts(): Promise<Array<{ name: string; input: { threadId?: string } }>>; opened(): Promise<Array<Record<string, unknown>>>; errors: string[] }
 
-export async function open(list: 'chats' | 'threads', size: Size, o: { theme?: 'light' | 'dark'; touch?: boolean; refuse?: boolean } = {}): Promise<Opened> {
+export async function open(list: 'chats' | 'threads' | 'home', size: Size, o: { theme?: 'light' | 'dark'; touch?: boolean; refuse?: boolean } = {}): Promise<Opened> {
   const theme = o.theme ?? 'light';
   const [{ js }, css] = await Promise.all([bundle(), styles()]);
   browser ??= await chromium.launch({ args: ['--no-sandbox', '--disable-gpu'] });
@@ -64,7 +64,7 @@ export async function open(list: 'chats' | 'threads', size: Size, o: { theme?: '
   page.on('pageerror', (e) => errors.push(String(e.message)));
   await page.setContent(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>html{height:100%}body{margin:0;height:100%}${css}</style></head><body><div id="host" class="v2" data-theme="${theme}" style="position:absolute;inset:0;overflow:hidden"></div></body></html>`);
   await page.addScriptTag({ content: js });
-  const over = list === 'chats' ? { 'phone.chats': chatsData(size) } : { 'phone.threads': threadsData(size) };
+  const over = list === 'home' ? {} : list === 'chats' ? { 'phone.chats': chatsData(size) } : { 'phone.threads': threadsData(size) };
   await page.evaluate(([data, view, id, th, refuse, now]) => {
     const w = window as unknown as { __X: { mount: (el: HTMLElement, c: object) => void; createSampleProvider: (s: object, c: object) => { act(n: string, i: unknown): Promise<unknown> }; sample: object }; __acts: unknown[]; __opened: unknown[] };
     const clock = { now: () => now as number, later: (ms: number, fn: () => void) => { const t = setTimeout(fn, ms); return () => clearTimeout(t); } };
@@ -78,7 +78,7 @@ export async function open(list: 'chats' | 'threads', size: Size, o: { theme?: '
       return act(n, i);
     };
     w.__X.mount(document.getElementById('host')!, { view, id, theme: th, data: provider, now: clock.now, later: clock.later, pickFile: async () => [], copy: async () => true, onAction: () => undefined, onOpen: (t: unknown) => void w.__opened.push(t), askAgent: () => undefined });
-  }, [over, list === 'chats' ? 'find' : 'threads', list === 'chats' ? 'chats' : 'calls', theme, !!o.refuse, NOW] as const);
+  }, [over, list === 'home' ? 'home' : list === 'chats' ? 'find' : 'threads', list === 'home' ? '' : list === 'chats' ? 'chats' : 'calls', theme, !!o.refuse, NOW] as const);
   await page.waitForSelector('.sw');
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   return { page, errors, acts: () => page.evaluate(() => (window as unknown as { __acts: never[] }).__acts), opened: () => page.evaluate(() => (window as unknown as { __opened: never[] }).__opened) };

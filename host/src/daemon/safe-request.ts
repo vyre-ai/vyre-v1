@@ -24,7 +24,7 @@ export function guardRequest(
       }
       res.writeHead(500, { "content-type": "application/json", "cache-control": "no-store" });
       res.end(
-        JSON.stringify({ error: { code: "internal.unexpected", message: "Something went wrong on the server." } }),
+        JSON.stringify({ error: { code: "internal.unexpected", message: "Something went wrong on our side." } }),
       );
     } catch {
       res.destroy();

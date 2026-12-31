@@ -237,6 +237,38 @@ test("tunnel front: a claim that leaves the directory closes its streams at the 
   assert.equal(await v2.closed, true);
 });
 
+test("tunnel front: a line older than one hour stays open, and the 30-second re-check still closes it when the route loses its claim", async (t) => {
+  const hello = await realHello("app.harlow.vyre.run");
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: 1_800_000_000_000 });
+  // idle is put out of the way (a live line is never quiet for two minutes); the re-check keeps its real 30 seconds
+  const w = await world(t, { limits: { recheckMs: 30_000, idleMs: 100 * 3_600_000 } });
+  // the timers are mocked, so wait on the event loop itself
+  const until = async (/** @type {() => any} */ f) => {
+    for (let i = 0; i < 100_000; i++) {
+      if (f()) return;
+      await new Promise((r) => setImmediate(r));
+    }
+    throw new Error("timed out");
+  };
+  const c = net.connect(w.tlsPort, "127.0.0.1");
+  c.on("error", () => {});
+  let gone = false;
+  c.on("close", () => {
+    gone = true;
+  });
+  c.write(hello);
+  await until(() => w.boxes[0] && w.boxes[0].got.length);
+  t.mock.timers.tick(2 * 3_600_000);
+  for (let i = 0; i < 50; i++) await new Promise((r) => setImmediate(r));
+  assert.equal(w.boxes[0].closed, false, "not cut for its age after two hours");
+  assert.equal(w.front.open(), 1);
+  delete w.dir["app.harlow.vyre.run"];
+  t.mock.timers.tick(61_000);
+  await until(() => gone);
+  assert.ok(w.boxes[0].closed);
+  assert.equal(w.front.stats.closedByRecheck, 1);
+});
+
 test("tunnel front: slots are freed however a stream ends (12 that end themselves, then 12 more), and the per-address and per-route caps hold", async (t) => {
   const w = await world(t, { limits: { perIp: 12, perRoute: 12 } });
   const hello = await realHello("harlow.vyre.run");

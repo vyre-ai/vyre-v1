@@ -24,6 +24,13 @@ export const sample: SampleSet = {
   "autos.assistant": { id: "vy", name: "Vy" },
   "autos.main": { threadId: "t_vy" },
   "autos.say": { ok: true },
+  "session.me": { id: "usr_jordan", name: "Jordan" },
+  "autos.one": { canEdit: true, kind: "space", ownerId: "usr_jordan" },
+  "autos.rename": { ok: true },
+  "autos.copy": { ok: true },
+  "autos.setEnabled": { ok: true },
+  "autos.runNow": { ok: true },
+  "autos.delete": { ok: true },
   "autos.keepers": { keepers: [keeper("mira", "Mira"), keeper("sage", "Sage"), keeper("vy", "Vy", { assistant: true })] },
   "autos.list": {
     total: 9,

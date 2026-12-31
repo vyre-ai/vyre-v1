@@ -132,6 +132,7 @@ for (const view of ["huddle", "voice"] as const) test(`chromium, ${view}: I talk
     assert.doesNotMatch(shown, /agt_|usr_/, "no id is shown to a person");
     await page.evaluate(() => (window as unknown as W).__hear("partial_transcript", "hold on a second"));
     await page.waitForFunction(() => (window as unknown as W).__audio.stopped > 0, null, { timeout: 5_000 });
+    if (voice) assert.ok((await page.locator(".hd-cap .un").first().textContent({ timeout: 5_000 }))!.length > 0, "what it did not get to say goes pale");
 
     // the room is read again after a change: still no id, and I am still "You"
     await page.waitForTimeout(1600);

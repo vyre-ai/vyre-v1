@@ -15,7 +15,6 @@ import {
   layersList,
   mapGet,
   notesList,
-  pointer,
   promote,
   promotionApprove,
   promotionReject,
@@ -40,6 +39,7 @@ import {
   pageVersions,
 } from "./pages.ts";
 import { sourcesNoted } from "../read-words.ts";
+import { pointerInChat } from "./pointer-in-chat.ts";
 import { noteErase } from "./purge.ts";
 import { meaningRank, meaningStatusRead } from "./meaning.ts";
 import { maintain, questionResolve, questionsList, upkeepStatus } from "./upkeep.ts";
@@ -64,7 +64,7 @@ export const handlers = sourcesNoted({
   "memory.layers.list": layersList,
   "memory.counts": counts,
   "memory.map.get": mapGet,
-  "memory.pointer": pointer,
+  "memory.pointer": pointerInChat,
   "memory.propose_fact": proposeFact,
   "memory.fact.accept": factAccept,
   "memory.fact.reject": factReject,

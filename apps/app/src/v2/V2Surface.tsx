@@ -10,7 +10,7 @@ import type { Registry } from "../../../../ui/src/v2/registry.ts";
 import { createLiveProvider } from "../../../../ui/src/v2/provider/live.ts";
 import type { DataProvider, LiveClient } from "../../../../ui/src/v2/provider/types.ts";
 import type { SurfaceAction, SurfaceCtx, SurfaceTarget } from "../../../../ui/src/v2/surface.ts";
-import { errorSentence } from "../errors/details.ts";
+import { sayFailure } from "./say-failure.ts";
 import { refusedBySpace } from "../shell/session/kept.ts";
 import { useOptionalShellRuntime } from "../shell/providers/runtime.tsx";
 import { useFolderConnect } from "./folder-connect.tsx";
@@ -98,7 +98,7 @@ export function V2Surface(props: V2SurfaceProps): ReactElement {
       rt
         ? {
             call: (cap, input) => rt.call(cap, input),
-            sentence: (e) => errorSentence(e),
+            sentence: sayFailure,
             ...(rt.putBlob ? { putBlob: (url: string, bytes: Uint8Array) => rt.putBlob!(url, bytes) } : {}),
             socket: openSocket,
             ...(rt.turns ? { turns: rt.turns } : {}),

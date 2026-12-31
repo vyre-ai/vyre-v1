@@ -744,3 +744,21 @@ test("one computer signed in twice is one row with its owner's name; a sign-in t
     ],
   );
 });
+
+test("removing a computer: every sign-in of one card is named, its owner and an admin may, and a member's removed sign-in is gone from their own list", async () => {
+  const devices = ["dev_a", "dev_b"].map((id) => ({ id, name: "Vyre desktop", person: MAYA }));
+  const w = world({ devices });
+  const said = { id: "11111111-2222-3333-4444-555555555555", name: "Maya's MacBook Air" };
+  for (const dev of ["dev_a", "dev_b"]) {
+    w.feed(`device:${dev}`, "computer", "Vyre desktop", { ...report({}), computer: said }, { ownerId: MAYA });
+    w.advance(HOUR);
+  }
+  for (const who of [maya, admin]) {
+    const [m] = (await w.call("machines.list", {}, who)).machines.filter((x: { kind: string }) => x.kind === "computer");
+    assert.deepEqual([...m.signIns].sort(), ["device:dev_a", "device:dev_b"]);
+    assert.equal(m.removable, true);
+  }
+  // devices.mine leaves a removed device out altogether
+  devices.splice(0, devices.length);
+  assert.deepEqual((await w.call("machines.list", {}, maya)).machines.filter((x: { kind: string }) => x.kind === "computer"), []);
+});

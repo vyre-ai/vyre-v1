@@ -296,7 +296,11 @@ export type EngineEvent =
   | { type: "wake.queued"; threadId: string; turnId: string; qseq: number }
   /** A parked turn is over: its wake started as a turn of its own. */
   | { type: "turn.resumed"; threadId: string; turnId: string; agentId: string }
-  | { type: "turn.completed"; threadId: string; turnId: string; agentId: string }
+  | {
+      type: "turn.completed"; threadId: string; turnId: string; agentId: string;
+      /** what a person's own request changed (journal.ts didOf); absent for anything else */
+      did?: string[];
+    }
   | {
       type: "turn.failed";
       threadId: string;

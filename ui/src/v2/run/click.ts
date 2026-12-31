@@ -155,8 +155,14 @@ export function makeClick(h: Host, a: Actions, one: { press(what: string, key: s
       case 'again':
       case 'notagain':
       case 'stoprun':
+      case 'resume':
         one.press(b.dataset['a'] ?? '', k);
         break;
+      case 'addstep':
+      case 'newstep':
+      case 'movestep':
+      case 'rmstep':
+      case 'keepstep':
       case 'editstep':
       case 'savestep':
       case 'golive':

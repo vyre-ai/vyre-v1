@@ -47,6 +47,7 @@ type In = {
   resetsAt?: number;
   waits?: number;
   goalWake?: string;
+  did?: Array<string>;
   info?: {
     effort?: string;
     account?: {
@@ -158,6 +159,9 @@ type Out = {
     "asker": "example",
     "code": "example",
     "costMicros": 1,
+    "did": [
+      "example"
+    ],
     "engine": "example",
     "goalWake": "example",
     "info": {

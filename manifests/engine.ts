@@ -354,7 +354,7 @@ export default defineManifest({
     ),
     write(
       "engine.crew.start",
-      "Start a teammate on a brief in any chat. It works on its own branch of its own copy of the repository: the chat's project's, else the chat's work folder on this computer. Nothing to set up first",
+      "Start a teammate on a brief in any chat, on its own branch and copy of the chat's project repository or work folder",
       {
         in: {
           ...threadT,
@@ -366,6 +366,8 @@ export default defineManifest({
           model: t.opt(t.str()),
           provider: t.opt(t.str()),
           effort: t.opt(effort),
+          account: t.opt(t.str({ description: "A models_for_helpers ref or label" })),
+          why: t.opt(t.str({ description: "'you asked' if they named that provider" })),
           taskId: t.opt(id.task),
         },
         out: { job: crewJob },
@@ -1066,6 +1068,7 @@ export default defineManifest({
           waits: t.opt(t.ts()),
           // the goal wake-up (wakeId:attempt) the agent had last begun when the turn ended
           goalWake: t.opt(t.str()),
+          did: t.opt(t.arr(t.str())),
           info: t.opt(turnInfoIn),
         },
         out: { turn: turnRow },
@@ -1162,6 +1165,8 @@ export default defineManifest({
           routine: t.bool(),
           askedBy: t.opt(t.obj({ person: id.user, messageIds: t.arr(id.message), at: t.ts() })),
           answeredBy: t.opt(id.user),
+          // the person whose word this work began with, though they did not type it: an answer they pressed in a chat that nothing from outside ever came into
+          beganBy: t.opt(id.user),
           routineBy: t.opt(id.user),
           // the goal wake-up (wakeId:attempt) the agent had last begun in this chat, empty when none
           goalWake: t.opt(t.str()),
@@ -1507,7 +1512,7 @@ export default defineManifest({
     ),
     read(
       "engine.my_ai",
-      "What AI this chat runs on and what else the person may use now: model, account and who paid, each usable account with models and limits (or not readable), and use today and this month. Ask it for what model, what else, what is left, /usage",
+      "This chat's model, account and who paid; accounts the person may use with models, limits and use; use today and this month. For which model, what is left, /usage",
       {
         in: { threadId: t.opt(id.thread), agentId: t.opt(id.agent) },
         out: {
@@ -1527,6 +1532,7 @@ export default defineManifest({
                 week: t.opt(t.obj({ pct: t.num(), resetsAt: t.opt(t.ts()) })),
                 note: t.opt(t.str()),
               }),
+              use: t.obj({ today: myUse, month: myUse }),
             }),
           ),
           use: t.obj({ today: myUse, month: myUse }),
@@ -2631,6 +2637,9 @@ export default defineManifest({
         costMicros: t.int(),
         // the goal wake-up (wakeId:attempt) the agent had last begun: only its own end counts for it
         goalWake: t.opt(t.str()),
+        // the person whose own request this was, and the names of what it changed; only when it changed something
+        askedBy: t.opt(t.str()),
+        did: t.opt(t.arr(t.str())),
       },
       subject: ["thread", "/threadId"],
       vis: "participants",

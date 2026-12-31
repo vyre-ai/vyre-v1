@@ -385,6 +385,27 @@ test("delegate.resolve: the first holder who can act, each person checked for ac
   );
 });
 
+test("delegate.resolve with self: the person comes first, their stand-ins only while they are away or may not open it", async () => {
+  const h = harness();
+  const resource = { type: "task", id: "tsk_1" };
+  const opens = (...ids: string[]) => h.callee("access.check", (i: { principal: { id: string } }) => ({ decision: { effect: ids.includes(i.principal.id) ? "allow" : "deny" } }));
+  const who = async (more: object = { self: true }, from: object = { module: "tasks" }) => (await h.call("notifications.delegate.resolve", { person: alice.id, resource, ...more }, { ...sender, ...from })).delegate?.id;
+  opens(alice.id, bob.id);
+  assert.equal(await who(), alice.id, "no stand-in is needed");
+  await h.call("notifications.delegate.set", { chain: [{ kind: "person", id: bob.id }] }, me);
+  assert.equal(await who(), alice.id, "she is there");
+  assert.equal(await who({}), bob.id, "not asked for: only a stand-in, as before");
+  assert.equal(await who({ self: true }, {}), bob.id, "only a handover may ask about the person");
+  assert.equal(await who({ self: true }, { module: "chat" }), bob.id);
+  opens(bob.id);
+  assert.equal(await who(), bob.id, "she may not open it");
+  opens();
+  assert.equal(await who(), undefined, "nobody may open it");
+  opens(alice.id, bob.id, cara.id);
+  await h.call("notifications.away.set", { until: NOW + HOUR, delegate: { kind: "person", id: cara.id } }, me);
+  assert.equal(await who(), cara.id, "she is away");
+});
+
 // ---- the digest ----
 
 test("digest.collect: digest-level rows of a period for a person, oldest first, with counts; only the person or a service may ask", async () => {

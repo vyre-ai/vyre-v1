@@ -2,7 +2,7 @@
 //   running  the model, effort, account and who paid for this chat's latest turn (engine.usage.get lastTurn), and the context used against the model's window
 //   accounts every account the asker may run this chat on (engine.accounts.list with place chat: the one resolver the Vault and the pickers use), whether it is usable and why not, its models, and its limits:
 //            read as the provider reported them (a Claude Code or Codex sign-in reports its session and week windows with each turn), or plainly "not readable"
-//   use      the asker's own turns today and this month: turns, input (new and cached apart), output and cost
+//   use      the asker's own turns today and this month, in all and on each account: turns, input (new and cached apart), output and cost
 import { rows, num } from "./extra/util.ts";
 import { ensureInfo } from "./extra/reply-info.ts";
 import type { EngineCtx } from "../projections.ts";
@@ -31,16 +31,18 @@ const monthStart = (t: number): number => {
   return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1);
 };
 
-function useSince(ctx: EngineCtx, person: string, since: number): Use {
+/** `ref` left out: every account together. */
+function useSince(ctx: EngineCtx, person: string, since: number, ref?: string): Use {
   // a new Space has recorded no reply yet, so the table may not be there
   ensureInfo(ctx.db);
   const r = rows(
     ctx,
     `SELECT COUNT(*) AS turns, COALESCE(SUM(u.tokens_in), 0) AS tin, COALESCE(SUM(u.tokens_out), 0) AS tout, COALESCE(SUM(u.cost_micros), 0) AS cost,
       COALESCE(SUM((SELECT CAST(json_extract(i.info, '$.cacheReadTokens') AS INTEGER) FROM engine_turn_info i WHERE i.turn_id = u.turn_id)), 0) AS cached
-    FROM engine_usage u WHERE u.person_id = ? AND u.at >= ?`,
+    FROM engine_usage u WHERE u.person_id = ? AND u.at >= ?${ref === undefined ? "" : " AND (SELECT json_extract(i.info, '$.account.ref') FROM engine_turn_info i WHERE i.turn_id = u.turn_id) = ?"}`,
     person,
     since,
+    ...(ref === undefined ? [] : [ref]),
   )[0];
   const tin = num(r?.["tin"]),
     cached = Math.min(tin, num(r?.["cached"]));
@@ -120,6 +122,7 @@ export async function selfAi(ctx: EngineCtx, input: { threadId?: string; agentId
         ...(a["why"] ? { why: a["why"] } : {}),
         models,
         limits,
+        use: { today: useSince(ctx, person, dayStart(now), ref), month: useSince(ctx, person, monthStart(now), ref) },
       };
     }),
   );

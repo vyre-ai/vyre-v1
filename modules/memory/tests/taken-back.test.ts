@@ -2,7 +2,8 @@
 import test, { afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { consumers, handlers } from "../impl.ts";
-import { capture } from "../handlers/facts.ts";
+import { capture, factAccept, proposeFact } from "../handlers/facts.ts";
+import { remember } from "../handlers/tools.ts";
 import { maintain, setUpkeepModel } from "../handlers/upkeep.ts";
 import type { UpkeepAction } from "../handlers/upkeep.ts";
 import { asPerson, DAY, harness, seedFact } from "../fixtures/harness.ts";
@@ -41,8 +42,10 @@ const answers = (h: Harness, ops: unknown[], first?: () => Promise<unknown>): vo
   };
 };
 
+/** Set by the host on a call the chat itself makes while it deletes a message. */
+const byDelete = { depth: 1, callerCap: "chat.delete_message", callerModule: "chat" };
 const remove = (h: Harness, messageId: string) =>
-  (handlers["memory.source_removed"] as unknown as (c: unknown, i: unknown) => Promise<{ dropped: number }>)(h.ctx, { threadId: THREAD, messageId });
+  (handlers["memory.source_removed"] as unknown as (c: unknown, i: unknown) => Promise<{ dropped: number }>)({ ...h.ctx, ...byDelete }, { threadId: THREAD, messageId });
 /** The host hands over the event from the log, as itself. */
 const fromLog = async (h: Harness, messageId: string, actor = DANA): Promise<Harness> => {
   const host = asPerson(h, { kind: "service", id: "svc_host" } as never);
@@ -214,3 +217,110 @@ for (const [how, action] of Object.entries(ways))
     await remove(h, "msg_1");
     assert.deepEqual(live(h), ["Invoices go out on Friday"]);
   });
+
+/** The agent answers Dana's messages `ids` and saves with its own tool. `turn` is what the host itself puts on the call. */
+function answering(ids: string[], o: { person?: string; turn?: Record<string, unknown>; members?: string[] } = {}): Harness {
+  const h = harness({
+    principal: agent as never,
+    actingFor: DANA,
+    respond: {
+      "threads.get": () => ({ thread: { threadId: THREAD, kind: "chat", starter: DANA, members: (o.members ?? [DANA]).map(person) } }),
+      "chat.messages.list": () => ({ messages: [] }),
+      "agents.get": () => ({ agent: { folderId: "fld_intake", ownerId: "usr_boss", captureMode: "auto" } }),
+      "engine.turn.asked_by": () =>
+        ids.length === 0 ? { kind: "wake", routine: false } : { kind: "message", routine: false, askedBy: { person: o.person ?? DANA, messageIds: ids, at: 1 } },
+    },
+  });
+  Object.assign(h.ctx, { thread: THREAD, ...(o.turn ? { turn: o.turn } : {}) });
+  return h;
+}
+const dana = (h: Harness): Harness => asPerson(h, person(DANA));
+const teal = { layer: "person" as const, kind: "preference", text: "Dana wants teal folders." };
+const saves: Record<string, (h: Harness) => Promise<unknown>> = {
+  "memory_remember": (h) => remember(h.ctx, { ...teal, threadId: THREAD }),
+  "memory_remember, no chat named": (h) => remember(h.ctx, teal),
+  "memory_propose_fact": (h) => proposeFact(h.ctx, { ...teal, sourceKind: "chat", sourceRef: THREAD }),
+};
+for (const [how, save] of Object.entries(saves)) {
+  test(`what an agent saved with its own tool goes with the message it was answering: ${how}`, async () => {
+    const h = answering(["msg_1", "msg_2"]);
+    await save(h);
+    assert.equal(current(h), 1);
+    assert.deepEqual(await remove(dana(h), "msg_9"), { dropped: 0 }, "another message changes nothing");
+    assert.deepEqual(await remove(dana(h), "msg_2"), { dropped: 1 });
+    assert.equal(current(h), 0);
+  });
+
+  test(`deleted before the agent saves: nothing is kept, and the agent is told: ${how}`, async () => {
+    const h = answering(["msg_1"]);
+    await remove(dana(h), "msg_1");
+    await assert.rejects(save(h), /was deleted/);
+    assert.equal(current(h), 0);
+  });
+}
+
+test("the engine has let the deleted message go already: the host still says which one started the turn", async () => {
+  const h = answering([], { turn: { kind: "message", messageId: "msg_1", authorKind: "person", authorId: DANA } });
+  await remove(dana(h), "msg_1");
+  await assert.rejects(proposeFact(h.ctx, { ...teal, sourceKind: "chat", sourceRef: THREAD }), /was deleted/);
+  assert.equal(current(h), 0);
+});
+
+test("shared memory an agent saved goes with the message too, and nothing is kept when it is deleted during the save", async () => {
+  const say = { layer: "space" as const, kind: "decision", text: "Talks are on Monday.", sourceKind: "chat" as const, sourceRef: THREAD };
+  const h = answering(["msg_1"], { members: [DANA, "usr_omar"] });
+  await proposeFact(h.ctx, say);
+  assert.equal(current(h), 1);
+  assert.deepEqual(await remove(dana(h), "msg_1"), { dropped: 1 });
+  // deleted at each place where the save waits for something
+  for (let at = 1, waits = 1; at <= waits; at++) {
+    const w = answering(["msg_1"], { members: [DANA, "usr_omar"] });
+    const inner = w.ctx.call.bind(w.ctx);
+    let n = 0;
+    w.ctx.call = async (cap, input) => {
+      const out = await inner(cap, input);
+      if (++n === at) await remove(dana(w), "msg_1");
+      return out;
+    };
+    await proposeFact(w.ctx, say).catch((e: Error) => assert.match(e.message, /was deleted/));
+    waits = Math.max(waits, n);
+    assert.equal(current(w), 0, `deleted during wait ${at}`);
+  }
+});
+
+test("a fact deleted with its message while a yes to it is being checked does not come back", async () => {
+  const h = harness();
+  seedFact(h, { id: "fct_1", layer: "space", text: "Talks are on Monday.", sourcePerson: DANA, status: "proposed" });
+  link(h, "fct_1", "message", "msg_1");
+  h.ctx.authorize = ((was) => (...a: Parameters<typeof was>) => was(...a))(h.ctx.authorize);
+  const yes = factAccept(h.ctx, { factId: "fct_1" });
+  await remove(h, "msg_1");
+  await yes.catch((e: Error) => assert.match(e.message, /proposed/));
+  assert.equal(status(h, "fct_1"), "removed");
+});
+
+test("a turn nobody asked for, or another person's message, is written on nothing", async () => {
+  const omars = { kind: "message", messageId: "msg_1", authorKind: "person", authorId: "usr_omar" };
+  for (const h of [answering([]), answering(["msg_1"], { person: "usr_omar" }), answering([], { turn: omars })]) {
+    await proposeFact(h.ctx, { ...teal, sourceKind: "chat", sourceRef: THREAD });
+    assert.equal(h.rows("SELECT 1 FROM memory_fact_links WHERE kind = 'message'").length, 0);
+    assert.equal(current(h), 1);
+  }
+});
+
+test("a save that cannot learn which message it answers keeps nothing, and says so", async () => {
+  const h = answering(["msg_1"]);
+  h.respond["engine.turn.asked_by"] = () => Promise.reject(new Error("the engine is away"));
+  await assert.rejects(proposeFact(h.ctx, { ...teal, sourceKind: "chat", sourceRef: THREAD }), /the engine is away/);
+  assert.equal(current(h), 0);
+});
+
+test("only the delete itself makes memory forget: a person, an agent or another module that names a message that stands is refused", async () => {
+  const h = chat([line(1, "I prefer purple folders for client invoices.")]);
+  await capture(h.ctx, byRules);
+  const ask = (more: object) =>
+    (handlers["memory.source_removed"] as unknown as (c: unknown, i: unknown) => Promise<unknown>)({ ...h.ctx, ...more }, { threadId: THREAD, messageId: "msg_1" });
+  for (const by of [{}, { principal: agent, actingFor: DANA }, { ...byDelete, depth: 0 }, { ...byDelete, callerCap: "gate.release" }, { ...byDelete, callerModule: "app_x" }])
+    await assert.rejects(ask(by), (e: { error?: { code?: string } }) => e.error?.code === "permission.no_grant");
+  assert.equal(current(h), 1);
+});

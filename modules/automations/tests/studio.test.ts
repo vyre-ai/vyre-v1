@@ -253,3 +253,12 @@ test("the Approval template has no step that the editor reports as a problem of 
   const withWhen = (decide.branches ?? []).filter((b) => (b as { when?: string }).when !== undefined).length;
   assert.equal(withWhen, (decide.branches ?? []).length - 1, "every path but the last has a condition");
 });
+
+test("every path in a template has an arrow of the same name, or an approved message would never be sent", () => {
+  for (const t of TEMPLATES)
+    for (const node of t.definition.nodes.filter((n) => n.key === "paths")) {
+      const arrows = (node.branches ?? []).map((b) => b.label.trim().toLowerCase());
+      const paths = (node.input as { paths: { name: string }[] }).paths;
+      for (const p of paths) assert.ok(arrows.includes(p.name.trim().toLowerCase()), t.key + ": no arrow for " + p.name);
+    }
+});

@@ -86,6 +86,9 @@ const hits = (q: string): Hit[] => {
 export const sample: SampleSet = {
   "session.me": { id: "jordan", name: "Jordan Lee" },
   "session.space": (_i, h) => ({ id: st(h).own ? "own" : "northwind", kind: st(h).own ? "personal" : "team", name: st(h).own ? "Personal" : "Northwind" }),
+  "shell.projects.archived": () => [],
+  "chatmenu.archiveProject": () => ({ ok: true }),
+  "chatmenu.unarchiveProject": () => ({ ok: true }),
   "shell.projects": (_i, h) => (st(h).own ? [] : PROJECTS.map((p) => ({ ...p, projectId: p.id }))),
   "shell.screens": (_i, h) => (st(h).own ? [{ name: "Work", items: [] }] : st(h).screens),
   "shell.asks": (_i, h) => (st(h).own ? [] : st(h).asks),

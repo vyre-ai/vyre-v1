@@ -40,9 +40,7 @@ ui/src/v2/more.ts templates
 
 
 
-ui/src/v2/run/index.ts automation:
 
-ui/src/v2/run/views.ts automation:
 
 
 

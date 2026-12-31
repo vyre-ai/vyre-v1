@@ -294,6 +294,8 @@ let detachBridge: (() => void) | null = null;
 let endCliTurn: ((threadId: string, agentId: string, reason: string) => void) | null = null;
 let closeUnlockWatch: (() => void) | null = null;
 
+const clockOf = (h: EngineHostSeam): (() => number) => h.now ?? Date.now;
+
 /** Ends the engine processes a host half's opener holds. One that will not close cleanly is said in that server's log, and does not hold its stop. */
 const closeSaid = (of: EngineHostSeam | null, close: (() => Promise<void>) | null): Promise<void> =>
   close
@@ -306,6 +308,8 @@ const closeSaid = (of: EngineHostSeam | null, close: (() => Promise<void>) | nul
 
 /** The module's seam: the daemon calls this at boot with the host half (null at shutdown). */
 export function setEngineHost(h: EngineHostSeam | null): void {
+  // Bound as the host half arrives, not when the engine is first used: a script sent right after a start was refused ("Scripts cannot run here").
+  if (h) bindScriptHost({ dataDir: () => h.sandbox?.dataDir ?? h.dataDir, plan: sandboxPlan }, clockOf(h));
   if (h === null) {
     void closePluginRuntime();
     awake.stop();
@@ -955,7 +959,7 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
         })
       : undefined;
   if (apiTools) host.onApiTools?.(apiTools);
-  const now0 = h.now ?? Date.now;
+  const now0 = clockOf(h);
   // a CLI engine's own session id, kept per chat, agent and person so a restart or an eviction resumes it; and the chat's "Keep this every time" for the CLI's own compaction
   const sessions = {
     resume: (k: { threadId: string; agentId: string; person: string; driver: string; tools?: "none" }) =>
@@ -1754,6 +1758,8 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
         // who stopped it travels with it: the turn's record names them (engine.turn.get), as the chat's stopped line does
         ...(ev.type === "turn.cancelled" && ev.stoppedBy ? { stoppedBy: ev.stoppedBy } : {}),
         // read now, before the agent's next turn can begin: the end of this one counts only for the goal wake-up it belongs to
+        // what a person's own request changed (names only): Automations notices the same work done again
+        ...(ev.type === "turn.completed" && ev.did ? { did: ev.did } : {}),
         ...(phase === "completed" || phase === "failed" ? goalWakeIn(turn.threadId, turn.agentId, turn.qseq) : {}),
       };
       if (phase === "completed" || phase === "failed" || phase === "cancelled") holdOff(turn.threadId, turn.agentId);
@@ -2083,7 +2089,6 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
     dropWarm = opener ? (threadId: string) => opener.pool.drop(threadId) : null;
     // an edit, a delete, an erased chat or a purge closes the warm engine processes of that chat: a program must not go on with words that were taken back
     bindHeldNotes(ctx.db, now);
-    bindScriptHost({ dataDir: () => h.sandbox?.dataDir ?? h.dataDir, plan: sandboxPlan }, now);
     onConversationErased(opener ? (threadId: string) => void opener.pool.drop(threadId) : null);
     // and the open chat forgets the words in its own memory: the next turn reads the chat as it now is
     onMessageChanged((threadId, messageId, body) => engine.forgetMessage(threadId, messageId, body));

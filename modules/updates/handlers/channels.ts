@@ -65,6 +65,26 @@ export interface UpdateDrivers {
   /** The beta key: betas are signed with nobody to ask, so it counts on the beta channel only and signs betas only. */
   betaReleaseKey?: Uint8Array;
   installer: Installer;
+  /** The machine a containerised server runs on, when the host has a data folder to leave it wishes in (machine.ts). */
+  machine?: Machine;
+}
+
+export type WishChannel = "stable" | "beta";
+export interface MachineAnswer {
+  state: "idle" | "updating" | "done" | "current" | "went-back" | "unreachable" | "failed" | "custom" | "off";
+  channel: Channel;
+  chosen: number;
+  press: number;
+}
+export interface Wish {
+  channel: WishChannel;
+  chosen: number;
+  press: number;
+}
+export interface Machine {
+  answer(now: number): MachineAnswer | null;
+  wish(): Wish | null;
+  ask(wish: Wish): void;
 }
 
 let drivers: UpdateDrivers | null = null;
@@ -376,7 +396,7 @@ export function recordHistory(ctx: UpdateCtx, h: HistoryRow): void {
 }
 
 /** What the last look found, newer than the running version or null. */
-function waiting(
+export function waiting(
   state: Map<string, string>,
   current: string,
 ): { version: string; notes?: string; security: boolean; apps: Manifest["apps"] } | null {
@@ -447,10 +467,10 @@ export async function channel_set(ctx: UpdateCtx, input: { channel: string }) {
   return { ok: true };
 }
 
-export async function check(ctx: UpdateCtx, _input: Record<string, unknown>) {
+export async function check(ctx: UpdateCtx, _input: Record<string, unknown>, running?: string) {
   const d = need(ctx);
   const channel = channelOf(readState(ctx));
-  const current = await d.installer.current();
+  const current = running ?? (await d.installer.current());
   const manifest = await fetchVerified(ctx, channel);
   const newer = compareVersions(manifest.server.version, current) > 0;
   writeState(ctx, "checked_at", String(ctx.now()));

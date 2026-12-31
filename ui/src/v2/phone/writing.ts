@@ -7,14 +7,15 @@ import { atEnd } from '../room/atend.ts';
 import { guestMay } from '../room/guest.ts';
 import { createLive, rowsOf } from '../room/turns.ts';
 import { h, materialize, type VNode } from '../room/vnode.ts';
-import { dockView, holdFollow, keepTime, type WorkRun } from '../room/dock.ts';
+import { dockView, holdFollow, keepTime, type LeftRun, type WorkRun } from '../room/dock.ts';
 import { runOf } from '../room/runs.ts';
 import { mdNodes } from '../md.ts';
 import { POLL_MS } from '../room/watches.ts';
 import { writingDots } from '../room/work.ts';
 import { holdFold } from '../room/fold.ts';
 import { COLOURS, recipe } from '../faces/shapes.ts';
-import type { LiveNow } from '../room/queries.ts';
+import { NOTHING_RUNS } from '../room/send-now.ts';
+import type { LiveNow, Moved, Running } from '../room/queries.ts';
 import type { SurfaceCtx } from '../surface.ts';
 import { I } from './icons.ts';
 import { isAgent, keepNames, named, nameOf, who } from './threads.ts';
@@ -49,6 +50,8 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
   let at = '';
   let drawn = '';
   let line: LiveNow | null = null;
+  /** the commands that go on in the background of the chat */
+  let running: Running[] = [];
   /** whose work stands open over the chat */
   let work: string | null = null;
   let leaveFrom = 0;
@@ -94,7 +97,10 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
 
   /** Each agent at work, as the lines above the box and the view over the chat draw it. */
   const atWork = (): WorkRun[] =>
-    rowsOf(line).map((l) => runOf(l, { name: nameIn(l.by), face: h('span', { cls: 'wk-mine', data: { by: l.by } }), colour: COLOURS[recipe(l.by).colour]?.body ?? 'currentColor', mayStop: may }, host.ctx().now()));
+    rowsOf(line).map((l) => runOf(l, { name: nameIn(l.by), face: h('span', { cls: 'wk-mine', data: { by: l.by } }), colour: COLOURS[recipe(l.by).colour]?.body ?? 'currentColor', mayStop: may }, host.ctx().now())).map((r) => ({ ...r, mayMove: true }));
+
+  const leftRunning = (): LeftRun[] =>
+    running.map((r) => ({ id: r.id, name: r.by ? nameIn(r.by) : 'A command', face: r.by ? h('span', { cls: 'wk-mine', data: { by: r.by } }) : null, began: r.began, secs: Math.max(0, Math.round((host.ctx().now() - r.began) / 1000)), mayStop: r.mayStop && may }));
 
   /** One part of the work, drawn into `home`: changed where it stands, added before `before`, or taken away. */
   const place = (home: Element, cls: string, part: VNode | null, before: Element | null): void => {
@@ -147,7 +153,7 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
       if (root === el) leaveFrom = 0;
     }
     if (!box) return;
-    if (box.parentElement?.classList.contains('cm-dock')) place(box.parentElement, 'wk-dock', dockView(runs, open?.id ?? null), box);
+    if (box.parentElement?.classList.contains('cm-dock')) place(box.parentElement, 'wk-dock', dockView(runs, open?.id ?? null, leftRunning()), box);
     if (restore && !open && root === el) {
       const lines = Array.from(screen?.querySelectorAll<HTMLElement>('.wk-open') ?? []);
       (lines.find((b) => b.dataset['id'] === closedId) ?? lines[0])?.focus({ preventScroll: true });
@@ -165,6 +171,21 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
     stop.title = 'Stop';
     stop.innerHTML = I.stop; // standard-ok: a fixed drawing
     box.querySelector('.snd')?.before(stop);
+  };
+
+  // the lines above the box come, go and open a row by themselves: the end of the chat and a question over the box keep clear of them
+  const Watch = doc.defaultView?.ResizeObserver;
+  const sized = Watch ? new Watch(() => {
+    const scroller = el.querySelector('.at.thr');
+    const end = !!scroller && atEnd(scroller);
+    const dock = el.querySelector<HTMLElement>('.cm-dock');
+    if (dock) el.style.setProperty('--dock', dock.offsetHeight + 'px');
+    if (scroller && end) scroller.scrollTop = scroller.scrollHeight;
+  }) : null;
+  const measure = (): void => {
+    sized?.disconnect();
+    const dock = el.querySelector('.cm-dock');
+    if (dock) sized?.observe(dock);
   };
 
   /** Something about the reply changed: only its own parts are touched, and a reader at the end stays there. */
@@ -196,13 +217,22 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
     (ms, fn) => host.ctx().later(ms, fn),
   );
 
+  /** What runs in the background now. A guest is refused it, so it is asked only once it is known that this is none. */
+  const readRunning = async (thread: string): Promise<void> => {
+    if (!may) return;
+    const all = (await host.ctx().data.get('room.running', { thread }).catch(() => null)) as Running[] | null;
+    if (!all || at !== thread || JSON.stringify(all) === JSON.stringify(running)) return;
+    running = all;
+    repaint();
+  };
+
   /** Listens to one chat, as the computer chat does: the words as they come, what was already being written when it opened, and a gentle re-read where nothing pushes. */
   const follow = (thread: string): void => {
     if (thread === at) return;
     sheet.stop();
     for (const o of off.splice(0)) o();
     live.reset();
-    [at, line, may] = [thread, null, false];
+    [at, line, may, running] = [thread, null, false, []];
     work = null;
     tell('');
     if (!thread) return;
@@ -216,13 +246,19 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
       writing = all.length > 0;
       live.read(all.map((t) => ({ by: t.by, text: nameIn(t.by) + ' is writing' + (t.text ? ': ' + t.text : '') })));
     };
-    const stream = ctx.data.stream('session.turns', { thread }, { frame: (f) => here() && live.frame(f, thread), state: () => undefined });
+    const stream = ctx.data.stream('session.turns', { thread }, { frame: (f) => {
+      if (!here()) return;
+      live.frame(f, thread);
+      // a command an agent left running shows as soon as its answer is there
+      if ((f as { type?: string } | null)?.type === 'end') void readRunning(thread);
+    }, state: () => undefined });
     let cancel = (): void => undefined;
     // where every change is heard of, one look after opening finds what came while the page was still connecting; after that it asks only while
     // somebody is shown as writing, since a reply can end without this page being told
     const tick = (): void => {
       cancel = ctx.later(POLL_MS, () => {
         if (!here()) return;
+        if (line || running.length) void readRunning(thread);
         if (looked && ctx.data.follows && !writing) return tick();
         looked = true;
         void ctx.data.get('room.live', { thread }).then(
@@ -251,6 +287,7 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
         if (!here()) return;
         may = (me as { guest?: boolean } | null)?.guest !== true || guestMay('stop', 'reply');
         repaint();
+        void readRunning(thread);
       });
   };
 
@@ -267,15 +304,31 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
       repaint();
       return;
     }
-    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-a="stop"], [data-act^="work-"]');
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-a="stop"], [data-act^="work-"], [data-act="queued-move"], [data-act="bg-stop"]');
     if (!b || !at) return;
     const act = b.dataset['act'];
     if (act === 'work-open' || act === 'work-close') {
       work = act === 'work-open' && work !== b.dataset['id'] ? (b.dataset['id'] ?? null) : null;
       return repaint();
     }
+    const { data } = host.ctx();
+    const thread = at;
+    const agent = b.dataset['agent'] ? { agent: b.dataset['agent'] } : {};
+    const send = async (): Promise<void> => {
+      if (act === 'queued-move') {
+        const out = (await data.act('room.background', { thread, ...agent })) as Moved;
+        // moved: its own line with Stop says so
+        if (out.how !== 'moved' && at === thread) host.refused(NOTHING_RUNS);
+        return readRunning(thread);
+      }
+      if (act === 'bg-stop') {
+        await data.act('room.running.stop', { run: b.dataset['id'] ?? '' });
+        return readRunning(thread);
+      }
+      await data.act('room.stop', { thread, ...agent });
+    };
     // a refusal is said on the screen, as for every other press on the phone
-    void host.ctx().data.act('room.stop', { thread: at, ...(b.dataset['agent'] ? { agent: b.dataset['agent'] } : {}) }).catch((err: unknown) => host.refused((err as { sentence?: string }).sentence ?? NOT_DONE));
+    void send().catch((err: unknown) => host.refused((err as { sentence?: string }).sentence ?? NOT_DONE));
   };
   const onKey = (e: KeyboardEvent): void => {
     if (!work || !at) return;
@@ -317,15 +370,18 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
       } else {
         el.innerHTML = html; // standard-ok: every value is escaped with esc() where the markup is built
         paint(el);
+        measure();
       }
       drawn = chat;
     },
     leave(): void {
+      sized?.disconnect();
       follow('');
       drawn = '';
     },
     stop(): void {
       follow('');
+      sized?.disconnect();
       offTime();
       el.removeEventListener('click', press);
       el.removeEventListener('pointerdown', onPointerDown);

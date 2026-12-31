@@ -30,6 +30,8 @@ export interface AudioOut {
   play(f: { who: string; requestId: string; seq: number; pcm: string }): void;
   /** A person talked over `who`: what is held and what is still coming from that voice is dropped. */
   cut(who: string): void;
+  /** The server has sent all of this reply. */
+  whole?(requestId: string): void;
   /** Sounds queued or playing now. */
   playing(): number;
   /** How loud what is playing right now is, 0 to 1: the line moves with it. */
@@ -37,12 +39,23 @@ export interface AudioOut {
   close(): Promise<void>;
 }
 
-export function createAudioOut(ctx: AudioCtxLike): AudioOut {
+/** How far a voice got when it was stopped: seconds heard, and the whole reply in seconds when all of it had arrived. */
+export interface CutAt { heard: number; total: number | null }
+
+export function createAudioOut(ctx: AudioCtxLike, onCut?: (at: CutAt) => void): AudioOut {
   let next = 0;
   const live = new Map<SourceLike, string>();
   const cutAsk = new Set<string>();
   const owner = new Map<string, string>(); // request id -> who
   let loud: { from: number; to: number; level: number }[] = [];
+  // the reply now being played: its frames' times, and whether the server said it has sent it all
+  let reply = { id: "", spans: [] as [number, number][], whole: false };
+  const tail = (): void => {
+    if (!onCut || !reply.spans.some(([, to]) => to > ctx.currentTime)) return;
+    let heard = 0, total = 0;
+    for (const [from, to] of reply.spans) { total += to - from; heard += Math.max(0, Math.min(to, ctx.currentTime) - from); }
+    onCut({ heard, total: reply.whole ? total : null });
+  };
   return {
     play(f) {
       if (cutAsk.has(f.requestId)) return;
@@ -61,12 +74,17 @@ export function createAudioOut(ctx: AudioCtxLike): AudioOut {
       const at = Math.max(ctx.currentTime, next);
       src.start(at);
       next = at + buf.duration;
+      if (reply.id !== f.requestId) reply = { id: f.requestId, spans: [], whole: false };
+      reply.spans.push([at, next]);
       loud.push({ from: at, to: next, level: Math.min(1, Math.sqrt(pcm.reduce((sum, v) => sum + v * v, 0) / n) * 5) });
       live.set(src, f.requestId);
       src.onended = () => { live.delete(src); };
       void ctx.resume();
     },
+    whole(requestId) { if (reply.id === requestId) reply.whole = true; },
     cut(who) {
+      tail();
+      reply = { id: "", spans: [], whole: false };
       for (const [req, w] of owner) if (w === who) cutAsk.add(req);
       for (const [src] of live) { src.onended = null; try { src.stop(); } catch (e) { void e; } }
       live.clear();
@@ -134,6 +152,7 @@ export function createHuddleMedia(d: MediaDeps): HuddleMedia {
       case "hsig": void mesh?.signal(String(o["from"]), { kind: o["kind"] as "offer" | "answer" | "ice" | "bye", data: o["data"] }); break;
       case "hroster": d.onRoster(o["huddle"] as HuddleRoom); break;
       case "haudio": d.audio.play({ who: String(o["who"]), requestId: String(o["requestId"]), seq: Number(o["seq"]), pcm: String(o["pcm"]) }); break;
+      case "hend": d.audio.whole?.(String(o["requestId"])); break;
       case "hcut": d.audio.cut(String(o["who"])); break;
       default: break;
     }

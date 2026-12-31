@@ -98,6 +98,7 @@ test("a file that is busy for a moment: the delete waits for it and nothing is l
   const w: Who = { first: "Yandrith", last: "Coppermoor", phone: "+15550177733" };
   const recordId = await meet(w);
   await call("records.update", { type: "contact", recordId, patch: { notes: `${name(w)} called about the house and the loan. `.repeat(400) }, idempotencyKey: "moment-note" });
+  await h.d.hooks?.pump?.(); // Vyre's own search has read the note: the case where its index kept a word
   const reader = new DatabaseSync(path.join(h.dir, "modules.db"), { readOnly: true });
   reader.exec("BEGIN");
   reader.prepare("SELECT count(*) FROM sqlite_master").get();

@@ -407,6 +407,7 @@ export function catchupOf(answer: unknown): CatchUp | null {
 
 export const maps: LiveMaps = {
   get: {
+    "shell.projects.archived": { cap: "projects.list", input: () => ({ archived: true, limit: 200 }), out: (a) => list(rec(a).projects).map(rec).map((p) => ({ id: str(p.projectId), title: str(p.title) })) },
     "shell.projects": { cap: "goals.list", input: () => ({ scope: "mine" }), also: { cap: "projects.list", input: () => ({ mine: true, limit: 200 }) }, out: (a, _i, p) => cardsOf(a, p) },
     "shell.pause": { cap: "goals.get", input: (i) => ({ goalId: str(rec(i).project) }), out: (a) => pauseOf(rec(a).goal) },
     "shell.asks": { cap: "tasks.needs_you", input: () => ({ limit: ASKS }), out: asksOf },
@@ -493,6 +494,8 @@ export const maps: LiveMaps = {
     /* Archive on a chat's row: the chat menu's own two calls */
     "chatmenu.archive": chatMenuMaps.act!["chatmenu.archive"]!,
     "chatmenu.unarchive": chatMenuMaps.act!["chatmenu.unarchive"]!,
+    "chatmenu.archiveProject": chatMenuMaps.act!["chatmenu.archiveProject"]!,
+    "chatmenu.unarchiveProject": chatMenuMaps.act!["chatmenu.unarchiveProject"]!,
     "shell.away": { cap: "notifications.away.set", input: () => ({}) }, // open-ended Away, no delegate (L58)
     "shell.undo": { cap: "home.undo_item", input: (i) => undoOf(str(rec(i).id)) },
     "shell.lock.act": { cap: "notifications.act", input: (i) => ({ id: str(rec(i).id), action: str(rec(i).action) }) },

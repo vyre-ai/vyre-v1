@@ -1,7 +1,7 @@
 // A person deletes a message of theirs: what memory learned from it goes too (state source_removed, in Trash), whatever way it was learned and whatever the nightly tidying made of it since.
 // Told twice, on purpose: the chat module asks at once (memory.source_removed), and the consumer of message.deleted does the same again from the log, so a stop between the two loses nothing.
 // A learning pass that read the message before it was deleted, and answers after, finds it here as taken back (takenBack) and keeps nothing from it.
-import { actorOf, ensure, loadFact, makeAccess, orNull, readFact, rowsOf, str } from "../projections.ts";
+import { actorOf, ensure, loadFact, makeAccess, orNull, raise, readFact, rowsOf, str } from "../projections.ts";
 import type { Fact, MemCtx } from "../projections.ts";
 import { whoIs } from "../trail.ts";
 import type { Who } from "../trail.ts";
@@ -24,6 +24,24 @@ function marks(db: MemCtx["db"]): void {
 export function takenBack(ctx: Pick<MemCtx, "db">, messageId: string, person: string): boolean {
   marks(ctx.db);
   return rowsOf(ctx.db, "SELECT 1 AS x FROM memory_taken_back WHERE message_id = ? AND person = ?", messageId, person).length > 0;
+}
+
+/**
+ * The messages of `person` that the calling agent is answering now: what it saves in this turn is learned from them. Nothing the agent sends counts: the engine names them, and the host names the one that
+ * started the turn, also when the engine has let a deleted message go. None for a routine, a wake or somebody else's message. A call that fails is not caught: a fact is not kept without its message.
+ */
+export async function answeredNow(ctx: MemCtx, person: string): Promise<string[]> {
+  if (ctx.principal.kind !== "agent") return [];
+  const r = (await ctx.call("engine.turn.asked_by", {})) as { askedBy?: { person: string; messageIds: string[] } } | null;
+  const ids = r?.askedBy?.person === person ? r.askedBy.messageIds : [];
+  const first = ctx.turn?.authorKind === "person" && ctx.turn.authorId === person ? ctx.turn.messageId : undefined;
+  return [...new Set(first === undefined ? ids : [first, ...ids])];
+}
+
+/** Right before the write, with no wait in between: one of these messages is deleted, so nothing is kept from this turn. */
+export function refuseTakenBack(ctx: MemCtx, messageIds: readonly string[], person: string): void {
+  if (messageIds.some((id) => takenBack(ctx, id, person)))
+    raise(ctx, "validation.precondition_failed", "The message this came from was deleted, so nothing from it is kept.");
 }
 
 /** Every fact learned from the message, in Trash or not. Facts from before the message was kept on the row are found by their link to it, or by the key of the capture that wrote them. */
@@ -115,8 +133,12 @@ async function drop(ctx: MemCtx, messageId: string, who: Who, may: (f: Fact) => 
   return dropped.length;
 }
 
-/** A message was deleted. Only the person the words came from, someone who may edit the memory, or an admin may do this; the chat module calls it for the person who deleted their own message. */
+/**
+ * A message was deleted. Only the chat module's own delete may say so: anybody else could name a message that still stands. Within that, only what came from the person who deletes, or what they may edit.
+ */
 export async function sourceRemoved(ctx: MemCtx, input: { threadId: string; messageId: string }): Promise<{ dropped: number }> {
+  if ((ctx.depth ?? 0) < 1 || ctx.callerCap !== "chat.delete_message" || ctx.callerModule !== "chat")
+    raise(ctx, "permission.no_grant", "Memory forgets a message when the message is deleted. To forget one thing, remove that fact.");
   ensure(ctx.db);
   const me = actorOf(ctx);
   const access = makeAccess(ctx, { write: true });

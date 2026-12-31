@@ -121,7 +121,7 @@
     "agents": "create outside.enqueue",
     "automations": "connector_card step_ask watches.save",
     "browser": "cards.post chrome.act",
-    "chat": "answer_block approve_plan chapters_write crew_line delete_message edit flow_card handoff helper.note helper.note_seen helper.restart helper.start helper.steer hook_line hook_resolve make_task note_offer.answer note_offer.make noted open_tab own_thread pin plan.propose plan.reject plan.step_done post question.ask question.put_away question.withdraw react remember rewind rule_line round.decide round.discuss share thread title_make transcript.append transcript.purge transcript.summarize unpin waiting_line",
+    "chat": "answer_block approve_plan board_line chapters_write crew_line delete_message edit flow_card handoff helper.note helper.note_seen helper.restart helper.start helper.steer hook_line hook_resolve make_task note_offer.answer note_offer.make noted open_tab own_thread pin plan.propose plan.reject plan.step_done post question.ask question.put_away question.withdraw react remember rewind rule_line round.decide round.discuss share thread title_make transcript.append transcript.purge transcript.summarize unpin waiting_line",
     "computers": "browser.ask_signin",
     "console": "assistant_context_set diff_propose",
     "engine": "spend.agent_gate compact complete crew.start crew.wait drop_queued helpers.change_model helpers.stop_all interrupt lease.acquire lease.heartbeat lease.release move_to_background pause placement.set resume_paused reviewer.set rewind.to set_mode set_model spend.ask_raise spend.charge spend.record_tool stop stop_all subagent.stop switch turn.enqueue turn.record turn.start warm steps.keep",

@@ -22,7 +22,7 @@ import type { QueueStore } from "./queue.ts";
 import { HEARTBEAT_MS, createMemoryLeases } from "./lease.ts";
 import { budgetHoldUntil, busyHoldUntil, holdUntil, isNews } from "./hold.ts";
 import { AI_PAUSED, GOAL_BUDGET, GOAL_BUDGET_BUSY } from "../../../lib/words/failure.ts";
-import { createMemoryJournal, limitNote, MAY_BE_DONE, mayBeDone, planResume, resumeNote, scrubInput, summaryOf, takenOver, untoldKey, untoldNote, untoldOf } from "./journal.ts";
+import { createMemoryJournal, limitNote, MAY_BE_DONE, mayBeDone, planResume, resumeNote, scrubInput, summaryOf, takenOver, untoldKey, untoldNote, untoldOf, didOf, didKey } from "./journal.ts";
 import type { JournalEntry, JournalStore, ResumePlan, Safety } from "./journal.ts";
 import type { LeaseStore } from "./lease.ts";
 import { createMemoryMessages, createMemoryWaits } from "./stores.ts";
@@ -674,6 +674,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
     )
       try {
         toolLog.drop(e.turnId);
+        toolLog.drop(didKey(e.turnId));
         noted.delete(e.turnId);
       } catch {
         /* the journal never fails an event */
@@ -1793,6 +1794,14 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       asker,
     });
     if (before !== undefined && did.length > 0) toolLog.drop(before);
+    // the steps before this try are kept for didOf alone: after a yes, the parked turn's, with the call that waited now counted as it went
+    const earlier = wait?.turnId ?? before;
+    if (earlier !== undefined && opts.toolSafety) {
+      const said = wait?.resolution;
+      const parked = wait ? toolLog.list(wait.turnId).map((e): JournalEntry => (e.callId === wait.callId && e.state === "held" ? { ...e, state: said?.approved && said.result.ok ? "done" : "failed" } : e)) : [];
+      [...toolLog.list(didKey(earlier)), ...parked].forEach((e, i) => toolLog.put({ ...e, turnId: didKey(turn.id), callId: String(i).padStart(5, "0") }));
+      toolLog.drop(didKey(earlier));
+    }
     // The same beat watches for a session that went quiet: no event for idleMs and no tool running ends the turn as turn_timeout.
     let lastSeen = hr();
     let inTool = false;
@@ -2648,7 +2657,12 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       const says = reply !== "" || mentions.length > 0;
       together(() => {
         if (!says) markDone(); // no words: what it has to show (cards) is saved by who hears this event
-        emit({ type: "turn.completed", threadId: st.thread.id, turnId: turn.id, agentId: turn.agentId });
+        // only a person's own request counts as their work: the message it answers is theirs (also after a yes on a card), never a check-in, a routine, a helper or another agent
+        const askedId = item.messageId ?? item.ask;
+        const author = askedId === undefined || askedId === null ? undefined : findMessage(st, askedId)?.author;
+        const theirs = !item.routine && st.thread.kind !== "helper" && author?.kind === "person" && author.id === asker;
+        const did = theirs ? didOf([...toolLog.list(didKey(turn.id)), ...toolLog.list(turn.id)]) : [];
+        emit({ type: "turn.completed", threadId: st.thread.id, turnId: turn.id, agentId: turn.agentId, ...(did.length > 0 ? { did } : {}) });
       });
     } else if (turn.state === "cancelled")
       emit({

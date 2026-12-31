@@ -44,7 +44,7 @@ import type { PauseState } from '../pause.ts';
 import { goalsIn, noteDraft, readDrafts } from '../start.ts';
 import { readStarts, withStarts } from './starts.ts';
 import { viewChatMenu, type MenuUi } from './chatmenu.ts';
-import { listKeys, marked, sheetAt } from './archive.ts';
+import { listKeys, markGone, marked, sheetAt } from './archive.ts';
 import type { Account, AskFull, Asks, Away, CatchUp, Door, FindResult, Home, LicenseLine, Knows, Lock, Mail, Board3, Huddle, Piece, ProjectState, Ring, Settings, Spent, Thread, ThreadRow, Threads, Usage } from './types.ts';
 
 /** A name that cannot be read is left out, but a lost line is no answer: then the whole screen is read again. */
@@ -96,6 +96,7 @@ export interface Data {
   license?: LicenseLine | null;
   /** The agents somebody made. */
   made?: Home['made'];
+  gone?: Home['gone'];
   hello?: Home['hello'];
   /** The signed-in person's name and their space's, "" until read. */
   me: string;
@@ -186,7 +187,7 @@ const askLine = (r: ThreadRow): string => (r.urgent ? 'Urgent ' : '') + (r.q || 
 
 export function bodyOf(v: string, D: Data, u: Ui, clock: () => number = () => 0): string {
   const gone = !!D.away?.away;
-  const home = D.home ? viewHome(withAsks({ ...D.home, space: D.home.space || D.space, ...(gone ? { awaySince: D.away?.since ?? '' } : {}), ...(gone && D.catchup ? { catchup: { ...D.catchup, done: D.catchup.done.map((d) => ({ ...d, undone: d.undone || D.undone.has(d.id) })) } } : {}), ...(D.made?.length ? { made: D.made } : {}), ...(D.hello ? { hello: D.hello } : {}), ...(D.license ? { license: D.license } : {}), ...(D.fileLine ? { file: D.fileLine } : {}), ...(D.ideas ? { ideas: D.ideas } : {}), ...(D.unread !== null ? { messages: D.unread, chats: true as const } : {}) }, withStarts(D.asks, D.starts)), u.draft, D.me ? `<span class="vf" data-size="34" style="--s:34px">${esc(initials(D.me))}</span>` : person('jordan', 34), u.meOpen, u.navOpen, clock) : '';
+  const home = D.home ? viewHome(withAsks({ ...D.home, space: D.home.space || D.space, ...(gone ? { awaySince: D.away?.since ?? '' } : {}), ...(gone && D.catchup ? { catchup: { ...D.catchup, done: D.catchup.done.map((d) => ({ ...d, undone: d.undone || D.undone.has(d.id) })) } } : {}), ...(D.made?.length ? { made: D.made } : {}), ...(D.gone?.length ? { gone: D.gone, goneOpen: !!u.open?.[listKeys('home').arch] } : {}), ...(u.swiped ? { swiped: u.swiped } : {}), ...(D.hello ? { hello: D.hello } : {}), ...(D.license ? { license: D.license } : {}), ...(D.fileLine ? { file: D.fileLine } : {}), ...(D.ideas ? { ideas: D.ideas } : {}), ...(D.unread !== null ? { messages: D.unread, chats: true as const } : {}) }, withStarts(D.asks, D.starts)), u.draft, D.me ? `<span class="vf" data-size="34" style="--s:34px">${esc(initials(D.me))}</span>` : person('jordan', 34), u.meOpen, u.navOpen, clock) + viewChatMenu(u.menu, 'home') : '';
   if (v === 'spent') return D.spent ? viewSpent(D.spent) : '';
   if (v === 'talk') return viewTalk(u.note);
   if (v === 'project') return D.project && D.plan && D.board ? viewProject(D.project, D.plan, D.board, u.project) : '';
@@ -196,7 +197,7 @@ export function bodyOf(v: string, D: Data, u: Ui, clock: () => number = () => 0)
   if (v === 'ring') return D.ring ? viewRing(D.ring) : '';
   if (v === 'skills') return D.knows ? viewSkills(D.knows, u.skills) : '';
   if (v === 'running') return D.running ? viewRunning(D.running) : '';
-  if (v === 'find') return D.find ? viewFind(D.find, u.q, D.space, { swiped: u.swiped, archived: !!u.open[listKeys('chats').arch] }) + viewChatMenu(u.menu, sheetAt(null)) : '';
+  if (v === 'find') return D.find ? viewFind(markGone(D.find, D.gone ?? []), u.q, D.space, { swiped: u.swiped, archived: !!u.open[listKeys('chats').arch] }) + viewChatMenu(u.menu, sheetAt(null)) : '';
   if (v === 'mail') return D.mail ? viewMail(D.mail, u.mail) : '';
   if (v === 'settings') return D.settings ? viewSettings(D.settings, u.settings) : '';
   if (v === 'account') return D.home && D.account ? home + viewAccount(D.away?.away && D.away.since ? { ...D.account, awaySince: D.away.since } : D.account) : '';
@@ -610,6 +611,10 @@ export async function loadScreen(v: string, env: Env): Promise<void> {
       D.hello = (x as Home['hello'] | null) ?? undefined;
       env.render();
     });
+    watch('phone.gone', {}, (x) => {
+      D.gone = x as Data['gone'];
+      env.render();
+    });
     watch('phone.made', {}, (x) => {
       D.made = madeOf(x);
       env.render();
@@ -645,7 +650,8 @@ async function loadHome(ctx: SurfaceCtx, away: { away: boolean }, D: Data, env: 
   D.asks = asks as Asks;
   D.starts = await readStarts(ctx.data, D.home);
   env.render();
-  const [a, c, l, m, n, hi] = await Promise.allSettled([ctx.data.get('phone.away', away), ctx.data.get('phone.catchup', {}), ctx.data.get('phone.license', {}), ctx.data.get('phone.made', {}), ctx.data.get('phone.unread', {}), ctx.data.get('phone.hello', {})]);
+  const [a, c, l, m, n, hi, g] = await Promise.allSettled([ctx.data.get('phone.away', away), ctx.data.get('phone.catchup', {}), ctx.data.get('phone.license', {}), ctx.data.get('phone.made', {}), ctx.data.get('phone.unread', {}), ctx.data.get('phone.hello', {}), ctx.data.get('phone.gone', {})]);
+  if (g.status === 'fulfilled') D.gone = g.value as Data['gone'];
   if (hi.status === 'fulfilled') D.hello = (hi.value as Home['hello'] | null) ?? undefined;
   if (n.status === 'fulfilled') D.unread = countOf(n.value);
   if (m.status === 'fulfilled') D.made = madeOf(m.value);

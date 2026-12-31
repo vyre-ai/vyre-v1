@@ -141,7 +141,6 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     if (!l?.kept) return;
     /* pressing on to another page while this is read must not put this one's rights or waiting change there */
     const asked = ctx.id;
-    S.oldPage = typeof ctx.older?.(`automation:${l.id}`) === 'function';
     try {
       const [s, r] = (await Promise.all([ctx.data.get('run.steps', { id: l.id }), ctx.data.get('run.runs', { id: l.id })])) as [{ steps: Step[]; canEdit: boolean; rev?: number; stale?: boolean }, { runs: PastRun[] }];
       if (!alive) return;

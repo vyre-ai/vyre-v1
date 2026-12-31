@@ -25,5 +25,7 @@ type Payload = {
   tokensOut: number;
   costMicros: number;
   goalWake?: string;
+  askedBy?: string;
+  did?: Array<string>;
 };
 ```

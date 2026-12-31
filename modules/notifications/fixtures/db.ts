@@ -130,6 +130,7 @@ export function harness(o: HarnessOptions = {}) {
       ...(who.device ? { device: who.device } : {}),
       ...(who.run ? { run: who.run } : {}),
       depth: who.depth ?? 0,
+      ...(who.module ? { callerModule: who.module } : {}),
       ...(who.origin ? { origin: who.origin } : {}),
       ...(who.forwarded ? { forwarded: true } : {}),
       now: () => clock,

@@ -333,7 +333,8 @@ test("budget: a warning at 80%, a pause at 100% that stops the work waking, and 
   );
   assert.ok([...w.state.tasks.values()].some((t) => t.title === "Budget used: 300 registrations for Lab 8"));
   assert.equal(w.state.grants.at(-1)!.threads.length, 0);
-  await assert.rejects(w.call("goals.resume", { goalId: goal.id }), /Raise it first/);
+  // a refusal is not noted as reading the goal, so it never tells an amount
+  await assert.rejects(w.call("goals.resume", { goalId: goal.id }), (e: Error) => /Raise it first/.test(e.message) && !/\d/.test(e.message));
   const raised = (await w.call("goals.update", { goalId: goal.id, budget: { spendMicros: 3_000_000, turns: 100 } }))
     .goal;
   assert.equal(raised.status, "active");
@@ -1752,4 +1753,14 @@ test("one turn is said as one turn", async () => {
   const { budgetLine } = await import("../handlers/life.ts");
   const said = (turns: number, most?: number) => budgetLine({ spentMicros: 0, turns, budget: most ? { turns: most } : {} } as unknown as Parameters<typeof budgetLine>[0]);
   assert.deepEqual([said(1), said(2), said(1, 20)], ["$0.00 and 1 turn", "$0.00 and 2 turns", "$0.00 and 1 of 20 turns"]);
+});
+
+test("the goals of an archived project leave the list, and stay when that project itself is asked for", async () => {
+  const gone: Array<{ projectId: string }> = [];
+  const w = world({ fakes: { "projects.list": (i) => (i["archived"] ? { projects: gone } : { projects: [] }) } });
+  const { goal } = await w.call("goals.create", labGoal({ projectId: "prj_lab" }));
+  assert.equal((await w.call("goals.list", { scope: "mine" })).goals.length, 1);
+  gone.push({ projectId: "prj_lab" });
+  assert.equal((await w.call("goals.list", { scope: "mine" })).goals.length, 0);
+  assert.equal((await w.call("goals.list", { scope: "project", projectId: "prj_lab" })).goals.length, 1);
 });

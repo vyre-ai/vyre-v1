@@ -19,7 +19,7 @@ Requires: nothing.
 - [engine.crew.push](../capabilities/engine.crew.push.md): Push the project repository's base branch, with a teammate's merged work, to its remote. A person's press is their own; an agent goes only when the person's message this turn asked for it, else it holds at the Gate
 - [engine.crew.repo.get](../capabilities/engine.crew.repo.get.md): The project's repository for the crew, or nothing when none is set
 - [engine.crew.repo.set](../capabilities/engine.crew.repo.set.md): Say which folder on this computer holds the project's repository, and the branch teammates start from; the folder must be a git repository
-- [engine.crew.start](../capabilities/engine.crew.start.md): Start a teammate on a brief in any chat. It works on its own branch of its own copy of the repository: the chat's project's, else the chat's work folder on this computer. Nothing to set up first
+- [engine.crew.start](../capabilities/engine.crew.start.md): Start a teammate on a brief in any chat, on its own branch and copy of the chat's project repository or work folder
 - [engine.crew.status](../capabilities/engine.crew.status.md): Everything that works for a chat, in one read: each helper and teammate with its state, current step, model, account, branch, files changed, tokens and cost, and the crew totals. Only what is known
 - [engine.crew.stop](../capabilities/engine.crew.stop.md): Stop a teammate: its running turn ends and anything queued for it is dropped; its work stays on its branch
 - [engine.crew.wait](../capabilities/engine.crew.wait.md): Wake me when the checks of a pull request end: the host watches them, not the model, shows the progress in the Crew tab, and posts one message that wakes the lead
@@ -54,7 +54,7 @@ Requires: nothing.
 - [engine.models.list](../capabilities/engine.models.list.md): An account's models; forbidden ones greyed, with why
 - [engine.models_catalog](../capabilities/engine.models_catalog.md): Every AI account the asker can use, its models, what each can do (tools, images, context), cost tier (cheap, standard, strong) and whether it was found available; for helpers that pick a model.
 - [engine.move_to_background](../capabilities/engine.move_to_background.md): Let the commands an agent waits for go on in the background, so it goes on with the rest. With a waiting message (Send now) the agent reads that at once; when nothing can be moved it is cut off and answers the message next
-- [engine.my_ai](../capabilities/engine.my_ai.md): What AI this chat runs on and what else the person may use now: model, account and who paid, each usable account with models and limits (or not readable), and use today and this month. Ask it for what model, what else, what is left, /usage
+- [engine.my_ai](../capabilities/engine.my_ai.md): This chat's model, account and who paid; accounts the person may use with models, limits and use; use today and this month. For which model, what is left, /usage
 - [engine.my_model.get](../capabilities/engine.my_model.get.md): The caller's own choice of model for one agent. Empty when they use what the agent starts with
 - [engine.my_model.set](../capabilities/engine.my_model.set.md): Choose the model the caller's own turns with one agent run on, in any chat that keeps none of its own. No model goes back to what the agent starts with
 - [engine.now](../capabilities/engine.now.md): Which agents are working now: the agent, the person it works for, where it runs and since when; the chat is named only to someone who may read it

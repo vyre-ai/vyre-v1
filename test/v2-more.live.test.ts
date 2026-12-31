@@ -48,7 +48,7 @@ test("every More line lands on a page with something on it", { timeout: 600_000 
     let n = 0;
     for (const [id, label] of jobs) {
       const place = newPlace(id); // a line may open a 2.0 window instead of an old page
-      if (place === "add-project") continue; // the name box on Home, pressed in ui/src/v2/shell/more-button.test.ts
+      if (place === "add-project" || id.startsWith("here:")) continue; // done where you are, no page to open (add-project is the name box on Home, pressed in ui/src/v2/shell/more-button.test.ts)
       const address = place === null ? olderAddress(id as OlderId, owner) : place.includes(":") ? `/v2/${place.replace(":", "?view=")}` : `/v2/w/${place}`; // a place has no view in its address, the page alone has
       assert.ok(address, `${id} has no address`);
       await page.goto("about:blank");
@@ -59,7 +59,11 @@ test("every More line lands on a page with something on it", { timeout: 600_000 
         if (place === "settings:team") await page.locator("[data-a=rl-open]").filter({ visible: true }).first().waitFor({ timeout: 30_000 });
         // the week as it was read: not while it loads, and not when reading it failed
         else if (place === "calendar") await page.locator('.cl:not(:has([data-key="wait"], [data-key="failed"]))').filter({ visible: true }).first().waitFor({ timeout: 30_000 });
+        // Forms as it was read: the list, or the line that says there is none. A failed read has neither
+        else if (place === "forms") await page.locator("[data-list]").or(page.getByText("No forms yet.")).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
         else if (place === "learn:apps") await page.getByRole("button", { name: "Add a connector" }).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
+        // these two have no list: the log has its filters, spend has its total
+        else if (place === "settings:audit" || place === "settings:spend") await page.getByText(place === "settings:audit" ? /audit log/i : /Spent this month/).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
         else if (place !== null) await page.locator(".tk-list, .tk-q[data-key=none]").filter({ visible: true }).first().waitFor({ timeout: 30_000 });
         else await page.getByTestId("shell").or(page.getByText("Back to Vyre 2.0")).first().waitFor({ timeout: 30_000 });
         if (want) await page.getByText(want).filter({ visible: true }).first().waitFor({ timeout: 20_000 });

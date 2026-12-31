@@ -4,24 +4,29 @@ import assert from "node:assert/strict";
 import { createSampleData } from "./sample.ts";
 import { acts, boot, q, settle } from "./test-boot.ts";
 import { textOf } from "./vnode.ts";
+import { linkMessagesWith } from "../message-link.ts";
 import type { VNode } from "./vnode.ts";
 import type { Room } from "./room.ts";
 
 const calls: { name: string; input: Record<string, unknown> }[] = [];
-async function menuRoom(row: Record<string, unknown> = {}, refuse = "") {
+async function menuRoom(row: Record<string, unknown> = {}, refuse = "", copy?: (text: string) => Promise<void>, more: { older?: () => Promise<unknown>; save?: (name: string, blob: Blob) => void } = {}) {
   calls.length = 0;
   const sample = createSampleData();
   const data = {
     ...sample.data,
     get: (name: string, input?: Record<string, unknown>) =>
-      name === "chatmenu.chat" ? Promise.resolve({ threadId: input?.["threadId"], title: "Version 3 copy", members: [], ...row }) : sample.data.get(name, input),
+      name === "room.older" && more.older
+        ? more.older()
+        : name === "room.thread" && more.older
+          ? sample.data.get(name, input).then((v) => ({ ...(v as object), older: 5 }))
+          : name === "chatmenu.chat" ? Promise.resolve({ threadId: input?.["threadId"], title: "Version 3 copy", members: [], ...row }) : sample.data.get(name, input),
     act: (name: string, input: Record<string, unknown>) => {
       if (!name.startsWith("chatmenu.")) return sample.data.act(name, input);
       calls.push({ name, input });
       return refuse ? Promise.reject(Object.assign(new Error(refuse), { sentence: refuse })) : Promise.resolve({ ok: true });
     },
   };
-  const b = await boot({ data });
+  const b = await boot({ data, ...(copy ? { copy } : {}), ...(more.save ? { save: more.save } : {}) });
   return b;
 }
 const panel = (room: Room): string => (q(room, "rm-chat")[0] ? textOf(q(room, "rm-chat")[0] as VNode) : "");
@@ -266,4 +271,82 @@ test("a chat with no project and no agent of its own has no Chrome to open", asy
   const { room } = await menuRoom();
   await press(room, "cmopen");
   assert.equal(acts(room, "chromeopen").length, 0);
+});
+
+test("Mute asks how long, sends it, and Undo turns notifications back on", async () => {
+  const { room } = await menuRoom();
+  await press(room, "cmopen");
+  await press(room, "cmact", { k: "mute" });
+  assert.match(panel(room), /For 8 hours/);
+  await press(room, "cmwho", { id: "480" });
+  const id = room.state.view?.thread.id;
+  assert.deepEqual(calls, [{ name: "chatmenu.mute", input: { target: { kind: "thread", id }, minutes: 480 } }]);
+  assert.match(panel(room), /Muted\./);
+  await press(room, "cmundo");
+  assert.deepEqual(calls[1], { name: "chatmenu.unmute", input: { target: { kind: "thread", id } } });
+});
+
+test("Report a problem raises the app's event and closes the menu", async () => {
+  const seen: string[] = [];
+  const g = globalThis as { window?: EventTarget };
+  const before = g.window;
+  g.window = new EventTarget();
+  g.window.addEventListener("vyre:report-problem", (e) => seen.push(e.type));
+  try {
+    const { room } = await menuRoom();
+    await press(room, "cmopen");
+    assert.match(panel(room), /Report a problem/);
+    await press(room, "cmreport");
+    assert.deepEqual(seen, ["vyre:report-problem"]);
+    assert.equal(panel(room), "");
+  } finally {
+    if (before) g.window = before;
+    else delete g.window;
+  }
+});
+
+test("Copy link copies the chat's address and says so; with none it says why", async () => {
+  const copied: string[] = [];
+  const { room } = await menuRoom({}, "", async (t) => void copied.push(t));
+  await press(room, "cmopen");
+  await press(room, "cmlink");
+  assert.match(panel(room), /There is no address to give yet\./);
+  linkMessagesWith((thread) => `https://team.example/open/thread/${thread}`);
+  try {
+    await press(room, "cmlink");
+    assert.deepEqual(copied, [`https://team.example/open/thread/${room.state.view?.thread.id}`]);
+    assert.match(panel(room), /Link copied\./);
+  } finally {
+    linkMessagesWith(() => "");
+  }
+});
+
+const early = { id: "old1", k: "m", by: "usr_x", day: "Monday", at: "09:00", text: "The very first words" };
+const saver = () => {
+  const saved: { name: string; blob: Blob }[] = [];
+  return { saved, save: (name: string, blob: Blob) => void saved.push({ name, blob }) };
+};
+
+test("Export saves the whole chat, older messages included, as Markdown", async () => {
+  const { saved, save } = saver();
+  const { room } = await menuRoom({}, "", undefined, { older: () => Promise.resolve({ messages: [early], before: null }), save });
+  await press(room, "cmopen");
+  await press(room, "cmexport");
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0]?.name, "Version 3 copy.md");
+  const text = await saved[0]!.blob.text();
+  assert.match(text, /^# Version 3 copy\n/);
+  assert.match(text, /## Monday\n\n\*\*[^*]+\*\*, 09:00\n\nThe very first words/);
+  const newest = room.state.view?.messages.findLast((m) => m.k === "m");
+  assert.ok(newest?.k === "m" && text.includes(newest.text), "the newest is there too");
+  assert.match(panel(room), /Saved as Markdown\./);
+});
+
+test("Export saves nothing when the older messages cannot be read", async () => {
+  const { saved, save } = saver();
+  const { room } = await menuRoom({}, "", undefined, { older: () => Promise.reject(new Error("no")), save });
+  await press(room, "cmopen");
+  await press(room, "cmexport");
+  assert.deepEqual(saved, []);
+  assert.match(panel(room), /nothing was saved/);
 });

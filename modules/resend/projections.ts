@@ -1,6 +1,7 @@
 // resend store helpers and the one door to the Resend API (spec 2.18; ARCH 8, 8.2). The context subset the handlers use, the host seam (the API key
 // from the Vault, Space file bytes, downloads into blobs), the schema apply, the HTTP call with its error mapping, and the readers the handlers share.
 // The module never holds the API key: the host hands it over for one call through `secret` and the module puts it in one header.
+import { unreached } from "../../lib/provider-no.ts";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { fail } from "../../host/src/routes/errors.ts";
@@ -152,7 +153,7 @@ export async function raw(
     });
   } catch (e) {
     if (typeof e === "object" && e !== null && "error" in e) throw e; // a HostError such as the egress guard
-    throw fail("provider.network", ctx.trace.traceId, { message: "Resend could not be reached." });
+    throw fail("provider.network", ctx.trace.traceId, { message: "Resend could not be reached.", ...unreached(e) });
   }
   const body = await res.text();
   let json: Json = {};

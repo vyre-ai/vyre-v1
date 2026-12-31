@@ -293,11 +293,19 @@ function contained(by: Map<string, GNode>, nodes: GNode[]): Set<string> {
   return inner;
 }
 
+/** An if or a set of paths that leads somewhere. */
+const forks = (n: GNode): boolean => (n.key === "if" || n.key === "paths") && lanesOf(n).some((l) => l.entry);
+
+const onAPath = (by: Map<string, GNode>, id: string): boolean => [...by.values()].some((n) => forks(n) && lanesOf(n).some((l) => reach(by, l.entry).includes(id)));
+
+/** undefined is "the next one on the plan". A step on a path never says that: the next one there belongs to another path, so a path ends where its line does. */
 function stepNext(by: Map<string, GNode>, n: GNode): string | null | undefined {
   if (n.key === "parallel") return joinOf(by, n) ?? n.next?.[0] ?? null;
   if (n.key === "loop") return n.next?.[0] ?? null;
   if (n.next && n.next.length > 0) return n.next[0];
-  return undefined;
+  // the fork itself, when no path was picked for it: on to where its paths come together
+  if (forks(n)) return joinOf(by, n);
+  return onAPath(by, n.id) ? null : undefined;
 }
 
 /** A next that is not on this plan ends the Run. A child plan stops before the join, so its last step must not walk onto the parent. */

@@ -3,6 +3,7 @@ import test, { afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { setDocumentNetwork } from "../document-network.ts";
 import { httpRead, httpSend, setHttpStepHost } from "../handlers/http-step.ts";
+import { isMarkedNoEffect } from "../../../kernel/src/idempotency/index.ts";
 import type { AutoCtx } from "../projections.ts";
 import type { FetchDeps } from "../public-fetch.ts";
 
@@ -419,4 +420,20 @@ test("an app that echoes the key base64'd, as base64 of user:key, or URL-encoded
     }),
   );
   for (const form of [b64, basic]) assert.ok(!out2.includes(form), `${form} in ${out2}`);
+});
+
+test("a request that never left says so; one whose answer was lost does not", async () => {
+  const fails = async (cause: string, lookup?: FetchDeps["lookup"]): Promise<boolean> => {
+    const deps = network(() => {
+      throw Object.assign(new TypeError("fetch failed"), { cause: { code: cause } });
+    }, []);
+    setDocumentNetwork(lookup ? { ...deps, lookup } : deps);
+    const e = await httpSend(ctx, { method: "POST", url: "https://api.example.com/orders", body: "{}" } as never).then(() => null, (x: unknown) => x);
+    assert.equal((e as { error?: { code?: string } } | null)?.error?.code, "provider.network");
+    return isMarkedNoEffect(e);
+  };
+  assert.equal(await fails("ECONNREFUSED"), true);
+  assert.equal(await fails("unused", () => Promise.reject(new Error("no such host"))), true);
+  assert.equal(await fails("UND_ERR_SOCKET"), false);
+  assert.equal(await fails("ETIMEDOUT"), false);
 });

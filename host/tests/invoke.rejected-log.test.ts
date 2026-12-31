@@ -147,3 +147,10 @@ test("a refused call's row says which chat and which run it came from, so a repe
   assert.equal(a?.["threadId"], "thr_1");
   assert.equal(a?.["runId"], "run_9");
 });
+
+test("a call refused only because there is too much of something says so, any other wrong input keeps the general line", async () => {
+  const said = async (...p: string[]) => ((await reject(p)).err?.error as { message?: string } | undefined)?.message;
+  assert.equal(await said("/title: too long"), "That text is too long. Make it shorter and try again.");
+  assert.equal(await said("/items: too many items"), "That is too many at once. Do it in smaller parts.");
+  assert.equal(await said("/title: too long", "/port: required"), "Something in what you entered is not right.");
+});

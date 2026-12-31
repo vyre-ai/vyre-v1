@@ -1,6 +1,7 @@
 // The chat's own menu on the phone: a sheet with what can be done to this chat, one question before anything is taken away, and Undo after.
 import { esc as E } from '../esc.ts';
-import { actsFor, askFor, callFor, doneFor, factsOf, mayRename, pickFor, type Call, type ChatAct, type ChatFacts } from '../chatmenu/chatmenu.ts';
+import { chatAddress } from '../message-link.ts';
+import { actsFor, askFor, callFor, doneFor, factsOf, mayRename, pickFor, reportFromHere, type Call, type ChatAct, type ChatFacts } from '../chatmenu/chatmenu.ts';
 import { I } from './icons.ts';
 import type { Host } from './click.ts';
 import { shape } from '../shape.ts';
@@ -46,7 +47,7 @@ function body(m: MenuUi, about: PanelAbout): { title: string; html: string } {
   const chrome = m.chrome ? row('chromeopen', `data-id="${E(m.chrome)}"`, 'Chrome and terminal') : '';
   if (m.title) return { title: '', html: panelHtml(f, m.agents ?? [], m.text, about) + chrome };
   const lines = (): string => actsFor(f).map((a) => row('cmact', `data-k="${a.k}"`, a.label, a.danger === true)).join('');
-  return { title: f.name || 'Chat', html: chrome + lines() };
+  return { title: f.name || 'Chat', html: chrome + row('cmlink', '', 'Copy link') + lines() + row('cmreport', '', 'Report a problem') };
 }
 
 export function viewChatMenu(m: MenuUi | null, at: string, about: PanelAbout = { people: { me: '', names: {} }, messages: [] }): string {
@@ -149,6 +150,21 @@ export function makeChatMenuClick(h: Host): (e: MouseEvent) => void {
     return true;
   };
 
+  const link = async (m: MenuUi): Promise<void> => {
+    const address = m.facts ? chatAddress(m.facts.threadId) : '';
+    const copy = h.ctx().copy;
+    m.err = '';
+    try {
+      if (!address || !copy) throw new Error('There is no address to give yet.');
+      await copy(address);
+      m.done = { words: 'Link copied.', closes: false };
+      m.step = 'done';
+    } catch (e) {
+      m.err = words(e);
+    }
+    render();
+  };
+
   const close = (): void => {
     if (u.menu?.title) void saveName(u.menu);
     const gone = u.menu?.done?.closes === true;
@@ -216,6 +232,11 @@ export function makeChatMenuClick(h: Host): (e: MouseEvent) => void {
     if (a === 'cmx') return close();
     // Chrome opens over the chat, so the menu goes with it; after this press is done with, or the button is gone before it is read
     if (a === 'chromeopen') return queueMicrotask(close);
+    if (a === 'cmlink') return void link(m);
+    if (a === 'cmreport') {
+      close();
+      return reportFromHere();
+    }
     if (a === 'cmundo') return void undo(m);
     if (a === 'cmfiles') return void limitFiles(m);
     if (a === 'cmthen') return void also(m);

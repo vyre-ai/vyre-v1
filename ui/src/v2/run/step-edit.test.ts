@@ -181,3 +181,81 @@ test('a test run is closed by its own button, and the Test button is back', asyn
   assert.deepEqual(s.errors(), []);
   await s.page.close();
 });
+
+test("a step is added at the end from the kinds the server offers, and opens", async () => {
+  const { el, settle, sent } = await open();
+  press(el, "addstep");
+  await settle();
+  assert.match(words(el), /Send an email/);
+  press(el, "newstep");
+  await settle();
+  const saved = sent("automations.draft.save")[0] as { definition: { nodes: Array<{ id: string; key: string; next?: string[] }> }; expectedVersion: number };
+  assert.equal(saved.expectedVersion, 3);
+  assert.equal(saved.definition.nodes.length, 2);
+  assert.deepEqual(saved.definition.nodes[0]!.next, [saved.definition.nodes[1]!.id]);
+  assert.match(words(el), /Your changes are saved but not live\./);
+  assert.match(words(el), /Name of this step/);
+});
+
+test("a step stays open after it is moved, so it can be moved again", async () => {
+  const { el, settle, sent } = await open();
+  press(el, "addstep");
+  await settle();
+  press(el, "newstep");
+  await settle();
+  press(el, "movestep");
+  await settle();
+  assert.equal(sent("automations.draft.save").length, 2);
+  assert.match(words(el), /Name of this step/);
+  assert.match(words(el), /Move down/);
+});
+
+test("removing a step says so first and waits for the second press", async () => {
+  const { el, settle, sent } = await open();
+  press(el, "editstep");
+  await settle();
+  press(el, "rmstep");
+  await settle();
+  assert.match(words(el), /This step is taken out of the automation\./);
+  assert.equal(sent("automations.draft.save").length, 0);
+  press(el, "rmstep");
+  await settle();
+  assert.deepEqual((sent("automations.draft.save")[0] as { definition: { nodes: unknown[] } }).definition.nodes, []);
+});
+
+test("someone who may not change it is offered no way to add a step", async () => {
+  const { el } = await open({ canEdit: false });
+  assert.doesNotMatch(el.innerHTML, /data-a="addstep"/);
+});
+
+test("a run that did not finish carries on from where it stopped, and does not start over", async () => {
+  const el = Object.assign(fakeEl(), { removeAttribute: () => undefined, setAttribute: () => undefined });
+  const k = fakeCtx({}, { view: "loop", id: AUTOMATION.id, now: () => Date.UTC(2026, 11, 17, 7, 20) });
+  const calls: Array<[string, unknown]> = [];
+  k.ctx.data = createLiveProvider(
+    {
+      call: async (cap, input) => {
+        calls.push([cap, input]);
+        if (cap === "automations.list") return { automations: [AUTOMATION] };
+        if (cap === "automations.get") return { automation: { ...AUTOMATION, version: 3, definition: DEF }, reads: [], canEdit: true };
+        if (cap === "runs.list") return { runs: [{ id: "run_bad", status: "failed", startedAt: Date.UTC(2026, 11, 17, 7) }] };
+        if (cap === "runs.steps") return { steps: [{ key: "send_email", title: "Mail the report", status: "failed" }] };
+        if (cap === "runs.get") return { run: { id: "run_bad", status: "failed", startedAt: Date.UTC(2026, 11, 17, 7) } };
+        if (cap === "runs.retry") return { runId: "run_next" };
+        throw new Error("not mapped");
+      },
+    },
+    maps,
+    createTestClock(Date.UTC(2026, 11, 17, 7, 20)),
+  );
+  mount(el as unknown as HTMLElement, k.ctx);
+  const settle = async () => { for (let i = 0; i < 6; i++) await flush(); };
+  await settle();
+  press(el, "runs");
+  press(el, "onerun");
+  await settle();
+  press(el, "Carry on from where it stopped");
+  await settle();
+  assert.deepEqual(calls.filter(([c]) => c === "runs.retry").map(([, i]) => i), [{ runId: "run_bad" }]);
+  assert.equal(calls.filter(([c]) => c === "automations.run" || c === "automations.replay").length, 0);
+});

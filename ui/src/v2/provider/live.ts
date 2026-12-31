@@ -3,6 +3,7 @@
 import { refusesMe } from "./shut.ts";
 import type { Clock } from "../clock.ts";
 import type { StreamHandle, StreamHandlers } from "../surface.ts";
+import { isPageFault } from "../../../../lib/words/errors.ts";
 import { DataError, NOT_REACHED, NotAvailableError } from "./types.ts";
 import { withStep } from "../../../../lib/words/next-step.ts";
 import type {
@@ -87,8 +88,8 @@ export function createLiveProvider(client: LiveClient, maps: LiveMaps, clock: Cl
 
   const failure = (e: unknown): DataError => {
     if (e instanceof DataError) return e;
-    // fetch rejects with a TypeError when the server was not reached; its words are the browser's, not ours
-    if (e instanceof TypeError) return new DataError(NOT_REACHED, "network", undefined, e);
+    // fetch rejects with a TypeError when the server was not reached; its words are the browser's, not ours. A fault in our own code is a TypeError too, and that is not the person's connection
+    if (e instanceof TypeError && !isPageFault(e)) return new DataError(NOT_REACHED, "network", undefined, e);
     const x = (e ?? {}) as { code?: string; traceId?: string; message?: string };
     const sentence = client.sentence ? client.sentence(e) : (x.message ?? "Couldn’t complete this action.");
     return new DataError(withStep(sentence, e), x.code, x.traceId, e);
@@ -175,6 +176,8 @@ export function createLiveProvider(client: LiveClient, maps: LiveMaps, clock: Cl
       let lastAt = clock.now();
       // reads lost on the way, one after the other
       let lost = 0;
+      // the screen has not heard since a lost read: an error in between must not hide that the server is back
+      let unheard = false;
       // what is on screen came from what was saved and the Space has not confirmed it yet
       let fromSaved = false;
       const next = oneWait(clock, () => void read());
@@ -193,8 +196,9 @@ export function createLiveProvider(client: LiveClient, maps: LiveMaps, clock: Cl
               const v = await run(m, input);
               if (!live) return;
               fromSaved = false;
-              const wasLost = lost > 0;
+              const wasLost = lost > 0 || unheard;
               lost = 0;
+              unheard = false;
               const s = fingerprint(v);
               // after a lost read the screen has heard nothing yet: an answer now tells it the server is back, even when the answer did not change
               if (s !== last || wasLost) {
@@ -210,7 +214,10 @@ export function createLiveProvider(client: LiveClient, maps: LiveMaps, clock: Cl
               }
               // a failed read keeps the last answer on screen and is kept for errors(); a lost one is asked again until it is answered, any other waits for the next change
               failures.push({ name: q, sentence: failed.sentence });
-              lost = lostOnTheWay(failed) ? lost + 1 : 0;
+              if (lostOnTheWay(failed)) {
+                lost = lost + 1;
+                unheard = true;
+              } else lost = 0;
               if (live && lost) next.in(againAfter(lost));
               if (live && fromSaved && client.refused?.(failed.cause)) {
                 fromSaved = false;

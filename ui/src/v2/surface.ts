@@ -109,6 +109,8 @@ export interface SurfaceCtx {
   copy?: import("./copy.ts").Copy | undefined;
   /** Shell-owned: say this to the person's own agent, in their own chat with it, which opens. Words that did not go come back to the message box. Absent where nobody can be asked: a surface then shows no way to ask. */
   askAgent?: ((text: string) => void) | undefined;
+  /** Host-owned: keep a file. Absent: the page downloads it. */
+  save?: import("./save-file.ts").Save | undefined;
   /** Host-owned: open a screen of the app as it was, for what 2.0 does not do yet. Absent where there is none (sample data). */
   older?: import("./older.ts").Older | undefined;
   /** Host-owned: does this person have this right? Only to leave out what they would be refused; the server still decides. Absent: nothing is left out. */

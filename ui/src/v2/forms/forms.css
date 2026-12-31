@@ -1,0 +1,36 @@
+/* Forms: one quiet column. Colours come from the shared tokens, so both themes follow. */
+.v2-forms{font:15px/1.45 var(--ui);color:var(--ink);background:var(--main);height:100%;overflow-y:auto;-webkit-font-smoothing:antialiased}
+.v2-forms *{box-sizing:border-box}
+:where(.v2-forms) button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit}
+.v2-forms button:focus-visible,.v2-forms .fm-in:focus-visible{outline:2px solid var(--act);outline-offset:2px}
+.v2-forms .fm{max-width:640px;margin:0 auto;padding:32px 24px 64px}
+.v2-forms h1{margin:0;min-width:0;font-size:22px;line-height:1.25;font-weight:600;letter-spacing:-.02em;overflow-wrap:anywhere}
+.v2-forms h2{margin:28px 0 8px;font-size:15px;font-weight:600}
+.v2-forms .fm-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 16px}
+.v2-forms .fm-q{color:var(--ink3);font-size:14px;margin:0 0 14px}
+.v2-forms .fm-note{color:var(--ink2);font-size:14px;margin:0 0 14px}
+.v2-forms .fm-err{color:var(--red);font-size:14px;margin:0 0 14px}
+.v2-forms .fm-w{color:var(--ink2);text-decoration:underline;text-underline-offset:2px}
+.v2-forms .fm-back{display:inline-block;margin:0 0 14px;color:var(--ink3);font-size:14px}
+.v2-forms .fm-back::before{content:"\2039";margin-right:6px}
+.v2-forms .fm-l{display:block;margin:14px 0 6px;color:var(--ink3);font-size:13.5px}
+.v2-forms .fm-in{display:block;width:100%;min-width:0;min-height:38px;padding:7px 12px;border:1px solid var(--line2);border-radius:10px;background:var(--field);color:var(--ink);font:inherit}
+.v2-forms textarea.fm-in{resize:vertical;font-size:13px}
+.v2-forms .fm-list,.v2-forms .fm-asks{list-style:none;margin:8px 0 0;padding:0;border-top:1px solid var(--line)}
+.v2-forms .fm-list li,.v2-forms .fm-asks li{border-bottom:1px solid var(--line)}
+.v2-forms .fm-list li{content-visibility:auto;contain-intrinsic-size:auto 66px}
+.v2-forms .fm-row,.v2-forms .fm-ask{display:flex;align-items:center;gap:12px;width:100%;padding:12px 8px;border-radius:10px}
+.v2-forms .fm-row:hover,.v2-forms .fm-ask:hover{background:var(--hover)}
+.v2-forms .fm-t{display:flex;flex-direction:column;gap:2px;min-width:0;overflow-wrap:anywhere}
+.v2-forms .fm-t b{font-weight:600}
+.v2-forms .fm-t span{color:var(--ink3);font-size:13.5px}
+.v2-forms .fm-ask i{flex:none;width:18px;height:18px;border:1.5px solid var(--ink4);border-radius:5px}
+.v2-forms .fm-ask.radio i{border-radius:50%}
+.v2-forms .fm-ask[aria-checked="true"] i{border-color:var(--act);background:var(--act);box-shadow:inset 0 0 0 3px var(--main)}
+.v2-forms .fm-state{margin-left:auto;flex:none;font-style:normal;font-size:13px;color:var(--ink3)}
+.v2-forms .fm-state.published{color:var(--green)}
+.v2-forms .fm-acts{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 0}
+.v2-forms .fm-btn{flex:none;min-height:34px;padding:0 16px;border-radius:10px;background:var(--ink);color:var(--main);font-weight:600;font-size:14px;text-align:center}
+.v2-forms .fm-btn.quiet{background:var(--field);color:var(--ink)}
+.v2-forms .fm-btn[aria-disabled="true"]{opacity:.4;cursor:default}
+@media (max-width:520px){.v2-forms .fm{padding:22px 16px 48px}}

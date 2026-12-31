@@ -1,6 +1,6 @@
 # engine.crew.start
 
-Start a teammate on a brief in any chat. It works on its own branch of its own copy of the repository: the chat's project's, else the chat's work folder on this computer. Nothing to set up first
+Start a teammate on a brief in any chat, on its own branch and copy of the chat's project repository or work folder
 
 | | |
 |---|---|
@@ -34,6 +34,8 @@ type In = {
   model?: string;
   provider?: string;
   effort?: "low" | "medium" | "high" | "max";
+  account?: string;
+  why?: string;
   taskId?: string;
   idempotencyKey: string;
 };
@@ -76,6 +78,7 @@ type Out = {
 {
   "name": "example",
   "input": {
+    "account": "example",
     "brief": "example",
     "effort": "low",
     "idempotencyKey": "idem_1",
@@ -86,7 +89,8 @@ type Out = {
     "taskId": "tsk_a1b2c3",
     "teammateId": "agt_a1b2c3",
     "threadId": "thr_a1b2c3",
-    "title": "example"
+    "title": "example",
+    "why": "example"
   },
   "output": {
     "job": {

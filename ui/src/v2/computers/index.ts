@@ -1,7 +1,7 @@
 // Compute Manager: what matters now and which time to show, one card per computer, then what runs or how busy each was.
 import type { Surface, SurfaceCtx } from "../surface.ts";
 import { esc } from "../esc.ts";
-import { cardHtml, isOld, nameOf } from "./cards.ts";
+import { cardHtml, isOld, isFolded, nameOf } from "./cards.ts";
 import { chartActs, chartHtml, NAMES_BESIDE } from "./chart.ts";
 import type { Alert, Machine, One, Range, Who } from "./queries.ts";
 import { nowHtml } from "./rows.ts";
@@ -30,6 +30,8 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
   let range: Range | "" = "";
   let chosen: string | null = null;
   let unfolded = false;
+  let asked: string | null = null; // the computer whose removal waits for a second press
+  let removing = false;
 
   el.innerHTML = `<section class="cm"><div class="cm-top"><div class="cm-say" aria-live="polite"></div><div class="cm-bar" role="group" aria-label="Which time to show"></div></div><div class="cm-pcs" role="group" aria-label="Computers"></div><div class="cm-panel"></div><div class="cm-fold"></div></section>`;
   const $ = (q: string): HTMLElement => el.querySelector<HTMLElement>(q)!;
@@ -49,7 +51,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
 
   function sentence(): void {
     const a = alerts?.find((x) => !chosen || x.machineId === chosen);
-    const away = shownNow().filter((m) => !m.online);
+    const away = shownNow().filter((m) => !m.online && (chosen || !isFolded(m, ctx.now())));
     const say =
       state !== "ready" || !machines.length ? ""
       : a ? `<h1 title="${esc([a.detail, a.next].filter(Boolean).join(" "))}">${esc(a.title)}</h1>`
@@ -60,11 +62,11 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
 
   function computers(): void {
     const card = (m: Machine): string => cardHtml(m, { one: ones.get(m.machineId), who, alerts: alerts ?? [] }, chosen);
-    const old = machines.filter((m) => isOld(m, ctx.now()));
-    put($(".cm-pcs"), [...current(), ...(unfolded ? old : [])].map(card).join(""));
+    const folded = machines.filter((m) => isFolded(m, ctx.now()));
+    put($(".cm-pcs"), [...machines.filter((m) => !isFolded(m, ctx.now())), ...(unfolded ? folded : [])].map(card).join(""));
     // set here and not in the markup: the page's rules refuse a style written into it
     for (const bar of Array.from(el.querySelectorAll<HTMLElement>(".cm-meter i"))) (bar.firstElementChild as HTMLElement).style.width = `${bar.dataset["pct"]}%`;
-    put($(".cm-fold"), old.length ? `<button class="cm-off" data-k="fold" aria-expanded="${unfolded}">${old.length} not connected <span aria-hidden="true">${unfolded ? "⌄" : "›"}</span></button>` : "");
+    put($(".cm-fold"), folded.length ? `<button class="cm-off" data-k="fold" aria-expanded="${unfolded}">${folded.length} not connected <span aria-hidden="true">${unfolded ? "⌄" : "›"}</span></button>` : "");
   }
 
   const bar = (): void => void put($(".cm-bar"), WHEN.map(([k, n]) => `<button data-when="${k}" data-k="when:${k}" aria-pressed="${range === k}">${n}</button>`).join(""));
@@ -89,19 +91,45 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     return (refused ? `<p class="cm-refused" role="alert">${esc(refused)}</p>` : "") + nowHtml(rows, who, stopping, quiet) + note;
   }
 
+  /** Offered under the chosen computer while it is not connected. */
+  function removal(): string {
+    const m = machines.find((x) => x.machineId === chosen);
+    if (!m || m.online || !m.removable) return "";
+    const no = refused ? `<p class="cm-refused" role="alert">${esc(refused)}</p>` : "";
+    if (asked !== m.machineId) return `${no}<button class="cm-again" data-k="remove">Remove this computer</button>`;
+    return `<p class="cm-note">${esc(nameOf(m))} will be signed out, and its copy of your Vyre data erased when it next connects. Work it has not sent yet is lost.</p><button class="cm-again cm-yes" data-k="yes"${removing ? " disabled" : ""}>Remove</button> <button class="cm-again cm-keep" data-k="keep">Keep</button>`;
+  }
+
+  async function remove(): Promise<void> {
+    const m = machines.find((x) => x.machineId === chosen);
+    if (!m || removing) return;
+    removing = true;
+    refused = "";
+    draw();
+    try {
+      for (const id of m.signIns ?? [m.machineId]) await ctx.data.act("compute.remove", { deviceId: id.slice("device:".length) });
+      [chosen, asked] = [null, null];
+    } catch (e) {
+      refused = (e as { sentence?: string }).sentence ?? "It could not be removed.";
+    }
+    removing = false;
+    if (alive) void load();
+  }
+
   function panel(): void {
     const at = $(".cm-panel");
     if (state === "loading") return void put(at, `<p class="cm-empty">Looking at your computers.</p>`);
     if (state === "failed") return void put(at, `<p class="cm-empty">${esc(why)}</p><button class="cm-again" data-k="again">Try again</button>`);
     if (!machines.length) return void put(at, `<p class="cm-empty">You have no computers here.</p>`);
     const shown = shownNow();
-    if (!range) return void put(at, now(shown));
+    const off = removal();
+    if (!range) return void put(at, off + now(shown));
     // a computer only its owner may see gets no line rather than a wrong one
     const lines = current().filter((m) => !m.restricted && ones.has(m.machineId)).map((m) => ({ machine: m, name: nameOf(m), points: ones.get(m.machineId)!.series[range as Range] }));
     const note = unreadNote(shown) + ownerNote(shown);
     const any = lines.some((l) => (!chosen || l.machine.machineId === chosen) && l.points.some((p) => p.cpuPct !== undefined));
     const html = any ? `<div class="cm-chart${lines.length > NAMES_BESIDE ? " many" : ""}">${chartHtml(lines, range, chosen)}</div>${note}` : note || `<p class="cm-empty">No reports in this time yet.</p>`;
-    if (put(at, html) && any) chartActs(at, lines, range, chosen);
+    if (put(at, off + html) && any) chartActs(at, lines, range, chosen);
   }
 
   /** Each computer is asked by itself, so a slow one holds back nothing but its own part. One still being asked is not asked again, until LIMIT. */
@@ -153,7 +181,10 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     const b = (e.target as Element).closest<HTMLButtonElement>("button");
     if (!b || b.disabled) return;
     const d = b.dataset;
-    if (b.classList.contains("cm-pc")) chosen = chosen === d["pc"] ? null : d["pc"]!;
+    if (b.classList.contains("cm-pc")) [chosen, asked, refused] = [chosen === d["pc"] ? null : d["pc"]!, null, ""];
+    else if (b.classList.contains("cm-yes")) return void remove();
+    else if (b.classList.contains("cm-keep")) asked = null;
+    else if (d["k"] === "remove") asked = chosen;
     else if (d["when"] !== undefined) range = d["when"] as Range | "";
     else if (b.classList.contains("cm-off")) unfolded = !unfolded;
     else if (b.classList.contains("cm-again")) return void load();

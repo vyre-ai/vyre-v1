@@ -73,6 +73,21 @@ test("a person talking over the agent cuts what is held, and the rest of that vo
   assert.equal(started.length, 3, "the next thing the agent says does play");
 });
 
+test("talking over a voice tells how far it got: seconds heard, and the whole only when it all arrived", () => {
+  const { ctx } = fakeAudio();
+  const cuts: { heard: number; total: number | null }[] = [];
+  const out = createAudioOut(ctx, (at) => cuts.push(at));
+  const frame = (requestId: string, seq: number) => out.play({ who: "a", requestId, seq, pcm: pcm(1000) });
+  frame("r1", 0); frame("r1", 1);
+  (ctx as { currentTime: number }).currentTime = 0.5;
+  out.cut("a");
+  out.cut("a");
+  frame("r2", 0); frame("r2", 1); out.whole!("r2");
+  (ctx as { currentTime: number }).currentTime = 2;
+  out.cut("a");
+  assert.deepEqual(cuts, [{ heard: 0.5, total: null }, { heard: 1.5, total: 2 }]);
+});
+
 test("starting opens the frame stream first, reaches the people already here (not the agent), and sends the offer as huddle.signal", async () => {
   const { data, acts, streams } = fakeData();
   const log: string[] = [];

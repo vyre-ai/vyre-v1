@@ -1,7 +1,8 @@
 // Capability handlers for updates (spec 3.10, b13 releases; ARCH 7.10). Channel, check, status, history, compatibility and health are in channels.ts;
 // apply and roll back are in apply.ts. Every capability but app_compat needs server.update (the pipeline checks it).
 
-import { app_compat, channel_set, check, health, history, status } from "./channels.ts";
+import { app_compat, health, history } from "./channels.ts";
+import { channel_set, check, status } from "./machine.ts";
 import { apply, rollback } from "./apply.ts";
 
 export type { Installer, ReleaseFeed, UpdateCtx, UpdateDrivers } from "./channels.ts";

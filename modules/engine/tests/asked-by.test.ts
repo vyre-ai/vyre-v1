@@ -268,6 +268,25 @@ test("a pressed answer is nobody's order, and names who answered", async () => {
   assert.deepEqual(contractErrors("engine.turn.asked_by", "out", out), []);
 });
 
+test("an answer counts as the person's word only when nothing from outside had come in, and never for a late call, another person's line or a message read with it", async () => {
+  const asked = async (h: ReturnType<typeof harness>, turn?: unknown): Promise<unknown> =>
+    ((await H["engine.turn.asked_by"](agentCtx(h, turn ? ({ turn } as never) : undefined), {})) as { beganBy?: string }).beganBy;
+  const own = (h: ReturnType<typeof harness>): void => h.ctx.db.run("UPDATE engine_pressed_message SET own = 1 WHERE message_id = 'msg_p'") as never;
+  const outside = harness();
+  press(outside, "msg_p", 1);
+  run(outside, { kind: "message", messageId: "msg_p", from: PERSON });
+  assert.equal(await asked(outside), undefined);
+  own(outside);
+  assert.equal(await asked(outside), PERSON);
+  assert.equal(await asked(outside, { kind: "message", authorId: OTHER }), undefined);
+  assert.equal(await asked(outside, { kind: "wake" }), undefined);
+  const theirs = harness();
+  press(theirs, "msg_p", 1, OTHER);
+  own(theirs);
+  run(theirs, { kind: "message", messageId: "msg_p", from: PERSON });
+  assert.equal(await asked(theirs), undefined);
+});
+
 test("nobody answered when the line was posted in their name, somebody else sent it, or it is a routine or a wake", async () => {
   const cases: Array<(h: ReturnType<typeof harness>) => void> = [
     (h) => (say(h, "msg_p", 1, "person", PERSON, 1000, false), run(h, { kind: "message", messageId: "msg_p", from: PERSON })),

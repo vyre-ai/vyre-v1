@@ -49,6 +49,13 @@ export interface StepForm {
   version: number;
   rev?: number;
 }
+/** What adding a step needs: the definition it goes into, and the kinds that can be added. */
+export interface StepBuild {
+  definition: Definition;
+  version: number;
+  rev?: number;
+  kinds: Array<{ key: string; title: string }>;
+}
 export type Definition = CapMap['automations.get']['out']['automation']['definition'];
 
 export interface Queries {
@@ -60,6 +67,7 @@ export interface Queries {
   /** A kept automation's own steps and past runs, newest first. The board does not carry them. */
   'run.steps': { in: { id: string }; out: { steps: Step[]; canEdit: boolean; rev?: number; stale?: boolean } };
   'run.stepForm': { in: { id: string; step: string }; out: StepForm };
+  'run.build': { in: { id: string }; out: StepBuild };
   'run.runs': { in: { id: string }; out: { runs: PastRun[] } };
   /** How far a test run is, and what each step it reached came to (by the step's id). */
   'run.testSteps': { in: { runId: string }; out: TestRun };
@@ -93,6 +101,8 @@ export interface Actions {
   'run.saveStep': { in: { id: string; definition: Definition; expectedVersion?: number; expectedRev?: number }; out: { ok: true } };
   'run.goLive': { in: { id: string; rev?: number }; out: { ok: true } };
   'run.dropDraft': { in: { id: string }; out: { ok: true } };
+  /** Carry a failed or stopped run on from the step that did not finish: what already ran is not run again. */
+  'run.resume': { in: { runId: string }; out: { runId: string } };
   'run.stopRun': { in: { runId: string }; out: { ok: true } };
   /** Run an automation on another AI account when one is full. */
   'run.switch': { in: { id: string; to: string }; out: { ok: true } };

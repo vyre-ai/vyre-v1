@@ -6,6 +6,7 @@
 // the member email map, the registration's non-secret identity, file bytes, blob storage and the two binary transfers ctx.http (text only)
 // cannot carry. Application permissions reach every mailbox of the tenant; the Exchange application access policy narrows them to the mapped
 // members, and the module narrows them again: every call names one member and is refused for an excluded one.
+import { unreached } from "../../lib/provider-no.ts";
 import { isTrustedService } from "../../lib/trust.ts";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -468,7 +469,7 @@ export async function apiRaw(ctx: MsCtx, c: Call): Promise<Answer> {
       });
     } catch (e) {
       if (typeof e === "object" && e !== null && "error" in e) throw e; // a HostError such as the egress guard
-      throw fail("provider.network", ctx.trace.traceId, { message: "Microsoft could not be reached." });
+      throw fail("provider.network", ctx.trace.traceId, { message: "Microsoft could not be reached.", ...unreached(e) });
     }
     if (res.status === 401 && attempt === 0) continue;
     const text = await res.text();

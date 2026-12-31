@@ -130,7 +130,7 @@ const filesOf = (m: Message): { files?: { name: string; meta: string; id?: strin
 };
 
 export const msgOf = (m: Message): Msg => {
-  if (m.k === 'm') return { ...filesOf(m), k: 'm', id: m.id, by: m.by, ...(m.sentFor ? { sentFor: m.sentFor } : {}), at: '', t: m.text, ...(m.work ? { work: m.work } : {}), ...(m.goal ? { goal: m.goal } : {}), ...(m.calls?.length ? { calls: m.calls } : {}), ...(m.replies ? { replies: m.replies } : {}) };
+  if (m.k === 'm') return { ...filesOf(m), k: 'm', id: m.id, by: m.by, ...(m.sentFor ? { sentFor: m.sentFor } : {}), at: '', t: m.text, ...(m.work ? { work: m.work } : {}), ...(m.cos ? { cos: m.cos } : {}), ...(m.goal ? { goal: m.goal } : {}), ...(m.calls?.length ? { calls: m.calls } : {}), ...(m.replies ? { replies: m.replies } : {}) };
   if (m.k === 'fail') return { k: 'fail', t: m.text, ...(m.by ? { by: m.by } : {}), ...(m.why ? { why: m.why } : {}), ...(m.ai ? { ai: true as const } : {}), ...(m.go ? { signIn: m.go.label } : {}), ...(m.ways ? { ways: m.ways } : {}), ...(m.fix ? { fix: m.fix } : {}), ...(m.turn ? { turn: m.turn } : {}), ...(m.ask ? { ask: m.ask, askName: m.askName ?? '' } : {}) };
   if (m.k === 'line') return { k: 'note', t: m.text, id: m.id, ...(m.wait ? { wait: m.wait } : {}), ...(m.thread ? { to: m.thread } : {}), ...(m.open ? { open: m.open } : {}), ...(m.for ? { for: m.for } : {}), ...(m.ts ? { ts: m.ts } : {}) };
   if (m.k === 'note') return m.fresh ? { k: 'fresh', name: nameAbove(m.text) } : { k: 'note', t: m.text };
@@ -239,6 +239,7 @@ export const maps: LiveMaps = {
       ...shellProjects,
       out: async (raw, i, also): Promise<Home> => ({ space: '', needs: 0, asksApart: true, messages: 0, cards: ((await through(shellProjects, raw, i, also)) as Project[]).map(cardOf), placeholder: 'Ask or start anything' }),
     },
+    'phone.gone': get(shellMaps, 'shell.projects.archived'),
     'phone.made': get(shellMaps, 'shell.faces'),
     'phone.hello': get(shellMaps, 'shell.hello'),
     // new messages: the same read as the number at the top of the computer
@@ -309,6 +310,7 @@ export const maps: LiveMaps = {
     // the chat's approval card reads its request with the room's own reads
     // the reply being written and its Stop: the computer chat's own (engine.live_turns, engine.stop)
     'room.live': get(roomMaps, 'room.live'),
+    'room.running': get(roomMaps, 'room.running'),
     'room.hold': get(roomMaps, 'room.hold'),
     'room.install.plan': get(roomMaps, 'room.install.plan'),
     'room.command.where': get(roomMaps, 'room.command.where'),
@@ -467,7 +469,10 @@ export const maps: LiveMaps = {
     'room.signin.term.take': act(roomMaps, 'room.signin.term.take'),
     'room.signin.term.give': act(roomMaps, 'room.signin.term.give'),
     'room.signin.input': act(roomMaps, 'room.signin.input'),
+    'room.background': act(roomMaps, 'room.background'),
+    'room.running.stop': act(roomMaps, 'room.running.stop'),
     'room.viewing': act(roomMaps, 'room.viewing'),
+    'room.look.mark': act(roomMaps, 'room.look.mark'),
     'room.seen': act(roomMaps, 'room.seen'),
     'room.plan.approve': roomMaps.act!['room.plan.approve']!,
     'room.plan.reject': roomMaps.act!['room.plan.reject']!,

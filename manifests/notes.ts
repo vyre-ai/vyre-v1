@@ -312,6 +312,8 @@ export default defineManifest({
       "Turn a note into a task. The task holds the note text; the note keeps the task, so each opens the other",
       {
         ...M,
+        // everybody may open a task that is filed nowhere, so an agent making one out of a note shows the note: it waits for the person, who wrote it
+        gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
         idem: "key",
         in: {
           ...target,

@@ -8,7 +8,7 @@ Requires: agents, records, tasks.
 
 - [projects.apply_cascade](../capabilities/projects.apply_cascade.md): Apply a cascade proposal, or keep the dates
 - [projects.archive](../capabilities/projects.archive.md): Archive a project: it leaves the lists and stays readable, with its record, channel, folder and plan. A manager of the project
-- [projects.board.broke](../capabilities/projects.board.broke.md): The live board could not be shown to the person looking; its lead is told once for each version
+- [projects.board.broke](../capabilities/projects.board.broke.md): The live board could not be shown; Vyre says so once for each version
 - [projects.board.get](../capabilities/projects.board.get.md): The project's live board. how: what a program is. broke: why it failed
 - [projects.board.set](../capabilities/projects.board.set.md): Set the board everybody on the project sees (null: remove). Lead or manager only. Read projects.board.get first: how says what to write
 - [projects.cascade](../capabilities/projects.cascade.md): Propose the cascade after something slips: which later tasks move and which dates still hold (an agent may call this too)

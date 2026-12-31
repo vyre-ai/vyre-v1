@@ -88,6 +88,7 @@ test("agent-optout is exactly the automation plumbing and the provider check, an
     "automations.watches.check",
     "automations.watches.remove",
     "automations.watches.save",
+    "chat.board_line", // only Vyre speaks as Vyre
     "chat.connect_line",
     "chat.crew_line",
     "chat.note_offer.answer",

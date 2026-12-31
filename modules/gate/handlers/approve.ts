@@ -7,7 +7,7 @@ import { moreReaders, taskReaders } from "./task-readers.ts";
 import { nameTaken } from "./name-taken.ts";
 import { actOf, cut, getHold, holdsWhere, raise, saveHold, sha, withAbout } from "../projections.ts";
 import type { Assignee, GateCtx, Hold } from "../projections.ts";
-import { isTrustedService } from "../../../lib/trust.ts";
+import { isHostService, isTrustedService } from "../../../lib/trust.ts";
 import { addStepTargets } from "./grants.ts";
 import { linkedHold } from "./linked.ts";
 import { standsFor } from "../stands.ts";
@@ -271,6 +271,24 @@ const neverWorks = (cap: string, code: string): boolean =>
   nameTaken(cap, code) ||
   (cap === "members.invites.create" && (code === "validation.duplicate" || code === "validation.bad_input"));
 
+/**
+ * The held call runs as whoever asked, so "signed out" is about them and never about the person who pressed Allow. The same code also means "your Vault is locked, sign in first", with the asker still here,
+ * so the code alone never closes a question: only the Space saying it no longer has the asker (or the person they act for) does. Vyre's own services are not people of the Space, so theirs stay open.
+ */
+async function askerGone(ctx: GateCtx, h: Hold): Promise<boolean> {
+  if (isHostService(h.principal)) return false;
+  const who = [{ kind: h.principal.kind, id: h.principal.id }, ...(h.actingFor && h.actingFor !== h.principal.id ? [{ kind: "person", id: h.actingFor }] : [])];
+  for (const principal of who) {
+    try {
+      const got = (await ctx.call?.("access.principals.get", { principal })) as { principal?: { status?: unknown } } | null | undefined;
+      if (got?.principal?.status === "removed") return true;
+    } catch (e) {
+      if ((e as { error?: { code?: string } } | null)?.error?.code === "validation.not_found") return true;
+    }
+  }
+  return false;
+}
+
 // ---- gate.release ----
 
 export async function release(ctx: GateCtx, input: In): Promise<unknown> {
@@ -387,7 +405,8 @@ export async function release(ctx: GateCtx, input: In): Promise<unknown> {
       onBehalfOf: h.principal.id,
     });
   } catch (e) {
-    const msg = cut(
+    const gone = (e as { error?: { code?: string } } | null)?.error?.code === "auth.unauthenticated" && (await askerGone(ctx, h));
+    const msg = gone ? "Whoever asked for this is no longer in the Space, so nothing was done." : cut(
       String(
         (e as { error?: { message?: string }; message?: string })?.error?.message ??
           (e as Error)?.message ??
@@ -400,7 +419,7 @@ export async function release(ctx: GateCtx, input: In): Promise<unknown> {
     // refused for good: no later press can do better, so the question closes and says why instead of waiting for ever
     const refused = (e as { error?: { code?: string; details?: { reason?: unknown } } } | null)?.error;
     const moved = goalMovedOn(h.capName, refused?.details?.reason);
-    if (moved || neverWorks(h.capName, refused?.code ?? "")) {
+    if (moved || gone || neverWorks(h.capName, refused?.code ?? "")) {
       const why = `${/[.!?]$/.test(msg) ? msg : `${msg}.`} This question is closed.`;
       await closeAsked(ctx, h, why, moved ? "validation.precondition_failed" : "permission.no_grant");
     }

@@ -262,7 +262,7 @@ function waitOwn() {
 }
 /** Everything the person does is told to the shell (onAction, as in the prototype) and then done through the data door: act('settings.<type>'). */
 function emit(opts: Dyn, a: Dyn) { if (opts.onAction) opts.onAction(a); ctx.data.act('settings.' + a.type, a).catch(failed); }
-const people = makePeople({ ask, act: (a: string, i: unknown) => ctx.data.act(a, i), redraw: () => { if (!gone && cur) render(cur.el, cur.opts); }, menuOpen: (k: string) => S.menu === k, closeMenu: () => { S.menu = null; }, after: (ms: number, fn: () => void) => clock.after(ms, fn), copied: (k: string) => S.copied === k,
+const people = makePeople({ ask, act: (a: string, i: unknown) => ctx.data.act(a, i), redraw: () => { if (!gone && cur) render(cur.el, cur.opts); }, menuOpen: (k: string) => S.menu === k, closeMenu: () => { S.menu = null; }, after: (ms: number, fn: () => void) => clock.after(ms, fn), now: () => clock.now(), copied: (k: string) => S.copied === k,
   tell: (a: Dyn) => { if (opts.onAction) opts.onAction(a); }, reload: () => { void roles.load(); void teams.load(); void backups.load(); void spend.load(); void general.load(); void network.load(); void speed.load(); void look.load(); void zip.load(); void computers.load(); void mine.load(); void outside.load(); }, nonce: idem, space: () => SPACE, L: (t: string, cls?: string) => L(t, cls), pw: (...x: Dyn[]) => pw(x[0], x[1], x[2], x[3]), btn: (...x: Dyn[]) => btn(x[0], x[1], x[2], x[3]), inp: (...x: Dyn[]) => inp(x[0], x[1], x[2]), fmtAt, PEOPLE });
 const adding = makeAddAccount({
   call: (cap: string, input: unknown) => ctx.data.act('signin.' + cap, input),

@@ -14,6 +14,8 @@ import { missingInput } from "../../../lib/words/step-missing.ts";
 import { collectItems, groupItems, transformValue } from "./data-steps.ts";
 import { nextOpen } from "./hours.ts";
 import type { OpenHours } from "./hours.ts";
+import { accountRefusal, outOnce } from "./out-once.ts";
+import type { Act } from "./out-once.ts";
 import { SHEET_STEPS } from "./sheets.ts";
 import { asks, filledIn, stepRef, withStep } from "./step-ref.ts";
 import { readsOf, textsIn, triggerShapeOf, unresolvedLine, withoutSealed } from "../../../lib/flow-reads.ts";
@@ -942,7 +944,8 @@ async function codeReach(env: StepEnv, node: StepNode, input: In, call: StepCall
 }
 
 /** Call the capability a step stands for, as the Run's principal. A hold by the Gate parks the Run on the Gate's task. */
-async function capabilityStep(env: StepEnv, node: StepNode, i: In, call: StepCall): Promise<StepResult> {
+const capabilityStep = (env: StepEnv, node: StepNode, i: In, call: StepCall): Promise<StepResult> => outOnce((act) => actStep(env, node, i, call, act));
+async function actStep(env: StepEnv, node: StepNode, i: In, call: StepCall, act: Act): Promise<StepResult> {
   if (!env.ctx.call) throw stepError("internal.unavailable", "This step cannot run right now.", true);
   const def = STEPS.get(node.key)!;
   const ad = ADAPTERS[node.key];
@@ -977,6 +980,7 @@ async function capabilityStep(env: StepEnv, node: StepNode, i: In, call: StepCal
       ...(def.effects === "outward" && !asks(node) ? { gate: "admin_only" as const } : {}),
       ...(step ? { step: call.once === undefined ? step : { ...step, once: call.once } } : {}),
     };
+    act.asked = cap;
     const out = await env.ctx.call(cap, input, Object.keys(opts).length > 0 ? opts : undefined);
     return { output: ad?.output ? ad.output(out, i) : out };
   } catch (e) {
@@ -994,26 +998,6 @@ async function capabilityStep(env: StepEnv, node: StepNode, i: In, call: StepCal
       );
     throw accountRefusal(e, def.title, input) ?? e;
   }
-}
-
-/** What a refusal of a stored mailbox, number or connection says: the step and the thing, never an id. Null for any other failure. */
-function accountRefusal(e: unknown, title: string, input: Record<string, unknown>): Error | null {
-  const code = (e as { error?: { code?: string } } | null)?.error?.code;
-  if (code !== "permission.no_grant" && code !== "permission.not_found") return null;
-  const word =
-    typeof input["mailboxId"] === "string"
-      ? "mailbox"
-      : typeof input["numberId"] === "string"
-        ? "number"
-        : typeof input["connectionId"] === "string"
-          ? "connection"
-          : null;
-  if (word === null) return null;
-  return stepError(
-    code,
-    `${title}: the person this automation runs as can no longer use the ${word} it names. Pick another, or ask for access to it.`,
-    false,
-  );
 }
 
 // ---- the runner ----

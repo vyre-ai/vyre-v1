@@ -94,7 +94,12 @@ test("a person turns the daily look on, the run acts as them, and the idea it fo
     assert.equal(own.status, 200, JSON.stringify(own.data));
     assert.equal((await call(d, token, "calendar.get_event", { eventId: own.data.event.id })).data.own, true);
 
-    const on = await call(d, token, "agents.look.set", { on: true, zone: "Asia/Bangkok", idempotencyKey: "look-on" });
+    // a zone where it is mid-morning now, whenever this runs: the Chief of Staff speaks in the daytime only
+    const zone = ["Asia/Bangkok", "Europe/London", "America/New_York", "America/Los_Angeles", "Pacific/Auckland", "Asia/Dubai"].find(z => {
+      const h = Number(new Intl.DateTimeFormat("en-GB", { timeZone: z, hour: "2-digit", hourCycle: "h23" }).format(Date.now()));
+      return h >= 9 && h < 19;
+    })!;
+    const on = await call(d, token, "agents.look.set", { on: true, zone, idempotencyKey: "look-on" });
     assert.equal(on.status, 200, JSON.stringify(on.data));
     const date = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
     v.script.push({ text: "ok" }); // the engine's own one-word check of the account comes first
@@ -113,8 +118,41 @@ test("a person turns the daily look on, the run acts as them, and the idea it fo
     const again = await call(d, token, "agents.look.run", { idempotencyKey: "look-again" });
     assert.equal(again.data.ran, false, "opening Home again the same day starts nothing");
     assert.equal(asked.length, 1);
+
+    // with no screen open, the Chief of Staff says it in the persons own chat, once
+    assert.deepEqual(await d.hooks!.runPeriodic("agents.cos_morning"), [], "no Chief of Staff, nothing said");
+    const made = await call(d, token, "agents.create", { idempotencyKey: "look-chief", name: "Kit", role: "Chief of Staff" });
+    assert.equal(made.status, 200, JSON.stringify(made.data));
+    const chosen = await call(d, token, "agents.set_chief", { idempotencyKey: "look-set-chief", agentId: made.data.agent.agentId });
+    assert.equal(chosen.status, 200, JSON.stringify(chosen.data));
+    // the person has talked with Kit before: the line belongs in that chat
+    const main = await call(d, token, "threads.main", { agentId: made.data.agent.agentId, idempotencyKey: "look-main" });
+    assert.equal(main.status, 200, JSON.stringify(main.data));
+    assert.deepEqual(await d.hooks!.runPeriodic("agents.cos_morning"), [me]);
+    const said = async (): Promise<Answer[]> => {
+      const list = await call(d, token, "threads.list", {});
+      assert.equal(list.status, 200, JSON.stringify(list.data));
+      const out: Answer[] = [];
+      for (const t of list.data.threads) {
+        const got = await call(d, token, "chat.messages.list", { threadId: t.threadId });
+        out.push(...(got.data.messages ?? []).filter((m: Answer) => m.blocks?.some((b: Answer) => b.type === "cos_note")));
+      }
+      return out;
+    };
+    const lines = await said();
+    assert.equal(lines.length, 1, JSON.stringify(lines));
+    assert.equal(lines[0].body, "The consulate is closed on Friday.");
+    assert.equal(lines[0].author.kind, "agent");
+    assert.equal(lines[0].threadId, main.data.thread.threadId, "said in the usual chat, not a new one");
+    assert.ok(d.db!.all("SELECT 1 AS x FROM gate_taint WHERE thread_id = ? AND cleared_at IS NULL", lines[0].threadId).length > 0, "the line came from a web page: the chat counts as having read outside words");
+    assert.equal(lines[0].blocks[0].data.ideaId, got.data.ideas[0].ideaId);
+    const members = await call(d, token, "threads.get", { threadId: lines[0].threadId });
+    assert.deepEqual([members.data.thread.members.map((m: Answer) => m.id), members.data.thread.agents.map((a: Answer) => a.agentId)], [[me], [made.data.agent.agentId]], "nobody but the person and their Chief of Staff");
+    assert.deepEqual(await d.hooks!.runPeriodic("agents.cos_morning"), [], "one message a day");
+    assert.equal((await said()).length, 1);
     const off = await call(d, token, "agents.look.set", { on: false, idempotencyKey: "look-off" });
     assert.equal(off.status, 200, JSON.stringify(off.data));
+    assert.deepEqual(await d.hooks!.runPeriodic("agents.cos_morning"), [], "off stops the next run");
   } finally {
     globalThis.fetch = realFetch;
     v.close();

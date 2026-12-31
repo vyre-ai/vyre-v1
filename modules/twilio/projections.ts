@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { fail } from "../../host/src/routes/errors.ts";
 import { noEffect } from "../../kernel/src/idempotency/index.ts";
+import { unreached } from "../../lib/provider-no.ts";
 
 export interface TwilioDb {
   all(sql: string, ...args: unknown[]): unknown[];
@@ -199,7 +200,7 @@ export async function raw(ctx: TwilioCtx, c: Call): Promise<Answer> {
     });
   } catch (e) {
     if (typeof e === "object" && e !== null && "error" in e) throw e; // a HostError such as the egress guard
-    throw fail("provider.network", ctx.trace.traceId, { message: "Twilio could not be reached." });
+    throw fail("provider.network", ctx.trace.traceId, { message: "Twilio could not be reached.", ...unreached(e) });
   }
   return parse(ctx, res.status, await res.text());
 }

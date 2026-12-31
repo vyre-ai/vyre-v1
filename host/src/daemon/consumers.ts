@@ -58,7 +58,7 @@ export const GUARDED_CALL_PERMISSION = "members.remove";
  * Host calls the host makes as itself and nobody else may: the save of a sign-in a CLI refreshed during a turn (`vault.signin_refreshed`, host/src/seams/signin-refresh.ts), or of one a crash left behind (`vault.signin_left`). The handler refuses unless the
  * call is the host's own top-level hook call as the host service: not a person's or an agent's call, not another module's ctx.call, not a gateway, session or MCP call.
  */
-export const HOST_ONLY_CALL = /^(vault\.signin_(refreshed|left)|vault\.mine_(set|remove)|identity\.carry_(sign_in|use)|chat\.(next_in|shut_to|answer_home|answer_post)|gate\.recover|projects\.leaderless)$/;
+export const HOST_ONLY_CALL = /^(vault\.signin_(refreshed|left)|vault\.mine_(set|remove)|identity\.carry_(sign_in|use)|chat\.(next_in|shut_to|answer_home|answer_post)|gate\.recover|projects\.leaderless|chat\.cos_say|agents\.look_(due|claim|unclaim))$/;
 /**
  * Host calls only one module's own path may make: the capability whose handler calls it (ctx.callerCap, set by the pipeline on every nested call) must be one of these. `terminal.workspace_revoke` cuts
  * an agent's workspace from a project at once, so only the projects module's removals may ask it (third look, 12 Nov): any other module's ctx.call could otherwise cut a member agent's workspace.

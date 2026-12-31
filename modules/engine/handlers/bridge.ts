@@ -1797,6 +1797,7 @@ export function createBridge(o: BridgeOptions): Bridge {
     const kept = a.kind !== "person" ? undefined : p["typed"] === true ? "engine_typed_message" : p["pressed"] === true ? "engine_pressed_message" : undefined;
     if (kept) {
       ctx.db.run(`INSERT OR IGNORE INTO ${kept} (message_id, thread_id, at) VALUES (?, ?, ?)`, messageId, threadId, ctx.now());
+      if (p["pressed"] === true && p["ownAnswer"] === true) ctx.db.run("UPDATE engine_pressed_message SET own = 1 WHERE message_id = ?", messageId);
       // bounded: a row is only ever read for a turn that is running or queued now, so rows older than a week are dropped, at most 200 at a time with each new one
       ctx.db.run(`DELETE FROM ${kept} WHERE message_id IN (SELECT message_id FROM ${kept} WHERE at < ? LIMIT 200)`, ctx.now() - TYPED_KEEP_MS);
     }

@@ -12,6 +12,10 @@ export interface Machine {
   ownerId?: string;
   online: boolean;
   restricted: boolean;
+  /** This person may sign the computer out, which takes it off the list. */
+  removable?: boolean;
+  /** Every sign-in this one card stands for, when there is more than one. */
+  signIns?: string[];
   lastSeenAt?: number;
   os?: string;
   cores?: number;
@@ -55,5 +59,6 @@ export interface Queries {
   "compute.list": { in: Record<string, never>; out: Machine[] };
   "compute.one": { in: { machineId: string }; out: One };
   "compute.alerts": { in: Record<string, never>; out: Alert[] };
+  "compute.remove": { in: { deviceId: string }; out: { ok: boolean } };
   "compute.stop": { in: { threadId: string; agentId: string }; out: { ok: boolean } };
 }

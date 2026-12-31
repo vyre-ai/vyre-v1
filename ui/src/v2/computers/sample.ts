@@ -25,7 +25,7 @@ const MACHINES: Machine[] = [
   { machineId: "space", kind: "space", name: "Office server", online: true, restricted: false, os: "linux", ...specs(8, 16, 160), load: load(62, 9, 94) },
   { machineId: "device:dev_mac", kind: "computer", name: "Studio MacBook", online: true, restricted: false, os: "darwin 25", ...specs(10, 32, 460), load: load(18, 23, 9) },
   { machineId: "device:dev_mika", kind: "computer", name: "Mika's laptop", ownerId: "per_mika", online: true, restricted: true, cores: 8, memBytes: 16 * GB },
-  { machineId: "device:dev_old", kind: "computer", name: "Old tablet", online: false, restricted: false, lastSeenAt: END - 40 * DAY },
+  { machineId: "device:dev_old", kind: "computer", name: "Old tablet", online: false, restricted: false, removable: true, lastSeenAt: END - 40 * DAY },
 ];
 
 const ONES: Record<string, One> = {
@@ -68,5 +68,6 @@ export const sample: SampleSet = {
     return ONES[id] ?? null;
   },
   "compute.alerts": () => (view() === "" || view() === "refused" ? ALERTS : []),
+  "compute.remove": () => ({ ok: true }),
   "compute.stop": () => (view() === "refused" ? Promise.reject(new Error("Only the person who asked can stop this.")) : { ok: true }),
 };

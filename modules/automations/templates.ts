@@ -97,7 +97,7 @@ export const TEMPLATES: readonly Template[] = [
           id: "decide",
           key: "paths",
           title: "Was it approved",
-          input: { paths: [{ name: "Approved", when: 'steps.approve.out.decision == "approved"' }], otherwise: true },
+          input: { paths: [{ name: "Allowed", when: 'steps.approve.out.decision == "approved"' }], otherwise: true },
           branches: [
             { label: "Allowed", when: 'steps.approve.out.decision == "approved"', to: "send" },
             { label: "Otherwise", to: "end" },

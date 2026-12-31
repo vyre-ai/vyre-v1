@@ -638,6 +638,22 @@ if ("total" in o0) lf(o0["total"], p + "/total", e, L_5585f7c65b);
 }
 }
 
+function d_s_885756ef1f(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("threadId" in o0)) e.push(p + "/threadId" + ': required');
+if (!("idempotencyKey" in o0)) e.push(p + "/idempotencyKey" + ': required');
+if ("threadId" in o0) lf(o0["threadId"], p + "/threadId", e, L_f25dbcf559);
+if ("idempotencyKey" in o0) lf(o0["idempotencyKey"], p + "/idempotencyKey", e, L_f1ecce1def);
+}
+}
+}
+}
+
 function d_s_95b73dc67d(v: unknown, p: string, e: string[]): void {
 {
 const x0 = v;
@@ -2048,6 +2064,20 @@ if ("resourceType" in o0) lf(o0["resourceType"], p + "/resourceType", e, L_446a5
 if ("resourceId" in o0) lf(o0["resourceId"], p + "/resourceId", e, L_446a505861);
 if ("cursor" in o0) lf(o0["cursor"], p + "/cursor", e, L_446a505861);
 if ("limit" in o0) lf(o0["limit"], p + "/limit", e, L_df1680f5fd);
+}
+}
+}
+}
+
+function c_chat$board_line_v1_out(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("messageId" in o0)) e.push(p + "/messageId" + ': required');
+if ("messageId" in o0) lf(o0["messageId"], p + "/messageId", e, L_6ce47f2800);
 }
 }
 }
@@ -5664,22 +5694,6 @@ if ("deleted" in o0) lf(o0["deleted"], p + "/deleted", e, L_d2db619344);
 }
 }
 
-function c_threads$erase_v1_in(v: unknown, p: string, e: string[]): void {
-{
-const x0 = v;
-const g0 = typeOf(x0);
-const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
-if (g0 === "object") {
-if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
-if (!("threadId" in o0)) e.push(p + "/threadId" + ': required');
-if (!("idempotencyKey" in o0)) e.push(p + "/idempotencyKey" + ': required');
-if ("threadId" in o0) lf(o0["threadId"], p + "/threadId", e, L_f25dbcf559);
-if ("idempotencyKey" in o0) lf(o0["idempotencyKey"], p + "/idempotencyKey", e, L_f1ecce1def);
-}
-}
-}
-}
-
 function c_threads$erase_v1_out(v: unknown, p: string, e: string[]): void {
 {
 const x0 = v;
@@ -6989,6 +7003,7 @@ if ("home" in o0) lf(o0["home"], p + "/home", e, L_d2db619344);
 if ("main" in o0) lf(o0["main"], p + "/main", e, L_d2db619344);
 if ("jobOf" in o0) d_s_da0a8cbea6(o0["jobOf"], p + "/jobOf", e);
 if ("pressed" in o0) lf(o0["pressed"], p + "/pressed", e, L_d2db619344);
+if ("ownAnswer" in o0) lf(o0["ownAnswer"], p + "/ownAnswer", e, L_d2db619344);
 if ("poke" in o0) {
 {
 const x1 = o0["poke"];
@@ -7337,6 +7352,7 @@ export const validators: Record<string, { in: Check; out: Check }> = {
   "chat.ask_level@1": { in: c_chat$ask_level_v1_in, out: c_chat$ask_level_v1_out },
   "chat.ask_suggest@1": { in: c_chat$ask_suggest_v1_in, out: c_chat$ask_suggest_v1_out },
   "chat.asks_of@1": { in: c_chat$asks_of_v1_in, out: d_s_8400d0f4b7 },
+  "chat.board_line@1": { in: d_s_885756ef1f, out: c_chat$board_line_v1_out },
   "chat.catch_up@1": { in: c_chat$catch_up_v1_in, out: c_chat$catch_up_v1_out },
   "chat.chapters@1": { in: c_chat$chapters_v1_in, out: c_chat$chapters_v1_out },
   "chat.chapters_write@1": { in: c_chat$chapters_write_v1_in, out: c_chat$chapters_write_v1_out },
@@ -7420,7 +7436,7 @@ export const validators: Record<string, { in: Check; out: Check }> = {
   "threads.close@1": { in: c_threads$close_v1_in, out: d_s_d61619aa37 },
   "threads.continue_from@1": { in: c_threads$continue_from_v1_in, out: d_s_d61619aa37 },
   "threads.delete@1": { in: c_threads$delete_v1_in, out: c_threads$delete_v1_out },
-  "threads.erase@1": { in: c_threads$erase_v1_in, out: c_threads$erase_v1_out },
+  "threads.erase@1": { in: d_s_885756ef1f, out: c_threads$erase_v1_out },
   "threads.fold@1": { in: d_s_bf0a996924, out: d_s_0ad6ce166f },
   "threads.follow@1": { in: c_threads$follow_v1_in, out: c_threads$follow_v1_out },
   "threads.get@1": { in: c_threads$get_v1_in, out: c_threads$get_v1_out },

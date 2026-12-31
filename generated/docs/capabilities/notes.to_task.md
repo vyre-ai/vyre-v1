@@ -11,7 +11,7 @@ Turn a note into a task. The task holds the note text; the note keeps the task, 
 | Grant level | member |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (access) when gate.by_actor(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | none |

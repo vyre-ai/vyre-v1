@@ -465,6 +465,7 @@ export function stubs(ctx: CallCtx) {
       ask_level: call("chat.ask_level"),
       ask_suggest: call("chat.ask_suggest"),
       asks_of: call("chat.asks_of"),
+      board_line: call("chat.board_line"),
       catch_up: call("chat.catch_up"),
       chapters: call("chat.chapters"),
       chapters_write: call("chat.chapters_write"),

@@ -9,6 +9,7 @@
 #   vyre-server claim-link                  print the one-time link that claims a fresh Space as its owner (valid 24 hours; each start makes a new one)
 #   vyre-server update [--check] [--yes]    read the channel's signed manifest; if it names a newer version: back up the data (server running), then stop, switch, check health, roll back on failure; --stopped-backup stops first
 #   vyre-server rollback                    switch back to the previous release (code only; data written by the newer one stays)
+#   vyre-server settings-updates on|off     whether the Update button and the channel choice in Vyre's Settings reach this machine (on by default)
 #   vyre-server backup                      write a backup of the data directory to the backup folder, by default next to the data (the server keeps running); --scheduled is what the daily 03:00 timer runs
 #   vyre-server logs --errors [--since 24h] the engine's and the server's errors from the log database, read-only (1h, 24h, 7d or a date)
 #   vyre-server restore FILE [--yes]        put a backup back: checks it, backs up the current data, stops, restores, starts, checks health
@@ -62,6 +63,8 @@ DATA_DIR=$(cat "$DIR/data-dir" 2>/dev/null || printf '%s/data' "$DIR")
 BACKUP_DIR=$(cat "$DIR/backup-dir" 2>/dev/null || printf '%s/backups' "$DIR")
 UNIT_DIR=${VYRE_SYSTEMD_DIR:-/etc/systemd/system}
 KEEP_RELEASES=3
+NEWLINE='
+'
 
 # say never fails: the output may be a log on the disk that just ran full, and a line nobody can read must not end an update halfway.
 say() { printf '%s\n' "$*" 2>/dev/null || true; }
@@ -637,7 +640,37 @@ WantedBy=timers.target"
       printf '%s\n' "$_t" >"$UNIT_DIR/$_n.new" 2>/dev/null && mv -f "$UNIT_DIR/$_n.new" "$UNIT_DIR/$_n" 2>/dev/null && _ch=1 || rm -f "$UNIT_DIR/$_n.new"
     fi
   done
+  _wsvc="# $MARK
+[Unit]
+Description=Vyre Server: do what Settings asked for
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=$_sbin wish
+SuccessExitStatus=75
+LogLevelMax=notice
+TimeoutStartSec=3600"
+  _wtim="# $MARK
+[Unit]
+Description=Look for what Vyre's Settings asked, once a minute
+
+[Timer]
+OnBootSec=60
+OnUnitActiveSec=60
+AccuracySec=5
+
+[Install]
+WantedBy=timers.target"
+  for _u in "vyre-server-wish.service|$_wsvc" "vyre-server-wish.timer|$_wtim"; do
+    _n=${_u%%|*}; _t=${_u#*|}
+    if [ "$(cat "$UNIT_DIR/$_n" 2>/dev/null)" != "$_t" ]; then
+      printf '%s\n' "$_t" >"$UNIT_DIR/$_n.new" 2>/dev/null && mv -f "$UNIT_DIR/$_n.new" "$UNIT_DIR/$_n" 2>/dev/null && _ch=1 || rm -f "$UNIT_DIR/$_n.new"
+    fi
+  done
   [ "$_ch" = 0 ] || systemctl daemon-reload >/dev/null 2>&1 || true
+  systemctl is-enabled vyre-server-wish.timer >/dev/null 2>&1 || systemctl enable --now vyre-server-wish.timer >/dev/null 2>&1 || true
   systemctl is-enabled vyre-server-backup.timer >/dev/null 2>&1 || systemctl enable --now vyre-server-backup.timer >/dev/null 2>&1 || true
   # the update timer is the installer's own unit: only turned on here when it is there and the person has not turned the check off
   if [ -f "$UNIT_DIR/vyre-server-update.timer" ] && [ ! -e "$DIR/auto-update-off" ]; then
@@ -651,7 +684,10 @@ mac_plist() {
   printf '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n<dict>\n'
   printf '  <key>Label</key><string>%s</string>\n  <key>ProgramArguments</key>\n  <array>\n    <string>%s</string>\n' "$_pl" "$(sched_bin)"
   for _pa in "$@"; do printf '    <string>%s</string>\n' "$_pa"; done
-  printf '  </array>\n  <key>StartCalendarInterval</key><dict><key>Hour</key><integer>%s</integer><key>Minute</key><integer>0</integer></dict>\n  <key>Nice</key><integer>10</integer>\n' "$_ph"
+  printf '  </array>\n'
+  if [ "$_ph" = minute ]; then printf '  <key>StartInterval</key><integer>60</integer>\n'
+  else printf '  <key>StartCalendarInterval</key><dict><key>Hour</key><integer>%s</integer><key>Minute</key><integer>0</integer></dict>\n' "$_ph"; fi
+  printf '  <key>Nice</key><integer>10</integer>\n'
   printf '  <key>WorkingDirectory</key><string>%s</string>\n  <key>StandardOutPath</key><string>%s/state/%s.log</string>\n  <key>StandardErrorPath</key><string>%s/state/%s.log</string>\n</dict>\n</plist>\n' "$DIR" "$DIR" "$_pl" "$DIR" "$_pl"
 }
 # mac_agent LABEL HOUR OPTOUT ARG...: the agent's file is as it should be, and it is loaded (OPTOUT: a file in $DIR whose presence keeps it off; empty for none)
@@ -674,6 +710,7 @@ ensure_schedules_mac() {
   [ "$(id -u)" != 0 ] || return 0
   mac_agent ai.vyre.server-update 4 auto-update-off update --yes
   mac_agent ai.vyre.server-backup 3 "" backup --scheduled
+  mac_agent ai.vyre.server-wish minute "" wish
 }
 
 # ---- doctor ------------------------------------------------------------------------------------------------------------------------
@@ -2311,6 +2348,86 @@ damaged_db_in() {
   cat "$@" 2>/dev/null | sed -n 's/.*vyred: \([^ ]*\.db\) is damaged.*/\1/p' | tail -n 1
 }
 
+# ---- what Settings asks for --------------------------------------------------------------------------------------------------------
+# The server in its box cannot reach this machine. It leaves a wish in its data folder ("channel=beta chosen=N press=M"), and `vyre-server wish`, run once a minute, reads it through the
+# container and writes back what happened. All the box can ask for is stable or beta, and one update to a signed release from the addresses built in here. Nothing else is obeyed.
+# A person on this machine switches it off with `vyre-server settings-updates off`.
+WISH_FILE=/data/updates-wish
+ANSWER_FILE=/data/updates-answer
+WISH_WAIT=${VYRE_WISH_WAIT:-600}
+wish_state() { cat "$DIR/state/wish-$1" 2>/dev/null || printf '%s' "${2:-}"; }
+wish_number() { case "$1" in ""|*[!0-9]*) return 1 ;; esac; [ "${#1}" -le 12 ]; }
+# wish_parse: sets W_CHANNEL, W_CHOSEN and W_PRESS from the wish, all empty unless the whole file is exactly one well formed line.
+wish_parse() {
+  W_CHANNEL=; W_CHOSEN=; W_PRESS=
+  _raw=$(dc exec -T vyred head -c 96 "$WISH_FILE" </dev/null 2>/dev/null || true; printf .)
+  _raw=${_raw%.}; _raw=${_raw%"$NEWLINE"}
+  case "$_raw" in "channel=stable chosen="*) _wc=stable ;; "channel=beta chosen="*) _wc=beta ;; *) return 0 ;; esac
+  _rest=${_raw#"channel=$_wc chosen="}
+  case "$_rest" in *" press="*) ;; *) return 0 ;; esac
+  _wn=${_rest%%" press="*}; _wp=${_rest#*" press="}
+  wish_number "$_wn" && wish_number "$_wp" || return 0
+  W_CHANNEL=$_wc; W_CHOSEN=$_wn; W_PRESS=$_wp
+}
+wish_answer() {
+  printf 'state=%s channel=%s version=%s chosen=%s press=%s at=%s\n' "$1" "$(cat "$DIR/channel" 2>/dev/null || printf stable)" "$(cur_version)" "$(wish_state chosen 0)" "$(wish_state press 0)" "$(date +%s)" |
+    dc exec -T vyred sh -c "cat >$ANSWER_FILE.new && mv -f $ANSWER_FILE.new $ANSWER_FILE" >/dev/null 2>&1 || true
+}
+# wish_own_address: the person on this machine gave an address of their own; the box does not change it.
+wish_own_address() { [ -n "${VYRE_UPDATE_URL:-}" ] || case "$UPDATE_URL" in "$RELEASES"/*) false ;; *) true ;; esac; }
+# wish_update: one update, asked for by a press. Sets W_RESULT.
+wish_update() {
+  _from=$(cur_version)
+  _out=$(VYRE_HANDOFF=1 VYRE_DIR=$DIR sh "$DIR/current/bin/vyre-server" update --yes </dev/null 2>&1) && _rc=0 || _rc=$?
+  printf '%s\n' "$_out"
+  case "$_rc" in
+    0) if [ "$(cur_version)" != "$_from" ]; then W_RESULT=done; else case "$_out" in *"did not start here"*) W_RESULT=went-back ;; *) W_RESULT=current ;; esac; fi ;;
+    4) W_RESULT=went-back ;;
+    75) W_RESULT=busy ;;
+    *) case "$_out" in *"could not reach "*|*"could not fetch "*|*"could not download "*) W_RESULT=unreachable ;; *) W_RESULT=failed ;; esac ;;
+  esac
+}
+cmd_wish() {
+  [ $# = 0 ] || die "wish takes nothing" 2
+  mkdir -p "$DIR/state"
+  if [ -e "$DIR/settings-updates-off" ]; then wish_answer off; return 0; fi
+  # never beside an update, a rollback or a backup: this dies with 75 while one runs, and the next minute looks again
+  lock_update_operation
+  wish_parse
+  _refused=0
+  # a choice is followed once, when its number is higher than the last one followed: an old wish never undoes a command given on this machine
+  if [ -n "$W_CHOSEN" ] && [ "$W_CHOSEN" -gt "$(wish_state chosen 0)" ]; then
+    if [ "$W_CHANNEL" != "$CHANNEL" ] && wish_own_address; then _refused=1
+    else
+      if [ "$W_CHANNEL" != "$CHANNEL" ]; then CHANNEL=$W_CHANNEL; UPDATE_URL=$(feed_of "$CHANNEL"); keep_channel; fi
+      put_line "$DIR/state/wish-chosen" "$W_CHOSEN" || die "no room on the disk of $DIR to note the choice."
+    fi
+  fi
+  drop_lock; LOCKDIR=
+  # each press counts once, and there is at most one try in ten minutes
+  _last=$(wish_state press 0); _now=$(date +%s)
+  if [ -n "$W_PRESS" ] && [ "$W_PRESS" -gt "$_last" ] && [ $((_now - $(wish_state tried 0))) -ge "$WISH_WAIT" ]; then
+    # noted before the try, so a try that is cut off is not repeated on its own
+    put_line "$DIR/state/wish-press" "$W_PRESS" && put_line "$DIR/state/wish-tried" "$_now" || die "no room on the disk of $DIR to note the request; nothing was changed."
+    wish_answer updating
+    wish_update
+    if [ "$W_RESULT" = busy ]; then put_line "$DIR/state/wish-press" "$_last" || true; rm -f "$DIR/state/wish-tried"
+    else put_line "$DIR/state/wish-result" "$W_RESULT" || true; fi
+  fi
+  if [ "$_refused" = 1 ]; then wish_answer custom; else wish_answer "$(wish_state result idle)"; fi
+}
+# the counts start again: a box that wrote a giant number cannot leave the button dead for good
+wish_forget() { rm -f "$DIR/state/wish-chosen" "$DIR/state/wish-press" "$DIR/state/wish-tried" "$DIR/state/wish-result"; }
+# settings-updates off|on: whether Settings may ask this machine to change channel or update
+cmd_settings_updates() {
+  case "${1:-}" in
+    off) : >"$DIR/settings-updates-off"; wish_forget; say "Settings in Vyre can no longer change the channel or update this server." ;;
+    on) rm -f "$DIR/settings-updates-off"; wish_forget; say "Settings in Vyre can change the channel and update this server again." ;;
+    *) die "settings-updates takes on or off" 2 ;;
+  esac
+  wish_answer "$([ -e "$DIR/settings-updates-off" ] && printf off || printf idle)"
+}
+
 cmd_rollback() {
   lock_update_operation
   [ -f "$DIR/previous" ] || die "there is no earlier release to go back to."
@@ -2356,6 +2473,8 @@ main() {
     update) cmd_update "$@" ;;
     fix-userns) ensure_userns; say "Done." ;;
     rollback) cmd_rollback ;;
+    wish) cmd_wish "$@" ;;
+    settings-updates) cmd_settings_updates "$@" ;;
     backup) cmd_backup "$@" ;;
     restore) cmd_restore "$@" ;;
     version|--version) say "$(cur_version)" ;;

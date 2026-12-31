@@ -19,11 +19,11 @@ test('a person who may manage the channel is offered everything', async () => {
 });
 
 test('a member who may not is offered only to leave', async () => {
-  assert.deepEqual(await offered({ mayManage: false }), ['Leave']);
+  assert.deepEqual(await offered({ mayManage: false }), ['Mute', 'Leave']);
 });
 
 test('a channel that does not say is not offered for managing', async () => {
-  assert.deepEqual(await offered({}), ['Leave']);
+  assert.deepEqual(await offered({}), ['Mute', 'Leave']);
 });
 
 const sideChat = { threadId: 'th2', kind: 'chat', title: 'side', projectId: 'prj1', members: [{ kind: 'person', id: 'usr_me' }] };
@@ -64,4 +64,14 @@ test('a manager is told whether the whole company can open the project, and who 
   assert.equal((await of('space')).project?.open, true);
   assert.equal((await of('space')).project?.lead, 'usr_sam');
   assert.equal((await of('added')).project?.open, undefined);
+});
+
+async function mutedNow(mutes: unknown[]) {
+  const client = { call: async (cap: string) => (cap === 'notifications.mute.list' ? { mutes } : {}) } as unknown as LiveClient;
+  return factsOf(await chatMenuMaps.get!['chatmenu.chat']!.out!({ thread: sideChat }, {}, undefined, undefined, client), who).muted;
+}
+
+test('a chat I muted is known to be muted, another one is not', async () => {
+  assert.equal(await mutedNow([{ target: { kind: 'thread', id: 'th2' }, until: 1 }]), true);
+  assert.equal(await mutedNow([{ target: { kind: 'thread', id: 'other' }, until: 1 }]), false);
 });

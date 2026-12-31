@@ -194,6 +194,7 @@ const SCHEMA = [
   "0039_pressed_message.sql",
   "0041_keep_steps.sql",
   "0042_own_command.sql",
+  "0043_own_answer.sql",
 ]
   .map((f) => readFileSync(new URL(`./migrations/${f}`, import.meta.url), "utf8"))
   .join("\n")
@@ -225,7 +226,7 @@ export function ensure(db: Db): void {
     db.all("SELECT agent_id FROM engine_tool_use WHERE agent_id = ?", "probe");
     db.all("SELECT stop_reason FROM engine_thread_queue WHERE thread_id = ?", "probe");
     db.all("SELECT message_id FROM engine_typed_message WHERE thread_id = ?", "probe");
-    db.all("SELECT message_id FROM engine_pressed_message WHERE thread_id = ?", "probe");
+    db.all("SELECT own FROM engine_pressed_message WHERE thread_id = ?", "probe");
     db.all("SELECT call_id FROM engine_own_subagent WHERE thread_id = ?", "probe");
     db.all("SELECT undo_sha FROM engine_rewind WHERE thread_id = ?", "probe");
     db.all("SELECT state FROM engine_rewind WHERE thread_id = ?", "probe");

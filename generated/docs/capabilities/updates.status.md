@@ -36,6 +36,7 @@ type Out = {
   channel: "stable" | "beta" | "nightly";
   available?: string;
   lastResult?: "ok" | "failed" | "rolled_back";
+  server?: "idle" | "updating" | "done" | "current" | "went-back" | "unreachable" | "failed" | "custom" | "off";
 };
 ```
 
@@ -58,7 +59,8 @@ type Out = {
     "channel": "stable",
     "current": "1.0.0",
     "lastResult": "ok",
-    "managedElsewhere": true
+    "managedElsewhere": true,
+    "server": "idle"
   }
 }
 ```

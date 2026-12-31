@@ -88,6 +88,16 @@ test("a teammate started from a chat works in its own copy of the repository on 
     assert.deepEqual([set.repo.baseBranch, set.repo.branch], ["main", "main"]);
     assert.equal((await ok(d, "engine.crew.repo.get", { projectId: project })).repo.path, repo);
 
+    // an account the person may not use is refused: the teammate is not quietly run on another one
+    const notMine = await fetch(`${d.url}/v1/engine/crew/start`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${d.token}` },
+      body: JSON.stringify({ threadId: chat, projectId: project, teammateId: teammate, title: "Dark mode", brief: "Add it.", account: "#Somebody_Elses", idempotencyKey: "crew-not-mine" }),
+    });
+    const why = await notMine.text();
+    assert.equal(notMine.ok, false, why);
+    assert.match(why, /account_not_theirs/);
+
     const job = (
       await ok(d, "engine.crew.start", {
         threadId: chat,

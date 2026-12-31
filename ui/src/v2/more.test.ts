@@ -24,7 +24,7 @@ test("a line this person may not use is left out, and one that needs a computer 
 test("no button where there is nothing: sample data, a window with no jobs, or nothing this person may open", () => {
   assert.equal(hasMore(mail, undefined), false);
   assert.equal(hasMore({ kind: "forum", surface: "forum" }, () => () => {}), false);
-  assert.equal(hasMore({ kind: "apps", surface: "apps" }, () => null), false);
+  assert.equal(hasMore({ kind: "file", surface: "file", id: "f1" }, () => null), false);
   assert.equal(hasMore(mail, () => "computer"), true);
 });
 

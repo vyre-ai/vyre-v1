@@ -1,6 +1,7 @@
 // The shapes of the phone. One surface, several screens; the Home cards come first.
 import type { Replies } from '../room/replies.ts';
 import type { Worked } from '../room/queries.ts';
+import type { CosNote } from '../room/cos-note.ts';
 import type { AskMessage } from '../room/card.ts';
 import type { JobMessage } from '../room/job.ts';
 import type { BriefMessage } from '../room/job-brief.ts';
@@ -61,6 +62,11 @@ export interface Card {
 export interface LicenseLine { text: string; press: boolean; to?: 'ai' }
 
 export interface Home {
+  /** Archived projects, under the cards. */
+  gone?: { id: string; title: string }[];
+  goneOpen?: boolean;
+  /** The card slid to show Archive. */
+  swiped?: string;
   space: string;
   /** Questions waiting for the person across every project; the inbox icon shows it in amber, nothing at zero. */
   needs: number;
@@ -143,7 +149,7 @@ export interface Threads {
 
 export type Msg =
   | { k: 'day'; t: string }
-  | { k: 'm'; id?: string; calls?: string[]; by: string; /** the person whose automation sent it, when an agent wrote the words */ sentFor?: string; at: string; t: string; /** what was sent with it */ files?: { name: string; meta: string; id?: string; src?: string }[]; /** the drafted goal it is about */ goal?: string; /** the answers in the thread under it */ replies?: Replies; /** how long it took and what it did */ work?: Worked }
+  | { k: 'm'; id?: string; calls?: string[]; by: string; /** the person whose automation sent it, when an agent wrote the words */ sentFor?: string; at: string; t: string; /** what was sent with it */ files?: { name: string; meta: string; id?: string; src?: string }[]; /** the drafted goal it is about */ goal?: string; /** the answers in the thread under it */ replies?: Replies; /** how long it took and what it did */ work?: Worked; /** said by the Chief of Staff by itself: why, where from */ cos?: CosNote }
   | { k: 'since'; t: string }
   /** The words of a chat from another tool, where it goes on in Vyre; `t` is all of it, as written. */
   | { k: 'old'; id: string; by: string; t: string; old: OldWords }

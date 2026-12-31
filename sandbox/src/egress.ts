@@ -508,15 +508,17 @@ export function createEgressProxy(o: EgressOptions): EgressProxy {
     };
     for (const itemId of f.withheld) said(itemId, "withheld");
     const filled = f.values.length > 0;
+    // a sign-in file's own secret (modules/engine/signin-standin.ts) has no Vault item: the Vault recorded it when it filled the file
+    const ledgered = f.filled.filter((id) => !id.startsWith("signin:"));
     // a key is not used while nothing records its use: no sink installed (egress-ledger.ts), no fill
-    if (filled && !recorded()) {
+    if (ledgered.length > 0 && !recorded()) {
       refuseEdge(503, "A key is not used while nothing records its use.");
       return;
     }
     // the use is a ledger entry before the key goes out: when it cannot be written, nothing is sent
     try {
       await Promise.all(
-        f.filled.map((itemId) => use({ itemId, host: t.host, method: req.method ?? "GET", action: "filled" })),
+        ledgered.map((itemId) => use({ itemId, host: t.host, method: req.method ?? "GET", action: "filled" })),
       );
     } catch {
       refuseEdge(503, "A key is not used while its use cannot be recorded.");

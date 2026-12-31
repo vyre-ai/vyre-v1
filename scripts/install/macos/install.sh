@@ -62,6 +62,7 @@ MIN_FREE_MB=${VYRE_MIN_FREE_MB:-10240}
 MARK="Vyre Server, installed by install.sh"
 LABEL_SERVER=ai.vyre.server
 LABEL_UPDATE=ai.vyre.server-update
+LABEL_WISH=ai.vyre.server-wish
 
 say() { printf '%s\n' "$*"; }
 die() { printf 'vyre: %s\n' "$1" >&2; exit "${2:-1}"; }
@@ -895,7 +896,7 @@ uninstall() {
     (: </dev/tty) 2>/dev/null && die "not purged: you did not answer yes. Nothing was removed."
     die "not purged, and nothing was removed: this installer cannot ask you to confirm because it is reading from a pipe. To confirm, add --yes:  ... | sh -s -- --uninstall --purge --yes"
   fi
-  for l in "$LABEL_SERVER" "$LABEL_UPDATE"; do
+  for l in "$LABEL_SERVER" "$LABEL_UPDATE" "$LABEL_WISH"; do
     if command -v launchctl >/dev/null 2>&1 && [ "${VYRE_TEST_MODE:-0}" != 1 ]; then run launchctl bootout "$(launchd_domain)/$l" || true; fi
   done
   if [ -x "$DIR/current/bin/vyre-server" ]; then run "$BIN_DIR/vyre-server" stop || true; fi
@@ -911,7 +912,7 @@ uninstall() {
     for v in $(docker volume ls -q --filter "label=com.docker.compose.project=$proj" 2>/dev/null); do docker volume rm -f "$v" >/dev/null 2>&1 || true; done
   fi
   if [ "$PURGE" = 1 ] && [ "$DRY" != 1 ]; then purge_browser; fi
-  for l in "$LABEL_SERVER" "$LABEL_UPDATE"; do
+  for l in "$LABEL_SERVER" "$LABEL_UPDATE" "$LABEL_WISH"; do
     if [ -f "$AGENT_DIR/$l.plist" ] && grep -q "$MARK" "$AGENT_DIR/$l.plist"; then run rm -f "$AGENT_DIR/$l.plist"; fi
   done
   if [ -f "$BIN_DIR/vyre-server" ] && grep -q "$MARK" "$BIN_DIR/vyre-server"; then run rm -f "$BIN_DIR/vyre-server"; fi

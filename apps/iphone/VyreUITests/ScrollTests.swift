@@ -55,6 +55,7 @@ final class ScrollTests: XCTestCase {
         sleep(2)
         let seen = last(app)
         XCTAssertLessThan(seen, 200)
+        app.buttons["Write"].tap()
         let row = app.staticTexts["Message \(seen)"].frame.minY
         sleep(4)
         XCTAssertEqual(app.staticTexts["Message \(seen)"].frame.minY, row, accuracy: 2, "the page moved under the reader")

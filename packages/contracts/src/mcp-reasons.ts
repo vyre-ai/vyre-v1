@@ -127,7 +127,7 @@ const VOICE: ReadonlyArray<readonly [RegExp, string]> = [
 /** Chats, threads and what Vyre writes in them. */
 const CHAT: ReadonlyArray<readonly [RegExp, string]> = [
   [
-    only("chat.connect_line", "chat.crew_line", "chat.rule_line", "chat.waiting_line", "chat.own_thread"),
+    only("chat.board_line", "chat.connect_line", "chat.crew_line", "chat.rule_line", "chat.waiting_line", "chat.own_thread"),
     "Vyre writes these quiet lines itself when something happens, in its own words. To say something in a chat use chat_post.",
   ],
   [

@@ -130,10 +130,14 @@ test("one slow computer does not hide the others: they are all drawn, and the sl
   await s.close();
 });
 
-test("a computer that is not connected says so, on its card and on top", async () => {
+test("a computer that is not connected says so on its card in the closed line, and on top once it is chosen", async () => {
   const s = await open({ view: "away" });
-  await s.waitFor(".cm-job");
+  await s.waitFor(".cm-off");
+  assert.equal(await s.count('.cm-pc[data-pc="device:dev_mika"]'), 0);
+  assert.equal(await s.text(".cm-say"), "All good.");
+  await s.click(".cm-off");
   assert.match(await s.text('.cm-pc[data-pc="device:dev_mika"]'), /Mika's laptop[\s\S]*Not connected\./);
+  await s.click('.cm-pc[data-pc="device:dev_mika"]');
   assert.match(await s.text(".cm-say"), /Mika's laptop is not connected\./);
   await s.close();
 });
@@ -190,6 +194,23 @@ test("a computer that never answers is said to be unreadable after a minute, and
   await s.waitFor(".cm-note:has-text(\"Could not read what runs on Office server.\")");
   await s.advance(30_000);
   assert.equal(await asked(), 2);
+  assert.deepEqual(s.errors(), []);
+  await s.close();
+});
+
+test("a computer that is not connected has no card until the line is opened, and is removed with a second press", async () => {
+  const s = await open();
+  await s.waitFor(".cm-off");
+  assert.equal(await s.count(".cm-pc"), 3);
+  assert.match(await s.text(".cm-fold"), /1 not connected/);
+  await s.click(".cm-off");
+  await s.click('.cm-pc[data-pc="device:dev_old"]');
+  await s.click('[data-k="remove"]');
+  assert.match(await s.text(".cm-panel"), /Old tablet will be signed out/);
+  assert.equal((await s.calls()).filter((c) => c.name === "compute.remove").length, 0);
+  await s.click(".cm-yes");
+  await s.page.waitForFunction(() => (window as unknown as { __v2: { provider: { calls(): { name: string }[] } } }).__v2.provider.calls().some((c) => c.name === "compute.remove"));
+  assert.deepEqual((await s.calls()).filter((c) => c.name === "compute.remove").map((c) => (c as { input?: unknown }).input), [{ deviceId: "dev_old" }]);
   assert.deepEqual(s.errors(), []);
   await s.close();
 });

@@ -1,6 +1,6 @@
 # projects.board.broke
 
-The live board could not be shown to the person looking; its lead is told once for each version
+The live board could not be shown; Vyre says so once for each version
 
 | | |
 |---|---|

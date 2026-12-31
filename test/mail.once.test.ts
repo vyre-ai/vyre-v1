@@ -128,3 +128,22 @@ test("a key a caller makes up can not pass for a step's mark", async () => {
   await o.mail("k2", "run_a:mail", [PAT]);
   assert.equal(o.got(PAT), 2);
 });
+
+test("the provider took the mail and only its answer was lost: a step that tries again by itself does not mail it a second time", async () => {
+  const o = office([]);
+  const inner = o.s.r.ctx.call;
+  let lost = false;
+  o.s.r.ctx.call = async (cap: never, i: never) => {
+    const answer = await inner(cap, i);
+    if ((cap as string) !== "resend.send_email" || lost) return answer;
+    lost = true;
+    throw Object.assign(new Error("the answer was lost"), {
+      error: { code: "provider.network", message: "Resend could not be reached.", retryable: true },
+    });
+  };
+  const id = await o.start();
+  const run: Executor = async (_step, c) => ({ output: await o.mail(c.key, c.once, [PAT]) });
+  const r = await o.go(id, [{ id: "mail", effects: "outward", retry: { max: 2, backoff: "none", baseMs: 0 } }], run);
+  assert.equal(o.got(PAT), 1, "one mail");
+  assert.equal(r.status, "failed");
+});

@@ -30,6 +30,7 @@ type In = {
     type: "space" | "record_type" | "record" | "project" | "folder" | "file" | "channel" | "thread" | "inbox" | "mailbox" | "vault_folder" | "vault_item" | "automation_group" | "automation" | "agent" | "connector" | "connection" | "site" | "form" | "kit" | "terminal" | "computer" | "task" | "run" | "number" | "domain" | "calendar" | "skill";
     id: string;
   };
+  self?: boolean;
 };
 ```
 
@@ -62,7 +63,8 @@ type Out = {
     "resource": {
       "id": "rec_a1b2c3",
       "type": "space"
-    }
+    },
+    "self": true
   },
   "output": {
     "delegate": {

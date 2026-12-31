@@ -384,6 +384,8 @@ export async function start(
     model?: string;
     provider?: string;
     effort?: string;
+    account?: string;
+    why?: string;
     taskId?: string;
   },
 ) {
@@ -452,6 +454,9 @@ export async function start(
     ...(input.model ? { model: input.model } : {}),
     ...(input.provider ? { provider: input.provider } : {}),
     ...(input.effort ? { effort: input.effort } : {}),
+    // which account it runs on: chat.helper.start takes only one the person may use
+    ...(input.account ? { account: input.account } : {}),
+    ...(input.why ? { why: input.why } : {}),
   })) as { helper: { threadId: string } };
   const jobId = mintEngineId("crw", ctx.now());
   ctx.db.run(

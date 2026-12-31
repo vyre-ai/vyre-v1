@@ -126,3 +126,31 @@ test('300 chats: all but the archived are listed, and search finds among the arc
   assert.equal(await count(p, '.sw'), 0);
   assert.deepEqual(o.errors, []);
 });
+
+test('home: a card slides to Archive its project, which goes under "Archived" with Undo and Bring back', async () => {
+  const o = await open('home', 'short');
+  const p = o.page;
+  const id = (await p.locator('.sw').first().getAttribute('data-sw'))!;
+  const all = await count(p, '.wgrid [data-card]');
+  await slide(p, id);
+  assert.equal(await count(p, `.sw.open[data-sw="${id}"]`), 1);
+  assert.equal((await o.opened()).length, 0, 'a slide opens nothing');
+  await p.click(`.sw-act[data-id="${id}"]`);
+  await p.waitForSelector('[data-a="cmundo"]');
+  assert.equal(await count(p, '.wgrid [data-card]'), all - 1);
+  assert.equal(await p.innerText('.sw-foot'), 'Archived, 1');
+  assert.ok((await o.acts()).some((a) => a.name === 'chatmenu.archiveProject'));
+
+  await p.click('[data-a="cmundo"]');
+  await p.waitForSelector(`.sw[data-sw="${id}"]`);
+  assert.equal(await count(p, '.sw-foot'), 0);
+
+  await slide(p, id);
+  await p.click(`.sw-act[data-id="${id}"]`);
+  await p.click('[data-a="cmx"].ak-go');
+  await p.click('.sw-foot');
+  await p.click('.sw-back');
+  await p.waitForSelector(`.sw[data-sw="${id}"]`);
+  assert.equal(await count(p, '.wgrid [data-card]'), all);
+  assert.deepEqual(o.errors, []);
+});

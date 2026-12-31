@@ -175,7 +175,7 @@ function setup(opts: {
     body: string,
     mentions: Array<{ kind: "agent" | "person"; id: string }> = [],
     id = `msg_p${chat.length + 1}`,
-    extra: { replyTo?: string; attachments?: string[]; blocks?: unknown[]; typed?: boolean; onHome?: boolean; pressed?: boolean; as?: string; wait?: boolean; nobodyHere?: boolean; filledBy?: string } = {},
+    extra: { replyTo?: string; attachments?: string[]; blocks?: unknown[]; typed?: boolean; onHome?: boolean; pressed?: boolean; ownAnswer?: boolean; as?: string; wait?: boolean; nobodyHere?: boolean; filledBy?: string } = {},
   ) {
     const author = extra.as ?? "usr_dana";
     chat.push({
@@ -202,6 +202,7 @@ function setup(opts: {
         ...(extra.typed ? { typed: true } : {}),
         ...(extra.onHome ? { onHome: true } : {}),
         ...(extra.pressed ? { pressed: true } : {}),
+        ...(extra.ownAnswer ? { ownAnswer: true } : {}),
         ...(extra.nobodyHere ? { nobodyHere: true } : {}),
       },
     });
@@ -1871,6 +1872,8 @@ test("a pressed option reaches the Gate as one: it asks for nothing, ends what w
   assert.deepEqual(s.asks.map((a) => [a.messageId, a.asked, a.links, a.pressed]), [["msg_pressed", [], undefined, true]]);
   assert.equal(s.h.rows("SELECT message_id FROM engine_typed_message").length, 0);
   assert.deepEqual(s.h.rows("SELECT message_id FROM engine_pressed_message").map((r) => r["message_id"]), ["msg_pressed"], "kept apart, as their answer");
+  await s.say("Go on", [], "msg_own", { pressed: true, ownAnswer: true });
+  assert.deepEqual(s.h.rows("SELECT message_id FROM engine_pressed_message WHERE own = 1").map((r) => r["message_id"]), ["msg_own"], "their word only where nothing from outside had come in");
 });
 
 test("Vyre's line about an answer goes with the answer: under it, and nowhere when the answer was held back", async () => {

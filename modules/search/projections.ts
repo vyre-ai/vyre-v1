@@ -123,6 +123,8 @@ export function ensure(db: Db): void {
   } catch {
     for (const stmt of SCHEMA) db.run(stmt);
   }
+  // a removed entry's words leave the index at once. Without this a delete for good can leave a word in a page of the index that no search, merge or rewrite of the file takes out
+  db.run("INSERT INTO search_fts (search_fts, rank) VALUES ('secure-delete', 1)");
   ready.add(db);
 }
 

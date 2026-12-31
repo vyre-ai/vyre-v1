@@ -32,6 +32,12 @@ export interface MemCtx {
   principal: { kind: "person" | "agent" | "actor" | "service"; id: string };
   /** The chat an agent's tool call came from. */
   thread?: string | undefined;
+  /** What started the turn an agent's call is made in, from the engine's own record (the host sets it). */
+  turn?: { kind: string; messageId?: string | undefined; authorKind?: string | undefined; authorId?: string | undefined } | undefined;
+  /** 0 for a call from outside; above it, the call another module's handler made, and which one (the host sets them). */
+  depth?: number | undefined;
+  callerCap?: string | undefined;
+  callerModule?: string | undefined;
   actingFor?: string | undefined;
   trace: { traceId: string };
   now(): number;

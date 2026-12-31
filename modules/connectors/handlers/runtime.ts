@@ -58,6 +58,8 @@ import type {
   TestCase,
 } from "../projections.ts";
 import { TERMS } from "../../../lib/words/terms.ts";
+import { noEffect } from "../../../kernel/src/idempotency/index.ts";
+import { unreached } from "../../../lib/provider-no.ts";
 
 export interface ConnectorRow {
   key: string;
@@ -157,7 +159,14 @@ export interface RuntimeHandlers {
   ): Promise<{ output: unknown }>;
   "connectors.run"(
     ctx: ConnectorsCtx,
-    input: { key: string; action: string; connectionId: string; input: unknown; dryRun?: boolean; expectHosts?: string[] },
+    input: {
+      key: string;
+      action: string;
+      connectionId: string;
+      input: unknown;
+      dryRun?: boolean;
+      expectHosts?: string[];
+    },
   ): Promise<{ output: unknown; dryRun: boolean }>;
   "connectors.diff"(
     ctx: ConnectorsCtx,
@@ -751,12 +760,16 @@ export async function executeAction(
       const wait = Math.max(50, tokenWaitMs(conn.connection_id, def.rate, nowOf(deps)));
       const held = holdMsOf(conn.connection_id, nowOf(deps));
       if (!deps.pace || o.keep === undefined || held > 0 || wait > PACE_LONGEST_MS || waited + wait > PACE_TOTAL_MS)
-        refuse(
-          ctx,
-          "rate_limit.exceeded",
-          `The connection is at its rate limit (${def.rate ? Math.round(def.rate.rps * 60) : 0} a minute).`,
-          { retryAfterMs: wait },
-        );
+        try {
+          refuse(
+            ctx,
+            "rate_limit.exceeded",
+            `The connection is at its rate limit (${def.rate ? Math.round(def.rate.rps * 60) : 0} a minute).`,
+            { retryAfterMs: wait },
+          );
+        } catch (e) {
+          throw noEffect(e as object); // held back here: nothing was sent to the app
+        }
       await deps.pace(wait);
       waited += wait;
     }
@@ -800,7 +813,9 @@ export async function executeAction(
       return refuse(ctx, "validation.precondition_failed", "The connection changed before this request. Try again.");
     const msg = scrub.text(e instanceof Error ? e.message : String(e));
     logRow(null, msg);
-    return refuse(ctx, "provider.network", `The app could not be reached: ${msg}`);
+    // the host's own line for an app that did answer (it sent us on, then that page refused): "could not be reached" would not be true
+    const answered = changed === "provider.bad_response" ? (e as { error?: { message?: string } }).error?.message : "";
+    return refuse(ctx, "provider.network", answered || `The app could not be reached: ${msg}`, unreached(e).details);
   }
   const text = await res.text();
   const ms = nowOf(deps) - started;

@@ -465,6 +465,7 @@ export function createClient(transport: Transport) {
       ask_level: call("chat.ask_level", 1),
       ask_suggest: call("chat.ask_suggest", 1),
       asks_of: call("chat.asks_of", 1),
+      board_line: call("chat.board_line", 1),
       catch_up: call("chat.catch_up", 1),
       chapters: call("chat.chapters", 1),
       chapters_write: call("chat.chapters_write", 1),

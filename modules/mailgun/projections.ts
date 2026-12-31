@@ -2,6 +2,7 @@
 // from the Vault, multipart uploads, Space file bytes, downloads into blobs, the Space address), the schema apply, the HTTP call with its error mapping,
 // and the readers the handlers share. The module never keeps the API key: the host hands it over for one call through `secret` and the module encodes
 // it into one header.
+import { unreached } from "../../lib/provider-no.ts";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { fail } from "../../host/src/routes/errors.ts";
@@ -194,7 +195,7 @@ export async function answer(
     res = await send();
   } catch (e) {
     if (typeof e === "object" && e !== null && "error" in e) throw e; // a HostError such as the egress guard
-    throw fail("provider.network", ctx.trace.traceId, { message: "Mailgun could not be reached." });
+    throw fail("provider.network", ctx.trace.traceId, { message: "Mailgun could not be reached.", ...unreached(e) });
   }
   return parse(ctx, res.status, await res.text());
 }

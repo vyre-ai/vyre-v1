@@ -99,8 +99,9 @@ export function oneRunHtml(o: OneRun, steps: readonly Step[]): string {
       ? `<button class="rn-btn" data-a="stoprun"${o.busy ? ' disabled' : ''}>Stop this run</button>`
       : o.sure
         ? `<span class="rn-ln1">It runs again from the start, with the steps as they are now. Anything it sends is sent again.</span><button class="rn-btn pri" data-a="again"${o.busy ? ' disabled' : ''}>Run it again</button><button class="rn-btn plain" data-a="notagain">Cancel</button>`
-        : `<button class="rn-btn" data-a="again">${P('<path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3"/>')}${d.status === 'succeeded' ? 'Run again' : 'Try again'}</button>`;
-  return `<div class="rn-rd">${test}${why}${closed}${rows}${approval}${acts ? `<div class="rn-acts">${acts}</div>` : ''}${o.note ? `<p class="rn-ln1" role="status">${E(o.note)}</p>` : ''}</div>`;
+        : `<button class="rn-btn" data-a="again">${P('<path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3"/>')}${d.status === 'succeeded' ? 'Run again' : 'Start over'}</button>`;
+  const resume = !o.sure && (d.status === 'failed' || d.status === 'stopped') ? `<button class="rn-btn pri" data-a="resume"${o.busy ? ' disabled' : ''}>Carry on from where it stopped</button>` : '';
+  return `<div class="rn-rd">${test}${why}${closed}${rows}${approval}${acts || resume ? `<div class="rn-acts">${resume}${acts}</div>` : ''}${o.note ? `<p class="rn-ln1" role="status">${E(o.note)}</p>` : ''}</div>`;
 }
 
 /** Opening, reading and acting on one run. `after` reads the automation's runs again once one was started or stopped. */
@@ -161,6 +162,20 @@ export function makeOneRun(h: Host, automationId: () => string, after: () => Pro
       h.R();
     }
   };
+  const resume = async (o: OneRun): Promise<void> => {
+    if (o.busy) return;
+    o.busy = true;
+    h.R();
+    try {
+      const r = (await h.act('run.resume', { runId: o.runId })) as { runId: string };
+      await after();
+      if (h.S.one === o) openRun(o.automationId, r.runId);
+    } catch (e) {
+      o.busy = false;
+      o.note = said(e, 'It did not carry on.');
+      h.R();
+    }
+  };
   const stopRun = async (o: OneRun): Promise<void> => {
     o.busy = true;
     h.R();
@@ -192,6 +207,7 @@ export function makeOneRun(h: Host, automationId: () => string, after: () => Pro
         o.sure = false;
         h.R();
       } else if (what === 'stoprun') void stopRun(o);
+      else if (what === 'resume') void resume(o);
       else if (what === 'needsyou') h.open({ kind: 'needs' });
     },
   };

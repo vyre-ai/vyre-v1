@@ -297,4 +297,6 @@ html[data-vf-still] .hd-pg:is(.v2-huddle,.v2-huddle *) .pr::after{transition:non
 .hd.vo:is(.v2-huddle,.v2-huddle *) .hd-main{display:flex;justify-content:center}
 .hd.vo:is(.v2-huddle,.v2-huddle *) .hd-faces{max-width:720px;margin:0 auto}
 .hd.vo:is(.v2-huddle,.v2-huddle *) .hd-cap p.mine{color:var(--ink3)}
+.hd-cap:is(.v2-huddle,.v2-huddle *) p .un{color:var(--ink3);opacity:.55}
+.hd.vo:is(.v2-huddle,.v2-huddle *) button.ph{border:0;background:none;padding:0;cursor:pointer;border-radius:50%}
 .v2-huddle .hd-bar .hd-w.hd-end{background:var(--act);color:var(--paper)}

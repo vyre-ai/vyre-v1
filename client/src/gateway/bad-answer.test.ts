@@ -51,3 +51,25 @@ test("a JSON answer still resolves, a 204 still says nothing, and an error statu
     (e: unknown) => e instanceof CapError && e.status === 502 && e.code !== BAD_ANSWER,
   );
 });
+
+test("an error from what stands before the Space says what the status means, not that something went wrong", async () => {
+  const said = (status: number) =>
+    call(() => new Response("<html>no</html>", { status, headers: { "content-type": "text/html" } })).then(
+      () => assert.fail("expected a failure"),
+      (e: CapError) => e,
+    );
+  for (const [status, code, words] of [
+    [502, "internal.unavailable", /starting or paused/],
+    [503, "internal.unavailable", /starting or paused/],
+    [504, "timeout.deadline", /took too long/],
+    [413, "validation.too_large", /too big/],
+    [429, "rate_limit.exceeded", /too many requests/],
+    [401, "auth.unauthenticated", /signed out/],
+    [500, "internal.unexpected", /Something went wrong on our side/],
+  ] as const) {
+    const e = await said(status);
+    assert.equal(e.code, code, String(status));
+    assert.equal(e.status, status);
+    assert.match(e.message, words);
+  }
+});

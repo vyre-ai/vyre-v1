@@ -1,6 +1,6 @@
 # engine.my_ai
 
-What AI this chat runs on and what else the person may use now: model, account and who paid, each usable account with models and limits (or not readable), and use today and this month. Ask it for what model, what else, what is left, /usage
+This chat's model, account and who paid; accounts the person may use with models, limits and use; use today and this month. For which model, what is left, /usage
 
 | | |
 |---|---|
@@ -54,6 +54,22 @@ type Out = {
           resetsAt?: number;
         };
         note?: string;
+      };
+      use: {
+        today: {
+          turns: number;
+          input: number;
+          cachedInput: number;
+          output: number;
+          costMicros: number;
+        };
+        month: {
+          turns: number;
+          input: number;
+          cachedInput: number;
+          output: number;
+          costMicros: number;
+        };
       };
     }>;
   use: {
@@ -114,6 +130,22 @@ type Out = {
         "provider": "example",
         "ref": "#Team_Anthropic_Key",
         "usable": true,
+        "use": {
+          "month": {
+            "cachedInput": 1,
+            "costMicros": 1,
+            "input": 1,
+            "output": 1,
+            "turns": 1
+          },
+          "today": {
+            "cachedInput": 1,
+            "costMicros": 1,
+            "input": 1,
+            "output": 1,
+            "turns": 1
+          }
+        },
         "why": "example"
       }
     ],

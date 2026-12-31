@@ -155,6 +155,7 @@
 .v2-room .msg .md pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .v2-room .since { display: flex; align-items: center; gap: 12px; margin: 22px 0 14px; font-size: 12.5px; font-weight: 500; color: var(--amber); }
+.v2-room .rm-catchup { margin: -6px 0 14px; text-align: center; font-size: 12.5px; color: var(--ink2); }
 .v2-room .since::before, .v2-room .since::after { content: ""; flex: 1; height: 1px; background: color-mix(in srgb, var(--amber) 35%, transparent); }
 
 /* a note: one quiet line that opens its facts */
@@ -421,6 +422,13 @@
 .v2-room .blk.shot { display: block; max-width: min(360px, 100%); padding: 0; overflow: hidden; }
 .v2-room .blk.shot img { display: block; width: 100%; height: auto; max-height: 280px; object-fit: contain; }
 
+.v2-room .rm { position: relative; }
+.v2-room .rm-chaps { position: absolute; z-index: 5; right: 6px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; max-height: 56%; overflow-y: auto; scrollbar-width: none; }
+.v2-room .rm-chap { flex: none; width: 24px; height: 14px; padding: 0 4px; border: 0; background: none; cursor: pointer; }
+.v2-room .rm-chap::after { content: ""; display: block; height: 2px; margin-left: auto; width: 10px; border-radius: 1px; background: var(--line2); }
+.v2-room .rm-chap:hover::after, .v2-room .rm-chap:focus-visible::after { width: 16px; background: var(--ink2); }
+.v2-room .rm-chap.on::after { width: 16px; background: var(--ink); }
+@media (hover: none), (max-width: 700px) { .v2-room .rm-chaps { display: none; } }
 /* find in this chat: a bar under the head, the found words lit where they stand */
 .v2-room .rm-find { flex: none; display: flex; align-items: center; gap: 8px; width: min(560px, calc(100% - 48px)); height: 40px; margin: 8px auto 0; padding: 0 6px 0 12px; border-radius: 12px; background: var(--main); box-shadow: inset 0 0 0 1px var(--line2), 0 6px 20px color-mix(in srgb, var(--ink) 6%, transparent); }
 .v2-room .rm-find > svg { flex: none; width: 15px; height: 15px; color: var(--ink3); }
@@ -513,3 +521,10 @@
 .v2-room .rm-back:hover, .v2-room .rm-shb:hover { background: var(--hover); }
 .v2-room .rm-archline { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .v2-room .rm-archline .rm-archfold { flex: 1; }
+
+/* under a line the Chief of Staff said by itself (room/cos-note.ts) */
+.v2-room .cos-foot{margin-top:6px}
+.v2-room .cos-foot .cos-row{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;font-size:var(--fs-13)}
+.v2-room .cos-foot .cos-marks{display:flex;flex-wrap:wrap;gap:4px 14px;margin-left:auto}
+.v2-room .cos-foot [aria-pressed="true"]{color:var(--ink);font-weight:500}
+.v2-room .cos-foot .cos-why{margin:6px 0 0;font-size:var(--fs-13);color:var(--ink2);text-wrap:pretty}

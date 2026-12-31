@@ -1,4 +1,5 @@
 // Every press on the phone, by its data-a name. The surface hands over what the handlers may touch.
+import { markChosen } from '../room/cos-note.ts';
 import { opensAs } from '../md.ts';
 import { addAbsent } from '../room/absent.ts';
 import { startInBox } from '../begin.ts';
@@ -17,7 +18,7 @@ import type { MailUi } from './mail.ts';
 import type { SkillsUi } from './skills.ts';
 import { makeClickMore } from './click2.ts';
 import { makeChatMenuClick } from './chatmenu.ts';
-import { archiveRow, listKeys } from './archive.ts';
+import { archiveProject, archiveRow, listKeys } from './archive.ts';
 import { keepNames, nameOf } from './threads.ts';
 import { pressWay } from './ways.ts';
 import { openReportProblem } from "../../States/report-event.ts";
@@ -290,14 +291,14 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
         }
         case 'rowarch':
         case 'rowback':
-          void archiveRow(h, id, b.dataset['a'] === 'rowback');
+          void (view() === 'home' ? archiveProject : archiveRow)(h, id, b.dataset['a'] === 'rowback');
           break;
         case 'chatgo':
           h.ctx().onOpen({ kind: 'chat', id });
           break;
         case 'foldthreads':
         case 'archlist': {
-          const keys = listKeys(view() === 'find' ? 'chats' : (D.threads?.project.id ?? ''));
+          const keys = listKeys(view() === 'find' ? 'chats' : view() === 'home' ? 'home' : (D.threads?.project.id ?? ''));
           const k = b.dataset['a'] === 'foldthreads' ? keys.fold : keys.arch;
           u.open[k] = !u.open[k];
           render();
@@ -307,6 +308,12 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
           u.doneOpen = !u.doneOpen;
           render();
           break;
+        case 'cos-mark': {
+          const idea = b.dataset['idea'] ?? '';
+          const mark = b.dataset['mark'] ?? '';
+          void h.ctx().data.act('room.look.mark', { idea, mark }).then(() => { markChosen(u.open, idea, mark); render(); }).catch(() => null); // standard-ok: unmarked, the press can be made again
+          break;
+        }
         case 'more': {
           const k = b.dataset['key'] ?? '';
           u.open[k] = !u.open[k];

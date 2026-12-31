@@ -5,6 +5,7 @@
 // server is left on the version it started with.
 // rollback: switch to a version the server still keeps, check health, record it. A rollback changes code only; data written by the newer version stays,
 // which is why apply insists on the backup first.
+// On a containerised server both stand aside for the machine it runs on (machine.ts).
 
 import {
   compareVersions,
@@ -17,6 +18,7 @@ import {
   recordHistory,
   channelOf,
 } from "./channels.ts";
+import { onMachine, press } from "./machine.ts";
 import type { UpdateCtx } from "./channels.ts";
 import { VyreErr } from "../../../packages/contracts/src/errors.ts";
 
@@ -76,9 +78,9 @@ export async function apply(ctx: UpdateCtx, input: { to?: string }) {
 async function applyNow(ctx: UpdateCtx, input: { to?: string }) {
   const d = need(ctx);
   const runId = ctx.run ?? mint("run");
-  const state = readState(ctx);
-  const channel = channelOf(state);
-  const from = await d.installer.current();
+  const on = await onMachine(ctx);
+  const channel = channelOf(readState(ctx));
+  const from = on?.current ?? (await d.installer.current());
 
   // 1. the signed manifest; a bad signature stops everything here
   const manifest = await fetchVerified(ctx, channel);
@@ -103,6 +105,12 @@ async function applyNow(ctx: UpdateCtx, input: { to?: string }) {
       `The server is already on ${from}, which is the newest on the ${channel} channel.`,
       { current: from },
     );
+
+  // a containerised server asks its machine, which takes its own backup, installs and checks: nothing more happens here
+  if (on) {
+    press(ctx, on, channel);
+    return { runId };
+  }
 
   // 2. backup first
   const backupId = await backupFirst(ctx, runId);
@@ -159,6 +167,12 @@ async function rollbackNow(ctx: UpdateCtx, input: { to: string }) {
     return failWith(ctx.trace.traceId, "validation.bad_input", "That is not a version.", {
       errors: ["to: not a version"],
     });
+  if (await onMachine(ctx))
+    return failWith(
+      ctx.trace.traceId,
+      "validation.precondition_failed",
+      "Going back is done on the server machine for now.",
+    );
   const from = await d.installer.current();
   if (input.to === from)
     return failWith(ctx.trace.traceId, "validation.precondition_failed", `The server is already on ${from}.`, {

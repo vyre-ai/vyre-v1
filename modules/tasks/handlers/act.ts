@@ -405,9 +405,10 @@ async function decideInChat(
 
 // ---- tasks.delegate and tasks.escalate ----
 
-async function nextHolder(ctx: TasksCtx, t: Task, person: string): Promise<Assignee | undefined> {
+/** Who takes a request in place of this person: a stand-in who may open it. `self`: the person comes first, unless they are away. */
+async function nextHolder(ctx: TasksCtx, t: Task, person: string, self?: true): Promise<Assignee | undefined> {
   if (!ctx.call) raise(ctx, "internal.unavailable", "Handing over is not available right now.", { service: "call" });
-  const r = (await ctx.call("notifications.delegate.resolve", { person, resource: { type: "task", id: t.id } })) as {
+  const r = (await ctx.call("notifications.delegate.resolve", { person, resource: { type: "task", id: t.id }, ...(self && { self }) })) as {
     delegate?: { kind: "person" | "role"; id: string };
   } | null;
   return r?.delegate ? { kind: r.delegate.kind, id: r.delegate.id } : undefined;
@@ -434,9 +435,9 @@ export async function delegate(ctx: TasksCtx, input: In): Promise<unknown> {
   if (!said || typeof said.id !== "string" || said.id.trim() === "")
     raise(ctx, "validation.bad_input", "Say who gets it.", { errors: ["/to/id: required"] });
   const { to } = await byId(ctx, { to: said });
-  // delegation never widens access: a person goes through the delegate chain to the first who can act on this item
+  // delegation never widens access: the person chosen gets it when they are there and may open it, else the first of their stand-ins who may
   let passedTo: Assignee | undefined = to;
-  if (to.kind === "person") passedTo = await nextHolder(ctx, t, to.id);
+  if (to.kind === "person") passedTo = await nextHolder(ctx, t, to.id, true);
   if (!passedTo)
     raise(ctx, "validation.precondition_failed", "Nobody in that chain can act on this request.", {
       reason: "nobody_can_act",

@@ -54,7 +54,7 @@ test("the running account, every account with its models, usability and limits (
   );
   h.db.run(
     "INSERT INTO engine_turn_info (turn_id, thread_id, info, updated_at) VALUES ('trn_a', 'thr_1', ?, ?)",
-    JSON.stringify({ tools: [], switches: [], cacheReadTokens: 940_000 }),
+    JSON.stringify({ tools: [], switches: [], cacheReadTokens: 940_000, account: { ref: "#Claude_Code" } }),
     NOW,
   );
   const ctx = {
@@ -107,6 +107,11 @@ test("the running account, every account with its models, usability and limits (
   assert.equal(out.accounts[1]!["limits"].note, "OpenCode Go does not report its quota.");
   assert.deepEqual(out.accounts[0]!["limits"].session, { pct: 41, resetsAt: NOW + 3_600_000 });
   assert.deepEqual(out.use["today"], { turns: 1, input: 60_000, cachedInput: 940_000, output: 8_300, costMicros: 0 });
+  assert.deepEqual(
+    out.accounts.map((a) => [a["use"].today.turns, a["use"].month.output]),
+    [[1, 8_300], [0, 0], [0, 0]],
+    "each account carries only its own turns",
+  );
   const text = usageText(out as never);
   assert.match(
     text,

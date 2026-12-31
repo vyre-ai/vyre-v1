@@ -420,6 +420,28 @@ function directChat(ctx: ChatCtx, a: string, b: string): ThreadRec {
   return t;
 }
 
+/** The chat the morning line goes into, so it can be marked before the line is there. */
+export function cosChat(ctx: ChatCtx, i: { person: string; agentId: string; agentName?: string }): { threadId: string } {
+  return { threadId: mainWith(ctx, i.person, i.agentId, i.agentName).id };
+}
+
+/** The Chief of Staff speaks up: one line in the person's own chat with it, that starts no turn and notifies them. Written by the server only (host/src/seams/cos-morning.ts). */
+export function cosSay(ctx: ChatCtx, i: { threadId: string; person: string; agentId: string; text: string; ideaId: string; why: string; url?: string }): { threadId: string; messageId: string } {
+  const dm = threadBy(ctx.db, i.threadId)!;
+  const m = together(ctx, () => {
+    const m = insertMessage(ctx, dm.id, {
+      author: i.agentId,
+      kind: "agent",
+      body: i.text,
+      blocks: [{ type: "cos_note", v: 1, id: mintId("blk", ctx.now()), state: "done", data: { ideaId: i.ideaId, why: i.why, ...(i.url ? { url: i.url } : {}) } }],
+    });
+    deliver(ctx, dm, m, [], { kind: "agent", id: i.agentId }, { notify: false });
+    ctx.emit("message.direct", dm.id, { messageId: m.id, threadId: dm.id, personId: i.person, author: { kind: "agent", id: i.agentId } });
+    return m;
+  });
+  return { threadId: dm.id, messageId: m.id };
+}
+
 /** A line in the chat the person asked in, from the agent, that starts no turn (an agent never answers its own mention). */
 function quietLine(
   ctx: ChatCtx,

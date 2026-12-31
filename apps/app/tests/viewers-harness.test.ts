@@ -44,7 +44,7 @@ export async function session(
         .catch(() => undefined);
   });
   page.on("requestfailed", (r) => console.log(`REQFAIL ${r.url().slice(0, 120)} ${r.failure()?.errorText}`));
-  await page.goto(claimOnEdge(space.claim!, web.origin), { waitUntil: "load" });
+  await page.goto(claimOnEdge(space.claim!, web.origin).replace("#", "?old#"), { waitUntil: "load" });
   await page.getByTestId("claim-name").fill("Olivia Owner");
   await page.getByTestId("claim-username").fill("olivia");
   await page.getByTestId("claim-password").fill(PASSWORD);

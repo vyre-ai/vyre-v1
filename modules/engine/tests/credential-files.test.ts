@@ -500,3 +500,19 @@ test("a Claude sign-in renewed by one reply is kept for the next one on the same
   a.release();
   fs.rmSync(w.dir, { recursive: true, force: true });
 });
+
+test("a chat starts with stand-ins: the files its engine can read hold no real pass and no renewing key", async () => {
+  const w = plan();
+  const walled: SandboxPlan = { ...w.plan, openWall: async () => ({ sandbox: w.plan.sandbox, close: async () => {} }) };
+  const env = { [CRED_FILES_ENV]: CODEX_FILES };
+  const proc = await spawnCli(walled, { argv: ["codex"], env, cwd: w.cwd }, ["codex"], { wrapOf });
+  const held = fs.readFileSync(path.join(engineHome(w.dir, w.cwd), ".codex/auth.json"), "utf8");
+  proc.write("hello");
+  proc.endInput();
+  for await (const c of proc.stdout) void c;
+  await proc.exited;
+  await signinsSettled();
+  assert.ok(!held.includes(ACCESS), "the real pass is not in the chat\x27s file");
+  assert.ok(!held.includes("refresh-token-LIVE"), "the renewing key is not in the chat\x27s file");
+  fs.rmSync(w.dir, { recursive: true, force: true });
+});

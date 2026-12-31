@@ -1,4 +1,5 @@
 import { forumAsk } from "./forum-ask.ts";
+import { cosMorning } from "../seams/cos-morning.ts";
 import { NoHostCall } from "../../../lib/host-call.ts";
 import { lentFolder } from "../../../lib/lent-folder.ts";
 import type { WiderPost } from "./forum-ask.ts";
@@ -38,7 +39,7 @@ import { handOnLeftAutomations } from "./left-automations.ts";
 import { settleRegistration } from "../gateway/settle.ts";
 import { onlyMeRecord, ownsSubject } from "./own-subject.ts";
 import { automationOwnerOf, savedAutomation } from "./saved-automation.ts";
-import { goalHeld, goalOpeners, landsOn } from "./lands-on.ts";
+import { goalAt, goalHeld, goalOpeners, landsOn } from "./lands-on.ts";
 import { mayMean } from "../../../lib/person-handle.ts";
 import { isExportItself, waitForQuiet } from "./export-quiet.ts";
 import { createChoiceSource } from "./forms-choices.ts";
@@ -3144,6 +3145,17 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                 },
                 warn: (msg, attrs) => sink.log({ space: space!, level: 40, msg, place: "projects", attrs }),
               }),
+              cosMorning({
+                call: (n, i) => hookRunner.call(n, i),
+                asPerson: async (cap, input, person) => {
+                  const r = await invoke(cap, input, { space: space!, principal: { kind: "person", id: person }, origin: "seam" });
+                  if (r.status !== "ok") throw new Error(`${cap} was held for approval`);
+                  return r.output;
+                },
+                active: (person) => access.snap.info(person)?.p.status === "active",
+                mark: (threadId) => answerDeps.mark([threadId], "agents.look.get"),
+                warn: (msg, attrs) => sink.log({ space: space!, level: 40, msg, place: "people", attrs }),
+              }),
               { module: "chat", periodic: [], consumers: [madeInChat({ call: (n, i, as) => hookRunner.call(n, i, as), access: () => access.snap, refresh: () => syncAccess(true) }), automationAnswer(answerDeps)] },
             ],
         log: { read: (q) => log!.read(q), currentHead: () => log!.currentHead() },
@@ -4386,6 +4398,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           return place === undefined ? [] : onlyOpened(place, seed.principal.id, goalId, () => openersOfGoal(goalId));
         },
         goalOpeners: openersOfGoal,
+        goalAt: (goalId) => goalAt(db!, goalId),
         carriedReads: (seed) => {
           const place = readPlace(seed);
           if (place === undefined || seed.actingFor === undefined) return [];
@@ -6887,7 +6900,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             warn: (msg, attrs) => sink.log({ space: spaceId, level: 40, msg, place: "portal", attrs }),
           }),
         // the updates module: the compiled-in release key, the GitHub Releases feed and the vyre-server installer (P-L7b_17)
-        configureUpdates: () => createUpdatesHost({ version: cfg.version }),
+        configureUpdates: () => createUpdatesHost({ version: cfg.version, dataDir: paths.root }),
         // the Vyre license calls in Settings (host/src/seams/license.ts)
         configureLicense: () => lic.host,
         // A Kit is a resource in the access projection (type "kit") so that the capabilities on it can be authorized. The module cannot create resources, so the host does: one

@@ -34,6 +34,8 @@ export interface EdgeSecret {
    * form body). A placeholder in any place not declared is left as it is.
    */
   places?: readonly string[];
+  /** The stand-in to use instead of a new one (a sign-in file written by several turns). */
+  placeholder?: string;
 }
 
 const PLACE = /^(query|json|form):[A-Za-z0-9_.\-]{1,64}$/;
@@ -105,6 +107,12 @@ export interface SecretEdge {
   /** Forget every value. The authority is dropped with the edge. */
   close(): void;
 }
+
+// the same value reads the same for the life of this run, so two turns that share a home write the same file
+const salt = crypto.randomBytes(32);
+/** A placeholder to give `attach` when the text holding it has to be written before the edge is made (a sign-in file). */
+export const placeholderFor = (value: string): string =>
+  `vyre_ph_${crypto.createHmac("sha256", salt).update(value).digest("hex").slice(0, 32)}`;
 
 const PLACEHOLDER = /vyre_ph_[0-9a-f]{32}/g;
 
@@ -199,7 +207,10 @@ export function createSecretEdge(
         throw new EdgeError("secret_unfit", "A place a key may stand in is query:name, json:name or form:name.");
       if (s.value.length < MIN_VALUE || !HEADER_SAFE.test(s.value))
         throw new EdgeError("secret_unfit", "This key cannot be sent in a header, so a sandbox cannot use it.");
-      const placeholder = `vyre_ph_${crypto.randomBytes(16).toString("hex")}`;
+      // a caller that must write the same stand-in twice names it, in the one shape the edge looks for
+      if (s.placeholder !== undefined && !/^vyre_ph_[0-9a-f]{32}$/.test(s.placeholder))
+        throw new EdgeError("secret_unfit", "That is not a stand-in the edge knows how to fill.");
+      const placeholder = s.placeholder ?? `vyre_ph_${crypto.randomBytes(16).toString("hex")}`;
       held.set(placeholder, {
         itemId: s.itemId,
         value: s.value,

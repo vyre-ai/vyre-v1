@@ -10,6 +10,7 @@ import {
   looksLikeCode,
   plainSentence,
   problemWords,
+  wholeLine,
   shortTime,
   atToken,
   whoToken,
@@ -151,4 +152,24 @@ test("a feed line in a zone reads in it, 12 hour, daylight saving included, neve
     "the zone wins over a fixed offset",
   );
   assert.equal(shortTimeIn(Date.UTC(2026, 6, 11, 11, 16), "America/Los_Angeles"), "Sat 11 Jul, 4:16 AM", "summer time");
+});
+
+test("a 2.0 screen says what happened and what to do, and never the browser's words", () => {
+  assert.equal(
+    wholeLine({ code: "internal.unexpected", message: "Something went wrong on our side." }),
+    "Something went wrong on our side. Try again. If it keeps happening, report a problem.",
+  );
+  assert.equal(wholeLine({ code: "provider.overloaded", message: "" }), "The AI service is overloaded right now. Try again in a few minutes.");
+  assert.equal(
+    wholeLine({ code: "permission.license_required" }),
+    `${ERROR_WORDS["permission.license_required"]!.what} ${ERROR_WORDS["permission.license_required"]!.next}`,
+  );
+  // the Space's own sentence stays, names and addresses in it too
+  assert.equal(
+    wholeLine({ code: "permission.no_grant", message: "#stripe_key is not allowed to go to api.stripe.com. Allow it on the key's page, or change this step." }),
+    "#stripe_key is not allowed to go to api.stripe.com. Allow it on the key's page, or change this step.",
+  );
+  for (const e of [new TypeError("Cannot read properties of undefined (reading 'id')"), new TypeError("x.map is not a function"), {}, undefined])
+    assert.equal(wholeLine(e), "Something went wrong on our side. Try again. If it keeps happening, report a problem.");
+  assert.equal(wholeLine(new Error("plan.pdf could not be saved")), "plan.pdf could not be saved.");
 });

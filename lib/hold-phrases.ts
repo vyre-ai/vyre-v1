@@ -224,6 +224,7 @@ export const HOLD_PHRASES: Readonly<Record<string, string>> = {
   "huddles.bring": "invite a guest to a huddle",
   "install.apply": "install what it found at a link",
   "notes.set_owner": "hand a note to someone else",
+  "notes.to_task": "turn a note into a task",
   "talk.space.configure": "turn Voice on or off for everyone",
   "talk.space.disconnect": "remove the Space's Voice key",
   "automations.code_reach": "run a code step that reaches outside sites",

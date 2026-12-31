@@ -28,7 +28,7 @@ export const boardCapabilities: CapabilityDef[] = [
       on: ["project", "/projectId"],
       tool: "records",
     }),
-    write("projects.board.broke", "The live board could not be shown to the person looking; its lead is told once for each version", {
+    write("projects.board.broke", "The live board could not be shown; Vyre says so once for each version", {
       in: { projectId: id.project, version: t.int({ minimum: 1 }), why: boardBroke },
       out: { told: t.bool() },
       on: ["project", "/projectId"],

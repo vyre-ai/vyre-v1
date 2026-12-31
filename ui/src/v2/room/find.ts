@@ -33,6 +33,18 @@ export interface FindDeps {
 /** While the chat keeps changing, how long until the older messages are read once more. */
 const AGAIN_MS = 3000;
 
+/** Reads every page before `from` into what is held, for as long as it is still wanted: an export is the whole chat. */
+export async function readAll(d: Omit<FindDeps, "later">, thread: string, from: number, wanted: () => boolean): Promise<void> {
+  let before: number | null = from;
+  while (before !== null) {
+    const got = (await d.data().get("room.older", { thread, before })) as { messages: Message[]; before: number | null };
+    if (!wanted()) return;
+    addOlder(d.state, thread, got.messages, got.before);
+    before = got.before;
+    d.repaint();
+  }
+}
+
 export function createFind(d: FindDeps) {
   const { state, repaint } = d;
   let reading = false;
@@ -89,6 +101,11 @@ export function createFind(d: FindDeps) {
       state.back = { thread, older: [...got.messages.filter((m) => !have.has(m.id)), ...older], before: held === null || (held !== undefined && before !== null && held < before) ? held : before };
       repaint();
     }
+    d.later(AGAIN_MS, () => {
+      reading = false;
+      const next = stale as { from: number | null } | null;
+      if (next) void refresh(next.from);
+    });
   }
 
   return {
@@ -162,6 +179,17 @@ export function createFind(d: FindDeps) {
       back.older = [...back.older, ...before.filter((m) => !have.has(m.id))];
     },
   };
+}
+
+/** A page read further back, put before what is already held. */
+export function addOlder(state: RoomState, thread: string, page: Message[], before?: number | null): void {
+  const back = state.back?.thread === thread ? state.back : null;
+  const older = back?.older ?? [];
+  const have = new Set(older.map((m) => m.id));
+  const held = back?.before;
+  // the further back of the two: a page near the newest does not undo a read that went deeper
+  const deeper = before === undefined || held === null || (held !== undefined && before !== null && held < before) ? held : before;
+  state.back = { thread, older: [...page.filter((m) => !have.has(m.id)), ...older], ...(deeper === undefined ? {} : { before: deeper }) };
 }
 
 /** Everything to draw: the older messages that were read for finding, then the newest. */

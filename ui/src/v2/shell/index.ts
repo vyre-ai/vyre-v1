@@ -12,7 +12,7 @@ import { attach } from "./events.ts";
 import { installHistory } from "./history.ts";
 import { installRender } from "./render.ts";
 import { installStage } from "./stage-dom.ts";
-import type { Ask, Checklist, Counts, Project, ShellCtx, Surface } from "./types.ts";
+import type { Archived, Ask, Checklist, Counts, Project, ShellCtx, Surface } from "./types.ts";
 
 /** How long the chat on screen gets to say that its new message was read. */
 const SEEN_MS = 1500;
@@ -87,6 +87,10 @@ export function mount(el: HTMLElement, ctx: ShellCtx): Surface {
     app.notch.fit();
   };
   const off = [
+    ctx.data.watch("shell.projects.archived", undefined, (v) => {
+      S.archived = (v as Archived[] | null) ?? [];
+      app.renderWall();
+    }),
     ctx.data.watch("shell.projects", undefined, (v) => {
       S.read.projects = v != null;
       if (v != null) S.read.failed = false;

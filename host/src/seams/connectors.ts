@@ -244,6 +244,8 @@ export function createConnectorsHost(o: {
         body = init?.body;
       const headers = { ...init?.headers };
       if (body && Buffer.byteLength(body) > 5 * 1024 * 1024) throw fail("validation.too_large", caller.trace.traceId);
+      // the app took the request and sent us on to another page to read: from here a "no" is that page saying it, not the app, and the request may already be done
+      let done = false;
       for (let hop = 0; hop < 5; hop++) {
         if (
           url.protocol !== "https:" ||
@@ -322,11 +324,17 @@ export function createConnectorsHost(o: {
             });
           }
           if (result.status === 303 || ([301, 302].includes(result.status) && method === "POST")) {
+            done = method !== "GET" && method !== "HEAD";
             method = "GET";
             body = undefined;
           }
           continue;
         }
+        // no status goes with it, so nobody reads it as a refusal that left nothing done, or signs in again and posts it once more
+        if (done && result.status >= 400)
+          throw fail("provider.bad_response", caller.trace.traceId, {
+            message: `The app took the request, then the page it sent us on to answered ${result.status}.`,
+          });
         return {
           status: result.status,
           ...(result.link ? { link: result.link } : {}),

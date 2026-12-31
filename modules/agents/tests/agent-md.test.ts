@@ -39,6 +39,7 @@ const makeOld = (hn: Harness, agentId: string, title: string, role: string): voi
 const ASSISTANT_HEADS = [
   "Who you are and who you serve",
   "Operating principles",
+  "Whose job it is",
   "Your owner's day",
   "Memory",
   "Reporting back",

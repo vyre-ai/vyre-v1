@@ -230,3 +230,6 @@ export interface FileLine {
   agent: string;
   state: FileState;
 }
+
+/** An archived project, listed under the "Archived" line of Home. */
+export interface Archived { id: string; title: string }

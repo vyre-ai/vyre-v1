@@ -9,7 +9,7 @@ import {
   threadBy,
   raise,
 } from "../projections.ts";
-import { isForwarded, isHostOwnService } from "../../../lib/trust.ts";
+import { HOST_SERVICE, isForwarded, isHostOwnService } from "../../../lib/trust.ts";
 import { messageAsMe } from "./floor.ts";
 import type { ChatCtx } from "../projections.ts";
 import { canSpeak } from "./may-read.ts";
@@ -84,7 +84,17 @@ export function hookLineResolve(
   }));
   return { ok: true };
 }
+/** Vyre's own line when a project's live board could not be shown. It is nobody's message: fixed words, under Vyre's name, and it wakes no agent, so nothing runs as whoever happened to be looking. */
+export function boardLine(ctx: ChatCtx, input: { threadId: string }): { messageId: string } {
+  const fromProjects = !isForwarded(ctx) && (ctx.depth ?? 0) > 0 && ctx.callerModule === "projects";
+  if (!fromProjects && !isHostOwnService(ctx.principal)) raise(ctx, "permission.no_grant", "Only Vyre writes this line.");
+  const t = threadBy(ctx.db, input.threadId);
+  if (!t) raise(ctx, "validation.not_found", "That chat does not exist or is not yours.");
+  const m = insertMessage(ctx, t.id, { author: HOST_SERVICE, kind: "quiet", body: "The live board could not be shown. Everybody sees the plain plan until it is drawn again." });
+  return { messageId: m.id };
+}
 export const hookLineHandlers = {
+  "chat.board_line": boardLine,
   "chat.hook_line": (ctx: ChatCtx, input: HookLineInput) => hookLine(ctx, input),
   "chat.hook_resolve": (ctx: ChatCtx, input: Parameters<typeof hookLineResolve>[1]) => hookLineResolve(ctx, input),
 };

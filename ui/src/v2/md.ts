@@ -111,7 +111,8 @@ function block(b: Block, o: MdOptions): VNode {
         h("thead", null, h("tr", null, b.head.map((c, i) => h("th", align(b.align[i]), inline(c, o))))),
         h("tbody", null, b.rows.map((r) => h("tr", null, r.map((c, i) => h("td", align(b.align[i]), inline(c, o))))))));
     case "quote": return h("blockquote", null, inline(b.inline, o));
-    case "callout": return h("blockquote", { cls: "note" }, h("strong", null, stripBidi(b.title)), h("br", null), inline(b.inline, o));
+    // not "note": the chat has a one-line row of that name, and a box wearing it was squeezed into that row
+    case "callout": return h("blockquote", { cls: "callout" }, h("strong", null, stripBidi(b.title)), h("br", null), inline(b.inline, o));
     case "details": return h("details", b.open ? { attrs: { open: "" } } : null, h("summary", null, inline(b.summary, o)), b.blocks.map((x) => block(x, o)));
     case "img": return h("p", null, link(b.src, [stripBidi(b.alt) || "Picture"]));
     case "fn": return h("p", { cls: "fn" }, h("sup", null, stripBidi(b.id)), " ", inline(b.inline, o));

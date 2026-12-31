@@ -1009,6 +1009,7 @@ uninstall() {
   fi
   if command -v systemctl >/dev/null 2>&1; then
     run systemctl disable --now vyre-server-update.timer || true
+    run systemctl disable --now vyre-server-wish.timer || true
     run systemctl disable --now vyre-server.service || true
   fi
   if [ -x "$DIR/current/bin/vyre-server" ]; then run "$DIR/current/bin/vyre-server" stop || true; fi
@@ -1025,7 +1026,7 @@ uninstall() {
     for v in $(docker volume ls -q --filter "label=com.docker.compose.project=$proj" 2>/dev/null); do docker volume rm -f "$v" >/dev/null 2>&1 || true; done
   fi
   if [ "$PURGE" = 1 ] && [ "$DRY" != 1 ]; then purge_browser; fi
-  for u in vyre-server.service vyre-server-update.service vyre-server-update.timer; do
+  for u in vyre-server.service vyre-server-update.service vyre-server-update.timer vyre-server-wish.service vyre-server-wish.timer; do
     if [ -f "$UNIT_DIR/$u" ] && grep -q "$MARK" "$UNIT_DIR/$u"; then run rm -f "$UNIT_DIR/$u"; fi
   done
   if [ -f "$BIN_DIR/vyre-server" ] && grep -q "$MARK" "$BIN_DIR/vyre-server"; then run rm -f "$BIN_DIR/vyre-server"; fi

@@ -255,6 +255,8 @@ export interface Db {
   run(sql: string, ...args: unknown[]): { changes: number };
 }
 export interface NotifCtx {
+  /** The module whose code is calling, set by the host on a call one module makes to another. */
+  callerModule?: string | undefined;
   /** part of a goal of a project the person may not open (host/src/daemon/goal-guard.ts) */
   goalShut?(id: string): boolean;
   space: string;

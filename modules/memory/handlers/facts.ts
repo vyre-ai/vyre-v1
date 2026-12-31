@@ -24,7 +24,7 @@ import { LESSON, lessonsThatFit } from "../lessons.ts";
 import { meaningScores } from "../meaning.ts";
 import { carryPlace } from "../profile.ts";
 import { UNCONFIRMED, outsideOf, unconfirmedOf } from "../outside.ts";
-import { postNoted, writeShared, writeSharedWith } from "../shared.ts";
+import { postNoted, writeSharedWith } from "../shared.ts";
 import { kindOf, placeOf, privateIntent } from "../place.ts";
 import { reviewRequired } from "../policy.ts";
 import { trail, whoIs } from "../trail.ts";
@@ -35,7 +35,7 @@ import { emitAccepted, emitLearned, emitProposed, insertFact, normal } from "../
 import { loadPage, readPage } from "../pages.ts";
 import { canSee, touchIfTrashed, trashFact } from "./lifecycle.ts";
 import { closeTask, endRequests } from "./requests.ts";
-import { takenBack } from "./taken-back.ts";
+import { answeredNow, refuseTakenBack, takenBack } from "./taken-back.ts";
 import { erasePage } from "./pages.ts";
 import { factItems, pageItem, withCopies } from "../holds.ts";
 import { refuseHeld } from "../../../packages/contracts/src/legal-hold.ts";
@@ -236,6 +236,8 @@ export async function proposeFact(ctx: MemCtx, input: ProposeIn) {
   // shared memory saved from a chat other people read is kept for those people (agent-visibility gap 4): it never comes back in a chat whose people are not all among them
   const heard =
     layer !== "person" && from !== undefined ? await chatAudience((cap, i) => ctx.call(cap, i), from) : null;
+  // what an agent saves goes when the person deletes the message it was answering, so the fact keeps which one that was
+  const answered = await answeredNow(ctx, actor);
   const common = {
     layer,
     ownerRef: owner,
@@ -250,7 +252,7 @@ export async function proposeFact(ctx: MemCtx, input: ProposeIn) {
     proposedBy: ctx.principal.id,
     status,
     lowRisk: low,
-    ...(input.threadId ? { links: [["thread", input.threadId]] as Array<[string, string]> } : {}),
+    links: [...(input.threadId ? [["thread", input.threadId]] : []), ...answered.map((id) => ["message", id])] as Array<[string, string]>,
     ...(byAgent ? { how: "learn" as const } : {}),
   };
   // rule 1, 3 and 5: memory saved from a place keeps that place, the message and the words, replaces an older statement of the same person, and disputes a different person's
@@ -258,19 +260,23 @@ export async function proposeFact(ctx: MemCtx, input: ProposeIn) {
   let note: { replaced?: Fact; disputedWith?: Fact; questionId?: string } = {};
   if (heard && from !== undefined) {
     const msg = input.sourceKind === "chat" || input.sourceKind === "channel" ? input.sourceRef : undefined;
-    const w = await writeShared(ctx, {
-      ...common,
-      threadId: from,
-      heard,
-      ...(msg && msg !== from && msg.startsWith("msg_") ? { msgId: msg, span: text } : {}),
-    });
+    const place = await placeOf(ctx, from);
+    refuseTakenBack(ctx, answered, actor);
+    const w = writeSharedWith(
+      ctx,
+      { ...common, threadId: from, heard, ...(msg && msg !== from && msg.startsWith("msg_") ? { msgId: msg, span: text } : {}) },
+      place,
+    );
     if (w.deduped) {
       keepSources(ctx, { kind: "fact", id: w.fact.id });
       return { fact: factOut(w.fact), merged: w.fact.status === "current" };
     }
     f = w.fact;
     note = w;
-  } else f = insertFact(ctx, common);
+  } else {
+    refuseTakenBack(ctx, answered, actor);
+    f = insertFact(ctx, common);
+  }
   emitProposed(ctx, f);
   if (status === "current") emitAccepted(ctx, f, true);
   if (byAgent) emitLearned(ctx, f, status === "current");
@@ -300,8 +306,9 @@ export async function proposeFact(ctx: MemCtx, input: ProposeIn) {
 
 export async function factAccept(ctx: MemCtx, input: { factId: string }) {
   ensure(ctx.db);
+  await needEdit(ctx, makeAccess(ctx), needFact(ctx, input.factId));
+  // read again after the wait: its message may have been deleted meanwhile, and the fact with it
   const f = needFact(ctx, input.factId);
-  await needEdit(ctx, makeAccess(ctx), f);
   if (f.status !== "proposed")
     raise(ctx, "validation.precondition_failed", "Only a proposed fact can be accepted.", { status: f.status });
   ctx.db.run("UPDATE memory_facts SET status = 'current' WHERE id = ?", f.id);

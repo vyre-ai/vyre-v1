@@ -170,3 +170,18 @@ test("turns that start together with the same queue number each get a row: the n
   assert.equal(late.turn.state, "failed");
   assert.deepEqual(assertEventsConform(h), []);
 });
+
+test("what a person's request changed is told with the finished turn, with the person who asked; a turn that changed nothing tells neither", async () => {
+  const h = harness({ threads: [{ threadId: T, agents: [] }] });
+  const ctx = withReview(h, 0);
+  const of = { threadId: T, agentId: A, asker: "usr_dana" };
+  await H["engine.turn.record"](asServer(ctx), { ...of, turnId: TURN, qseq: 1, phase: "completed", did: ["invoice_create"] });
+  await H["engine.turn.record"](asServer(ctx), { ...of, turnId: `${TURN.slice(0, -1)}0`, qseq: 2, phase: "completed" });
+  // with nobody to name, the list is left out too: an offer is always somebody
+  await H["engine.turn.record"](asServer(ctx), { ...of, asker: "", turnId: `${TURN.slice(0, -1)}9`, qseq: 3, phase: "completed", did: ["invoice_create"] });
+  assert.deepEqual(
+    h.named("turn.completed").map((e) => [e.payload["askedBy"], e.payload["did"]]),
+    [["usr_dana", ["invoice_create"]], [undefined, undefined], [undefined, undefined]],
+  );
+  assert.deepEqual(assertEventsConform(h), []);
+});

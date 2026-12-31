@@ -30,6 +30,7 @@ import { personOf } from "./util.ts";
 import { NO_AGENT_LINE } from "../../../../lib/agent-kind.ts";
 import { dayOf } from "./old-work.ts";
 import { chatArchive } from "./chat-archive.ts";
+import { markArchived, projectArchive } from "./project-archive.ts";
 import { chatLines, namedChats, type OldChat } from "./chat-list.ts";
 import { openReportProblem } from "../../States/report-event.ts";
 
@@ -401,7 +402,7 @@ export function installActions(app: App): Actions {
     const n = q.trim().toLowerCase();
     const named = (h: Hit): boolean => h.title.toLowerCase().startsWith(n);
     const ranked = (rows: Hit[]): Hit[] => (n ? [...rows.filter(named), ...rows.filter((h) => !named(h))] : rows);
-    if (got && (got.length > 0 || q.trim())) return [...latest, ...screensNamed(n, S.shared), ...ranked([...got, ...old])]; // the product answered (an empty page for a blank query is not an answer)
+    if (got && (got.length > 0 || q.trim())) return [...latest, ...screensNamed(n, S.shared), ...markArchived(ranked([...got, ...old]), S.archived)]; // the product answered (an empty page for a blank query is not an answer)
     const all: Hit[] = [
       ...S.projects.map((p): Hit => ({ kind: "project", id: p.id, title: p.title, sub: p.short, icon: "proj" })),
       ...PLACES.map(([id, title, icon]): Hit => ({ kind: "place", id, title, sub: "Place", icon })),
@@ -526,6 +527,7 @@ export function installActions(app: App): Actions {
 
   const table: Record<string, (b: HTMLElement) => void> = {
     ...archive.table,
+    ...projectArchive(app),
     ...missedPresses(app),
     ...oldWorkPresses(app),
     /* the first-run checklist: a step opens where it is done; "Hide this" dismisses it for good */

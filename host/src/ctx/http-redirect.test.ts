@@ -45,3 +45,17 @@ test("a redirect inside the same host keeps the headers", async () => {
     ["K", "K"],
   );
 });
+
+// A 303 after a POST means the request was taken. A "no" from the page it leads to must not read as a "no" to the request, or the caller posts it again.
+test("a refusal from the page a POST was sent on to is not handed back as the answer to the POST", async () => {
+  let n = 0;
+  const doFetch = async () => ({
+    status: ++n === 1 ? 303 : 429,
+    headers: { get: (k: string) => (k.toLowerCase() === "location" ? "https://a.example.com/done" : null) },
+    text: async () => "",
+  });
+  await assert.rejects(
+    guardedFetch(["example.com"], "t".repeat(32), doFetch as never)("https://a.example.com/x", { method: "POST" }),
+    /request was taken/,
+  );
+});

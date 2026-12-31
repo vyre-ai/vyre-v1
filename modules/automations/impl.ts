@@ -62,6 +62,7 @@ import {
 import { agentChoices } from "./authors.ts";
 import { typedBy } from "./typed-by.ts";
 import type { AutoCtx, ChosenBy, RunScope } from "./projections.ts";
+import { noteWork } from "./repeats.ts";
 
 /**
  * Host calls for the removal wizard (members.owned, host/src/seams/people.ts): what a person owns here and what happens to it. The host runs them with this module's ctx, so no other module reads these tables.
@@ -150,6 +151,13 @@ export const consumers = {
   "automations.run_retried": {
     on: ["run.retried", "run.started"],
     run: (ctx: Ctx, event: Parameters<typeof adoptRun>[1]) => adoptRun(ctx as unknown as AutoCtx, event),
+  },
+  /** A person's request was finished: the third time the same work is done, it is noted to be offered as an Automation (repeats.ts). */
+  "automations.repeats": {
+    on: ["turn.completed"],
+    run(ctx: Ctx, event: { payload?: Record<string, unknown>; runId?: string }): void {
+      noteWork(ctx.db, ctx.now(), event);
+    },
   },
   "automations.connector_offer": {
     on: ["vault.item_created"],

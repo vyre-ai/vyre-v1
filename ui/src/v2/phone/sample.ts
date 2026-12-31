@@ -2,6 +2,7 @@
 import type { SampleSet } from '../provider/types.ts';
 import { sample as runSample } from '../run/sample.ts';
 import { ASKS, CATCHUP, OTHER_URGENT } from './asks.ts';
+import type { Running } from '../room/queries.ts';
 import type { FindResult, Found } from './types.ts';
 import { buildSettings } from './settings-data.ts';
 import mailData from './mail.json' with { type: 'json' };
@@ -29,6 +30,7 @@ const ASK: Record<string, { id: string; q: string; urgent?: string }> = {
   'g-price': { id: 'g-price', q: 'Dana Kim at Tidewater Clinic asked the price for 40 seats. Send this answer?' },
   inv: { id: 'inv', q: 'Send the 12 December invoices on Friday?' },
 };
+const goneIds = new Set<string>();
 const nameOf = (pid: string): string => CARDS.find((c) => c.id === pid)?.n ?? pid;
 
 const M = mailData as unknown as { NEEDS: MailNeed[]; TNEEDS: MailNeed[]; ANS: MailAnswered[]; TANS: MailAnswered[] };
@@ -137,6 +139,7 @@ const buildProject = (id: string): ProjectState => {
   return { id, n: c?.n ?? id, lead: 'mira', me: 'jordan', team: ['jordan', 'mira', 'sage', 'otto', 'rook'].slice(0, calls ? 5 : 3), overview, ...(c?.spend ? { spent: c.spend } : {}), ...(calls ? { automated: '38% automated. 38% of this project\u2019s work is now automated, up from 31% last week.' } : {}) };
 };
 let catchRead = false;
+let running: Running[] = [];
 let awayOn = false;
 const setv: Record<string, string> = {};
 let space = 'northwind';
@@ -197,9 +200,20 @@ export const sample: SampleSet = {
   'phone.newThread': (input) => ({ id: 'new-' + String((input as { project: string }).project) }),
   'phone.home': (input) => {
     // a card that needs the person comes first
-    const cards = [...home.cards].sort((a, b) => Number(!!b.ask) - Number(!!a.ask));
+    const cards = home.cards.map((c) => ({ ...c, projectId: c.projectId ?? c.id })).filter((c) => !goneIds.has(c.projectId)).sort((a, b) => Number(!!b.ask) - Number(!!a.ask));
     void input;
     return { ...home, cards };
+  },
+  'phone.gone': () => [...goneIds].map((id) => ({ id, title: nameOf(id) })),
+  'chatmenu.archiveProject': (input, h) => {
+    goneIds.add((input as { projectId: string }).projectId);
+    h.invalidate();
+    return { ok: true };
+  },
+  'chatmenu.unarchiveProject': (input, h) => {
+    goneIds.delete((input as { projectId: string }).projectId);
+    h.invalidate();
+    return { ok: true };
   },
   // the sample Home counts mail, which its own card holds
   'phone.unread': () => null,
@@ -457,4 +471,13 @@ export const sample: SampleSet = {
   // one chat has a reply already being written when it is opened
   'room.live': (input) => (String((input as { thread: string }).thread) === 'followup' ? [{ by: 'mira', text: 'Reading the replies' }] : []),
   'room.stop': { ok: true },
+  'room.running': () => running,
+  'room.background': (input, h) => {
+    running = [...running, { id: 'run_' + (running.length + 1), by: String((input as { agent?: string }).agent ?? 'mira'), began: h.now() - 95_000, mayStop: true }];
+    return { how: 'moved', moved: 1 };
+  },
+  'room.running.stop': (input) => {
+    running = running.filter((r) => r.id !== (input as { run: string }).run);
+    return { ok: true };
+  },
 };

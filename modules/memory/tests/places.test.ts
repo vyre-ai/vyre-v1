@@ -14,6 +14,8 @@ import type { Harness } from "../fixtures/harness.ts";
 import { disagree } from "../clash.ts";
 import { kindOf, sameSubject, placeOf } from "../place.ts";
 
+/** Set by the host on a call the chat itself makes while it deletes a message. */
+const byDelete = { depth: 1, callerCap: "chat.delete_message", callerModule: "chat" };
 const AGENT = "agt_helper",
   DANA = "usr_dana",
   MAYA = "usr_maya",
@@ -405,7 +407,7 @@ test("a message deleted drops what was derived from it, and the statement it rep
   await capture(svc.ctx, { threadId: "thr_chan", reason: "closed" });
   const maya = s.as(MAYA, ["thr_m"]);
   assert.match(await ask(maya, "thr_sub", "bill the onyx account"), /quarterly/);
-  assert.deepEqual(await sourceRemoved(maya.ctx, { threadId: "thr_chan", messageId: "msg_2" }), { dropped: 1 });
+  assert.deepEqual(await sourceRemoved({ ...maya.ctx, ...byDelete }, { threadId: "thr_chan", messageId: "msg_2" }), { dropped: 1 });
   const after = await ask(s.as(MAYA, ["thr_m2"]), "thr_sub2", "bill the onyx account");
   // the dropped statement is gone from every line, and the one it replaced holds again
   for (const l of (JSON.parse(after) as { lines: Array<{ fact: string }> }).lines)
@@ -426,7 +428,7 @@ test("only the person the words came from, someone who may edit, or an admin rem
       "access.shares_of": () => ({ shares: [] }),
     },
   });
-  assert.deepEqual(await sourceRemoved(readOnly.ctx, { threadId: "thr_chan", messageId: "msg_1" }), { dropped: 0 });
+  assert.deepEqual(await sourceRemoved({ ...readOnly.ctx, ...byDelete }, { threadId: "thr_chan", messageId: "msg_1" }), { dropped: 0 });
 });
 
 test("archiving a place archives its memory; deleting it deletes it", async () => {
@@ -733,7 +735,7 @@ test("promoting a place's decision to the Space is a marker pointing back: no se
   const now = (await factsList(dana.ctx, { layer: "space" })) as { facts: Array<{ text: string }> };
   assert.match(now.facts[0]!.text, /Meridian/);
   // the message is deleted: the marker goes with it
-  await sourceRemoved(s.as(MAYA, ["thr_m"]).ctx, { threadId: "thr_chan", messageId: "msg_2" });
+  await sourceRemoved({ ...s.as(MAYA, ["thr_m"]).ctx, ...byDelete }, { threadId: "thr_chan", messageId: "msg_2" });
   assert.equal(
     ((await factsList(dana.ctx, { layer: "space" })) as { facts: unknown[] }).facts.filter(
       (f) => (f as { text: string }).text !== "",

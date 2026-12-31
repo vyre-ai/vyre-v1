@@ -68,7 +68,8 @@ import { keepForUndo, undoneBeforeDue } from "./undo.ts";
 import { filesNow, forgetFiles, keepFiles } from "./queued-files.ts";
 import { pinFiles } from "../../../lib/pinned-files.ts";
 import { refusedSend } from "./shown-all.ts";
-import { isMarkedNoEffect, noEffect } from "../../../kernel/src/idempotency/index.ts";
+import { couldNotGo } from "./waiting.ts";
+import { isMarkedNoEffect, noEffect, nothingLeft } from "../../../kernel/src/idempotency/index.ts";
 import { ownKey } from "../../../lib/own-key.ts";
 
 // ---- shapes
@@ -798,7 +799,8 @@ async function sendIt(ctx: SendCtx, input: SendIn, single: boolean): Promise<Sen
           // a new error without the promise that nothing left: some of them have it, so the same yes may not send again
           throw fail(e.error.code, ctx.trace.traceId, {
             message: `Already on its way to ${gone.join(", ")}. Not sent to ${party.address}: ${e.error.message}`,
-            ...(e.error.details ? { details: e.error.details } : {}),
+            // a step knows by its own mark who has it already (hasIt), so its next try reaches only the others
+            details: { ...(e.error.details ?? {}), ...(ctx.once !== undefined && isMarkedNoEffect(e) ? { restOnly: true } : {}) },
           });
         });
       noteHasIt(ctx, party.address, went);
@@ -880,6 +882,10 @@ async function sendIt(ctx: SendCtx, input: SendIn, single: boolean): Promise<Sen
       input.unsubscribe === true,
       ownRetry(ctx, input.idempotencyKey) ? input.idempotencyKey : undefined,
     );
+  } catch (e) {
+    // a waiting mail has nobody in front of it: it waits again, or the one who sent it is told
+    if (!due || !pending || str(pending, "status") !== "queued") throw e;
+    return await couldNotGo(ctx, input, sendable, row, e, (out) => remember(ctx, input.idempotencyKey, out));
   } finally {
     unpin();
   }
@@ -1002,8 +1008,8 @@ async function deliver(
         ? await viaSpaceDomain(ctx, p, final, parent, id, rfcId, retryKey ? providerKeyOf(retryKey) : undefined)
         : await viaMailbox(ctx, p.box, final, id, parent);
   } catch (e) {
-    // the provider said no, so nothing left: the next yes may send. After anything else it may have gone, and the repeat stays refused.
-    if (e instanceof HostError && saidNo(e)) noEffect(e);
+    // the provider said no or was never reached, so nothing left: the next yes may send. After anything else it may have gone, and the repeat stays refused.
+    if (e instanceof HostError && (saidNo(e) || nothingLeft(e))) noEffect(e);
     if (putBack) putBack();
     else
       ctx.db.run(

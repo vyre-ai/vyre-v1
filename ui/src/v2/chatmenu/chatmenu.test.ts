@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { actsFor, askFor, callFor, doneFor, factsOf, type ChatFacts } from './chatmenu.ts';
+import { actsFor, askFor, callFor, doneFor, factsOf, pickFor, type ChatFacts } from './chatmenu.ts';
 
 const names = { usr_me: 'Me', usr_sam: 'Sam', usr_ari: 'Ari', agt_kit: 'Kit' };
 const row = (more: Record<string, unknown> = {}) => ({ threadId: 'th1', kind: 'chat', title: 'Launch', members: [{ kind: 'person', id: 'usr_me' }], ...more });
@@ -9,15 +9,15 @@ const withSam = { members: [{ kind: 'person', id: 'usr_me' }, { kind: 'person', 
 const channel = { kind: 'channel', channelId: 'ch1', title: 'intake', ...withSam };
 
 test('a chat only I am in can be deleted, never left', () => {
-  assert.deepEqual(actsFor(facts()).map((a) => a.label), ['Rename', 'Add people', 'Archive', 'Delete chat']);
+  assert.deepEqual(actsFor(facts()).map((a) => a.label), ['Rename', 'Add people', 'Mute', 'Archive', 'Delete chat']);
 });
 
 test('a chat with other people can be left, never deleted', () => {
-  assert.deepEqual(actsFor(facts(withSam)).map((a) => a.label), ['Rename', 'Add people', 'Remove people', 'Archive', 'Leave chat']);
+  assert.deepEqual(actsFor(facts(withSam)).map((a) => a.label), ['Rename', 'Add people', 'Remove people', 'Mute', 'Archive', 'Leave chat']);
 });
 
 test('a channel I am in, and one I am not in', () => {
-  assert.deepEqual(actsFor(facts(channel)).map((a) => a.label), ['Rename', 'Add people', 'Remove people', 'Leave', 'Archive']);
+  assert.deepEqual(actsFor(facts(channel)).map((a) => a.label), ['Rename', 'Add people', 'Remove people', 'Mute', 'Leave', 'Archive']);
   assert.deepEqual(actsFor(facts({ ...channel, members: [{ kind: 'person', id: 'usr_sam' }] })).map((a) => a.label), ['Join']);
 });
 
@@ -86,4 +86,21 @@ test('taking somebody out of a project the whole company can open says they stil
   // nothing to say when it is closed already, when a side chat is left (they stay on the project), when the Lead is taken out (they stay on it), or in a chat of no project
   for (const d of [doneFor('remove', of({}), 'usr_sam'), doneFor('remove', of({ open: true }, withSam), 'usr_sam'), doneFor('remove', of({ open: true, lead: 'usr_sam' }), 'usr_sam'), doneFor('remove', facts(channel), 'usr_sam')])
     assert.deepEqual(d, { words: 'Removed.', closes: false });
+});
+
+test('muting offers how long, and the longest is a year, not the server default of an hour', () => {
+  assert.deepEqual(pickFor('mute', facts())!.list.map((p) => [p.name, p.id]), [['For 1 hour', '60'], ['For 8 hours', '480'], ['For 1 day', '1440'], ['Until I turn it back on', '525600']]);
+  assert.deepEqual(callFor('mute', facts(), '525600'), { act: 'mute', input: { target: { kind: 'thread', id: 'th1' }, minutes: 525600 } });
+});
+
+test('a channel is muted as a channel', () => {
+  assert.deepEqual(callFor('mute', facts(channel), '60').input, { target: { kind: 'channel', id: 'ch1' }, minutes: 60 });
+});
+
+test('a muted chat offers Unmute, and muting can be undone', () => {
+  const f = { ...facts(), muted: true };
+  assert.ok(actsFor(f).some((a) => a.label === 'Unmute'));
+  assert.ok(!actsFor(f).some((a) => a.label === 'Mute'));
+  assert.deepEqual(callFor('unmute', f), { act: 'unmute', input: { target: { kind: 'thread', id: 'th1' } } });
+  assert.deepEqual(doneFor('mute', facts()), { words: 'Muted.', closes: false, undo: { act: 'unmute', input: { target: { kind: 'thread', id: 'th1' } } } });
 });

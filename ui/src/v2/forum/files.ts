@@ -1,4 +1,5 @@
 // Files on the Forum screen: choosing them, showing a photo, and saving any other file. The bytes come from forum.file, which asks who may read the post each time.
+import { saveFile } from "../save-file.ts";
 import { esc } from "../esc.ts";
 import { PICTURE, sizeWords } from "../file-chips.ts";
 import type { Chip } from "../file-chips.ts";
@@ -75,14 +76,7 @@ export function createFiles(el: HTMLElement, ctx: () => SurfaceCtx) {
     async save(postId: string, fileId: string): Promise<void> {
       const got = await read(postId, fileId);
       if (!got) return;
-      const url = URL.createObjectURL(new Blob([Uint8Array.from(atob(got.base64), (c) => c.charCodeAt(0))], { type: "application/octet-stream" }));
-      const a = el.ownerDocument.createElement("a");
-      a.href = url;
-      a.download = got.name;
-      el.appendChild(a);
-      a.click();
-      a.remove();
-      ctx().later(1000, () => URL.revokeObjectURL(url));
+      saveFile(el, got.name, new Blob([Uint8Array.from(atob(got.base64), (c) => c.charCodeAt(0))], { type: "application/octet-stream" }), (ms, fn) => ctx().later(ms, fn));
     },
   };
 }

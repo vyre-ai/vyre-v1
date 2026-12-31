@@ -1,7 +1,8 @@
 // Markup for the frame's static parts: the top line, the wall, the composer. Pure functions of state.
 // Every value from data goes through esc(); the rest is fixed markup copied from the prototype's host (next-b b8zz4-stage, b8zz5-seven).
+import { archivedProjectsHtml } from "./project-archive.ts";
 import type { Naming } from "./first-project.ts";
-import type { Checklist, Counts, Project, Screen, Space, FileLine } from "./types.ts";
+import type { Archived, Checklist, Counts, Project, Screen, Space, FileLine } from "./types.ts";
 
 import { panelHtml } from "./card.ts";
 import type { MissedState } from "./missed.ts";
@@ -69,6 +70,8 @@ export interface WallState {
   old?: OldState; now?: number;
   /** The Space on this computer that holds the person's old chats, while a company's Home says so. */
   chatsIn?: string;
+  /** The archived projects, listed under the cards of the first screen. */
+  archived?: readonly Archived[]; archivedOpen?: boolean;
   /** The answer being given to a goal that missed its date. */
   missed?: MissedState;
   /** This person may open the task list. */
@@ -133,7 +136,7 @@ export function wallHtml(w: WallState): string {
         + (w.naming ? namingHtml(w.naming) : "")
         + (begin ? blockingHtml(w.checklist ?? null) + chats + (w.naming || old ? "" : beginHtml("data-act", (w.made ?? []).map((a) => ({ ...a, face: faceHtml({ id: a.id, name: a.name }, 32) })), w.checklist?.items.some((i) => i.key === "connect_ai_account" && !i.done) ?? false, w.hello)) : w.projects.some(underWay) ? blockingHtml(w.checklist ?? null) : checklistHtml(opened(w.checklist ?? null, w.projects.length > 0), w.checklistOpen ?? false))
         + (begin ? "" : chats);
-      return `<div class="x7-screen" data-s="${k}">${lead}<div class="x7-wgrid">${cards}</div>${cards || begin ? "" : none}</div>`;
+      return `<div class="x7-screen" data-s="${k}">${lead}<div class="x7-wgrid">${cards}</div>${cards || begin ? "" : none}${k === 0 && !w.down ? archivedProjectsHtml(w.archived ?? [], w.archivedOpen ?? false) : ""}</div>`;
     })
     .join("");
   return `<div class="x7-wall">${head}<div class="x7-screens">${screens}</div></div>`;

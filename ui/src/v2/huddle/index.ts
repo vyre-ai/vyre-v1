@@ -31,10 +31,11 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
   let out: ReturnType<typeof createAudioOut> | null = null;
   let mine = 0; // how loud my own microphone is now
   let replies: ReturnType<typeof createReplies> | null = null;
+  let hush: (() => void) | null = null; // stops the agent who is talking
   let listen: (() => void) | null = null; // opens my microphone to the agents, again after a key is added
   const quiet = (): void => { listen = null; ears?.stop(); ears = null; replies?.stop(); replies = null; out = null; mine = 0; media?.leave(); media = null; };
   const model = createModel(
-    { data: ctx.data, onAction: (a) => live.onAction(a), onOpen: (t) => live.onOpen(t), later: (fn, ms) => { live.later(ms, fn); }, onMute: (on) => { media?.setMuted(on); ears?.setMuted(on); }, onLeave: quiet, onRejoin: () => void startLive(false), canConnect: ctx.voiceSetup !== undefined, onSaid: (lines) => replies?.see(lines), changed: () => { if (!dead && booted) render(); } },
+    { data: ctx.data, onAction: (a) => live.onAction(a), onOpen: (t) => live.onOpen(t), later: (fn, ms) => { live.later(ms, fn); }, onMute: (on) => { media?.setMuted(on); ears?.setMuted(on); }, onLeave: quiet, onHush: () => hush?.(), onRejoin: () => void startLive(false), canConnect: ctx.voiceSetup !== undefined, onSaid: (lines) => replies?.see(lines), changed: () => { if (!dead && booted) render(); } },
     { view: ctx.view, id: ctx.id ?? "calls", start: ctx.start },
   );
 
@@ -114,7 +115,10 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     const sink = document.createElement("div");
     sink.hidden = true;
     el.appendChild(sink); // outside the drawing: a redraw must not take the other people's sound with it
-    const audio = createAudioOut(new AudioContext({ sampleRate: 16000 }) as never);
+    const audio = createAudioOut(new AudioContext({ sampleRate: 16000 }) as never, (at) => {
+      const said = replies?.current();
+      if (said) { model.state.cut = { id: said, ...at }; render(); }
+    });
     out = audio;
     const id = room.huddleId;
     const tell = (a: string, input: unknown): Promise<unknown> => ctx.data.act(a, input).catch((e: unknown) => { const why = (e as { sentence?: unknown }).sentence; if (typeof why === "string") { model.state.note = why; render(); } });
@@ -157,6 +161,12 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     opened = true;
     if (dead || media !== here) return;
     if (model.state.note === ask) { model.state.note = null; render(); }
+    hush = (): void => {
+      if (audio.playing() === 0) return;
+      const who = model.state.call?.cast.find((m) => m.agent && m.id === model.state.call?.speaking)?.id;
+      audio.cut(who ?? "");
+      void tell("huddle.speaking", { id, on: true }).then(() => tell("huddle.speaking", { id, on: false }));
+    };
     const socket = ctx.speechSocket;
     if (!socket) return;
     listen = (): void => {

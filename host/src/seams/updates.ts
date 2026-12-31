@@ -11,6 +11,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { execFile } from "node:child_process";
+import { machineFiles, type Machine } from "./updates-wish.ts";
 
 /** The release public key, 64 hex characters. Filled from the release job's `pubkey` output when the first release key exists. */
 export const RELEASE_PUBLIC_KEY_HEX = "a21dbf67e93e65718d45529896455e13a4cb296b77f872b7af19ba81b094e8fa";
@@ -44,6 +45,7 @@ export interface UpdatesDrivers {
     healthy(): Promise<boolean>;
     switchTo(version: string): Promise<void>;
   };
+  machine?: Machine;
 }
 
 export type FeedFetch = (url: string) => Promise<{ status: number; text(): Promise<string> }>;
@@ -65,6 +67,8 @@ export interface UpdatesHostDeps {
   readText?: (file: string) => string | null;
   /** The version of this process (the daemon's own), reported when vyre-server is not installed. */
   version?: string;
+  /** The data folder, where a containerised server leaves its wish for the machine it runs on (updates-wish.ts). */
+  dataDir?: string;
 }
 
 /** `vyre-server`'s base address for a channel, as scripts/release/feed.ts (feedBase) writes it. */
@@ -130,6 +134,7 @@ export function createUpdatesHost(d: UpdatesHostDeps = {}): UpdatesDrivers {
     // An all-zero key verifies nothing: with no key compiled in, every manifest fails the module's signature check instead of any being trusted.
     releaseKey: key ?? new Uint8Array(32),
     ...(betaKey === null ? {} : { betaReleaseKey: betaKey }),
+    ...(d.dataDir === undefined ? {} : { machine: machineFiles(d.dataDir) }),
     feed: {
       async fetch(channel) {
         if (key === null)

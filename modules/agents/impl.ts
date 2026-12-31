@@ -1,5 +1,6 @@
 // agents module entry (lane L2). The host loads the generated stubs while host/modules.json says `status: 'stub'` and this file once it says `live` (ruling 25).
 // Also here: what the module reads from the event log. `consumers` lists, by name, the events each one reads and what it does with one; the host runs them after commit, at least once, so each is safe to repeat.
+import { lookClaim, lookDue, lookUnclaim } from "./handlers/look.ts";
 import { isHostService } from "../../lib/trust.ts";
 import { tryAll, tryRun } from "../../lib/erase-agent.ts";
 import { onTrashed, runErase, sweepExpired } from "./handlers/erase.ts";
@@ -347,6 +348,10 @@ const homeOf = (r: Row): Omit<HandedAgent, "name" | "paused"> => {
   };
 };
 export const hostCalls = {
+  /** The morning message of the daily look: handlers/look.ts and host/src/seams/cos-morning.ts. */
+  "agents.look_due": (ctx: Ctx) => lookDue(ctx as unknown as AgentsCtx),
+  "agents.look_claim": (ctx: Ctx, i: { personId: string }) => lookClaim(ctx as unknown as AgentsCtx, i),
+  "agents.look_unclaim": (ctx: Ctx, i: { personId: string }) => lookUnclaim(ctx as unknown as AgentsCtx, i),
   /** every agent's name and chosen voice, for a huddle's room: an agent has one voice whoever asks, so this is not the caller's list */
   "agents.voices": (ctx: Ctx): { id: string; name: string; voice?: string }[] =>
     rows(ctx, `SELECT "id", "name", "voice" FROM agents_agent WHERE "deletedAt" IS NULL ORDER BY "createdAt", "id"`).map((r) => ({ id: String(r["id"]), name: String(r["name"]), ...(r["voice"] ? { voice: String(r["voice"]) } : {}) })),

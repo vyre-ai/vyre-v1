@@ -9,8 +9,10 @@ const WEEK = 7 * 86_400_000;
 const FACES = 3;
 
 export const nameOf = (m: Machine): string => m.nickname || m.name;
-/** Not connected for a week, or never seen: folded into the one closed line. */
+/** Not connected for a week, or never seen: left out of the charts and not asked what it runs. */
 export const isOld = (m: Machine, now: number): boolean => !m.online && (m.lastSeenAt === undefined || now - m.lastSeenAt > WEEK);
+/** Goes into the one closed line instead of having a card: a person's computer as soon as it is not connected, a server only after a week. */
+export const isFolded = (m: Machine, now: number): boolean => !m.online && (m.kind === "computer" || isOld(m, now));
 
 export interface Seen {
   one: One | undefined;

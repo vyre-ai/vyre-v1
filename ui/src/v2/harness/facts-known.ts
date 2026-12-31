@@ -3,6 +3,8 @@
 /** Limits the screen itself really keeps, in the same file that says them. */
 export const LIMITS: Record<string, string[]> = {
   "forum/files.ts": ["3 MB"],
+  // the mute choices: each is sent to the server as its minutes, in the same line (chat.mute keeps them)
+  "chatmenu/chatmenu.ts": ["1 hour", "8 hours", "1 day"],
   // the server's own spans of a computer's history: RANGES and KEEP_MS in modules/machines/projections.ts
   "computers/index.ts": ["24 hours", "7 days", "30 days"],
   // how long a removed column stays in Trash: TRASH_DAYS in modules/schema/projections.ts

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ConsoleDataProvider } from "../shell/data.tsx";
 import { createSampleConsole } from "../shell/sample.ts";
-import { Updates, SpaceProfile } from "../pages/InfrastructureSettings.tsx";
+import { Updates, SpaceProfile, serverLine, updateQuestion, MACHINE_ASKED } from "../pages/InfrastructureSettings.tsx";
 const draw = (element: React.ReactElement, rows: Record<string, unknown>): string => {
   const base = createSampleConsole().data;
   return renderToStaticMarkup(
@@ -55,4 +55,33 @@ test("Space profile displays actual fingerprint and has no Save buttons", () => 
   assert.doesNotMatch(html, /infra-space-save|Save defaults/);
   assert.match(html, /Defaults for new members/);
   assert.doesNotMatch(html, /Delete this Space/);
+});
+test("Updates on a server its machine updates shows one plain line, and no way back from here", () => {
+  const html = draw(<Updates />, {
+    "updates.status": { current: "1.0.0", channel: "stable", available: "1.1.0", server: "went-back" },
+    "updates.history": { updates: [{ from: "0.9.0", to: "1.0.0", at: 1, result: "ok", seconds: 12 }] },
+  });
+  assert.match(html, /The update did not work, so the server went back/);
+  assert.match(html, /Review update/);
+  assert.doesNotMatch(html, /Review rollback|No update recorded|updated outside Vyre/);
+});
+test("Updates says it was switched off on the server", () => {
+  const html = draw(<Updates />, {
+    "updates.status": { current: "1.0.0", channel: "stable", managedElsewhere: true, server: "off" },
+    "updates.history": { updates: [] },
+  });
+  assert.match(html, /Updates are switched off on the server/);
+});
+test("the words for the server machine are plain, say what happens and have no long dashes", () => {
+  const states = ["updating", "done", "went-back", "unreachable", "failed", "off", "custom"] as const;
+  const lines = states.map((s) => serverLine(s));
+  for (const line of lines) assert.ok(line);
+  assert.equal(new Set(lines).size, states.length);
+  assert.equal(serverLine("idle"), null);
+  const question = updateQuestion("1.0.0", "1.1.0", true);
+  assert.match(question, /1\.0\.0 to 1\.1\.0/);
+  assert.match(question, /backs up.*restarts.*few minutes/);
+  assert.match(MACHINE_ASKED, /asked.*few minutes.*restarts/);
+  assert.doesNotMatch([question, MACHINE_ASKED, ...lines].join(" "), /\u2014|daemon|container|vyre-server|wish/);
+  assert.match(updateQuestion("1.0.0", "1.1.0", false), /rolls back if the new version fails/);
 });

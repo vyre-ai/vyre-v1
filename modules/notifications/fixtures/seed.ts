@@ -18,6 +18,7 @@ export interface Caller {
   /** how deep in a call chain: 0 is a person or an agent calling notifications.send itself, 1 another module's code */ depth?: number;
   origin?: string;
   forwarded?: boolean;
+  /** the module whose code is calling, when one is */ module?: string;
 }
 export const as = (p: { kind: "person" | "agent" | "service"; id: string }, extra: Partial<Caller> = {}): Caller => ({
   id: p.id,

@@ -34,6 +34,7 @@
 .v2 .md .mref{display:inline-flex;align-items:baseline;gap:.3em;font-weight:600;vertical-align:baseline;white-space:nowrap}
 .v2 .md .mref .face,.v2 .md .mref svg.i{align-self:center}
 .v2 .md blockquote{border-left:3px solid var(--line2);padding:.1em 0 .1em .9em;color:var(--ink2)}
+.v2 .md blockquote.callout{padding:.6em .9em;border-radius:0 10px 10px 0;background:var(--hover);color:var(--ink);overflow-wrap:anywhere}
 .v2 .md .tw{overflow-x:auto}
 .v2 .md table{border-collapse:collapse;min-width:60%}
 .v2 .md :is(th,td){text-align:left;vertical-align:top;padding:.4em .9em .4em 0;border-bottom:1px solid var(--line);overflow-wrap:normal}

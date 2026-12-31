@@ -1137,18 +1137,19 @@ export async function delegateSet(ctx: NotifCtx, input: { chain: Delegate[] }): 
   return { chain };
 }
 /** Walk the person's away delegate, then the standing chain, and return the first holder who can act on the item. A person is checked with the access checker (a delegate never
- * gains access); a role is returned as is (each holder is checked when they act). With no way to check, a person is skipped. */
+ * gains access); a role is returned as is (each holder is checked when they act). With no way to check, a person is skipped. `self`: the person is asked first, unless they are away. Only a handover (the tasks module) may ask that: from anyone else it would tell whether a named person may open the item. */
 export async function delegateResolve(
   ctx: NotifCtx,
-  input: { person: string; resource: ResourceRef },
+  input: { person: string; resource: ResourceRef; self?: boolean },
 ): Promise<{ delegate?: { kind: "person" | "role"; id: string }; walked: number }> {
   const away = readAway(ctx.db, input.person, ctx.now());
-  const chain = [...(away ? [away.delegate] : []), ...readChain(ctx.db, input.person)];
+  const first: Delegate | undefined = away ? away.delegate : input.self && ctx.callerModule === "tasks" ? { kind: "person", id: input.person } : undefined;
+  const chain = [...(first ? [first] : []), ...readChain(ctx.db, input.person)];
   let walked = 0;
   for (const d of chain) {
     if (d.kind === "none") break;
     walked++;
-    if (!d.id || d.id === input.person) continue;
+    if (!d.id || (d.id === input.person && (away || d !== first))) continue;
     if (d.kind === "role") return { delegate: { kind: "role", id: d.id }, walked };
     if (!ctx.call) continue;
     try {

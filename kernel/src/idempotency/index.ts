@@ -45,6 +45,18 @@ export function noEffect<T extends object>(e: T): T {
 export const isMarkedNoEffect = (e: unknown): boolean =>
   typeof e === "object" && e !== null && (e as Record<symbol, unknown>)[NO_EFFECT_MARK] === true;
 
+const NOTHING_LEFT = Symbol.for("vyre.nothing_left");
+/**
+ * What the door says of one call when it hands its error on: the call was refused before its handler ran, or the handler promised it with NoEffect. A handler that gets this from a call
+ * inside it knows only about that call. It makes the promise its own, with noEffect, only when that call was the whole act.
+ */
+export function sayNothingLeft<T extends object>(e: T): T {
+  (e as Record<symbol, unknown>)[NOTHING_LEFT] = true;
+  return e;
+}
+export const nothingLeft = (e: unknown): boolean =>
+  typeof e === "object" && e !== null && (e as Record<symbol, unknown>)[NOTHING_LEFT] === true;
+
 /** What a key holds between the start of a call and its end. */
 export const STARTED = Object.freeze({ $state: "started" });
 export const isStarted = (r: unknown): boolean =>

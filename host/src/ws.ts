@@ -565,7 +565,7 @@ export function createLiveHub(o: LiveOptions): LiveHub {
       const err =
         e instanceof HostError
           ? e.error
-          : { code: "internal.unexpected", message: "the call failed", traceId: tracer.traceId };
+          : { code: "internal.unexpected", message: "Something went wrong on our side.", traceId: tracer.traceId };
       log?.warn("ws.call.failed", { code: err.code });
       send(c, { t: "res", id, ok: false, error: err, tr: tracer.traceId });
     } finally {

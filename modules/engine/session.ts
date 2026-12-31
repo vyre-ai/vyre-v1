@@ -37,6 +37,7 @@ import { CLI_NAME, findProgram, isOwned, ownedDirs } from "./cli-programs.ts";
 import type { NodeCliProbe } from "./cli-programs.ts";
 import { sandboxWrap, scratchFolder, workFolder, workParts } from "./sandbox.ts";
 import { ensureWorkspace } from "./handlers/crew.ts";
+import { standInSignin, type HeldSignin } from "./signin-standin.ts";
 import { CredentialFilesError, engineHome, placeCredentialFiles, takeCredentialFiles } from "./credential-files.ts";
 import { removeGoneSessions } from "./keep-sessions.ts";
 import type { Placed } from "./credential-files.ts";
@@ -413,12 +414,15 @@ export async function spawnCli(
   const asked = accessFromEnv(accessText);
   const taken = takeCredentialFiles(rest);
   const env: Record<string, string> = { ...taken.env };
-  const { files } = taken;
+  let { files } = taken;
+  // a Codex or Grok sign-in is written with stand-ins and its secrets held at this turn's edge; a plan with no wall of its own cannot hold them and keeps the files as filled
+  let held: HeldSignin[] = [];
   let placed: Placed | undefined;
   if (files !== undefined) {
     if (launch.cwd === undefined)
       throw new LaunchError("engine.account_unavailable", "The engine has no work folder to keep its sign-in in.");
     try {
+      if (planned.openWall) ({ files, held } = standInSignin(files));
       placed = placeCredentialFiles(planned.dataDir, launch.cwd, files, signinNo);
     } catch (e) {
       throw new LaunchError(
@@ -439,7 +443,8 @@ export async function spawnCli(
     if (trustDir) fs.rmSync(trustDir, { recursive: true, force: true });
   };
   try {
-    if (edgeKeys !== undefined && edgeKeys.length > 0) {
+    const keys = edgeKeys ?? [];
+    if (keys.length > 0 || held.length > 0) {
       if (!planned.openWall || launch.cwd === undefined)
         throw new LaunchError(
           "engine.account_unavailable",
@@ -451,7 +456,8 @@ export async function spawnCli(
         ...(here?.person ? { asker: here.person } : {}),
       });
       try {
-        for (const k of edgeKeys)
+        for (const h of held) edge.attach(h);
+        for (const k of keys)
           env[k.env] = edge.attach({
             itemId: k.itemId,
             value: k.value,

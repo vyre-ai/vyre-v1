@@ -149,8 +149,9 @@ test("no More where a phone can open nothing behind it", () => {
   const made: unknown[] = [];
   const el = { className: "", textContent: "", setAttribute() {}, addEventListener() {} };
   const bar = { ownerDocument: { createElement: () => el }, append: (x: unknown) => made.push(x) } as never;
-  putMore(bar, { kind: "autos", surface: "autos" } as never, () => "computer");
+  putMore(bar, { kind: "data", surface: "data" } as never, () => "computer", () => {});
   assert.equal(made.length, 0, "only pages for a computer");
-  putMore(bar, { kind: "autos", surface: "autos" } as never, (id) => (id === "automations-all" ? () => undefined : "computer"));
+  // Automations has Forms, which the phone opens itself
+  putMore(bar, { kind: "autos", surface: "autos" } as never, () => "computer", () => {});
   assert.equal(made.length, 1);
 });

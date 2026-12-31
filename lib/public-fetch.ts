@@ -4,6 +4,7 @@
 
 import { isIP } from "node:net";
 import { normalizedHost, refusesAddress } from "./address-guard.ts";
+import { neverConnected } from "./provider-no.ts";
 import { approvedAddressAllowed, approvedFor, localServices } from "./local-services.ts";
 
 export type Lookup = (host: string) => Promise<string[]>;
@@ -351,7 +352,8 @@ export interface PublicRequest {
 }
 export type RequestResult =
   | { ok: true; status: number; headers: Record<string, string>; text: string; finalUrl: string }
-  | { ok: false; reason: string };
+  /** `sent: false`: the request never left, so asking again repeats nothing */
+  | { ok: false; reason: string; sent?: false };
 
 const REQUEST_TIMEOUT_MS = 30_000;
 const REQUEST_CAP = 1_000_000;
@@ -375,7 +377,7 @@ export async function requestPublic(req: PublicRequest, deps: FetchDeps): Promis
   let origin = "";
   for (let followed = 0; followed <= MAX_REDIRECTS; followed++) {
     const vetted = await vet(current, deps.lookup, undefined, req.approvedLocal === true);
-    if (!vetted.ok) return vetted;
+    if (!vetted.ok) return followed === 0 ? { ...vetted, sent: false } : vetted;
     if (origin !== "" && vetted.url.origin !== origin)
       headers = Object.fromEntries(
         Object.entries(headers).filter(
@@ -405,8 +407,8 @@ export async function requestPublic(req: PublicRequest, deps: FetchDeps): Promis
           signal: deadline,
         });
       }
-    } catch {
-      return { ok: false, reason: NO_LOAD };
+    } catch (e) {
+      return { ok: false, reason: NO_LOAD, ...(followed === 0 && neverConnected(e) ? { sent: false as const } : {}) };
     }
     if (safe && response.status >= 300 && response.status < 400 && response.headers.get("location") !== null) {
       const next = nextLocation(response.headers.get("location"), vetted.url);

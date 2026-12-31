@@ -511,6 +511,7 @@ if (!("person" in o0)) e.push(p + "/person" + ': required');
 if (!("resource" in o0)) e.push(p + "/resource" + ': required');
 if ("person" in o0) lf(o0["person"], p + "/person", e, L_446a505861);
 if ("resource" in o0) d_s_f423029e33(o0["resource"], p + "/resource", e);
+if ("self" in o0) lf(o0["self"], p + "/self", e, L_d2db619344);
 }
 }
 }

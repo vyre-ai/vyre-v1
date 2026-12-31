@@ -19,6 +19,7 @@ export type Queries = {
   "session.spaces": { in: void; out: SpaceRef[] };
   /** One entry per project, with the facts its card shows. The ask that waits on the person is joined on from shell.asks. */
   "shell.projects": { in: void; out: Project[] };
+  "shell.projects.archived": { in: void; out: { id: string; title: string }[] };
   /** The wall's screens, as tabs; each lists project ids in order. Null: one screen with every project. */
   "shell.screens": { in: void; out: Screen[] | null };
   /** Every question waiting on the person, oldest and most costly first. */
@@ -97,6 +98,8 @@ export type Actions = {
   /** Put a chat away for yourself, and bring it back (the chat menu's two calls). */
   "chatmenu.archive": { in: { threadId: string }; out: { ok: boolean } };
   "chatmenu.unarchive": { in: { threadId: string }; out: { ok: boolean } };
+  "chatmenu.archiveProject": { in: { projectId: string }; out: { ok: boolean } };
+  "chatmenu.unarchiveProject": { in: { projectId: string }; out: { ok: boolean } };
   /** Your one main chat with an agent: found, or made the first time. */
   "shell.chat.main": { in: { agentId: string }; out: { threadId: string } };
   /** Your direct chat with a person. Two people have one, so the same one comes back. */

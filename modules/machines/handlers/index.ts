@@ -48,7 +48,7 @@ interface Dir {
 }
 
 /** One computer is one row, however many times it signed in: the sign-in heard from last stands for it, with the name a person gave any of them. Sign-ins that never said which computer they are stay apart. */
-function oneEach(recs: Rec[], computers: Map<string, string>): Rec[] {
+function oneEach(recs: Rec[], computers: Map<string, string>): (Rec & { signIns?: string[] })[] {
   const best = new Map<string, Rec>();
   const nick = new Map<string, string>();
   const keyOf = (r: Rec): string => {
@@ -63,7 +63,11 @@ function oneEach(recs: Rec[], computers: Map<string, string>): Rec[] {
   }
   return recs
     .filter((r) => best.get(keyOf(r)) === r)
-    .map((r) => (r.nickname || !nick.has(keyOf(r)) ? r : { ...r, nickname: nick.get(keyOf(r)) ?? null }));
+    .map((r) => (r.nickname || !nick.has(keyOf(r)) ? r : { ...r, nickname: nick.get(keyOf(r)) ?? null }))
+    .map((r) => {
+      const signIns = recs.filter((x) => keyOf(x) === keyOf(r)).map((x) => x.machineId);
+      return signIns.length > 1 ? { ...r, signIns } : r;
+    });
 }
 /** What the Space knows of each machine apart from its reports: the name a person gave a server, and whether it was removed. Best effort: a missing answer leaves the machine's own words. */
 async function directory(ctx: MachinesCtx, v: Viewer): Promise<Map<string, Dir>> {
@@ -92,6 +96,8 @@ async function directory(ctx: MachinesCtx, v: Viewer): Promise<Map<string, Dir>>
   }
   try {
     const d = (await ctx.call(v.admin ? "devices.list" : "devices.mine", {})) as { devices?: Row[] };
+    // a member's list leaves removed devices out altogether
+    out.set("\u0000devices", {});
     for (const x of d.devices ?? [])
       out.set(`device:${String(x["id"])}`, {
         name: String(x["name"] ?? ""),
@@ -104,12 +110,13 @@ async function directory(ctx: MachinesCtx, v: Viewer): Promise<Map<string, Dir>>
   return out;
 }
 
-const gone = (r: Rec, dir: Map<string, Dir>): boolean => {
+const gone = (r: Rec, dir: Map<string, Dir>, v: Viewer): boolean => {
   if (r.kind === "space") return false;
   const d = dir.get(r.machineId);
   if (d?.removed) return true;
   // the directory listed servers (or devices) and this one is not among them: removed
   if (r.kind === "server" && dir.has("\u0000listed") && !d) return true;
+  if (!v.admin && r.ownerId === v.id && r.machineId.startsWith("device:") && dir.has("\u0000devices") && !d?.owner) return true;
   return false;
 };
 
@@ -168,6 +175,9 @@ function out(
     ...(r.ownerId ? { ownerId: r.ownerId } : {}),
     personal: r.kind === "computer",
     mine: r.ownerId !== null && r.ownerId === v.id,
+    ...("signIns" in r ? { signIns: r.signIns as string[] } : {}),
+    // removing is signing that computer out (devices.revoke, which decides again)
+    ...(r.kind === "computer" && (v.admin || r.ownerId === v.id) ? { removable: true } : {}),
     online,
     draining: r.drain,
     restricted,
@@ -312,7 +322,7 @@ async function context(ctx: MachinesCtx) {
   const computers = computersOf(ctx.db);
   for (const id of computers.keys()) dir.set(id, { ...(dir.get(id) ?? {}), ownName: true });
   const reported = oneEach(
-    allMachines(ctx).filter((r) => mayList(r, v) && !gone(r, dir)),
+    allMachines(ctx).filter((r) => mayList(r, v) && !gone(r, dir, v)),
     computers,
   );
   // a server the Space approved that has not reported yet (or has never connected) is still the Space's: it is listed, offline, so an admin can open it and remove it. The Space's own server is the "space" machine already: its network row (role space) is not a second one (client walk, 11 Nov 2026)

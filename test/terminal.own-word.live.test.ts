@@ -87,3 +87,59 @@ test("a routine the person set up runs on their computer while they are away; ch
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("an answer the person presses under an agent's message runs on their computer like words they typed", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vyre-ownpress-"));
+  const { d, token } = await ownComputer(dir);
+  try {
+    const agentId = (await ok(d, token, "agents.create", { name: "Ada", role: "You help Dana." })).agent
+      .agentId as string;
+    const threadId = (await ok(d, token, "chat.start", { kind: "chat", agentIds: [agentId] })).thread
+      .threadId as string;
+    await ok(d, token, "threads.set_mode", { threadId, mode: "auto" });
+    const body = `TOOL terminal_run ${JSON.stringify({ command: "echo pressed", idempotencyKey: "own-press" })}`;
+    await ok(d, token, "chat.post", {
+      threadId,
+      body,
+      mentions: [{ kind: "agent", id: agentId }],
+      idempotencyKey: "pick_msg_offer_0",
+    });
+    const said = await waitFor(
+      async () => {
+        await d.hooks?.pump?.();
+        const m = ((await call(d, token, "chat.messages.list", { threadId })).data.messages ?? []) as Array<{
+          author?: { kind?: string };
+          body?: string;
+        }>;
+        return m.find((x) => x.author?.kind === "agent" && /TOOL RESULT/.test(x.body ?? ""))?.body ?? null;
+      },
+      60_000,
+      () => hostLog(d),
+    );
+    assert.match(said, /TOOL RESULT ok/, said);
+    assert.match(said, /"output":"pressed"/, said);
+    // the press is kept as a press and not as typed words: outward steps still see the difference
+    const kept = (table: string): number =>
+      fs
+        .readdirSync(dir, { recursive: true, encoding: "utf8" })
+        .filter((f) => f.endsWith(".db"))
+        .reduce((n, f) => {
+          const db = new DatabaseSync(path.join(dir, f), { readOnly: true });
+          try {
+            return n + (db.prepare(`SELECT count(*) AS n FROM ${table} WHERE thread_id = ?`).get(threadId) as { n: number }).n;
+          } catch {
+            return n;
+          } finally {
+            db.close();
+          }
+        }, 0);
+    assert.deepEqual([kept("engine_pressed_message"), kept("engine_typed_message")], [1, 0]);
+    const open = (await ok(d, token, "terminal.list", { section: "personal" })).terminals as Array<{
+      terminalId: string;
+    }>;
+    for (const t of open) await ok(d, token, "terminal.close", { terminalId: t.terminalId });
+  } finally {
+    await d.stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

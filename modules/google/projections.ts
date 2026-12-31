@@ -4,6 +4,7 @@
 // The service account key never reaches module code (ARCH 8: secrets are resolved by name at the last moment). Whatever needs the key or the
 // Space's bytes goes through GoogleHost, which the host registers once at boot with setGoogleHost: minting a delegated token, the member
 // email map, the key's non-secret identity, file bytes, blob storage and the two binary transfers ctx.http (text only) cannot carry.
+import { unreached } from "../../lib/provider-no.ts";
 import { isTrustedService } from "../../lib/trust.ts";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -505,7 +506,7 @@ export async function apiRaw(ctx: GoogleCtx, c: Call): Promise<Answer & { sub: s
       });
     } catch (e) {
       if (typeof e === "object" && e !== null && "error" in e) throw e; // a HostError such as the egress guard
-      throw fail("provider.network", ctx.trace.traceId, { message: "Google could not be reached." });
+      throw fail("provider.network", ctx.trace.traceId, { message: "Google could not be reached.", ...unreached(e) });
     }
     if (res.status === 401 && attempt === 0) continue;
     const text = await res.text();

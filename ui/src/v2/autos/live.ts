@@ -1,4 +1,5 @@
 // The live map of the Automations list: each name in queries.ts to one capability.
+import { mintUuid } from "../../../../lib/ids.ts";
 import type { CapMap } from "../../../../generated/types.ts";
 import { knowFaces } from "../faces/shapes.ts";
 import type { LiveMaps } from "../provider/types.ts";
@@ -22,8 +23,21 @@ const auto = (a: Row): Auto => ({
   ...(a.failedInRow !== undefined ? { failedInRow: a.failedInRow } : {}),
 });
 
+const idOf = (i: unknown): string => (i as { id: string }).id;
+/** A new one each press, so two presses are two asks and a resend is one. */
+const once = (what: string, id: string): string => `${what}-${id}-${mintUuid()}`;
+const done = (): { ok: boolean } => ({ ok: true });
+
 export const maps: LiveMaps = {
   get: {
+    "autos.one": {
+      cap: "automations.get",
+      input: (i) => ({ automationId: idOf(i) }),
+      out: (a) => {
+        const o = a as CapMap["automations.get"]["out"];
+        return { canEdit: o.canEdit !== false, kind: o.automation.kind, ownerId: o.automation.ownerId };
+      },
+    },
     "autos.list": {
       cap: "automations.list",
       input: () => ({ limit: 200 }),
@@ -60,5 +74,18 @@ export const maps: LiveMaps = {
       },
       out: (a) => ({ ok: !!(a as CapMap["chat.post"]["out"]).message }),
     },
+    "autos.rename": { cap: "automations.update", input: (i) => ({ automationId: idOf(i), name: (i as { name: string }).name }), out: done },
+    "autos.copy": {
+      cap: "automations.create",
+      input: async (i, call) => {
+        const id = idOf(i);
+        const { automation } = (await call!("automations.get", { automationId: id })) as CapMap["automations.get"]["out"];
+        return { name: `${automation.name} (copy)`, definition: automation.definition, copyOf: id, idempotencyKey: once("copy", id) };
+      },
+      out: done,
+    },
+    "autos.setEnabled": { cap: "automations.set_enabled", input: (i) => ({ automationId: idOf(i), enabled: (i as { enabled: boolean }).enabled }), out: done },
+    "autos.runNow": { cap: "automations.run", input: (i) => ({ automationId: idOf(i), idempotencyKey: once("run", idOf(i)) }), out: done },
+    "autos.delete": { cap: "automations.delete", input: (i) => ({ automationId: idOf(i) }), out: done },
   },
 };

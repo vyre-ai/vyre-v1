@@ -634,6 +634,7 @@ export default defineManifest({
           skipped: t.opt(t.enm("short_ack", "mid_tool_loop", "no_match", "duplicate")),
           locked,
         },
+        errors: ["validation.not_found"],
         label: "filter",
       },
     ),

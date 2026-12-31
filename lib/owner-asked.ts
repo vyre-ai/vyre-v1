@@ -54,7 +54,7 @@ export const ownerReleased = (
   ctx.actingFor === ownerId;
 
 /**
- * Is what this agent does now this person's own word? They typed the message that started the turn, or said yes to this very call, or it is the turn of a routine that is their word as it stands. What was read on the way (a mail,
+ * Is what this agent does now this person's own word? They typed the message that started the turn or, in a chat that nothing from outside came into, pressed the answer that did, or said yes to this very call, or it is the turn of a routine that is their word as it stands. What was read on the way (a mail,
  * a page, another person's or a helper's message) never is.
  */
 export async function ownWord(
@@ -64,8 +64,8 @@ export async function ownWord(
   if (ctx.principal.kind !== "agent" || ctx.actingFor !== person || !ctx.call) return false;
   if (ownerReleased(ctx, person)) return true;
   try {
-    const r = (await ctx.call("engine.turn.asked_by", {})) as { askedBy?: AskedBy; routineBy?: string } | null;
-    return (r?.askedBy?.person === person && r.askedBy.messageIds.length > 0) || r?.routineBy === person;
+    const r = (await ctx.call("engine.turn.asked_by", {})) as { askedBy?: AskedBy; routineBy?: string; beganBy?: string } | null;
+    return (r?.askedBy?.person === person && r.askedBy.messageIds.length > 0) || r?.routineBy === person || r?.beganBy === person;
   } catch {
     return false;
   }

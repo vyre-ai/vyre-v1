@@ -46,6 +46,7 @@ type Payload = {
     messageId: string;
   };
   pressed?: boolean;
+  ownAnswer?: boolean;
   poke?: {
     agentId: string;
     by: string;

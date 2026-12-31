@@ -10,10 +10,16 @@ const git = (...args: string[]): string => execFileSync("git", ["-c", "core.quot
 /** Tests and type checks go to the machine with more room, where there is one. */
 const far = existsSync("/root/wt/go.sh") ? ["bash", "/root/wt/go.sh"] : [];
 
+/** A git hook sets GIT_DIR and GIT_INDEX_FILE. A test started with them would write into this repo, so what we start gets none. */
+const cleanEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_")));
+/** A copy without its own packages uses the checker of the main one. */
+const TSC = "tools/gen/node_modules/.bin/tsc";
+const tsc = [TSC, `/root/vyre/${TSC}`].find((p) => existsSync(p.startsWith("/") ? p : root + p));
+
 const run = (args: string[]): Promise<{ ok: boolean; out: string }> =>
   new Promise((done) => {
     const [cmd, ...rest] = args as [string, ...string[]];
-    const child = spawn(cmd, rest, { cwd: root });
+    const child = spawn(cmd, rest, { cwd: root, env: cleanEnv });
     let out = "";
     child.stdout.on("data", (d) => (out += d));
     child.stderr.on("data", (d) => (out += d));
@@ -34,11 +40,11 @@ async function standard(): Promise<string> {
 
 async function types(): Promise<string> {
   const ts = files.filter((f) => /\.(ts|tsx|mts)$/.test(f) && !f.endsWith(".d.mts"));
-  if (!ts.length) return "";
+  if (!ts.length || !tsc) return ""; // no checker on this machine: the join still checks types
   const config = `tsconfig.commit-check.${process.pid}.json`;
   writeFileSync(root + config, JSON.stringify({ extends: "./tsconfig.base.json", compilerOptions: { lib: ["ES2024", "DOM"], types: ["node"], incremental: false }, include: [], files: ts }));
   try {
-    const r = await run([...far, "tools/gen/node_modules/.bin/tsc", "-p", config, "--noEmit", "--pretty", "false"]);
+    const r = await run([...far, tsc, "-p", config, "--noEmit", "--pretty", "false"]);
     if (!r.ok && !/error TS\d+/.test(r.out)) return `The type check did not run:\n${r.out.slice(-1500)}`;
     // Missing packages are left out here as they are at the join (scripts/typecheck-ratchet.ts).
     const faults = faultsInChanges(r.out, changedLines(git("diff", "--cached", "--unified=0", "--no-color"))).filter((l) => !/error TS(2307|7016):/.test(l));

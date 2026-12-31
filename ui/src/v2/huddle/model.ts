@@ -15,6 +15,8 @@ export const asView = (v: string | undefined): ViewName => (VIEW_NAMES.includes(
 export interface Host {
   /** the chat's lines changed while the huddle is on */
   onSaid?(lines: Line[]): void;
+  /** the agent was pressed while it may be talking */
+  onHush?(): void;
   data: SurfaceData;
   onAction(a: SurfaceAction): void;
   onOpen(t: SurfaceTarget): void;
@@ -79,6 +81,8 @@ interface State {
   call: Call | null;
   /** what has been said, read apart from the room (huddle.lines); when it has lines they are the captions */
   lines: Line[];
+  /** the reply that was talked over, and how far it got */
+  cut?: { id: string; heard: number; total: number | null };
   after: After | null;
   /** the huddle's end: the card of what changed */
   ended: boolean;
@@ -201,7 +205,15 @@ export function createModel(host: Host, init: { view?: string; id?: string; star
     const media = m.agent ? `<button class="ph" data-ha="agent" data-k="${esc(m.id)}" aria-label="${esc(m.name)}" title="${esc(m.name)}">${face(m.id, size, st)}</button>` : `<span class="ph">${personFace(m, size)}</span>`;
     return `<div class="hd-p${on ? " on" : ""}" data-k="${esc(m.id)}" style="--ps:${size}px">${media}<div class="nm">${esc(m.name)}${sub}</div></div>`;
   };
-  const caps = (c: Call): string => { const shown = s.lines.length ? s.lines.slice(-3) : c.captions; return shown.map((l, j) => { const lv = shown.length - 1 - j; const m = c.cast.find((x) => x.id === l.who); const name = m?.name ?? s.names.get(l.who) ?? whoName(l.who); return `<p class="${lv === 0 ? "now" : "o" + lv}"><b>${esc(name)}:</b> ${esc(l.text)}</p>`; }).join(""); };
+  /** A line as words; in the reply that was talked over, what was not said is pale. Without the whole sound, 15 letters a second is the guess. */
+  const words = (l: { text: string; id?: string }): string => {
+    const k = s.cut;
+    if (!k || !l.id || l.id !== k.id) return esc(l.text);
+    const far = Math.min(l.text.length, Math.round(k.total ? (k.heard / k.total) * l.text.length : k.heard * 15));
+    const at = far >= l.text.length ? far : l.text.lastIndexOf(" ", far) + 1;
+    return esc(l.text.slice(0, at)) + (at < l.text.length ? `<span class="un">${esc(l.text.slice(at))}</span>` : "");
+  };
+  const caps = (c: Call): string => { const shown = s.lines.length ? s.lines.slice(-3) : c.captions; return shown.map((l, j) => { const lv = shown.length - 1 - j; const m = c.cast.find((x) => x.id === l.who); const name = m?.name ?? s.names.get(l.who) ?? whoName(l.who); return `<p class="${lv === 0 ? "now" : "o" + lv}"><b>${esc(name)}:</b> ${words(l)}</p>`; }).join(""); };
   const keeps = (c: Call): string => {
     const who = c.cast.find((x) => x.agent)?.name ?? "Your agent";
     const head = c.mode === "phone" ? who + " keeps" : c.mode === "zoom" ? who + "’s notes" : "So far";
@@ -242,8 +254,8 @@ export function createModel(host: Host, init: { view?: string; id?: string; star
     const shown = s.lines.length ? s.lines : c.captions;
     const last = shown[shown.length - 1];
     const mine = last !== undefined && c.cast.find((m) => m.id === last.who)?.role === "You";
-    return `<div class="hd vo"><div class="hd-main"><div class="hd-stage"><div class="hd-faces"><canvas class="hd-ln" aria-hidden="true"></canvas><div class="hd-p" data-k="${esc(agent.id)}" style="--ps:112px"><span class="ph" role="img" aria-label="${esc(agent.name)}" title="${esc(agent.name)}">${face(agent.id, 112, c.speaking === agent.id ? "awake" : "listening")}</span></div></div>
-      <div class="hd-cap" data-cap aria-live="polite">${last ? `<p class="now${mine ? " mine" : ""}">${esc(last.text)}</p>` : `<p class="mine">${c.muted ? "Muted. Nobody hears you." : "Listening"}</p>`}</div>${s.note ? `<div class="hd-note" role="status">${esc(s.note)}</div>` : ""}${s.voiceless ? `<div class="hd-note hd-voice" role="status">Agents can not hear you without a voice key.${s.voiceless.connect ? ' <button class="btn" data-ha="connect">Connect voice</button>' : " An admin can add one in Console, Voice."}</div>` : ""}</div></div>
+    return `<div class="hd vo"><div class="hd-main"><div class="hd-stage"><div class="hd-faces"><canvas class="hd-ln" aria-hidden="true"></canvas><div class="hd-p" data-k="${esc(agent.id)}" style="--ps:112px"><button class="ph" data-ha="hush" aria-label="${esc(agent.name)}" title="Press to stop ${esc(agent.name)}">${face(agent.id, 112, c.speaking === agent.id ? "awake" : "listening")}</button></div></div>
+      <div class="hd-cap" data-cap aria-live="polite">${last ? `<p class="now${mine ? " mine" : ""}">${words(last)}</p>` : `<p class="mine">${c.muted ? "Muted. Nobody hears you." : "Listening"}</p>`}</div>${s.note ? `<div class="hd-note" role="status">${esc(s.note)}</div>` : ""}${s.voiceless ? `<div class="hd-note hd-voice" role="status">Agents can not hear you without a voice key.${s.voiceless.connect ? ' <button class="btn" data-ha="connect">Connect voice</button>' : " An admin can add one in Console, Voice."}</div>` : ""}</div></div>
       <div class="hd-bar" role="toolbar" aria-label="Voice">
         <button class="hd-b${c.muted ? " on" : ""}" data-ha="mute" aria-pressed="${c.muted}" aria-label="${c.muted ? "Unmute" : "Mute"}" title="${c.muted ? "Unmute" : "Mute"}">${c.muted ? I.micoff : I.mic}</button>
         <button class="hd-w" data-ha="typeinstead">Type instead</button>
@@ -415,6 +427,7 @@ export function createModel(host: Host, init: { view?: string; id?: string; star
       case "zoomlink": { const v = s.zoomLink.trim(); if (!v) break; s.bring = false; changed(); if (await ack("huddle.bring", { id: hid(), who: "zoom", link: v })) act({ type: "bring", who: "zoom", link: v }); break; }
       case "voices": s.inVoices = true; s.bring = false; s.voices = (await host.data.get("voices.list")) as Voices; break;
       case "back": s.inVoices = false; break;
+      case "hush": host.onHush?.(); return;
       case "leave": { s.bring = false; unwatch(); host.onLeave?.();
         if (await ack(s.call?.mode === "phone" ? "phone.cancel" : "huddle.leave", { id: hid(), callId: callId() })) { try { s.after = (await host.data.get("huddle.after", { id: s.view === "phone" ? "phone" : id })) as After; } catch { s.after = null; } s.ended = true; act({ type: "leave" }); } else { watchCall(); if (s.huddleId) watchSaid(); } break; }
       case "undo": { const c = s.after?.changes.find((x) => x.id === k); if (!c) break; c.undone = !c.undone; changed(); if (!(await ack("huddle.undo", { id, change: k, on: c.undone }))) c.undone = !c.undone; else act({ type: c.undone ? "undo" : "redo", change: k }); break; }

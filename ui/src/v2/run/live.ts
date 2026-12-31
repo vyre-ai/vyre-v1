@@ -4,8 +4,9 @@ import type { CapMap } from '../../../../generated/types.ts';
 import type { LiveMaps } from '../provider/types.ts';
 import { stepWords, plainKindTitle } from '../../../../lib/words/steps.ts';
 import { fieldsOf } from './step-edit.ts';
+import { SPLITS } from './step-graph.ts';
 import { withWorker } from './working.ts';
-import type { PastRun, StepForm, RunDetail, StepIo, TestRun } from './queries.ts';
+import type { PastRun, StepForm, StepBuild, RunDetail, StepIo, TestRun } from './queries.ts';
 import type { Board, Loop, Project, Step } from './types.ts';
 
 type AutoRow = CapMap['automations.list']['out']['automations'][number];
@@ -107,7 +108,7 @@ export const maps: LiveMaps = {
       cap: 'automations.get',
       input: (i) => ({ automationId: (i as { id: string }).id }),
       out: (raw) => ({
-        steps: (raw as CapMap['automations.get']['out']).automation.definition.nodes.map((n, i): Step => ({ id: n.id, t: stepWords(n, undefined, i + 1), ex: n.key === 'ai' || n.ai !== undefined ? 0 : 1 })),
+        steps: ((raw as CapMap['automations.get']['out']).draft?.definition ?? (raw as CapMap['automations.get']['out']).automation.definition).nodes.map((n, i): Step => ({ id: n.id, t: stepWords(n, undefined, i + 1), ex: n.key === 'ai' || n.ai !== undefined ? 0 : 1 })),
         canEdit: (raw as CapMap['automations.get']['out']).canEdit === true,
         ...((raw as CapMap['automations.get']['out']).draft ? { rev: (raw as CapMap['automations.get']['out']).draft?.rev } : {}),
         // a change started on an older version can never go live: the server refuses it for everyone
@@ -142,6 +143,16 @@ export const maps: LiveMaps = {
         if (!node) throw new Error('no such step');
         const kind = (also as CapMap['automations.steps.list']['out']).steps.find((s) => s.key === node.key);
         return { title: node.title ?? '', kindWords: plainKindTitle(node.key, kind?.title), fields: fieldsOf(kind?.input, node.input), definition, version: got.automation.version, ...(got.draft ? { rev: got.draft.rev } : {}) };
+      },
+    },
+    'run.build': {
+      cap: 'automations.get',
+      input: (i) => ({ automationId: (i as { id: string }).id }),
+      also: { cap: 'automations.steps.list', input: () => ({ all: true }) },
+      out: (raw, _input, also): StepBuild => {
+        const got = raw as CapMap['automations.get']['out'];
+        const kinds = (also as CapMap['automations.steps.list']['out']).steps.filter((s) => !SPLITS.has(s.key)).map((s) => ({ key: s.key, title: plainKindTitle(s.key, s.title) }));
+        return { definition: got.draft?.definition ?? got.automation.definition, version: got.automation.version, ...(got.draft ? { rev: got.draft.rev } : {}), kinds };
       },
     },
     'run.one': {
@@ -192,6 +203,11 @@ export const maps: LiveMaps = {
       cap: 'automations.replay',
       input: (i) => ({ automationId: (i as { id: string }).id, runId: (i as { runId: string }).runId, version: 'current', confirm: true }),
       out: (raw) => ({ runId: (raw as CapMap['automations.replay']['out']).runId }),
+    },
+    'run.resume': {
+      cap: 'runs.retry',
+      input: (i) => ({ runId: (i as { runId: string }).runId }),
+      out: (raw) => ({ runId: (raw as CapMap['runs.retry']['out']).runId }),
     },
     'run.stopRun': {
       cap: 'runs.stop',

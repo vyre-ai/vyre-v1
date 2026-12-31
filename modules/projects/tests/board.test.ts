@@ -81,9 +81,9 @@ async function drawn(h: ReturnType<typeof harness>) {
   await run(h, "projects.board.set", { projectId: p.projectId, program: DRAWING });
   return p;
 }
-const posts = (h: ReturnType<typeof harness>): Record<string, unknown>[] => h.world.calls.filter((c) => c.cap === "chat.post").map((c) => c.input as Record<string, unknown>);
+const posts = (h: ReturnType<typeof harness>): Record<string, unknown>[] => h.world.calls.filter((c) => c.cap === "chat.board_line").map((c) => c.input as Record<string, unknown>);
 
-test("when a drawing breaks its lead is told once, in fixed words, whoever looks and however often", async () => {
+test("when a drawing breaks, Vyre leaves one line, once, that is nobody's message and asks nothing of anyone", async () => {
   const h = harness();
   const { projectId, channelId } = await drawn(h);
   const before = posts(h).length;
@@ -93,8 +93,8 @@ test("when a drawing breaks its lead is told once, in fixed words, whoever looks
   const told = posts(h).slice(before);
   assert.equal(told.length, 1);
   assert.equal(told[0]!.threadId, h.world.channels.get(channelId)!.mainThreadId);
-  assert.deepEqual(told[0]!.mentions, [{ kind: "agent", id: BOT }]);
-  assert.match(String(told[0]!.body), /took too long/);
+  assert.deepEqual(Object.keys(told[0]!).sort(), ["idempotencyKey", "threadId"], "no words and no mention: the one looking says nothing");
+  assert.equal(h.world.calls.filter((c) => c.cap === "chat.post").length, 0);
   assert.equal((await run(h, "projects.board.get", { projectId })).board.broke, "slow");
 });
 
@@ -110,12 +110,12 @@ test("an older version, an agent and somebody who may not see the project tell n
   assert.equal(posts(h).length, before);
 });
 
-test("when the first who looks can not write in the channel, the next one still tells the lead", async () => {
+test("when the first who looks can not write in the channel, the next one who looks writes the line", async () => {
   const h = harness();
   const { projectId } = await drawn(h);
-  const post = h.world.handlers["chat.post"]!;
-  h.world.handlers["chat.post"] = () => { throw Object.assign(new Error("no"), { code: "permission.no_grant" }); };
+  const line = h.world.handlers["chat.board_line"]!;
+  h.world.handlers["chat.board_line"] = () => { throw Object.assign(new Error("no"), { code: "permission.no_grant" }); };
   assert.deepEqual(await run(h, "projects.board.broke", { projectId, ...BROKE }, h.person(LEO)), { told: false });
-  h.world.handlers["chat.post"] = post;
+  h.world.handlers["chat.board_line"] = line;
   assert.deepEqual(await run(h, "projects.board.broke", { projectId, ...BROKE }), { told: true });
 });

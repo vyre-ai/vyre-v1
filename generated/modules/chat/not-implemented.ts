@@ -32,6 +32,7 @@ export const handlers: Handlers<HandlerCtx> = {
   "chat.ask_level": async (ctx) => { throw new VyreErr(notImplemented("chat.ask_level", ctx.trace)); },
   "chat.ask_suggest": async (ctx) => { throw new VyreErr(notImplemented("chat.ask_suggest", ctx.trace)); },
   "chat.asks_of": async (ctx) => { throw new VyreErr(notImplemented("chat.asks_of", ctx.trace)); },
+  "chat.board_line": async (ctx) => { throw new VyreErr(notImplemented("chat.board_line", ctx.trace)); },
   "chat.catch_up": async (ctx) => { throw new VyreErr(notImplemented("chat.catch_up", ctx.trace)); },
   "chat.chapters": async (ctx) => { throw new VyreErr(notImplemented("chat.chapters", ctx.trace)); },
   "chat.chapters_write": async (ctx) => { throw new VyreErr(notImplemented("chat.chapters_write", ctx.trace)); },

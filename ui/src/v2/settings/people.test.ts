@@ -344,3 +344,86 @@ test("somebody who may not manage access sees no sign-in word", async () => {
   const { el } = await open(me("usr_b", []));
   assert.ok(!can(el, "tm-acc-open"));
 });
+
+test("Access on a colleague says whether they can see or change a project, in plain words", async () => {
+  const step = { ok: true, text: "grant grt_1 (view)" };
+  const o = await open(OWNER, {
+    "settings.check-projects": { projects: [{ projectId: "prj_1", title: "Spring fair" }] },
+    "settings.check": (i: { action: { level: string } }) => ({ decision: i.action.level === "view" ? { effect: "allow", reason: "ok", steps: [step] } : { effect: "deny", reason: "role_lacks_permission", steps: [] } }),
+  });
+  press(o.el, "tm-why-open");
+  await settle();
+  press(o.el, "tm-why-pick");
+  await settle();
+  const text = words(o.el);
+  assert.ok(text.includes("Ben Cole can see Spring fair, but not change it."), text);
+  assert.ok(text.includes("It is shared with them. To change it: their role does not allow it."), text);
+  assert.ok(!text.includes("grt_1"), text);
+});
+
+test("someone with no way in is said to have none, and a check that fails says so", async () => {
+  let fail = false;
+  const o = await open(OWNER, {
+    "settings.check-projects": { projects: [{ projectId: "prj_1", title: "Spring fair" }] },
+    "settings.check": () => (fail ? null : { decision: { effect: "deny", reason: "no_grant", steps: [] } }),
+  });
+  press(o.el, "tm-why-open");
+  await settle();
+  press(o.el, "tm-why-pick");
+  await settle();
+  assert.ok(words(o.el).includes("Ben Cole cannot open Spring fair. It has not been shared with them."), words(o.el));
+  fail = true;
+  press(o.el, "tm-why-pick");
+  await settle();
+  assert.ok(words(o.el).includes("The check could not be made."), words(o.el));
+});
+
+test("extra access is given with an end date, listed without what a role wrote, and taken back after a second yes", async () => {
+  let held = [{ id: "gnt_hand", resource: { type: "project", id: "prj_1" }, level: "edit", conditions: { expiresAt: Date.UTC(2027, 0, 7) } }, { id: "gnt_role", resource: { type: "space", id: "spc_1" }, level: "view", source: "everyone", conditions: {} }] as { id: string }[];
+  const o = await open(OWNER, {
+    "settings.check-projects": { projects: [{ projectId: "prj_1", title: "Spring fair" }] },
+    "settings.grants": () => ({ grants: held }),
+    "settings.check": { decision: { effect: "deny", reason: "no_grant", steps: [] } },
+  }, (a) => {
+    if (a === "settings.share") return { grant: { id: "gnt_new" } };
+    if (a === "settings.unshare") { held = held.filter((g) => g.id !== "gnt_hand"); return { revoked: 1 }; }
+    return {};
+  });
+  press(o.el, "tm-why-open");
+  await settle();
+  let text = words(o.el);
+  assert.ok(/Spring fair: can change it, until /.test(text), text);
+  assert.ok(!text.includes("The whole workspace"), text);
+  press(o.el, "tm-why-pick");
+  await settle();
+  press(o.el, "tm-why-give");
+  await settle();
+  const input = o.sent().find(([a]) => a === "settings.share")![1] as { resource: unknown; subject: unknown; level: string; conditions?: { expiresAt: number }; idempotencyKey: string };
+  assert.deepEqual(input.resource, { type: "project", id: "prj_1" });
+  assert.deepEqual(input.subject, { kind: "person", id: "usr_b" });
+  assert.equal(input.level, "view");
+  assert.ok(input.conditions!.expiresAt > 0 && input.idempotencyKey);
+  press(o.el, "tm-why-take");
+  assert.ok(words(o.el).includes("Take this back from Ben Cole?"), words(o.el));
+  assert.ok(!o.sent().some(([a]) => a === "settings.unshare"), "nothing is taken back on the first press");
+  press(o.el, "tm-why-takego");
+  await settle();
+  assert.deepEqual(o.sent().find(([a]) => a === "settings.unshare")![1], { grantId: "gnt_hand" });
+  text = words(o.el);
+  assert.ok(text.includes("Ben Cole has no extra access beyond their role."), text);
+});
+
+test("a gift that waits for approval says nothing changed", async () => {
+  const o = await open(OWNER, {
+    "settings.check-projects": { projects: [{ projectId: "prj_1", title: "Spring fair" }] },
+    "settings.grants": { grants: [] },
+    "settings.check": { decision: { effect: "deny", reason: "no_grant", steps: [] } },
+  }, () => ({ held: true }));
+  press(o.el, "tm-why-open");
+  await settle();
+  press(o.el, "tm-why-pick");
+  await settle();
+  press(o.el, "tm-why-give");
+  await settle();
+  assert.ok(words(o.el).includes("Sent for approval. Nothing has changed yet."), words(o.el));
+});

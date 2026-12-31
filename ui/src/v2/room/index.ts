@@ -290,6 +290,16 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     }
     // arrow up can edit a message that is scrolled away
     if (want === "edit") edit?.scrollIntoView({ block: "nearest" });
+    const jump = room.state.jump;
+    if (jump && sc) {
+      room.state.jump = null;
+      for (const id of jump) {
+        const to = sc.querySelector<HTMLElement>(`[data-mk="${CSS.escape(id)}"], .note[data-id="${CSS.escape(id)}"]`);
+        if (!to) continue;
+        sc.scrollTop += to.getBoundingClientRect().top - sc.getBoundingClientRect().top - 56;
+        break;
+      }
+    }
     lightFound();
     lightSpot();
   };

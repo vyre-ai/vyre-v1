@@ -120,7 +120,7 @@ export function createTunnelFront(o) {
     perRoute: 512,
     total: 4096,
     idleMs: 120_000,
-    lifeMs: 3_600_000,
+    lifeMs: 24 * 3_600_000,
     bytes: 2 * 1024 ** 3,
     openMs: 8000,
     ttlMs: 60_000,

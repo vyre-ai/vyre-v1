@@ -1,7 +1,7 @@
 // The capability caller of a signed-in device (ARCH 4.4), in the client layer because apps and ui never fetch (boundary B4): a capability name goes to the gateway route the generated table names for it, with the session token as the bearer.
 // GET routes send the input as the query string, every other route as the JSON body. An answer is `{ data }` or `{ error }`; an error becomes a CapError with the code, the message
 // and the trace id, so a screen can show the line and quote the id. The route table is loaded on the first call, not at startup (it is large and the first paint does not need it).
-import { NO_ANSWER, VERSION_GAP } from "../../../lib/words/errors.ts";
+import { ERROR_WORDS, NO_ANSWER, VERSION_GAP } from "../../../lib/words/errors.ts";
 import type { Route } from "../../../generated/routes.ts";
 
 export interface CapErrorInit {
@@ -101,11 +101,23 @@ export const BAD_ANSWER = "gateway.bad_answer";
 /** The statuses that carry no body by definition (the relay bridge reads them the same way): an answer of one of these says nothing and is not a bad answer. */
 const BODYLESS: ReadonlySet<number> = new Set([204, 205, 304]);
 
+/**
+ * An error that carries no words of the Space comes from what stands before it (a proxy, the relay), or from a server that is just starting. The status is then all that is known, and it is enough to say what happened.
+ */
+const BY_STATUS: Readonly<Record<number, string>> = {
+  408: "timeout.deadline",
+  413: "validation.too_large",
+  429: "rate_limit.exceeded",
+  502: "internal.unavailable",
+  503: "internal.unavailable",
+  504: "timeout.deadline",
+};
+
 function errorOf(status: number, body: unknown, trace: string | null): CapError {
   const e = isObj(body) && isObj(body["error"]) ? body["error"] : null;
   const code =
-    e && typeof e["code"] === "string" ? e["code"] : status === 401 ? "auth.unauthenticated" : "internal.unexpected";
-  const said = e && typeof e["message"] === "string" ? e["message"] : "Something went wrong on our side.";
+    e && typeof e["code"] === "string" ? e["code"] : status === 401 ? "auth.unauthenticated" : (BY_STATUS[status] ?? "internal.unexpected");
+  const said = e && typeof e["message"] === "string" ? e["message"] : (ERROR_WORDS[code] ?? ERROR_WORDS["internal.unexpected"]!).what;
   // an older Space answers in words meant for a developer, so the app says its own
   const message = code === "validation.unknown_capability" ? SAID_VERSION_GAP : said;
   const traceId = e && typeof e["traceId"] === "string" ? e["traceId"] : (trace ?? "");

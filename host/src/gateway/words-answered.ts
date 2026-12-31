@@ -8,7 +8,7 @@ export const CHECKED: ReadonlySet<string> = new Set([
   "files.write", "files.save", "files.create", "files.create_many", "files.copy", "files.move", "files.rename", "files.upload_url", "files.folder.create", "files.folder.rename", "files.folder.settings", "files.name_version", "files.comments.add", "files.marks.add", "files.marks.place", "files.markup.save", "folders.create", "folders.rename",
   "documents.fill", "documents.make", "documents.make_pdf", "documents.mark_template", "sync.doc.update", "sync.push",
   "sheets.create", "sheets.add_sheet", "sheets.append_rows", "sheets.update_row", "sheets.upsert_row",
-  "records.create", "records.update", "records.update_many", "records.bulk_upsert", "records.merge", "records.comments.add", "records.comments.edit",
+  "records.create", "notes.to_record", "records.update", "records.update_many", "records.bulk_upsert", "records.merge", "records.comments.add", "records.comments.edit",
   "access.share", "access.join_share",
   "sites.artifact_publish", "sites.create", "sites.update", "sites.build", "sites.deploy", "sites.ship", "sites.preview_rebuild",
   "forms.create", "forms.update", "forms.design_set", "forms.fields_set", "forms.choices_set", "bookings.page_create", "dashboard.save", "tv.add", "tv.change", "views.save",

@@ -20,6 +20,29 @@ import { deadlineExample, deviceZone, zoneName } from "../../../../../lib/zones.
 import { addressWords } from "../../../../../lib/address-words.ts";
 import { refreshZones } from "../../shell/zones/ZonesHost.tsx";
 import { skins, system } from "../../../../../ui/src/tokens/skins.ts";
+type ServerState = NonNullable<CapMap["updates.status"]["out"]["server"]>;
+/** One plain line for what the server machine last said about updating; nothing while it is only waiting. */
+export function serverLine(state: ServerState): string | null {
+  const lines: Record<ServerState, string | null> = {
+    idle: null,
+    updating: "The server is updating and will restart.",
+    done: "The server was updated.",
+    current: "The server is up to date.",
+    "went-back": "The update did not work, so the server went back to the version before.",
+    unreachable: "The server could not reach the release.",
+    failed: "The server could not update.",
+    off: "Updates are switched off on the server.",
+    custom: "The server uses its own download address.",
+  };
+  return lines[state];
+}
+export const MACHINE_ASKED =
+  "The server machine was asked to update. This takes a few minutes, and the server restarts.";
+/** What the person agrees to before an update. */
+export const updateQuestion = (from: string | undefined, to: string, onMachine: boolean): string =>
+  onMachine
+    ? `Update from ${from} to ${to}? The machine the server runs on backs up, updates and restarts it. This takes a few minutes.`
+    : `Update from ${from} to ${to}? Vyre takes a backup first, checks server health and rolls back if the new version fails.`;
 export function Updates(): ReactElement {
   const data = useConsoleData(),
     status = useRead<CapMap["updates.status"]["out"]>("updates.status"),
@@ -47,10 +70,14 @@ export function Updates(): ReactElement {
         }}
       />
     );
+  // a server in a container: the machine it runs on does the updating, and going back is done there
+  const onMachine = status.data.server !== undefined && !status.data.managedElsewhere;
+  const serverNote = status.data.server ? serverLine(status.data.server) : null;
   const apply = async (): Promise<void> => {
     if (!review) return;
     const chosen = review;
     await action.run(`updates.${chosen.kind}`, { to: chosen.to }, async () => {
+      if (onMachine) return MACHINE_ASKED;
       const observed = (await data.call("updates.status", {})) as CapMap["updates.status"]["out"];
       const recent = (await data.call("updates.history", {})) as CapMap["updates.history"]["out"];
       const record = recent.updates[0];
@@ -73,7 +100,10 @@ export function Updates(): ReactElement {
               status.data.managedElsewhere ? "This server is updated outside Vyre" : (status.data.current ?? "Unknown")
             }
           />
-          <Row id="updates-last" title="Last result" note={status.data.lastResult ?? "No update recorded"} />
+          {onMachine ? null : (
+            <Row id="updates-last" title="Last result" note={status.data.lastResult ?? "No update recorded"} />
+          )}
+          {serverNote ? <Row id="updates-server" title="Server" note={serverNote} /> : null}
           <Select
             label="Release channel"
             value={channel}
@@ -129,7 +159,7 @@ export function Updates(): ReactElement {
               title={`${row.from} → ${row.to}`}
               note={`${new Date(row.at).toLocaleString()} · ${row.result} · ${row.seconds}s`}
               trailing={
-                row.from !== status.data!.current ? (
+                !onMachine && row.from !== status.data!.current ? (
                   <Button
                     label={`Review rollback to ${row.from}`}
                     disabled={action.busy}
@@ -148,7 +178,7 @@ export function Updates(): ReactElement {
           note={
             <>
               {review.kind === "apply"
-                ? `Update from ${status.data.current} to ${review.to}? Vyre takes a backup first, checks server health and rolls back if the new version fails.`
+                ? updateQuestion(status.data.current, review.to, onMachine)
                 : `Switch code to ${review.to}? Data written by the newer version stays. The server must still have this version available.`}{" "}
               Connected work may pause during restart.
             </>

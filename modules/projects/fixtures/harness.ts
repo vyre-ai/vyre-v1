@@ -326,6 +326,7 @@ export function fakeWorld(clock: { t: number }) {
         posts.push({ threadId: i.threadId, body: i.body });
         return { message: { messageId: next("msg") } };
       }),
+    "chat.board_line": (_i, o) => keyed(o, "bl", () => ({ messageId: next("msg") })),
     "chat.thread": () => ({ thread: { threadId: next("thr") } }),
     "threads.get": (i) =>
       i.threadId === "thr_missing"

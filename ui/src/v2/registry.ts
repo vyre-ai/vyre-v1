@@ -277,6 +277,7 @@ add("kits", "Ready-made", {
   sample: () => import("./kits/sample.ts"),
   live: () => import("./kits/live.ts"),
 });
+add("forms", "Forms", { load: () => import("./forms/index.ts"), css: () => import("./forms/forms.css"), sample: () => import("./forms/sample.ts"), live: () => import("./forms/live.ts") });
 
 add("tasks", "Tasks", {
   load: () => import("./tasks/index.ts"),

@@ -32,6 +32,7 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "chat.ask_level": Handler<"chat.ask_level", X>;
   "chat.ask_suggest": Handler<"chat.ask_suggest", X>;
   "chat.asks_of": Handler<"chat.asks_of", X>;
+  "chat.board_line": Handler<"chat.board_line", X>;
   "chat.catch_up": Handler<"chat.catch_up", X>;
   "chat.chapters": Handler<"chat.chapters", X>;
   "chat.chapters_write": Handler<"chat.chapters_write", X>;

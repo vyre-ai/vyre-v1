@@ -5,8 +5,8 @@ import type { Board, Fail, HistRow, Loop, Project, RestItem, Step } from './type
 import { E, I, P, PRESET, wtLine, agName, assistantOf, knownAgent, plainOf, stepsSentence, wordsOf, WORD } from './words.ts';
 import { oneRunHtml } from './one-run.ts';
 import type { OneRun } from './one-run.ts';
-import { stepEditHtml, draftLine } from './step-edit.ts';
-import type { StepEdit } from './step-edit.ts';
+import { stepEditHtml, stepAddHtml, draftLine } from './step-edit.ts';
+import type { StepEdit, StepAdd } from './step-edit.ts';
 import { homeWords } from "../../../../client/src/computer-words.ts";
 const AGENTS = ['mira', 'otto', 'sage', 'rook'];
 
@@ -16,7 +16,7 @@ export const connectButton = (S: State): string => (S.board.note && S.board.conn
 export interface State {
   b: Board;
   /** Can this person open the page of the app as it was? Changing steps is done there. */
-  oldPage?: boolean;
+  add?: StepAdd;
   /** The past run that is open under its row. */
   one?: OneRun;
   /** The step that is open for changing. */
@@ -247,7 +247,7 @@ export const viewLoop = (S: State, id: string): string => {
         const id = x.id ?? '';
         const at = S.edit?.step === id && S.edit.automationId === l.id ? S.edit : null;
         const row = S.canChange && id ? `<button class="rn-lr rn-kept" data-a="editstep" data-k="${E(id)}" aria-expanded="${!!at}">${inner}</button>` : `<div class="rn-lr rn-kept">${inner}</div>`;
-        return `<div class="rn-lstep" data-i="${i}">${row}${at ? stepEditHtml(at) : ''}${wd}</div>`;
+        return `<div class="rn-lstep" data-i="${i}">${row}${at ? stepEditHtml(at) : ''}${S.add && id && S.add.after === id && S.add.automationId === l.id ? stepAddHtml(S.add) : ''}${wd}</div>`;
       }
       return `<div class="rn-lstep" data-i="${i}"><div class="rn-lr"><button class="rn-grip" data-a="grip" data-id="${E(l.id)}" data-i="${i}" aria-label="Move step ${i + 1}. Up and down arrows move it." title="Move step ${i + 1}">${I.grip}</button><span class="rn-sn">${i + 1}</span><span class="rn-lt">${sentence(S, x.t, l.id + ':' + i)}</span><span class="rn-lm">${mkEl}<button class="rn-rm" data-a="rm" data-id="${E(l.id)}" data-i="${i}" aria-label="Remove step ${i + 1}" title="Remove step ${i + 1}">${P('<path d="M4 4l8 8M12 4l-8 8"/>')}</button></span></div>${wd}${offer}</div>`;
     })
@@ -268,7 +268,8 @@ export const viewLoop = (S: State, id: string): string => {
       return `<div class="rn-lrun${open ? ' open' : ''}"><button class="rn-lrb" data-a="runopen" data-k="${E(k)}" aria-expanded="${open}"><span class="rn-rt">${E(r[0])}</span><span class="rn-rtx">${E(r[1])}</span><span class="rn-rw">${word}</span><span class="rn-chev">${I.chev}</span></button>${open ? runDetail(S, l, r, i) : ''}</div>`;
     })
     .join('') || (l.kept && l.runIds ? '<p class="rn-ln1">Not run yet.</p>' : '');
-  const change = l.kept && S.oldPage ? `<p class="rn-ln1"><button class="rn-tb" data-a="older" data-id="automation:${E(l.id)}">Add, remove or move steps</button></p>` : '';
+  const atEnd = S.add && S.add.after === '' && S.add.automationId === l.id ? stepAddHtml(S.add) : '';
+  const change = l.kept && S.canChange ? atEnd || '<p class="rn-ln1"><button class="rn-tb" data-a="addstep" data-k="">Add a step</button></p>' : '';
   const who = S.page.who[l.id] ?? who0();
   const tab = S.page.tab[l.id] ?? 'steps';
   /* the line under a first press says the same and more, so it stands alone */

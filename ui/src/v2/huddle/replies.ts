@@ -6,18 +6,20 @@ export interface ReplyDeps {
   playing(): number;
   later(ms: number, fn: () => void): unknown;
 }
-export function createReplies(d: ReplyDeps): { see(lines: readonly Line[]): void; stop(): void } {
+export function createReplies(d: ReplyDeps): { see(lines: readonly Line[]): void; current(): string | null; stop(): void } {
   const seen = new Set<string>();
   const queue: string[] = [];
   let primed = false;
   let busy = false;
   let stopped = false;
+  let reading: string | null = null;
   const next = (): void => {
     if (busy || stopped || queue.length === 0) return;
     if (d.playing() > 0) { busy = true; d.later(300, () => { busy = false; next(); }); return; }
     busy = true;
     // a refusal is not retried: the reply is on the screen either way
-    void d.read(queue.shift()!).then(undefined, () => undefined).then(() => { busy = false; next(); });
+    reading = queue.shift()!;
+    void d.read(reading).then(undefined, () => undefined).then(() => { busy = false; next(); });
   };
   return {
     see(lines) {
@@ -30,6 +32,7 @@ export function createReplies(d: ReplyDeps): { see(lines: readonly Line[]): void
       primed = true;
       next();
     },
+    current: () => reading,
     stop() { stopped = true; queue.length = 0; },
   };
 }
