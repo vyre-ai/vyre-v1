@@ -4,6 +4,7 @@
 // uses it for a turn, through providers.space_key.use (an audit row per use) and the host's account lookup, which reads it straight into the request header (host/src/seams/engine-session.ts).
 // DECISION: the key is checked before anything is written (the provider's model list, with the key). A key the provider refuses is never stored. The model list it answered is kept and asked again after
 // REFRESH_MS when someone reads it, so a picker opening does not reach the provider each time.
+import { eraseKey } from "./erase-key.ts";
 import { readFileSync } from "node:fs";
 import { fail } from "../../../host/src/routes/errors.ts";
 import { SPACE_KEY_FOLDER } from "../../../lib/company-keys.ts";
@@ -260,7 +261,11 @@ export async function set(ctx: VaultCtx, input: { providerKey: string; apiKey: s
   );
   if (def.custom && def.base)
     ctx.db.run(`INSERT INTO vault_provider_extra ("providerId", "address") VALUES (?, ?)`, providerId, def.base);
-  if (was) dropProvider(ctx, str(was.provider, "id"));
+  // the old key is erased only now that the new one is in place
+  if (was) {
+    dropProvider(ctx, str(was.provider, "id"));
+    eraseKey(ctx, str(was.item, "id"), str(was.provider, "id"));
+  }
   ctx.db.run(`DELETE FROM vault_space_key WHERE "id" = ?`, ROW);
   ctx.db.run(
     `INSERT INTO vault_space_key ("id", "providerId", "folderId", "setBy", "setAt", "checkedAt", "models", "state") VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -320,6 +325,7 @@ export async function remove(ctx: VaultCtx, _input: Record<string, never>) {
   if (s) {
     dropItem(ctx, str(s.item, "id"));
     dropProvider(ctx, str(s.provider, "id"));
+    eraseKey(ctx, str(s.item, "id"), str(s.provider, "id"));
   }
   ensureSpaceKey(ctx);
   ctx.db.run(`DELETE FROM vault_space_key WHERE "id" = ?`, ROW);

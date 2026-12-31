@@ -23,7 +23,9 @@ let memberOf = "prj_x";
 let helperKind = "person";
 const otherGoal = "gol_abcdefghjkmnp8";
 let owner = "usr_bea";
+let writers: string[] = [];
 const rows = (_table: string, sql: string, arg: string): Record<string, unknown>[] => {
+  if (sql.includes("FROM chat_message")) return arg === goal ? writers.map((v) => ({ v })) : [];
   if (sql.startsWith("SELECT owner")) return arg === goal ? [{ v: owner }] : [];
   if (sql.includes("FROM goals_root")) return arg === written ? [{ v: "prj_x" }] : [];
   if (sql.includes("JOIN projects_project")) return arg === older ? [{ v: "prj_x" }] : [];
@@ -197,4 +199,16 @@ test("the goal agent working for somebody who does not own the goal is held like
 
 test("a folder the person can not see is left to its handler, which answers as for one that is not there", () => {
   for (const cap of ["access.share", "access.unshare", "access.folder_narrow"]) assert.equal(guard([], false).check({ cap, input: { folderId: goalsFolder }, seed: person }), null, cap);
+});
+
+test("the goal's own agent asks before what can not be taken back or acts later, once somebody who may not change the project has written in its chat", () => {
+  const asks = (cap: string, grave = false, levels = ["view"]): boolean => guard(levels).asksFirst({ cap, seed: itsOwn, grave });
+  writers = ["usr_noah"];
+  assert.ok(asks("files.delete", true));
+  for (const cap of ["automations.create", "agents.routine.save", "tasks.create", "files.share", "hooks.set", "threads.set_mode", "access.share"]) assert.ok(asks(cap), cap);
+  assert.equal(asks("files.create"), false, "ordinary work goes on");
+  assert.equal(asks("files.delete", true, ["view", "manage"]), false, "the writer may change the project");
+  writers = ["usr_bea"];
+  assert.equal(asks("files.delete", true), false, "only the person it works for has written");
+  writers = [];
 });

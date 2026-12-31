@@ -1312,6 +1312,8 @@ export function moduleWhens(
     const asker = seed.actingFor?.startsWith("usr_") ? seed.actingFor : undefined;
     const ref = resolveKeyRef(h, (input as { vaultItemId?: unknown } | null)?.vaultItemId, asker);
     if (ref === null) return true;
+    // the key is sent as the person the agent acts for, so the agent's own right to it is asked here, approved host or not
+    await mayUse(ref, seed, asker);
     if ((approved as (d: unknown, id: string, host: string) => boolean)(h, ref.id, host)) return false;
     const hold = !asker || !callAs ? true : !(await ownAddress(callAs, asker, ref.id, host));
     // the held row keeps the item this hold resolved, not the handle: the send after a yes uses that item, or refuses if the handle now leads elsewhere (a newer Mine item)
@@ -1418,6 +1420,12 @@ export function moduleWhens(
     }
     const h = db();
     if (!h || typeof approved !== "function") return true;
+    // a key the agent was not given is refused here: a person's yes could not make the connection work, so nobody is asked
+    const forWhom = seed.actingFor?.startsWith("usr_") ? seed.actingFor : undefined;
+    for (const ref of refs) {
+      const key = resolveKeyRef(h, ref, forWhom);
+      if (key) await mayUse(key, seed, forWhom);
+    }
     try {
       if (connector === "" && typeof i.connectionId === "string")
         connector = String(

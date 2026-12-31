@@ -72,6 +72,10 @@ export interface FillLauncherDeps {
   source: ValueSource;
   reportMiss: VaultRunDeps["reportMiss"];
   who: FillWho;
+  /** The handle of the key this engine runs on. Every other handle in `env` is read as the agent's own use. */
+  accountHandle?: string;
+  /** Keys a person typed into a plugin's own settings: its programs open them, as a connected app opens its key. */
+  appHandles?: readonly string[];
   /** Environment variable name to the Vault handle whose value goes there. */
   env: Readonly<Record<string, string>>;
   /**
@@ -135,7 +139,9 @@ export function createFillLauncher(d: FillLauncherDeps): Launcher {
   >();
   const source: ValueSource = {
     async lookup(handle, who) {
-      const r = await d.source.lookup(handle, who);
+      // the account's own key is the server starting the engine on it, not the agent asking for a key, and so is the key a person typed for a plugin; any other handle stays the agent's to be given
+      const as = handle === d.accountHandle ? { ...who, account: true } : d.appHandles?.includes(handle) ? { ...who, app: true } : who;
+      const r = await d.source.lookup(handle, as);
       if (r.kind === "value")
         seen.set(handle, {
           itemId: r.itemId,

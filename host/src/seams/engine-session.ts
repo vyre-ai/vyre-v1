@@ -58,6 +58,8 @@ export interface EngineSessionHost {
         asker: string;
         where: "host" | "device" | "computer";
         account?: boolean;
+        /** A person wrote this handle into a connected app: the server opens it for the app, as it does for the AI account. */
+        app?: boolean;
         /** The chat the use is made in: a use held for approval is then a card in it, and a pass that approval leaves is for it alone. */
         threadId?: string;
         place?: string;
@@ -321,6 +323,8 @@ export function createEngineSessionHost(d: EngineSessionHostDeps): EngineSession
     asker: string;
     where: "host" | "device" | "computer";
     account?: boolean;
+    /** A person wrote this handle into a connected app: the server opens it for the app, as it does for the AI account. */
+    app?: boolean;
     threadId?: string;
     place?: string;
     device?: string;
@@ -441,7 +445,7 @@ export function createEngineSessionHost(d: EngineSessionHostDeps): EngineSession
               "vault.use",
               { item, ...(field === undefined ? {} : { fields: [field] }), purpose: ENGINE_KEY_PURPOSE },
               agentic
-                ? { space: d.space, principal: { kind: "agent", id: who.agentId }, actingFor: who.asker, origin: "engine", ...(who.threadId ? { thread: who.threadId } : {}), ...(who.account === true ? { keyTake: true } : {}) }
+                ? { space: d.space, principal: { kind: "agent", id: who.agentId }, actingFor: who.asker, origin: "engine", ...(who.threadId ? { thread: who.threadId } : {}), ...(who.account === true || who.app === true ? { keyTake: true } : {}) }
                 : { space: d.space, principal: { kind: service ? "service" : "person", id: who.asker }, origin: "engine" },
             );
       // a use the person's rules hold for approval is said as itself, with the task that decides it: the turn waits for that answer (approveUse), and it is not "no access"

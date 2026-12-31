@@ -1,7 +1,7 @@
 // The context page as a tree: the sentence on top, and figures that add up.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { contextCard, tokens } from "./context-mountain.ts";
+import { contextCard, contextMapFrom, tokens } from "./context-mountain.ts";
 import { contextWork } from "./sample-context.ts";
 import { findAll, hasCls, textOf, type VNode } from "./vnode.ts";
 
@@ -32,4 +32,17 @@ test("items that say more than their part has are listed without sizes, and a sh
   const lines = (c: VNode): string => textOf(findAll(c, (v) => hasCls(v, "cx-in"))[0]!);
   assert.equal(lines(made([7000, 6000])), "n0n1");
   assert.equal(lines(made([4000, 2000])), "n04kn12kEverything else3k");
+});
+
+test("after one reply the card has the sentence and the parts, with no shape to draw yet", () => {
+  const map = contextMapFrom({ messages: [1], parts: [{ id: "own", name: "Own", series: [29_880] }, { id: "talk", name: "Messages", series: [120], items: [{ name: "Yours", tokens: 120 }] }] })!;
+  const card = contextCard("Mira", map, { open: ["talk"] });
+  assert.equal(first(card, "cx-works"), "Mira works from 30k.");
+  assert.equal(findAll(card, (v) => hasCls(v, "cx-chart")).length, 0);
+  assert.deepEqual(findAll(card, (v) => hasCls(v, "cx-val")).map(textOf), ["under 1k", "under 1k", "30k"]);
+});
+
+test("a part nothing is in reads 0, a small one never does", () => {
+  const map = contextMapFrom({ messages: [1, 2], parts: [{ id: "own", name: "Own", series: [9000, 9000] }, { id: "talk", name: "Messages", series: [100, 300] }, { id: "results", name: "Files", series: [500, 0] }] })!;
+  assert.deepEqual(findAll(contextCard("Mira", map), (v) => hasCls(v, "cx-val")).map(textOf), ["0", "under 1k", "9k"]);
 });

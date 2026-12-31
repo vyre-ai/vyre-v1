@@ -83,6 +83,8 @@ export interface ContextDeps {
   handoff?: (threadId: string, agentId: string, now: { turnId: string; driver?: string }) => string | undefined;
   /** The project a task or a folder is in, for a chat that names no project itself. It only says which one: what is read there is read as the asker. */
   projectOver?: (of: { taskId?: string; folderId?: string }) => string | undefined;
+  /** The names of the keys this agent was given and may use for this person. Names only, never a value. */
+  keysOf?: (agentId: string, asker: string) => readonly string[];
   /** What somebody in the chat may not open is not named to the agent (closed-here.ts). Absent: everything the asker may see is. */
   closedHere?: ClosedHere;
 }
@@ -1167,7 +1169,7 @@ function turnBuilder(d: ContextDeps, cache: ReadCache, chat: string, lookUp: Cal
             : `Not on yet: ${waiting.join(", ")}. Only ${nameMap[str(agent["ownerId"])] ?? "your owner"} can turn this on, in Needs you. If somebody asks for it, say that plainly.`,
         );
       can.push("Find tools you do not see with tool_search.");
-      const keys = arr<string>(agent["vaultKeys"]);
+      const keys = d.keysOf?.(agentId, asker) ?? [];
       can.push(
         keys.length > 0
           ? `Vault items you may use by handle: ${keys

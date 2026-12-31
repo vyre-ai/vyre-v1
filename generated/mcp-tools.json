@@ -20978,10 +20978,16 @@
       "blocks": [],
       "cap": "engine.defaults.set",
       "deferred": false,
-      "description": "Set the caller default model, provider, effort and fallback order (the chat default)",
+      "description": "Set the caller default model, effort, fallback and account order",
       "effects": "write",
       "inputSchema": {
         "properties": {
+          "accountOrder": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "effort": {
             "enum": [
               "low",

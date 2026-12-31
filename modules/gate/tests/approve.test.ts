@@ -69,6 +69,14 @@ test("a yes that only queues the message writes on the task when it leaves; a me
   assert.deepEqual(notes(now), []);
 });
 
+test("whoever says yes to something that runs for someone else is not told what it returned", async () => {
+  const h = harness();
+  h.callee("mail.send", () => ({ messageId: "msg_theirs" }));
+  // the agent runs on its own account, for nobody: what comes back is not the presser's
+  assert.deepEqual(await release(h, await park(h, { actingFor: undefined })), { result: null });
+  assert.equal(sent(h), 1, "it was still done");
+});
+
 test("a valid approval re-invokes the parked call as its original caller, once, and settles everything", async () => {
   const h = harness();
   h.callee("mail.send", () => ({ messageId: "msg_1" }));

@@ -102,6 +102,9 @@ const mcpSpec = t.obj({
   ),
   hub: t.opt(t.enm("composio", "pipedream")),
   oauth: t.opt(t.bool()),
+  typed: t.opt(
+    t.arr(t.str({ description: "A Vault handle a person typed into this plugin's secret option: it opens for the plugin's program" })),
+  ),
   connectionId: t.opt(mcsId),
 });
 const hookRow = t.obj({
@@ -112,6 +115,7 @@ const hookRow = t.obj({
   command: t.str(),
   args: t.arr(t.str()),
   timeoutSec: t.opt(t.int({ minimum: 1 })),
+  typed: t.opt(t.arr(t.str())),
 });
 const connectionRow = t.obj({
   connectionId: mcsId,

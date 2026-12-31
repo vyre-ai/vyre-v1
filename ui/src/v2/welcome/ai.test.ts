@@ -48,7 +48,12 @@ test("the assistant is asleep, and the first four providers and More show at onc
   const f = frame();
   assert.equal(f.seen.head, "Juno is asleep. It needs an AI to think with.");
   assert.equal(words(f.floor), "Claude Sign in ChatGPT With a key Gemini With a key Grok With a key More Four others");
-  assert.equal(words(f.under), "Use the one you already pay for. Later");
+  assert.equal(words(f.under), "A Claude plan works here. ChatGPT, Gemini and Grok need a key. Later");
+});
+
+test("a company is told to use a key, not a plan of one person", async () => {
+  const f = frame({ facts: { agent: { id: "a1", name: "Juno" }, company: { name: "Acme" } } });
+  assert.equal(words(f.under), "Use a key your company pays for. Later");
 });
 
 test("More shows the other four, and Back returns to the first", async () => {
@@ -182,7 +187,7 @@ test("an older answer is dropped after Back", async () => {
   await press(f, "back");
   let_go({ flowId: "f1", url: LINK });
   await flush();
-  assert.equal(words(f.under), "Use the one you already pay for. Later");
+  assert.equal(words(f.under), "A Claude plan works here. ChatGPT, Gemini and Grok need a key. Later");
 });
 
 test("an address where a key goes is a model with no key: saved, tried, and taken out if nothing answers", async () => {

@@ -104,6 +104,11 @@ const providerRow = t.obj({
       "An owner or admin said this account keeps nothing of what it is sent. A local model always does; every other account starts as no",
   }),
   address: t.opt(t.str({ description: "The address a local model or custom endpoint is reached at" })),
+  keyInAddress: t.opt({
+    ...t.bool(),
+    description:
+      "The address was saved with a key or password in it. It is cut off here; the person should make a new key and add the account again",
+  }),
   keyless: t.opt(t.bool()),
   spaceKey: t.opt(t.bool()),
   unopenable: t.opt({

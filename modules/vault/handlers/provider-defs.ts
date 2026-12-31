@@ -103,7 +103,16 @@ export function addressProblem(address: string, hasKey: boolean): string | null 
   }
   if (u.protocol !== "http:" && u.protocol !== "https:") return "The address must start with http:// or https://.";
   if (u.username !== "" || u.password !== "") return "Put the key in the key field, not in the address.";
+  // a key is often passed after a ? and everyone who lists the accounts reads the address (ticket 750)
+  if (u.search !== "" || u.hash !== "")
+    return "Put the key in the key field, not in the address. The address cannot have anything after a ? or #.";
   if (hasKey && u.protocol === "http:" && !["127.0.0.1", "localhost", "[::1]"].includes(u.hostname))
     return "A key is sent only over https (or to this computer). Use an https address.";
   return null;
+}
+
+/** An address as it is listed: one saved before the check above may carry a key (ticket 750), which is cut off and said so. */
+export function shownAddress(address: string): { address: string; keyInAddress?: true } {
+  const clean = address.replace(/[?#].*$/s, "").replace(/^([a-z]+:\/\/)[^/]*@/i, "$1");
+  return clean === address ? { address } : { address: clean, keyInAddress: true };
 }

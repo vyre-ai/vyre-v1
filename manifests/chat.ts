@@ -58,6 +58,7 @@ const threadRow = t.obj({
   threadId: id.thread,
   kind: threadKind,
   title: t.opt(t.str()),
+  renamedFrom: t.opt(t.str({ description: "Its name before an agent renamed it, empty when it had none" })),
   starter: t.opt(t.str()),
   channelId: t.opt(id.channel),
   parentThreadId: t.opt(id.thread),

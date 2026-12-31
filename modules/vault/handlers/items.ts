@@ -1082,6 +1082,8 @@ export async function itemRestore(ctx: VaultCtx, input: { itemId: string }) {
   ensure(ctx);
   const r = reachable(ctx, input.itemId, "manage", { trashed: true });
   if (live(r)) refuse(ctx, "That item is not in Trash.");
+  if (!first(ctx.db.all(`SELECT "itemId" FROM vault_secret WHERE "itemId" = ?`, str(r, "id"))))
+    refuse(ctx, "Its key was erased when the account was removed, so it cannot come back. Add it again.");
   const folder = first(ctx.db.all(`SELECT * FROM vault_folder WHERE id = ?`, str(r, "folderId")));
   if (!folder || !live(folder)) refuse(ctx, "Its folder is gone. Move the item to another folder first.");
   if (nameTaken(ctx, str(r, "folderId"), str(r, "name")))

@@ -35,6 +35,8 @@ export interface ServerSpec {
   hub?: string;
   oauth?: boolean;
   connectionId?: string;
+  /** Handles a person typed into the plugin's secret options. */
+  typed?: string[];
 }
 /** One hook as `plugins.hooks.list` describes it. */
 export interface HookSpec {
@@ -45,6 +47,7 @@ export interface HookSpec {
   command: string;
   args: string[];
   timeoutSec?: number;
+  typed?: string[];
 }
 export interface Who {
   agentId: string;
@@ -136,6 +139,8 @@ export function createPluginRuntime(d: PluginRuntimeDeps) {
   async function fill(
     texts: readonly string[],
     who: Who,
+    /** Which handles a person wrote into a connection or a plugin's secret option: the server opens those for the app, the agent is not asking for a key. Never for what a plugin's own files name. */
+    app: boolean | readonly string[] = false,
   ): Promise<{
     values: Map<string, string>;
     secrets: Secret[];
@@ -168,7 +173,7 @@ export function createPluginRuntime(d: PluginRuntimeDeps) {
           "permission.no_grant",
           `${h} is a Vault handle and this server has no Vault to fill it from.`,
         );
-      const r = await d.source.lookup(h, { agentId: who.agentId, asker: who.asker, where: "computer" });
+      const r = await d.source.lookup(h, { agentId: who.agentId, asker: who.asker, where: "computer", ...(app === true || (app !== false && app.includes(h)) ? { app: true } : {}) });
       if (r.kind === "unknown") continue;
       if (r.kind === "denied") throw new PluginError("permission.no_grant", `You cannot use ${h} here.`);
       values.set(h, r.value);
@@ -226,7 +231,7 @@ export function createPluginRuntime(d: PluginRuntimeDeps) {
         ? await stage(spec.files, who, cwd)
         : { root: cwd, data: path.join(cwd, ".plugin-data") };
       const vars = { CLAUDE_PLUGIN_ROOT: staged.root, CLAUDE_PLUGIN_DATA: staged.data, CLAUDE_PROJECT_DIR: cwd };
-      const { values, secrets, hosts } = await fill([spec.command, ...spec.args, ...Object.values(spec.env)], who);
+      const { values, secrets, hosts } = await fill([spec.command, ...spec.args, ...Object.values(spec.env)], who, spec.from === "connection" || (spec.typed ?? false));
       const argv = [spec.command, ...spec.args].map((a) => sub(expandVars(a, vars), values));
       const env: Record<string, string> = { HOME: cwd, ...vars };
       const edge: EdgeKey[] = [];
@@ -266,7 +271,7 @@ export function createPluginRuntime(d: PluginRuntimeDeps) {
     if (spec.transport === "http") {
       if (!spec.url) throw new PluginError("validation.bad_input", `${spec.name} has no URL.`);
       if (!d.fetch) throw new PluginError("provider.unavailable", "This server cannot reach remote MCP servers.");
-      const { values, secrets } = await fill([spec.url, ...Object.values(spec.headers)], who);
+      const { values, secrets } = await fill([spec.url, ...Object.values(spec.headers)], who, spec.from === "connection" || (spec.typed ?? false));
       const headers = Object.fromEntries(Object.entries(spec.headers).map(([k, v]) => [k, sub(v, values)]));
       if (spec.oauth) {
         // the token is held sealed by the engine and made fresh on the way; nobody who lists or calls the tools sees it
@@ -427,7 +432,7 @@ export function createPluginRuntime(d: PluginRuntimeDeps) {
       const cwd = workFolder(d.dataDir, who.asker, "plugins");
       const staged = await stage(hook.pluginId, who, cwd);
       const vars = { CLAUDE_PLUGIN_ROOT: staged.root, CLAUDE_PLUGIN_DATA: staged.data, CLAUDE_PROJECT_DIR: cwd };
-      const { values, secrets } = await fill([hook.command, ...hook.args], who);
+      const { values, secrets } = await fill([hook.command, ...hook.args], who, hook.typed ?? false);
       const argv =
         hook.args.length > 0
           ? [hook.command, ...hook.args].map((a) => sub(expandVars(a, vars), values))

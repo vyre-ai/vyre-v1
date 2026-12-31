@@ -23,6 +23,11 @@ test("a saved link to a thing opens the same thing in 2.0", () => {
   assert.equal(go("/automations#subject=automation:aut_1"), "/v2/w/loop/aut_1");
 });
 
+test("an old address of a mail conversation opens it in 2.0 Mail", () => {
+  assert.equal(go("/inbox#subject=conversation:cnv_1"), "/v2/w/mail/cnv_1");
+  assert.equal(go("/open/conversation/cnv_1"), "/v2/w/mail/cnv_1");
+});
+
 test("a mail or notification link opens its thing in 2.0", () => {
   assert.equal(go("/open/thread/thr_1"), "/v2/c/thr_1");
   assert.equal(go("/open/message/thr_1/msg_2"), "/v2/c/thr_1");

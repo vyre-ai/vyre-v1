@@ -101,4 +101,11 @@ export const SEARCH_WORDS: Readonly<Record<string, string>> = {
   chrome_type: "browser enter text field input write fill form page typing",
   chrome_eval: "browser script javascript evaluate eval expression execute run js code page",
   chrome_size: "browser window size resize zoom viewport phone mobile width height dimensions page",
+  // what came back empty when asked in a person's words (agent/tests/tools.search-plain.test.ts)
+  threads_restore: "get back bring recover deleted chat conversation",
+  notes_restore: "get back bring recover deleted note",
+  automations_undelete: "bring get back recover deleted automation restore",
+  journeys_where: "what stage is customer record at",
+  records_as_of: "how did record look past last month week before history earlier",
+  telephony_hangup: "hang up call end phone",
 };

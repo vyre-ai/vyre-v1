@@ -243,20 +243,6 @@ if ("at" in o0) lf(o0["at"], p + "/at", e, L_ded8065fe9);
 }
 }
 
-function d_s_28cf7b7345(v: unknown, p: string, e: string[]): void {
-{
-const x0 = v;
-const g0 = typeOf(x0);
-const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
-if (g0 === "object") {
-if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
-if (!("thread" in o0)) e.push(p + "/thread" + ': required');
-if ("thread" in o0) d_s_5807e2b00c(o0["thread"], p + "/thread", e);
-}
-}
-}
-}
-
 function d_s_2a7bd8f420(v: unknown, p: string, e: string[]): void {
 {
 const x0 = v;
@@ -273,7 +259,7 @@ if ("threadId" in o0) lf(o0["threadId"], p + "/threadId", e, L_f25dbcf559);
 }
 }
 
-function d_s_2b3501151b(v: unknown, p: string, e: string[]): void {
+function d_s_3ae2c776e4(v: unknown, p: string, e: string[]): void {
 {
 const x0 = v;
 const g0 = typeOf(x0);
@@ -281,7 +267,7 @@ const b0: string[] = []; lf(x0, p, b0, L_ede80168e0); if (b0.length) e.push(...b
 if (g0 === "array") {
 if (g0 === 'array') { const a0 = x0 as unknown[];
 for (let i0 = 0; i0 < a0.length; i0++) {
-d_s_5807e2b00c(a0[i0], p + '/' + i0, e);
+d_s_80e3d9ded3(a0[i0], p + '/' + i0, e);
 }
 }
 }
@@ -537,7 +523,7 @@ if ("goalId" in o1) lf(o1["goalId"], p + '/' + i0 + "/goalId", e, L_446a505861);
 }
 }
 
-function d_s_5807e2b00c(v: unknown, p: string, e: string[]): void {
+function d_s_80e3d9ded3(v: unknown, p: string, e: string[]): void {
 {
 const x0 = v;
 const g0 = typeOf(x0);
@@ -554,6 +540,7 @@ if (!("createdAt" in o0)) e.push(p + "/createdAt" + ': required');
 if ("threadId" in o0) lf(o0["threadId"], p + "/threadId", e, L_f25dbcf559);
 if ("kind" in o0) lf(o0["kind"], p + "/kind", e, L_a4b67d184f);
 if ("title" in o0) lf(o0["title"], p + "/title", e, L_446a505861);
+if ("renamedFrom" in o0) lf(o0["renamedFrom"], p + "/renamedFrom", e, L_446a505861);
 if ("starter" in o0) lf(o0["starter"], p + "/starter", e, L_446a505861);
 if ("channelId" in o0) lf(o0["channelId"], p + "/channelId", e, L_68746ede6b);
 if ("parentThreadId" in o0) lf(o0["parentThreadId"], p + "/parentThreadId", e, L_f25dbcf559);
@@ -635,7 +622,7 @@ if ("preview" in o0) lf(o0["preview"], p + "/preview", e, L_446a505861);
 }
 }
 
-function d_s_71f9ffc4a7(v: unknown, p: string, e: string[]): void {
+function d_s_8400d0f4b7(v: unknown, p: string, e: string[]): void {
 {
 const x0 = v;
 const g0 = typeOf(x0);
@@ -643,7 +630,7 @@ const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b
 if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("threads" in o0)) e.push(p + "/threads" + ': required');
-if ("threads" in o0) d_s_2b3501151b(o0["threads"], p + "/threads", e);
+if ("threads" in o0) d_s_3ae2c776e4(o0["threads"], p + "/threads", e);
 if ("next" in o0) lf(o0["next"], p + "/next", e, L_446a505861);
 if ("total" in o0) lf(o0["total"], p + "/total", e, L_5585f7c65b);
 }
@@ -881,6 +868,20 @@ lf(a2[i2], p + '/' + i0 + "/by" + '/' + i2, e, L_446a505861);
 }
 }
 }
+}
+}
+}
+}
+
+function d_s_d61619aa37(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("thread" in o0)) e.push(p + "/thread" + ': required');
+if ("thread" in o0) d_s_80e3d9ded3(o0["thread"], p + "/thread", e);
 }
 }
 }
@@ -2519,7 +2520,7 @@ if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("thread" in o0)) e.push(p + "/thread" + ': required');
 if (!("copied" in o0)) e.push(p + "/copied" + ': required');
-if ("thread" in o0) d_s_5807e2b00c(o0["thread"], p + "/thread", e);
+if ("thread" in o0) d_s_80e3d9ded3(o0["thread"], p + "/thread", e);
 if ("copied" in o0) lf(o0["copied"], p + "/copied", e, L_ded8065fe9);
 }
 }
@@ -2554,7 +2555,7 @@ if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("thread" in o0)) e.push(p + "/thread" + ': required');
 if (!("depth" in o0)) e.push(p + "/depth" + ': required');
-if ("thread" in o0) d_s_5807e2b00c(o0["thread"], p + "/thread", e);
+if ("thread" in o0) d_s_80e3d9ded3(o0["thread"], p + "/thread", e);
 if ("depth" in o0) lf(o0["depth"], p + "/depth", e, L_5585f7c65b);
 }
 }
@@ -2799,7 +2800,7 @@ if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("helper" in o0)) e.push(p + "/helper" + ': required');
 if (!("blockId" in o0)) e.push(p + "/blockId" + ': required');
-if ("helper" in o0) d_s_5807e2b00c(o0["helper"], p + "/helper", e);
+if ("helper" in o0) d_s_80e3d9ded3(o0["helper"], p + "/helper", e);
 if ("blockId" in o0) lf(o0["blockId"], p + "/blockId", e, L_312c0b2dff);
 }
 }
@@ -5398,7 +5399,7 @@ if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("thread" in o0)) e.push(p + "/thread" + ': required');
 if (!("agentId" in o0)) e.push(p + "/agentId" + ': required');
-if ("thread" in o0) d_s_5807e2b00c(o0["thread"], p + "/thread", e);
+if ("thread" in o0) d_s_80e3d9ded3(o0["thread"], p + "/thread", e);
 if ("agentId" in o0) lf(o0["agentId"], p + "/agentId", e, L_af6a3acc3a);
 }
 }
@@ -5745,7 +5746,7 @@ const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b
 if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("thread" in o0)) e.push(p + "/thread" + ': required');
-if ("thread" in o0) d_s_5807e2b00c(o0["thread"], p + "/thread", e);
+if ("thread" in o0) d_s_80e3d9ded3(o0["thread"], p + "/thread", e);
 if ("foldedInto" in o0) lf(o0["foldedInto"], p + "/foldedInto", e, L_f25dbcf559);
 }
 }
@@ -5949,7 +5950,7 @@ const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b
 if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("threads" in o0)) e.push(p + "/threads" + ': required');
-if ("threads" in o0) d_s_2b3501151b(o0["threads"], p + "/threads", e);
+if ("threads" in o0) d_s_3ae2c776e4(o0["threads"], p + "/threads", e);
 if ("next" in o0) lf(o0["next"], p + "/next", e, L_446a505861);
 if ("total" in o0) lf(o0["total"], p + "/total", e, L_5585f7c65b);
 if ("main" in o0) lf(o0["main"], p + "/main", e, L_f25dbcf559);
@@ -6080,7 +6081,7 @@ const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b
 if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("thread" in o0)) e.push(p + "/thread" + ': required');
-if ("thread" in o0) d_s_5807e2b00c(o0["thread"], p + "/thread", e);
+if ("thread" in o0) d_s_80e3d9ded3(o0["thread"], p + "/thread", e);
 if ("note" in o0) lf(o0["note"], p + "/note", e, L_446a505861);
 }
 }
@@ -6184,7 +6185,7 @@ if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("thread" in o0)) e.push(p + "/thread" + ': required');
 if (!("granted" in o0)) e.push(p + "/granted" + ': required');
-if ("thread" in o0) d_s_5807e2b00c(o0["thread"], p + "/thread", e);
+if ("thread" in o0) d_s_80e3d9ded3(o0["thread"], p + "/thread", e);
 if ("granted" in o0) {
 {
 const x1 = o0["granted"];
@@ -6227,7 +6228,7 @@ if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("thread" in o0)) e.push(p + "/thread" + ': required');
 if (!("revoked" in o0)) e.push(p + "/revoked" + ': required');
-if ("thread" in o0) d_s_5807e2b00c(o0["thread"], p + "/thread", e);
+if ("thread" in o0) d_s_80e3d9ded3(o0["thread"], p + "/thread", e);
 if ("revoked" in o0) lf(o0["revoked"], p + "/revoked", e, L_ded8065fe9);
 }
 }
@@ -6446,7 +6447,7 @@ if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("thread" in o0)) e.push(p + "/thread" + ': required');
 if (!("enforced" in o0)) e.push(p + "/enforced" + ': required');
-if ("thread" in o0) d_s_5807e2b00c(o0["thread"], p + "/thread", e);
+if ("thread" in o0) d_s_80e3d9ded3(o0["thread"], p + "/thread", e);
 if ("enforced" in o0) lf(o0["enforced"], p + "/enforced", e, L_d2db619344);
 }
 }
@@ -7335,7 +7336,7 @@ export const validators: Record<string, { in: Check; out: Check }> = {
   "chat.aside_keep@1": { in: c_chat$aside_keep_v1_in, out: c_chat$aside_keep_v1_out },
   "chat.ask_level@1": { in: c_chat$ask_level_v1_in, out: c_chat$ask_level_v1_out },
   "chat.ask_suggest@1": { in: c_chat$ask_suggest_v1_in, out: c_chat$ask_suggest_v1_out },
-  "chat.asks_of@1": { in: c_chat$asks_of_v1_in, out: d_s_71f9ffc4a7 },
+  "chat.asks_of@1": { in: c_chat$asks_of_v1_in, out: d_s_8400d0f4b7 },
   "chat.catch_up@1": { in: c_chat$catch_up_v1_in, out: c_chat$catch_up_v1_out },
   "chat.chapters@1": { in: c_chat$chapters_v1_in, out: c_chat$chapters_v1_out },
   "chat.chapters_write@1": { in: c_chat$chapters_write_v1_in, out: c_chat$chapters_write_v1_out },
@@ -7366,7 +7367,7 @@ export const validators: Record<string, { in: Check; out: Check }> = {
   "chat.note_offer.answer@1": { in: c_chat$note_offer$answer_v1_in, out: c_chat$note_offer$answer_v1_out },
   "chat.note_offer.make@1": { in: c_chat$note_offer$make_v1_in, out: c_chat$note_offer$make_v1_out },
   "chat.noted@1": { in: c_chat$noted_v1_in, out: c_chat$noted_v1_out },
-  "chat.open_as_chat@1": { in: c_chat$open_as_chat_v1_in, out: d_s_28cf7b7345 },
+  "chat.open_as_chat@1": { in: c_chat$open_as_chat_v1_in, out: d_s_d61619aa37 },
   "chat.open_tab@1": { in: c_chat$open_tab_v1_in, out: d_s_db01560fdb },
   "chat.own_thread@1": { in: c_chat$own_thread_v1_in, out: c_chat$own_thread_v1_out },
   "chat.pace_of@1": { in: c_chat$pace_of_v1_in, out: c_chat$pace_of_v1_out },
@@ -7392,9 +7393,9 @@ export const validators: Record<string, { in: Check; out: Check }> = {
   "chat.screen.get@1": { in: d_s_a02beb108e, out: c_chat$screen$get_v1_out },
   "chat.search@1": { in: c_chat$search_v1_in, out: c_chat$search_v1_out },
   "chat.share@1": { in: c_chat$share_v1_in, out: c_chat$share_v1_out },
-  "chat.start@1": { in: c_chat$start_v1_in, out: d_s_28cf7b7345 },
+  "chat.start@1": { in: c_chat$start_v1_in, out: d_s_d61619aa37 },
   "chat.talk@1": { in: d_s_a02beb108e, out: c_chat$talk_v1_out },
-  "chat.thread@1": { in: d_s_da0a8cbea6, out: d_s_28cf7b7345 },
+  "chat.thread@1": { in: d_s_da0a8cbea6, out: d_s_d61619aa37 },
   "chat.title_make@1": { in: c_chat$title_make_v1_in, out: c_chat$title_make_v1_out },
   "chat.to_assistant@1": { in: c_chat$to_assistant_v1_in, out: c_chat$to_assistant_v1_out },
   "chat.transcript.append@1": { in: c_chat$transcript$append_v1_in, out: c_chat$transcript$append_v1_out },
@@ -7409,15 +7410,15 @@ export const validators: Record<string, { in: Check; out: Check }> = {
   "chat.waiting_line@1": { in: c_chat$waiting_line_v1_in, out: c_chat$waiting_line_v1_out },
   "chats.presence@1": { in: c_chats$presence_v1_in, out: c_chats$presence_v1_out },
   "chats.sidebar@1": { in: c_chats$sidebar_v1_in, out: c_chats$sidebar_v1_out },
-  "threads.add_agent@1": { in: c_threads$add_agent_v1_in, out: d_s_28cf7b7345 },
-  "threads.agent.configure@1": { in: c_threads$agent$configure_v1_in, out: d_s_28cf7b7345 },
+  "threads.add_agent@1": { in: c_threads$add_agent_v1_in, out: d_s_d61619aa37 },
+  "threads.agent.configure@1": { in: c_threads$agent$configure_v1_in, out: d_s_d61619aa37 },
   "threads.agent.create@1": { in: c_threads$agent$create_v1_in, out: c_threads$agent$create_v1_out },
-  "threads.agent_settings.set@1": { in: c_threads$agent_settings$set_v1_in, out: d_s_28cf7b7345 },
+  "threads.agent_settings.set@1": { in: c_threads$agent_settings$set_v1_in, out: d_s_d61619aa37 },
   "threads.answers_at@1": { in: d_s_21762a4164, out: c_threads$answers_at_v1_out },
   "threads.archive@1": { in: c_threads$archive_v1_in, out: c_threads$archive_v1_out },
   "threads.assign_project@1": { in: c_threads$assign_project_v1_in, out: c_threads$assign_project_v1_out },
-  "threads.close@1": { in: c_threads$close_v1_in, out: d_s_28cf7b7345 },
-  "threads.continue_from@1": { in: c_threads$continue_from_v1_in, out: d_s_28cf7b7345 },
+  "threads.close@1": { in: c_threads$close_v1_in, out: d_s_d61619aa37 },
+  "threads.continue_from@1": { in: c_threads$continue_from_v1_in, out: d_s_d61619aa37 },
   "threads.delete@1": { in: c_threads$delete_v1_in, out: c_threads$delete_v1_out },
   "threads.erase@1": { in: c_threads$erase_v1_in, out: c_threads$erase_v1_out },
   "threads.fold@1": { in: d_s_bf0a996924, out: d_s_0ad6ce166f },
@@ -7426,33 +7427,33 @@ export const validators: Record<string, { in: Check; out: Check }> = {
   "threads.given_to@1": { in: c_threads$given_to_v1_in, out: c_threads$given_to_v1_out },
   "threads.invite_guest@1": { in: c_threads$invite_guest_v1_in, out: c_threads$invite_guest_v1_out },
   "threads.leave@1": { in: c_threads$leave_v1_in, out: c_threads$leave_v1_out },
-  "threads.list@1": { in: c_threads$list_v1_in, out: d_s_71f9ffc4a7 },
+  "threads.list@1": { in: c_threads$list_v1_in, out: d_s_8400d0f4b7 },
   "threads.list_with_state@1": { in: c_threads$list_with_state_v1_in, out: c_threads$list_with_state_v1_out },
-  "threads.main@1": { in: c_threads$main_v1_in, out: d_s_28cf7b7345 },
+  "threads.main@1": { in: c_threads$main_v1_in, out: d_s_d61619aa37 },
   "threads.make_channel@1": { in: c_threads$make_channel_v1_in, out: d_s_fa55aa199d },
   "threads.mark_read@1": { in: c_threads$mark_read_v1_in, out: c_threads$mark_read_v1_out },
   "threads.mark_unread_from@1": { in: c_threads$mark_unread_from_v1_in, out: c_threads$mark_unread_from_v1_out },
   "threads.members.add@1": { in: c_threads$members$add_v1_in, out: c_threads$members$add_v1_out },
-  "threads.members.remove@1": { in: c_threads$members$remove_v1_in, out: d_s_28cf7b7345 },
-  "threads.move@1": { in: c_threads$move_v1_in, out: d_s_28cf7b7345 },
+  "threads.members.remove@1": { in: c_threads$members$remove_v1_in, out: d_s_d61619aa37 },
+  "threads.move@1": { in: c_threads$move_v1_in, out: d_s_d61619aa37 },
   "threads.open_state@1": { in: c_threads$open_state_v1_in, out: c_threads$open_state_v1_out },
   "threads.outside_agent.add@1": { in: c_threads$outside_agent$add_v1_in, out: c_threads$outside_agent$add_v1_out },
   "threads.outside_agent.remove@1": { in: d_s_21762a4164, out: c_threads$outside_agent$remove_v1_out },
   "threads.poke@1": { in: c_threads$poke_v1_in, out: c_threads$poke_v1_out },
   "threads.promote@1": { in: d_s_bf0a996924, out: d_s_0ad6ce166f },
   "threads.read_summary@1": { in: c_threads$read_summary_v1_in, out: c_threads$read_summary_v1_out },
-  "threads.remove_agent@1": { in: d_s_21762a4164, out: d_s_28cf7b7345 },
-  "threads.reopen@1": { in: c_threads$reopen_v1_in, out: d_s_28cf7b7345 },
-  "threads.restore@1": { in: c_threads$restore_v1_in, out: d_s_28cf7b7345 },
-  "threads.set_agent_replies@1": { in: c_threads$set_agent_replies_v1_in, out: d_s_28cf7b7345 },
-  "threads.set_folder@1": { in: c_threads$set_folder_v1_in, out: d_s_28cf7b7345 },
-  "threads.set_mode@1": { in: c_threads$set_mode_v1_in, out: d_s_28cf7b7345 },
-  "threads.set_plan_mode@1": { in: c_threads$set_plan_mode_v1_in, out: d_s_28cf7b7345 },
+  "threads.remove_agent@1": { in: d_s_21762a4164, out: d_s_d61619aa37 },
+  "threads.reopen@1": { in: c_threads$reopen_v1_in, out: d_s_d61619aa37 },
+  "threads.restore@1": { in: c_threads$restore_v1_in, out: d_s_d61619aa37 },
+  "threads.set_agent_replies@1": { in: c_threads$set_agent_replies_v1_in, out: d_s_d61619aa37 },
+  "threads.set_folder@1": { in: c_threads$set_folder_v1_in, out: d_s_d61619aa37 },
+  "threads.set_mode@1": { in: c_threads$set_mode_v1_in, out: d_s_d61619aa37 },
+  "threads.set_plan_mode@1": { in: c_threads$set_plan_mode_v1_in, out: d_s_d61619aa37 },
   "threads.set_reach@1": { in: c_threads$set_reach_v1_in, out: c_threads$set_reach_v1_out },
   "threads.settle_replies@1": { in: c_threads$settle_replies_v1_in, out: c_threads$settle_replies_v1_out },
-  "threads.start@1": { in: c_threads$start_v1_in, out: d_s_28cf7b7345 },
+  "threads.start@1": { in: c_threads$start_v1_in, out: d_s_d61619aa37 },
   "threads.unarchive@1": { in: c_threads$unarchive_v1_in, out: c_threads$unarchive_v1_out },
-  "threads.update@1": { in: c_threads$update_v1_in, out: d_s_28cf7b7345 },
+  "threads.update@1": { in: c_threads$update_v1_in, out: d_s_d61619aa37 },
 };
 
 export const eventValidators: Record<string, Check> = {

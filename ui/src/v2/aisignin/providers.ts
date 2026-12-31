@@ -30,6 +30,10 @@ export const PROVIDERS: Record<ProviderId, Provider> = {
   key: { name: "Your key", maker: "", key: "" },
 };
 
+/** The line over the row, before anything is pressed. Only a Claude plan can be used: the other makers do not allow theirs here yet (team/v1/BETA-26.md). */
+export const firstLine = (found: boolean, company: boolean): string =>
+  company ? "Use a key your company pays for." : found ? "You already pay for one. It works here too." : "A Claude plan works here. ChatGPT, Gemini and Grok need a key.";
+
 const path = (d: string, fill: string): string => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}" fill="${fill}"/></svg>`;
 const picture = (kind: string): string => `<b class="si-mk ${kind}" aria-hidden="true"></b>`;
 const line = (body: string): string => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;

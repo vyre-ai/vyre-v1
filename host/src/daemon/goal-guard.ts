@@ -16,6 +16,8 @@ const DOING: ReadonlySet<string> = new Set(["start", "submit", "complete", "appr
 const TAKES_ALONG: ReadonlySet<string> = new Set(["files.folder.rename", "files.folder.move", "files.folder.delete", "files.folder.purge", "folders.rename", "folders.move", "folders.delete"]);
 /** Who gets into a folder, or how it is looked after, is decided by these: they count for every goal folder below, however deep. Every "access." call does too. */
 const GIVES: ReadonlySet<string> = new Set([...TAKES_ALONG, "files.share", "files.folder.settings", "files.agent_access.set"]);
+/** Sets something up that acts later, when the helper words are no longer in front of whoever does it. */
+const LATER = /^(automations|skills|scheduler|runbooks|kits|templates|connectors)\.|^agents\.(create|update|routine|instruction|role_line|restore_version|template|team|set_chief)|^hooks\.(set|allow)|^tasks\.(create|assign|delegate)$|^runs\.start$/;
 /** Bringing something back from the Trash puts it into the folder it was in, which the call does not name. */
 const BRINGS_BACK: Readonly<Record<string, readonly [sql: string, table: string]>> = {
   "files.restore": ["SELECT folder_id AS v FROM files_file WHERE id = ?", "files_file"],
@@ -42,6 +44,9 @@ export interface GoalGuard {
   atDoor(a: { cap: string; input: unknown; seed: CtxSeed; reads?: boolean; opens?: boolean }): "hidden" | "read_only" | null;
   /** is this thing part of a goal of a project the asker may not open? For what lists and search show. */
   shut(id: string, seed: CtxSeed): boolean;
+  /** Should a goal's own agent ask its person before this? True once somebody who may not change the project has written in the goal's chat: their words are in front of the agent at its next check-in.
+   *  `grave`: the call removes, sends out or lets somebody in. What shares, or acts later, is known here by its name. */
+  asksFirst(a: { cap: string; seed: CtxSeed; grave: boolean }): boolean;
   /** the project a goal is in */
   projectOf(goalId: string): string | undefined;
 }
@@ -112,6 +117,9 @@ export function createGoalGuard(d: GoalGuardDeps): GoalGuard {
     return goalId !== undefined && one("goals_goal", "SELECT owner AS v FROM goals_goal WHERE id = ?", goalId) === seed.actingFor ? goalId : undefined;
   };
 
+  /** Who has written in the goal's chats: a person, or whoever an agent was writing for. */
+  const WRITERS = "SELECT DISTINCT CASE WHEN m.author LIKE 'usr!_%' ESCAPE '!' THEN m.author ELSE m.askedBy END AS v FROM chat_message m JOIN goals_thread t ON t.thread_id = m.thread WHERE t.goal_id = ?";
+
   /** What a post in a chat may carry and still be only a post. */
   const POSTED: ReadonlySet<string> = new Set(["thread", "message", "file"]);
   /** The goal whose chat this call only posts into (words and files), for a helper named on it who is on its project now (lead, 30 Dec 2026). */
@@ -139,6 +147,13 @@ export function createGoalGuard(d: GoalGuardDeps): GoalGuard {
       return verdict === "hidden" ? guard.check({ ...a, input: noGoalIds(a.input) }) : verdict;
     },
     projectOf,
+    asksFirst({ cap, seed, grave }) {
+      const goalId = ownGoal(seed);
+      const project = goalId === undefined ? undefined : projectOf(goalId);
+      if (goalId === undefined || project === undefined) return false;
+      if (!(grave || TAKES_AWAY.has(cap) || GIVES.has(cap) || LATER.test(cap) || cap.startsWith("access.") || cap === "threads.set_mode")) return false;
+      return rows("chat_message", WRITERS, goalId).some(({ v }) => typeof v === "string" && v.startsWith("usr_") && v !== seed.actingFor && !d.may(v, "manage", project));
+    },
     shut(id, seed) {
       const person = seed.actingFor ?? seed.principal.id;
       const r = refOf(id);

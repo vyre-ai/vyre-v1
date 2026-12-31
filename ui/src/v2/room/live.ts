@@ -99,7 +99,7 @@ export function messageOf(r: Row): Message {
 
 const failedData = (r: Row): Record<string, unknown> | undefined => (r.blocks ?? []).map((b) => (b.type === "turn_status" ? obj(b.data) : {})).find((d) => d["state"] === "failed");
 
-/** One card for one message. A failed try gives way to what the same agent did next (a reply, or a newer failure) when no person spoke between, and to a newer try of the same turn wherever that is. A card the person talked past stays, and loses Try again once the agent has answered, so the same work is not asked for twice. */
+/** One card for one message. A failed try gives way to what the same agent did next (a reply, or a newer failure) when no person spoke between, and to a newer try of the same turn wherever that is. A card the person talked past stays, and loses Try again once the agent has answered, so the same work is not asked for twice. A missing or refused AI account is said once, under the newest reply it stopped. */
 function seen(r: Row, i: number, all: Row[]): Message[] {
   const later = (): Row[] => all.slice(i + 1);
   const overtaken = (turn: string): boolean => {
@@ -108,9 +108,10 @@ function seen(r: Row, i: number, all: Row[]): Message[] {
     return (next !== undefined && next.author.kind !== "person") || (turn !== "" && later().some((x) => failedData(x)?.["retryOf"] === turn));
   };
   const answered = (): boolean => later().some((x) => x.kind === "agent" && x.body.trim() !== "" && (r.kind === "system" || x.author.id === r.author.id));
+  const saidLater = (): boolean => later().some((x) => x.author.id === r.author.id && failedData(x)?.["code"] === failedData(r)?.["code"] && failedData(x)?.["message"] === failedData(r)?.["message"]);
   return messagesOf(r).flatMap((m): Message[] => {
     if (m.k !== "fail") return [m];
-    if (overtaken(str(failedData(r)?.["turnId"]))) return [];
+    if (overtaken(str(failedData(r)?.["turnId"])) || ((m.ai || m.go) && saidLater())) return [];
     if (!m.turn || !answered()) return [m];
     const { turn: _over, ...rest } = m;
     return [rest];

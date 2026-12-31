@@ -19,6 +19,8 @@ export type { Host, State, ViewName };
 export interface Model {
   /** The subject of a letter in any of the lists, for the window's path. */
   subjectOf(id: string): string;
+  /** Read the letter or conversation an address names, above the list; false when the address names neither. */
+  openOne(id: string): boolean;
   state: State;
   ready: Promise<void>;
   html(): string;
@@ -107,16 +109,18 @@ export function createModel(host: Host, init: { view?: string; start?: string[] 
     changed();
   };
   /** A press on a search result opens Mail on one letter (its id), shown above the list. */
+  /** An address that names one letter or one conversation, which may have no row in the list. */
+  const named = (id: string): boolean => id.startsWith("eml_") || id.startsWith("cnv_");
   const loadOne = async (id: string): Promise<void> => {
     s.one = "loading";
     try {
-      s.one = ((await host.data.get("mail.one", { id })) as FoundLetter | null) ?? "failed";
+      s.one = ((await host.data.get(id.startsWith("cnv_") ? "mail.conversation" : "mail.one", { id })) as FoundLetter | null) ?? "failed";
     } catch {
       s.one = "failed";
     }
     changed();
   };
-  const ready = init.id?.startsWith("eml_") ? Promise.all([load(), loadOne(init.id)]).then(() => {}) : load();
+  const ready = init.id && named(init.id) ? Promise.all([load(), loadOne(init.id)]).then(() => {}) : load();
 
   const html = (): string => createViews({ s, mail, texts, day, theme, now, agent: mail?.agent ?? texts?.agent ?? null }).html();
 
@@ -374,6 +378,7 @@ export function createModel(host: Host, init: { view?: string; start?: string[] 
 
   return {
     state: s, ready, html,
+    openOne: (id) => (named(id) ? (track(loadOne(id)), true) : false),
     subjectOf: (id) => [...needs(), ...tneeds(), ...(mail?.letters ?? [])].find((l) => l.id === id)?.subj ?? "",
     press: (a, d) => track(press(a, d)), type, say, hint, setView,
     setTheme: (x) => { theme = x; changed(); },

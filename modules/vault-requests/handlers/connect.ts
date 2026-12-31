@@ -217,8 +217,9 @@ export async function cardOf(ctx: VaultReqCtx, requestId: string) {
     const phase = row.phase === "kept" ? "" : (row.phase ?? "");
     // who can connect it here: a person's own service needs no permission; a Space service is for the Space's owners and admins
     const admins = svc.scope === "space" ? await adminsOf(ctx) : [];
-    const mayConnect = svc.scope === "person" || (!!me && admins.includes(me)) || admin;
-    mayFill = (askerView && mayConnect) || admin;
+    // whether somebody is an admin is asked now, not read from who was asked: one moved down since gets no form
+    const mayConnect = svc.scope === "person" || (!!me && admins.includes(me));
+    mayFill = mayConnect && (askerView || admin);
     if (!mayConnect) {
       // asked, and the one asked can still act; if they can not (suspended, removed, no longer an admin) the card offers the ask again, to another one
       const standing = phase === "asked" && !!row.admin_id && admins.includes(row.admin_id);

@@ -1,4 +1,4 @@
-// Shared by kinds-b.panes.live.test.ts and kinds-b.refused.live.test.ts (13 Nov 2026): the Space, the owner who claimed it and the API door, and Maya joined as a member. One walk per file keeps each under the 120 s cap.
+// For kinds-b.refused.live.test.ts (13 Nov 2026): the Space, the owner who claimed it and the API door, and Maya joined as a member. One walk per file keeps each under the 120 s cap.
 import assert from "node:assert/strict";
 import type { Browser, BrowserContext, Page } from "playwright-core";
 import { claimOnEdge, dismissOnboarding } from "./real-app-harness.test.ts";

@@ -99,3 +99,23 @@ test("a list that can not be read says so, and adding makes the agent a member",
   assert.deepEqual([cap, input.projectId, input.principal, input.role], ["projects.members.set", "prj_1", AGENT, "member"]);
   assert.ok(input.idempotencyKey);
 });
+
+test("a long list of projects has a box to type a name in, and a short one does not", async () => {
+  const many = Array.from({ length: 300 }, (_, i) => ({ id: `p_${i}`, name: `Client ${i}` }));
+  assert.doesNotMatch(projectsLine("Mira", [], true, true, many.slice(0, 8)), /Find a project/);
+  // the real screen, with its list swapped for a long one: typing is heard by the screen itself
+  const s = await about("sage");
+  await s.click('.ln [data-k="project"]');
+  await s.waitFor('[data-a="project-add"]');
+  await s.page.locator(".mods").evaluate((el, html) => void (el.innerHTML = html), projectsLine("Mira", [], true, true, many).split('aria-label="Projects">')[1]!.replace(/<\/div>$/, ""));
+  const names = () => s.page.locator('[data-a="project-add"]:not([hidden])').allInnerTexts();
+  await s.page.locator(".mods .find").fill("  CLIENT 29");
+  assert.deepEqual(await names(), ["Client 29", ...Array.from({ length: 10 }, (_, i) => `Client 29${i}`)]);
+  await s.page.locator(".mods .find").fill("zzz");
+  assert.deepEqual(await names(), []);
+  assert.equal(await s.page.locator(".mods .none").isVisible(), true);
+  await s.page.screenshot({ path: "/tmp/pj-find-none.png" });
+  await s.page.locator(".mods .find").fill("9");
+  await s.page.screenshot({ path: "/tmp/pj-find.png" });
+  await s.page.close();
+});

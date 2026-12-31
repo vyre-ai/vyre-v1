@@ -130,7 +130,7 @@ function leading(s: RoomState, runs: WorkRun[], rows: WorkRow[]): WorkRow | null
 
 const awayNote = (s: RoomState, rows: WorkRow[], always = false): VNode | null => (s.workAway && (always || rows.length > 0) ? h("p", { cls: "wr-away", attrs: { role: "alert" } }, AWAY_WORD) : null);
 
-/** The last word of the work in the chat: "All done." once the log says so. What is still open is not said here, it stands in the side. */
+/** The last word of the work in the chat: "All done" with what was done, once the log says so. What is still open is not said here, it stands in the side. */
 const endLine = (s: RoomState): VNode | null => {
   const line = s.work?.done ? doneLine(s.work, !!s.workAway) : null;
   // an agent that has just begun is at work before the log has said so
@@ -177,7 +177,8 @@ export function underChat(s: RoomState): VNode | null {
   const lead = found && !quiet(found) ? found : null;
   const rest = sideOpen(s) ? [] : rows.filter((r) => r !== found && !quiet(r));
   const list = rowsView(rest.filter(isGoing), look);
-  const done = rest.filter((r) => !isGoing(r));
+  // an agent whose reply stands right above did not "finish" anything, unless it ticked off steps of a plan
+  const done = rest.filter((r) => !isGoing(r) && !(r.kind === "agent" && r.state === "done" && !r.count?.done));
   const fold = done.length ? finishedLine(done, look.face, "work-side", {}) : null;
   const away = awayNote(s, rows);
   const end = endLine(s);

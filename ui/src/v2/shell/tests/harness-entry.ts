@@ -116,7 +116,7 @@ window.vyreShell = {
         // "test.files": the real Files surface on its own sample, for what the frame and a folder's page do together
         if (name === "files" && reads && "test.files" in reads) return mountFiles(box, { ...c, data: createSampleProvider(filesSample, clock) });
         // Settings stands in only for a test that asks: others rely on it being a surface the shell does not know
-        if (!KNOWN.has(name) && !(name === "settings" && reads && "test.settings" in reads)) return null;
+        if (!KNOWN.has(name) && !(name === "settings" && reads && "test.settings" in reads) && !(name === "vault" && reads && "test.vault" in reads)) return null;
         log.push("mount " + name);
         ctxOf[name] = c;
         box.innerHTML = `<div class="stub" data-stub="${name}">${name} ${c.id ?? ""}</div>`;

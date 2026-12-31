@@ -73,6 +73,7 @@ interface PolicyOut {
 }
 interface DefaultsOut {
   fallback: Array<{ accountRef?: string }>;
+  accountOrder?: string[];
 }
 interface FactsOut {
   facts?: Array<{ text?: string; layer?: string }>;
@@ -206,11 +207,15 @@ async function accountFor(
   const provider = agent?.model ? providerOfModel(agent.model) : undefined;
   // On the person's own accounts, the ones they named as backup pay last, as in a chat. Only their own that fit the agent's model: a named Space account pays here only when it is kept for automations.
   const named: string[] = [];
-  if (!service && !keyRef && agent?.accountPolicy !== "key")
-    for (const f of ((await ctx.call("engine.defaults.get", {})) as DefaultsOut).fallback) {
+  let order: string[] = [];
+  if (!service && !keyRef && agent?.accountPolicy !== "key") {
+    const chosen = (await ctx.call("engine.defaults.get", {})) as DefaultsOut;
+    order = (chosen.accountOrder ?? []).map((ref) => canonical(loaded, ref));
+    for (const f of chosen.fallback) {
       const r = f.accountRef ? rows.find((x) => x.ref === canonical(loaded, f.accountRef!)) : undefined;
       if (r?.mine && (provider === undefined || sameProviderFamily(r.provider, provider))) named.push(r.ref);
     }
+  }
   const pay = (accounts: AccountRow[]) => resolveAccount({
     starter: asker,
     // an automation's step: its key, then the Space AI accounts kept for automations, then the person's own (a sign-in only with "Let the Space run work on my subscription" on)
@@ -225,6 +230,7 @@ async function accountFor(
     },
     ...(agent?.model ? { model: agent.model } : {}),
     backupRefs: [...(backupRef ? [backupRef] : []), ...named],
+    ...(order.length ? { order } : {}),
     ...(i.keyFrom === "automation"
       ? { useChecked: [keyRef, backupRef].filter((x): x is string => x !== undefined) }
       : {}),

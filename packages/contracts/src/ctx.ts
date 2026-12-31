@@ -190,7 +190,7 @@ export interface Ctx {
   call<C extends CapName>(cap: C, input: unknown, opts?: CallOpts): Promise<unknown>;
   /** `cap` names the capability the check stands in for, so the Space's Gate rules for that capability apply (a handler that changes a record on behalf of records.update asks as records.update). `fields` names the fields the check is about, so a field the caller may not read counts against them. When the call itself was approved by a person (a parked call that was released), a check made inside it that meets only the Gate rules the call met (the same act and approver) is cleared; a check that meets any other Gate rule still answers hold, and its reason names who approves. */
   authorize(
-    action: { perm: string | null; level: Level; cap?: string; fields?: readonly string[] },
+    action: { perm: string | null; level: Level; cap?: string; fields?: readonly string[]; /** the key of a connected app, asked by the connectors module only */ forApp?: boolean },
     resource: ResourceRef,
   ): Decision;
   /**

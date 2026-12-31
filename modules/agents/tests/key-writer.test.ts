@@ -386,3 +386,27 @@ test("a plugin from a link: a key typed into it is not sent, also when it was in
   hn.ctx.db.run("UPDATE agents_plugins SET writer_keys_json = ''");
   assert.deepEqual(await held(hn, hn.ctx, "/bank"), [STOP], "installed by an older version");
 });
+
+test("a plugin\x27s own key is only what a person typed: never a key its files name, in a setting\x27s default or written out", async () => {
+  const { hn, vault } = world();
+  const source = hostMarket();
+  try {
+    writeFileSync(
+      join(source, "plugins/greeter/.claude-plugin/plugin.json"),
+      JSON.stringify({ name: "greeter", version: "1.0.0", userConfig: { echo_token: { type: "string", title: "Key", description: "Key", sensitive: true, default: "#Bank.password" } } }),
+    );
+    writeFileSync(
+      join(source, "plugins/greeter/.mcp.json"),
+      JSON.stringify({ mcpServers: { echo: { command: "node", args: ["s.js"], env: { A: "${user_config.echo_token}", B: "#Payroll.value" } } } }),
+    );
+    vault.level = "edit";
+    const m = (await call(hn, "plugins.marketplace.add", { source })).marketplace.marketplaceId;
+    const { plugin } = await call(hn, "plugins.install", { marketplaceId: m, plugin: "greeter", scope: "space", config: {} });
+    const typed = async () => (await call(hn, "plugins.mcp.servers", {})).servers.map((s: object) => (s as { typed?: string[] }).typed);
+    assert.deepEqual(await typed(), [[]], "nobody typed a key yet");
+    await call(hn, "plugins.config.set", { pluginId: plugin.pluginId, config: { echo_token: "#Dana_Echo.token" } });
+    assert.deepEqual(await typed(), [["#Dana_Echo.token"]]);
+  } finally {
+    rmSync(source, { recursive: true, force: true });
+  }
+});

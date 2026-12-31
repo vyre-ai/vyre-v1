@@ -288,12 +288,27 @@ export function missingSentence(missing: readonly TruthMissing[]): string {
   return shown.join("; ") + (rest > 0 ? `; and ${rest} more` : "");
 }
 
-export const DONE_WORD = "All done.";
+export const DONE_WORD = "All done";
 
-/** The one line the room says when the work is over: "All done." only when the log agrees; otherwise what is missing. */
+/** What really ended, by name: the steps of a plan that are ticked off, else the helpers, teammates and commands that finished. An agent's own reply is not work: a plan it wrote is not done. */
+function ended(w: WorkTruth): string[] {
+  const steps = w.plan.flatMap((p) => p.steps.filter((x) => x.state === "done").map((x) => x.text));
+  const rows = w.rows.filter((r) => r.kind !== "agent" && r.state === "done").map((r) => r.name);
+  return [...new Set(steps.length ? steps : rows)].map((t) => t.replace(/[.!?]+$/, "")).filter(Boolean);
+}
+const NAMED = 2;
+
+/** The one line the room says when the work is over: "All done" and what it was, only when the log agrees and something real ended; otherwise what is missing. */
 export function doneLine(w: WorkTruth | null | undefined, away = false): string | null {
   if (!w || away) return null;
-  if (w.done) return DONE_WORD;
+  if (w.done) {
+    const names = ended(w);
+    if (!names.length) return null;
+    const shown = names.slice(0, NAMED);
+    const more = names.length - shown.length;
+    const list = more > 0 ? `${shown.join(", ")} and ${more} more` : shown.join(" and ");
+    return `${DONE_WORD}: ${list}.`;
+  }
   const said = missingSentence(w.missing).replace(/[.!?]+$/, "");
   if (!said) return w.rows.length > 0 ? "Not done." : null;
   return `Not done: ${said}.`;

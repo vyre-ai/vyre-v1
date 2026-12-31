@@ -17,7 +17,7 @@ const CHANGED_LATER = "This changed while it waited, so nothing was sent. Read i
 import { isOutsideTrigger, readAutomationMark, triggerWords } from "../../../lib/automation-content.ts";
 import { holdSentence, holdShort, holdTitle } from "../../../lib/hold-words.ts";
 import { PLACE_CAPS } from "../../../lib/hold-places.ts";
-import { placeOf } from "./hold-places.ts";
+import { placeOf, placeRows } from "./hold-places.ts";
 import { agentChange, noAccountNamed } from "./hold-agent.ts";
 import { holdRows, readAsOne } from "./hold-rows.ts";
 import { nameOf, readerNames } from "./reader-names.ts";
@@ -494,6 +494,8 @@ export async function park(ctx: GateCtx, input: In): Promise<unknown> {
     if (!place)
       raise(ctx, "validation.precondition_failed", "Vyre could not tell who or where this is about, so nobody was asked. Check the ids and try again.", { reason: "place_unknown" });
     names.place = place;
+    const own = placeRows(told.capName, place);
+    if (own) names.rows = own;
   }
   if (agentSays && told.capName === "agents.update") {
     const reader = approver.kind === "person" ? approver.id : asker;
@@ -522,7 +524,7 @@ export async function park(ctx: GateCtx, input: In): Promise<unknown> {
   const sentence = rest
     ? cut(`${agentSays || "An agent"} wants to delete the rest in this job. ${await soFar(ctx, rest)}`, 160)
     : agentSays
-    ? cut(holdSentence(agentSays, told.capName, told.input, names), routine ? 600 : names.sends ? SENDS_SHOWN + 200 : names.tables ? 1000 : told.capName === "members.invites.create" ? 240 : 120 - whenSaid.length) + whenSaid
+    ? cut(holdSentence(agentSays, told.capName, told.input, names), routine ? 600 : names.sends ? SENDS_SHOWN + 200 : names.tables ? 1000 : told.capName === "members.invites.create" || names.place?.chat ? 240 : 120 - whenSaid.length) + whenSaid
     : ask && names.setting
     ? cut(holdSentence(agentName, told.capName, told.input, names), 160 - whenSaid.length) + whenSaid
     : names.site || names.raise || names.budget

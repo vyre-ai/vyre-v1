@@ -678,9 +678,16 @@ export async function storeKey(
   else if (row.handle_only === 1) {
     /* no share */
   }
-  // the person's own key, in their own Mine: the agent working for them reaches it on their turns, and nobody else's turns do
+  // the person's own key, in their own Mine: an agent uses only the keys it was given, so the one that asked is given this one, for that person's turns and nobody else's
   else if (own) {
-    /* no share */
+    if (row.requester_kind === "agent")
+      await ctx.call("access.share", {
+        resource: { type: "vault_item", id: itemId },
+        subject: { kind: "agent", id: row.requester_id },
+        level: "use",
+        source: throughSource("asker", me),
+        idempotencyKey: `${row.id}:own${input.attempt ? `:${input.attempt}` : ""}`,
+      });
   } else {
     let shared = true;
     try {

@@ -43,7 +43,8 @@ for (const [type, child] of KINDS) {
   test(`a Personal ${type} stays open to its person's agent`, () => {
     const s = world(type, child);
     assert.equal(may(s, type, "top", "use"), true);
-    assert.equal(may(s, child, "inner", "use"), true);
+    // a key is the one thing that has to be given, also when the folder around it is open
+    assert.equal(may(s, child, "inner", "use"), child !== "vault_item");
   });
 }
 

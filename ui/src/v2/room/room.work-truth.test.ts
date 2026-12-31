@@ -102,7 +102,7 @@ test("All done. is said only when the log says done with nothing missing; what i
     { ...COMMAND, state: "done", endedAt: 1000 },
   ];
   await push(raw({ done: true, now: false, missing: [], rows: doneRows }));
-  assert.equal(textOf(q(room, "wr-done")[0] as VNode), "All done.");
+  assert.equal(textOf(q(room, "wr-done")[0] as VNode), "All done: Read the contracts and npm test.");
   assert.equal(within(q(room, "wr-done")[0] as VNode, "ok").length, 1);
 
   await push(raw({ done: false, now: false, missing: [{ kind: "question", text: "Which price?" }], rows: doneRows }));
@@ -134,15 +134,15 @@ test("All done. is said only when the log says done with nothing missing; what i
 
   await room.act("work-side");
   await push(raw({ done: true, now: false, missing: [], rows: doneRows }));
-  assert.equal(textOf(within(q(room, "wr-side")[0] as VNode, "wr-done")[0] as VNode), "All done.");
+  assert.equal(textOf(within(q(room, "wr-side")[0] as VNode, "wr-done")[0] as VNode), "All done: Read the contracts and npm test.");
 });
 
 test("a new reply takes All done. away at once, before the log is read again", async () => {
   keepDraftsIn(null);
   let on: { frame(f: unknown): void } | null = null;
   const { room, push } = await bootWork({ stream: (h) => (on = h) });
-  await push(raw({ done: true, now: false, missing: [], rows: [{ ...AGENT, state: "done", endedAt: 1000 }] }));
-  assert.equal(textOf(q(room, "wr-done")[0] as VNode), "All done.");
+  await push(raw({ done: true, now: false, missing: [], rows: [{ ...AGENT, state: "done", endedAt: 1000 }, { ...COMMAND, state: "done", endedAt: 1000 }] }));
+  assert.equal(textOf(q(room, "wr-done")[0] as VNode), "All done: npm test.");
   (on as unknown as { frame(f: unknown): void }).frame({ type: "start", turnId: "t9", agentId: "mira" });
   assert.equal(q(room, "wr-done").length, 0, "an agent is at work, so nothing says it is all done");
   assert.match(textOf(room.tree()), /Mira is thinking/);

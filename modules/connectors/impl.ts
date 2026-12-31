@@ -73,7 +73,7 @@ export function openConnectors(
 
 type HostCtx = Omit<ConnectorsCtx, "actor"> & {
   authorize(
-    action: { perm: string | null; level: "use" | "view" | "edit" | "manage" },
+    action: { perm: string | null; level: "use" | "view" | "edit" | "manage"; forApp?: boolean },
     resource: { type: string; id: string | null },
   ): { effect: string };
   rememberVaultItem?(id: string): void;
@@ -156,7 +156,10 @@ function adapt(name: keyof ConnectorsHandlers): (ctx: HostCtx, input: never) => 
       ? handle.tx.get<{ def: string; state: string }>("SELECT def,state FROM cn_connectors WHERE key = ?", key)
       : undefined;
     const definition = stored ? (JSON.parse(stored.def) as ConnectorDef) : undefined;
-    const usedVaultItems = new Set<string>(),
+    // appItems: the keys a saved connection holds, opened by the server for the app. Whoever may use the app needs no share on its key; a key the caller named (a sample read) still asks for one
+    let openingApps = 0;
+    const appItems = new Set<string>(),
+      usedVaultItems = new Set<string>(),
       usedBindings = new Map<string, { connector: string; connectionId: string; slot: string; handle: string }>();
     const assertAuthorized = () => {
       const current = key
@@ -211,10 +214,14 @@ function adapt(name: keyof ConnectorsHandlers): (ctx: HostCtx, input: never) => 
           return refuse(cc, "permission.no_grant", "Connection access changed before this request.");
       }
       for (const id of usedVaultItems)
-        if (ctx.authorize({ perm: null, level: "use" }, { type: "vault_item", id }).effect !== "allow")
+        if (ctx.authorize({ perm: null, level: "use", forApp: appItems.has(id) }, { type: "vault_item", id }).effect !== "allow")
           return refuse(cc, "permission.no_grant", "Vault access changed before this connector request.");
     };
-    const execution = { ...ctx, rememberVaultItem: (id: string) => usedVaultItems.add(id), assertAuthorized };
+    const rememberVaultItem = (id: string) => {
+      usedVaultItems.add(id);
+      if (openingApps > 0) appItems.add(id);
+    };
+    const execution = { ...ctx, rememberVaultItem, assertAuthorized };
     const cc: ConnectorsCtx = {
       trace: ctx.trace,
       emit: (n, s, p, o) => ctx.emit(n, s, p, o),
@@ -326,9 +333,10 @@ function adapt(name: keyof ConnectorsHandlers): (ctx: HostCtx, input: never) => 
               if (item === undefined) return false;
               // the same two checks every call makes: the connection (as the caller), and Use on the Vault item the key came from
               await ctx.call("connections.get", { connectionId: binding.connectionId });
-              if (ctx.authorize({ perm: null, level: "use" }, { type: "vault_item", id: item }).effect !== "allow")
+              if (ctx.authorize({ perm: null, level: "use", forApp: true }, { type: "vault_item", id: item }).effect !== "allow")
                 return refuse(cc, "permission.no_grant", "Vault access changed before this connector request.");
               usedVaultItems.add(item);
+              appItems.add(item);
               usedBindings.set(`${binding.connectionId}:${binding.slot}`, { ...binding, handle: secretHandle });
               return true;
             },
@@ -358,7 +366,10 @@ function adapt(name: keyof ConnectorsHandlers): (ctx: HostCtx, input: never) => 
               await ctx.call("connections.get", { connectionId: selected.connection_id });
               usedBindings.set(`${binding.connectionId}:${binding.slot}`, { ...binding, handle: secretHandle });
               const before = new Set(usedVaultItems);
-              const value = await port.fill(execution, { ...binding, handle: secretHandle });
+              openingApps += 1;
+              const value = await port.fill(execution, { ...binding, handle: secretHandle }).finally(() => {
+                openingApps -= 1;
+              });
               const made = [...usedVaultItems].filter((id) => !before.has(id));
               if (made.length === 1) ITEM_OF.set(`${binding.connectionId}|${binding.slot}|${secretHandle}`, made[0]!);
               return value;

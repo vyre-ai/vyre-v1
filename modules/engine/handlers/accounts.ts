@@ -80,6 +80,7 @@ interface PolicyOut {
 }
 interface DefaultsOut {
   fallback: Array<{ accountRef?: string }>;
+  accountOrder?: string[];
 }
 interface PlacementOut {
   placement: "host" | "device" | "wait";
@@ -409,6 +410,7 @@ async function resolveFor(
       backupRefs: defaults.fallback.flatMap((f) => (f.accountRef ? [c(f.accountRef)] : [])),
       policy: policy.allowedAccounts,
       accounts: accounts.rows,
+      ...(defaults.accountOrder?.length ? { order: defaults.accountOrder.map(c) } : {}),
       onServer: placement.placement !== "device" && !personal,
       ...(unavailable.length ? { unavailable } : {}),
     });

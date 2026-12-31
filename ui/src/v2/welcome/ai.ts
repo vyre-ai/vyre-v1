@@ -1,5 +1,6 @@
 // Step 5, ai: the assistant is asleep until an AI account is signed in. The sign-in itself is ui/src/v2/aisignin, the same one Settings, AI accounts uses.
 import { signIn } from "../aisignin/signin.ts";
+import { firstLine } from "../aisignin/providers.ts";
 import type { Step, StepCtx } from "./types.ts";
 import { computerWords } from "../../../../client/src/computer-words.ts";
 
@@ -25,7 +26,7 @@ export const aiStep: Step = {
       home: c.env.place === "this computer" ? computerWords().this : "your server",
       company: () => c.facts.company !== undefined,
       shared: "Everyone in the company will use it, and its use is billed to this key.",
-      line: (found) => (found ? "You already pay for one. It works here too." : "Use the one you already pay for."),
+      line: (found) => firstLine(found, c.facts.company !== undefined),
       foot: () => '<button type="button" class="lk" data-a="later">Later</button>',
       done: () => {
         c.who("awake");

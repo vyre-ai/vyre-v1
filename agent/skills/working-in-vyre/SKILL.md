@@ -76,5 +76,5 @@ The tools you see are the ones you may use. The context says where you are, who 
 
 ## When you learn something
 
-- A person corrected you, or a better way works: save it at once with `skill_save`. No new version in the answer means it was not saved.
+- A person corrected you, you worked out how to do something new, or a better way works: save it at once with `skill_save`. No new version in the answer means it was not saved.
 - Never change a skill that is not yours. memory-and-people has the rest.

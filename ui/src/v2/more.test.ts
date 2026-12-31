@@ -15,7 +15,7 @@ test("a chat or project window has no More: the chat's own menu is the one menu,
 test("a line this person may not use is left out, and one that needs a computer is said once", () => {
   const older: Older = (id) => (id === "dial" ? null : id === "mail-new" ? "computer" : () => {});
   const html = moreHtml({ ...mail, id: "c1" }, older, 0, 0);
-  assert.match(html, />Read the whole thread</);
+  assert.doesNotMatch(html, /Read the whole thread/, "Mail shows the whole thread itself");
   assert.doesNotMatch(html, /Call a number|Write a new mail/);
   assert.match(html, />Open the calendar</, "a page of 2.0, for everybody");
   assert.equal(html.match(/on a computer/g)?.length, 1);

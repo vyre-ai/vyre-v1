@@ -11,6 +11,18 @@ const REACH_MAX = 200;
 /** The projects this person may add the agent to: null while they are read, "failed" when they could not be. */
 export type Free = Named[] | "failed" | null;
 
+/** A list this long gets a box to type a project name in (the Share window does the same). */
+const FIND_FROM = 9;
+
+/** Shows only the projects whose name has what was typed, and says when none does. */
+export function findProject(box: HTMLInputElement): void {
+  const q = box.value.trim().toLowerCase();
+  const all = Array.from(box.parentElement?.querySelectorAll<HTMLElement>('[data-a="project-add"]') ?? []);
+  for (const b of all) b.hidden = !(b.textContent ?? "").toLowerCase().includes(q);
+  const none = box.parentElement?.querySelector<HTMLElement>(".none");
+  if (none) none.hidden = all.some((b) => !b.hidden);
+}
+
 export async function readFree(data: SurfaceData, id: string): Promise<Free> {
   const got = await data.get("team.free_projects", { id }).catch(() => null); // standard-ok: said in the list itself, with Try again
   return (got as { projects?: Named[] } | null)?.projects ?? "failed";
@@ -30,7 +42,9 @@ function list(name: string, free: Free): string {
   if (free === "failed") return `<p class="bd">The projects could not be read. <button class="lk" data-a="edit" data-k="project">Try again</button></p>`;
   if (!free) return `<p class="bd">Looking for projects.</p>`;
   if (!free.length) return `<p class="bd">There is no other project you can add <bdi>${esc(name)}</bdi> to.</p>`;
-  return free.map((p) => `<button data-a="project-add" data-id="${esc(p.id)}">${esc(p.name)}</button>`).join("");
+  const all = free.map((p) => `<button data-a="project-add" data-id="${esc(p.id)}">${esc(p.name)}</button>`).join("");
+  if (free.length < FIND_FROM) return all;
+  return `<input class="find" placeholder="Find a project" aria-label="Find a project" autocomplete="off">${all}<p class="bd none" hidden>No project has that name.</p>`;
 }
 
 const agentOf = (i: unknown): string => (i as { id: string }).id;

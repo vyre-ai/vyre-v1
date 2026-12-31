@@ -108,6 +108,8 @@ export type KeyHostCheck = (
   domains: readonly string[],
 ) => Promise<string | null>;
 const REQUEST_DEADLINE_MS = 120_000;
+/** Fills whose key the caller typed or picked, not a key somebody set an app up with. */
+const NAMED_BY_CALLER: ReadonlySet<string> = new Set(["http_request", "sync_spec"]);
 export function createConnectorsHost(o: {
   publicBase(): string;
   own(caller: ConnectorCaller): boolean;
@@ -181,6 +183,12 @@ export function createConnectorsHost(o: {
   };
   return {
     accepts: (ref: string) => pending.has(ref),
+    /** Is this fill the server opening the key a connected app was set up with? Never the HTTP step or a sample read: there the caller names the key, so it must have been given it. */
+    opensForApp: (input: unknown): boolean => {
+      const i = input as { handle?: unknown; target?: { kind?: unknown; ref?: unknown } } | null;
+      const entry = i?.target?.kind === "http_header" ? pending.get(String(i.target.ref)) : undefined;
+      return entry !== undefined && !entry.used && !NAMED_BY_CALLER.has(entry.binding.connector) && entry.binding.handle === i?.handle;
+    },
     sink: (filled: Filled, execution?: FillExecution) => {
       const entry = pending.get(filled.ref);
       if (!entry || entry.used || !execution) throw new Error("Connector fill reference is unavailable.");

@@ -16,6 +16,33 @@ export function ensureTitleState(db: Db): void {
   ready.add(db);
 }
 
+// The name a chat had before an agent renamed it, kept until a person names it again: the card that asks to delete or leave the chat says it, so a new name can not pass it off as another chat.
+const BEFORE = 'CREATE TABLE IF NOT EXISTS "chat_name_before_agent" ("thread" TEXT PRIMARY KEY, "title" TEXT NOT NULL)';
+const beforeReady = new WeakSet<object>();
+function ensureBefore(db: Db): void {
+  ensure(db);
+  if (beforeReady.has(db)) return;
+  db.run(BEFORE);
+  beforeReady.add(db);
+}
+
+/** The first name kept stays, whatever an agent renames it to afterwards. An empty name means it had none. */
+export function keepNameBeforeAgent(db: Db, threadId: string, title: string): void {
+  ensureBefore(db);
+  db.run('INSERT INTO "chat_name_before_agent" ("thread", "title") VALUES (?, ?) ON CONFLICT ("thread") DO NOTHING', threadId, title);
+}
+
+/** With `only`, the kept name goes only when it is that one (its words were deleted). */
+export function forgetNameBeforeAgent(db: Db, threadId: string, only?: string): void {
+  ensureBefore(db);
+  db.run('DELETE FROM "chat_name_before_agent" WHERE "thread" = ? AND "title" = coalesce(?, "title")', threadId, only ?? null);
+}
+
+export function nameBeforeAgent(db: Db, threadId: string): string | undefined {
+  ensureBefore(db);
+  return (db.all('SELECT "title" FROM "chat_name_before_agent" WHERE "thread" = ?', threadId)[0] as { title: string } | undefined)?.title;
+}
+
 /** A person renamed the chat: no made name replaces it. In a main chat it lasts until the next talk begins (dropName). */
 export function markRenamed(ctx: ChatCtx, threadId: string): void {
   ensureTitleState(ctx.db);

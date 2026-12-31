@@ -5673,6 +5673,20 @@ lf(a3[i3], p + "/hooks" + '/' + i1 + "/args" + '/' + i3, e, L_446a505861);
 }
 }
 if ("timeoutSec" in o2) lf(o2["timeoutSec"], p + "/hooks" + '/' + i1 + "/timeoutSec", e, L_b358976762);
+if ("typed" in o2) {
+{
+const x4 = o2["typed"];
+const g4 = typeOf(x4);
+const b4: string[] = []; lf(x4, p + "/hooks" + '/' + i1 + "/typed", b4, L_ede80168e0); if (b4.length) e.push(...b4);
+if (g4 === "array") {
+if (g4 === 'array') { const a4 = x4 as unknown[];
+for (let i4 = 0; i4 < a4.length; i4++) {
+lf(a4[i4], p + "/hooks" + '/' + i1 + "/typed" + '/' + i4, e, L_446a505861);
+}
+}
+}
+}
+}
 }
 }
 }
@@ -5970,6 +5984,20 @@ lf(a6[i6], p + "/servers" + '/' + i1 + "/needs" + '/' + i6, e, L_446a505861);
 }
 if ("hub" in o2) lf(o2["hub"], p + "/servers" + '/' + i1 + "/hub", e, L_388769af4c);
 if ("oauth" in o2) lf(o2["oauth"], p + "/servers" + '/' + i1 + "/oauth", e, L_d2db619344);
+if ("typed" in o2) {
+{
+const x7 = o2["typed"];
+const g7 = typeOf(x7);
+const b7: string[] = []; lf(x7, p + "/servers" + '/' + i1 + "/typed", b7, L_ede80168e0); if (b7.length) e.push(...b7);
+if (g7 === "array") {
+if (g7 === 'array') { const a7 = x7 as unknown[];
+for (let i7 = 0; i7 < a7.length; i7++) {
+lf(a7[i7], p + "/servers" + '/' + i1 + "/typed" + '/' + i7, e, L_446a505861);
+}
+}
+}
+}
+}
 if ("connectionId" in o2) lf(o2["connectionId"], p + "/servers" + '/' + i1 + "/connectionId", e, L_38635209c1);
 }
 }

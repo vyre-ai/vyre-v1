@@ -81,7 +81,7 @@ test("Personal: a key request is fulfilled, the agent uses the key by its handle
     );
     const requestId = card.data.requestId as string;
 
-    // "Add the key" on the card: the person asked is the asker, so the key is their own in Mine (14 Nov 2026), whatever folder the card sent, and nothing is shared; their own agent reaches it on their turns
+    // "Add the key" on the card: the person asked is the asker, so the key is their own in Mine (14 Nov 2026), whatever folder the card sent. An agent uses only the keys it was given, so the one that asked is given this one, and nobody else is
     const done = await call(d, "vault.requests.fulfil", {
       requestId,
       folderId: keys,
@@ -93,7 +93,8 @@ test("Personal: a key request is fulfilled, the agent uses the key by its handle
     assert.equal((await ok(d, "vault.item.get", { itemId: fulfilled.itemId })).item.scope, "mine");
     const holders = (await ok(d, "access.shares_of", { resource: { type: "vault_item", id: fulfilled.itemId } }))
       .shares as Array<{ grant: { subject: { kind: string; id: string }; level: string } }>;
-    assert.ok(!holders.some((s) => s.grant.subject.kind === "agent"), JSON.stringify(holders));
+    const agents = holders.filter((s) => s.grant.subject.kind === "agent").map((s) => [s.grant.subject.id, s.grant.level]);
+    assert.deepEqual(agents, [[agentId, "use"]], JSON.stringify(holders));
 
     // the agent carries on and reaches the item as itself, by its handle; the value is never in its hands
     const said = await waitFor(

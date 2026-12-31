@@ -6,6 +6,8 @@ export interface HoldPlace {
   where: string;
   /** a guest: somebody from outside the Space, said beside the name */
   guest?: boolean;
+  /** a chat somebody is deleting or leaving: its own name and when it began, for the card's rows */
+  chat?: { name: string; started: string; was?: string };
 }
 
 interface PlaceCap {
@@ -16,6 +18,8 @@ interface PlaceCap {
 const add = (who: string, where: string): string => `add ${who} to ${where}`;
 const take = (who: string, where: string): string => `take ${who} out of ${where}`;
 
+const withOthers = (who: string, where: string): string => (who ? `${where} with ${who}` : where);
+
 const SEES: Readonly<Record<string, string>> = { view: "open", use: "use", edit: "edit", manage: "manage" };
 /** "let Tess (guest) open the project Clinic move". What they may do comes before the names, so a cut never hides it. */
 const letIn = (who: string, where: string, i: Record<string, unknown>): string => {
@@ -24,6 +28,8 @@ const letIn = (who: string, where: string, i: Record<string, unknown>): string =
 };
 
 export const PLACE_CAPS: Readonly<Record<string, PlaceCap>> = {
+  "threads.delete": { kind: "chat", words: (who, where) => `delete ${withOthers(who, where)}, which you can bring back` },
+  "threads.leave": { kind: "chat", words: (who, where) => `take you out of ${withOthers(who, where)}` },
   "threads.members.add": { kind: "chat", words: add },
   "threads.members.remove": { kind: "chat", words: take },
   "threads.add_agent": { kind: "chat", words: add },

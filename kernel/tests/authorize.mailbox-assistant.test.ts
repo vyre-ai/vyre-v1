@@ -96,7 +96,7 @@ test("an agent sends from a mailbox or number its person may use, with no grant 
   assert.ok(worlds >= 20, `worlds exercised: ${worlds}`);
 });
 
-test("a Mine Vault folder is its person's alone: their own agent uses it for them, another person's agent is refused, a Space-wide agent grant passes nothing into it", () => {
+test("a Mine Vault folder is its person's alone: their own Assistant uses it for them, any other agent only when given the key, and a Space-wide agent grant passes nothing into it", () => {
   let worlds = 0;
   for (let seed = 1; seed <= 60; seed++) {
     const { snap } = buildWorld(seed);
@@ -121,18 +121,43 @@ test("a Mine Vault folder is its person's alone: their own agent uses it for the
       conditions: {},
       expires_at: null,
     } as never);
-    const as = (acting: string, level: "use" | "edit") =>
+    const as = (acting: string, level: "use" | "edit" = "use", serverTakes = false) =>
       authorize(snap, {
         principal: AGENT,
         actingFor: acting,
         action: act(level),
         resource: { type: "vault_item", id: "vit_key_p1" },
         now: NOW,
+        serverTakes,
       }).effect;
-    assert.equal(as("p1", "use"), "allow", `seed ${seed}: its own person's agent uses the key for them`);
+    const actor = snap.info(AGENT)!.p;
+    // an agent working for the key's owner that is not their Assistant: somebody else's, or their own, given nothing
+    for (const owner of ["p1", "p2"]) {
+      snap.putPrincipal({ ...actor, owner, assistant: false });
+      assert.equal(as("p1"), "deny", `seed ${seed}: an agent of ${owner} working for p1 was given nothing`);
+      assert.equal(as("p1", "use", true), "allow", `seed ${seed}: the server still opens it for that person's chat`);
+    }
+    // somebody else's Assistant is nobody's Assistant here
+    snap.putPrincipal({ ...actor, owner: "p2", assistant: true });
+    assert.equal(as("p1"), "deny", `seed ${seed}: p2's Assistant working for p1`);
+    snap.putPrincipal({ ...actor, owner: "p1", assistant: true });
+    assert.equal(as("p1"), "allow", `seed ${seed}: the person's own Assistant uses the key for them`);
     assert.equal(as("p1", "edit"), "deny", `seed ${seed}: up to Use only`);
-    assert.equal(as("p2", "use"), "deny", `seed ${seed}: another person's agent is refused a Mine item`);
-    assert.equal(as("p3", "use"), "deny", `seed ${seed}: so is any other`);
+    assert.equal(as("p2"), "deny", `seed ${seed}: and is refused it while working for anybody else`);
+    assert.equal(as("p3"), "deny", `seed ${seed}: so for any other`);
+    snap.putPrincipal({ ...actor, owner: "p2", assistant: false });
+    snap.putGrant({
+      id: "gr_given",
+      subject_kind: "actor",
+      subject_id: AGENT,
+      resource_type: "vault_item",
+      resource_id: "vit_key_p1",
+      level: "use",
+      conditions: {},
+      expires_at: null,
+    } as never);
+    assert.equal(as("p1"), "allow", `seed ${seed}: given the key, it uses it`);
+    assert.equal(as("p3"), "deny", `seed ${seed}: and only where the person it works for may`);
   }
   assert.ok(worlds >= 20, `worlds exercised: ${worlds}`);
 });

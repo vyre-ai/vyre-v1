@@ -177,6 +177,16 @@ test("an agent that reads a Vault item never receives the key, and the turn tran
     const itemId = String(item?.id ?? "");
     const handle = String(item?.handle ?? "");
     assert.match(itemId, /^vit_/);
+    {
+      // an agent uses only the keys it was given by name
+      const given = await post(daemon, OWNER, "/v1/vault/share", {
+        resource: { type: "vault_item", id: itemId },
+        subject: { kind: "agent", id: "agt_scout" },
+        level: "use",
+        idempotencyKey: "transcript-give",
+      });
+      assert.equal(given.status, 200, given.text);
+    }
     assert.match(handle, /^#/);
 
     const reveal = await post(daemon, AGENT, "/v1/vault/item/reveal", { itemId });
@@ -254,6 +264,14 @@ test("a try_read response from the app never enters an agent turn transcript", a
       idempotencyKey: "tr-read-host",
     });
     assert.equal(approved.status, 200, approved.text);
+    // an agent uses only the keys it was given by name
+    const given = await post(daemon, OWNER, "/v1/vault/share", {
+      resource: { type: "vault_item", id: String((put.data["item"] as { id?: string } | undefined)?.id ?? "") },
+      subject: { kind: "agent", id: "agt_scout" },
+      level: "use",
+      idempotencyKey: "tr-read-give",
+    });
+    assert.equal(given.status, 200, given.text);
     const asAgent = await post(daemon, AGENT, "/v1/automations/try_read", {
       method: "GET",
       path: "/v1/customers",

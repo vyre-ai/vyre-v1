@@ -8,6 +8,7 @@ import { strangersElsewhere } from "../gateway/chat-words.ts";
 import { insidePass } from "./pass-context.ts";
 import { outsideChats } from "../../../lib/text-from.ts";
 import { alsoShown, foldersOver, closedBut, pagesShowing, showsOutside } from "../../../lib/page-files.ts";
+import { keysGiven, oldAgentKeyEvents } from "./agent-keys.ts";
 import { fillMakers, makerReader } from "./makers.ts";
 import { sitesAsHost } from "../seams/sites-as-host.ts";
 import { WORK_WITHOUT_ASKING, chainMode, levelChain } from "../../../lib/chat-mode.ts";
@@ -4530,6 +4531,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           },
         },
         resolveItem: (type, kind, value, person) => resolveVaultItem(db!, type, kind, value, person),
+        opensForApp: (input) => connectorPort.opensForApp(input),
         // a Vault item this person cannot see: another person's Mine item (hidden even from an admin, as the Vault hides it), or one they may not use
         // an agent's own report on the task it holds, in a task thread an Automation's outside-started Run made (submit, ask, block, its notes, a post in that thread): it acts on nothing
         // outside the task, so Ask first does not stop it there (lead 12 Nov, pass 2: an outside-started Run must be able to finish); every other write in that thread still asks
@@ -6000,6 +6002,60 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       });
       connectorTables = { all: (sql: string, ...a: unknown[]) => spaceStore.open().tx.all(sql, ...a) };
       closers.push(() => spaceStore.close());
+      // Once per Space, before anybody calls: the agents of today are given the shared keys they work with, by name (agent-keys.ts). An agent made after this starts with none.
+      if (log && !chainBroken) {
+        try {
+          db!.run(`CREATE TABLE IF NOT EXISTS host_passes ("key" TEXT PRIMARY KEY, "at" INTEGER NOT NULL)`);
+          if (db!.all(`SELECT 1 FROM host_passes WHERE "key" = 'agent-keys'`).length === 0) {
+            // serverTakes asks what the agent could use until now, under the rule from before
+            const could = (agent: string, key: string, actingFor: string): boolean =>
+              authorize(access.snap, {
+                principal: agent,
+                actingFor,
+                action: { perm: null, level: "use" },
+                resource: { type: "vault_item", id: key },
+                now: now(),
+                serverTakes: true,
+              }).effect === "allow";
+            // the connected apps are read from their file on their own: spaceStore.open() here, before the modules are up, would refuse the parts they add to that store
+            const appsFile = fs.existsSync(spaceStore.path) ? openDb(spaceStore.path, { readOnly: true }) : null;
+            let grants: ReturnType<typeof oldAgentKeyEvents>;
+            try {
+              grants = oldAgentKeyEvents(db!, { all: (sql, ...a) => appsFile?.all(sql, ...a) ?? [] }, could);
+            } finally {
+              appsFile?.close();
+            }
+            for (const g of grants) {
+              const r = await log.appendResult({
+                id: g.eventId,
+                type: "grant.created",
+                sv: 1,
+                trace_id: "c0".repeat(16),
+                actor: "svc_host",
+                vis: "space",
+                entity: "grant",
+                entity_id: g.grantId,
+                payload: g.payload,
+              });
+              if (!r.ok) throw new Error(r.message);
+              if (!r.duplicate) {
+                access.fold(r.event);
+                accessPending.push(toAccessEvent(r.event));
+              }
+            }
+            db!.run(`INSERT OR IGNORE INTO host_passes ("key", "at") VALUES ('agent-keys', ?)`, now());
+          }
+        } catch (e) {
+          // not marked done, so the next start tries again, and the failure is said
+          sink.log({
+            space: spaceId,
+            level: 50,
+            msg: "access.agent_keys_failed",
+            place: "boot",
+            attrs: { error: e instanceof Error ? e.message : String(e) },
+          });
+        }
+      }
       // the index a sync's changed-since read uses is made for the big types before the server listens (prepareSinceIndexes, run with the start-up passes): no person meets the one-off build, which read 9,500 rows of 60 KB cold
       prepareSinceIndexes = async (): Promise<void> => {
         try {
@@ -7997,6 +8053,10 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                       | undefined,
                 },
                 threadId,
+              ),
+            keysOf: (agent: string, asker: string) =>
+              keysGiven(db!, (key) =>
+                authorize(access.snap, { principal: agent, actingFor: asker, action: { perm: null, level: "use" }, resource: { type: "vault_item", id: key }, now: now() }).effect === "allow",
               ),
             projectOver: ({ taskId, folderId }) => {
               try {

@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { holdSentence } from "../../../lib/hold-words.ts";
-import { placeOf } from "../handlers/hold-places.ts";
+import { cardRows } from "../../../lib/hold-rows.ts";
+import { placeOf, placeRows } from "../handlers/hold-places.ts";
 import type { GateCtx } from "../projections.ts";
 
 const ctx = (readers: string[]): GateCtx =>
@@ -110,4 +111,35 @@ test("a held change to a note says which note, and who gets what", async () => {
   assert.equal(await say("notes.share", { noteId: "not_1", people: both, space: "view" }), "Mira wants to share the note “Lab 8”: everyone in the Space can open it, Tess (guest) can edit it, Ben no longer gets it");
   assert.equal(await say("notes.share", { noteId: "not_1", people: [{ personId: "usr_gone", role: "view" }] }), null);
   assert.equal(await say("notes.share", { noteId: "not_1" }), null, "a share with nobody in it is not asked about");
+});
+
+test("deleting or leaving a chat says which chat, who else is in it and when it began", async () => {
+  const threads: Record<string, unknown> = {
+    named: { title: "Lunch", createdAt: Date.UTC(2026, 11, 30, 9, 5), members: [{ kind: "person", id: "usr_anna" }, { kind: "person", id: "usr_ben" }], agents: [{ agentId: "agt_mira" }] },
+    bare: { createdAt: Date.UTC(2026, 11, 30, 9, 5), members: [{ kind: "person", id: "usr_anna" }], agents: [] },
+    hidden: { title: "Pay", members: [{ kind: "person", id: "usr_anna" }, { kind: "person", id: "usr_gone" }] },
+  };
+  const world = {
+    now: () => Date.UTC(2026, 11, 31),
+    readAs: async (_who: unknown, cap: string, i: { threadId?: string; principal?: { id: string } }) => {
+      if (cap === "threads.get") return { thread: threads[i.threadId!] };
+      const name = { usr_ben: "Ben Ali", agt_mira: "Mira" }[i.principal!.id];
+      if (!name) throw new Error("no access");
+      return { principal: { name } };
+    },
+  } as unknown as GateCtx;
+  const say = async (cap: string, threadId: string): Promise<string | null> => {
+    const place = await placeOf(world, cap, { threadId }, "usr_anna");
+    return place && holdSentence("Juno", cap, { threadId }, { place });
+  };
+  assert.equal(await say("threads.delete", "named"), "Juno wants to delete the chat “Lunch” with Ben Ali and Mira, which you can bring back");
+  assert.equal(await say("threads.leave", "named"), "Juno wants to take you out of the chat “Lunch” with Ben Ali and Mira");
+  assert.equal(await say("threads.delete", "bare"), "Juno wants to delete the chat started Wed 30 Dec, 9:05 AM UTC, which you can bring back");
+  assert.equal(await say("threads.leave", "hidden"), null, "people who can not be named are never left off the card");
+  assert.equal(cardRows("threads.delete", [{ label: "Chat", text: "x" }]).length, 1, "the chat card shows these rows");
+  assert.deepEqual(placeRows("threads.leave", (await placeOf(world, "threads.leave", { threadId: "named" }, "usr_anna"))!), [
+    { label: "Chat", text: "Lunch" },
+    { label: "Others in it", text: "Ben Ali and Mira" },
+    { label: "Started", text: "Wed 30 Dec, 9:05 AM UTC" },
+  ]);
 });

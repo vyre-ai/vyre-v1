@@ -78,7 +78,7 @@ function carried(all: readonly ContextPoint[]): ContextPoint[] {
 const k = (n: number): string => (n < 1000 ? String(n) : `${Math.round(n / 1000)}k`);
 
 export function contextMapOf(turns: readonly ContextPoint[]): ContextMap | undefined {
-  if (turns.length < 2) return undefined;
+  if (!turns.length) return undefined;
   const all = carried(turns);
   const points = all.slice(-POINTS);
   const every = all.map(split);

@@ -39,6 +39,7 @@ type Out = {
       model: string;
       accountRef?: string;
     }>;
+  accountOrder?: Array<string>;
 };
 ```
 
@@ -56,6 +57,9 @@ type Out = {
   "name": "example",
   "input": {},
   "output": {
+    "accountOrder": [
+      "example"
+    ],
     "effort": "low",
     "fallback": [
       {

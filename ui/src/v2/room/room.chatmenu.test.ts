@@ -253,6 +253,15 @@ test("Chrome is in the chat's menu for a chat of a project, and opens the projec
   assert.equal(panel(room), "", "the menu is closed");
 });
 
+test("a side chat kept to named people still opens its project Chrome", async () => {
+  // what the menu is told of such a chat names no project: only the room around it knows which one it is
+  const { room, opened } = await menuRoom();
+  room.state.project = { id: "prj_1", name: "Version 3", main: null, lead: "", team: [], files: null };
+  await press(room, "cmopen");
+  await press(room, "chromeopen", acts(room, "chromeopen")[0]?.data);
+  assert.deepEqual(opened, [{ kind: "work", id: "prj_1" }]);
+});
+
 test("a chat with no project and no agent of its own has no Chrome to open", async () => {
   const { room } = await menuRoom();
   await press(room, "cmopen");

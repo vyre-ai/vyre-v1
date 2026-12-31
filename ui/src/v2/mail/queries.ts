@@ -97,7 +97,8 @@ export interface Letter {
 /** One letter by its own id: where a press on a search result leads. */
 export interface FoundLetter {
   subj: string;
-  msg: Msg;
+  /** the whole thread, oldest first */
+  msgs: Msg[];
 }
 
 export interface MailOverview {
@@ -222,6 +223,7 @@ export type Queries = {
   "person.get": { in: { id: string }; out: Person | null };
   /** one conversation's letters, oldest first */
   "mail.one": { in: { id: string }; out: FoundLetter };
+  "mail.conversation": { in: { id: string }; out: FoundLetter | null };
   "mail.letters": { in: { id: string }; out: Msg[] };
   "mail.older": { in: { cursor: string }; out: { letters: Letter[]; older?: string } };
   "mail.compose": { in: { text: string; channel: "mail" | "text" }; out: Draft };

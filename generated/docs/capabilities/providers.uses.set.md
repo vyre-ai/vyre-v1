@@ -67,6 +67,7 @@ type Out = {
     state: "ok" | "needs_sign_in" | "failing";
     keepsNothing?: boolean;
     address?: string;
+    keyInAddress?: boolean;
     keyless?: boolean;
     spaceKey?: boolean;
     unopenable?: boolean;
@@ -144,6 +145,7 @@ type Out = {
       "itemId": "vit_a1b2c3",
       "itemName": "Dana Claude Max",
       "keepsNothing": true,
+      "keyInAddress": true,
       "keyless": true,
       "logo": "example",
       "models": [

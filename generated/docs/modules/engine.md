@@ -25,7 +25,7 @@ Requires: nothing.
 - [engine.crew.wait](../capabilities/engine.crew.wait.md): Wake me when the checks of a pull request end: the host watches them, not the model, shows the progress in the Crew tab, and posts one message that wakes the lead
 - [engine.crew.workspace](../capabilities/engine.crew.workspace.md): System: the repository copy a teammate thread works in, so the engine can make it before the first turn
 - [engine.defaults.get](../capabilities/engine.defaults.get.md): The caller default model, provider, effort and fallback order in this Space
-- [engine.defaults.set](../capabilities/engine.defaults.set.md): Set the caller default model, provider, effort and fallback order (the chat default)
+- [engine.defaults.set](../capabilities/engine.defaults.set.md): Set the caller default model, effort, fallback and account order
 - [engine.drop_queued](../capabilities/engine.drop_queued.md): Take a message waiting behind a running turn out of the queue so it can be edited and sent again; it stays in the chat and the agent will not answer it
 - [engine.health](../capabilities/engine.health.md): Engine health: queue age, lease holders, provider reachability
 - [engine.hello](../capabilities/engine.hello.md): Ask an agent I just made to say hello in our main chat: once, and that turn can only talk

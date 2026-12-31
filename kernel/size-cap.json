@@ -1,5 +1,5 @@
 {
-  "code": 7473,
+  "code": 7492,
   "measuredOn": "2026-12-29",
   "history": [
     { "code": 6307, "reason": "baseline measured on v2 at 08de8e6709, before the kernel gains the door" },
@@ -63,6 +63,9 @@
     { "code": 7446, "reason": "Send now and Move to background (engine.move_to_background) are for members: one line in the guest table says a guest never may, as for Stop and Interrupt" },
     { "code": 7447, "reason": "the work beside a chat (engine.work.view) is for the people of the company: one line in the guest table says a guest never reads it, as for the crew" },
     { "code": 7448, "reason": "the cross on a question card: one line saying a guest may never press it (chat.question.put_away)" },
-    { "code": 7473, "reason": "ticket 730: a chat's folder is lent to its agent (authorize/lent.ts): the rule that decides it must be in authorize, beside the mailbox stand-in it replaces part of" }
+    { "code": 7473, "reason": "ticket 730: a chat's folder is lent to its agent (authorize/lent.ts): the rule that decides it must be in authorize, beside the mailbox stand-in it replaces part of" },
+    { "code": 7462, "reason": "an agent uses only the Vault keys it was given (authorize/index.ts onlyGivenKeys, givenKey): its grant on the Space, a role and a share with Everyone no longer open a key to it; the server opening a key for an app or the AI account, and a person's own Assistant, stay" },
+    { "code": 7463, "reason": "the same rule covers a key in a person's Mine: one line in authorize/index.ts, so their private folder no longer opens a key to an agent that was not given it" },
+    { "code": 7492, "reason": "an agent may still ask to share a key it was not given, so a person can be asked: authorize/index.ts SHARE_ASKS and types.ts asksToShare" }
   ]
 }

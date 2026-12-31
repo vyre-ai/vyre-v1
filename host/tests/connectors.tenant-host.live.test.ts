@@ -104,6 +104,13 @@ test("a connector whose host comes from the call: an agent's binding and set_sec
     });
     const handle = String((put.data["item"] as { handle?: string }).handle);
     assert.equal((await post(OWNER, "access.connector_builder.grant", { agentId: "agt_scout" })).status, 200);
+    // the agent was given the key, so what is asked below is where the key may go
+    const given = await post(OWNER, "vault.share", {
+      resource: { type: "vault_item", id: String((put.data["item"] as { id?: string }).id) },
+      subject: { kind: "agent", id: "agt_scout" },
+      level: "use",
+    });
+    assert.equal(given.status, 200, given.text);
     const define = (domains: string[], actions: unknown[]) =>
       post(AGENT, "connectors.define", {
         key: "tenantapp",

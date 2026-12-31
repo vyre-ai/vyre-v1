@@ -418,7 +418,15 @@ export async function release(ctx: GateCtx, input: In): Promise<unknown> {
   await noteLeaves(ctx, h, result);
   emitGate(ctx, "gate.approved", h, { by: claims.by, forPerson: claims.forPerson ?? undefined });
   await resumeRun(ctx, h);
-  return { result: result ?? null };
+  return { result: mayHearResult(h, claims.by) ? (result ?? null) : null };
+}
+
+/**
+ * Does whoever said yes get what the call returned? It ran as h.principal, with their reach: an export link, a key or a page of theirs is theirs alone, so anyone else hears only that it was done.
+ * An agents act is the pressers to hear when the agent ran it for them. One more is for the presser by design: an invitation an agent asked for, whose link the agent never reads (forAsker).
+ */
+function mayHearResult(h: Hold, by: string): boolean {
+  return h.principal.id === by || (h.principal.kind !== "person" && (h.actingFor === by || h.capName.startsWith("members.invites.")));
 }
 
 /** What the agent that asked is told of the answer. An invitation link lets whoever holds it join, and what an agent knows the whole chat can ask it for: only the person who pressed gets the link. */

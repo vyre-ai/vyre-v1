@@ -41,6 +41,7 @@ type Out = {
       command: string;
       args: Array<string>;
       timeoutSec?: number;
+      typed?: Array<string>;
     }>;
 };
 ```
@@ -71,7 +72,10 @@ type Out = {
         "matcher": "example",
         "plugin": "example",
         "pluginId": "plg_a1b2c3",
-        "timeoutSec": 1
+        "timeoutSec": 1,
+        "typed": [
+          "example"
+        ]
       }
     ]
   }

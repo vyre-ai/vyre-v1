@@ -1,6 +1,7 @@
 // Settings, AI accounts, Add an account: the one shared sign-in (../signin), kept as the same nodes while the page is drawn again around it.
 import { computerWords } from "../../../../client/src/computer-words.ts";
 import { signIn } from "../aisignin/signin.ts";
+import { firstLine } from "../aisignin/providers.ts";
 
 export interface Box { node: HTMLElement; row: HTMLElement; body: HTMLElement }
 
@@ -50,7 +51,7 @@ export function makeAddAccount(h: AddAccountHost) {
           after: (ms, fn) => h.after(ms, () => { if (!stop.signal.aborted) fn(); }),
           home: /^(localhost|127\.0\.0\.1|\[::1\])$/.test((globalThis as { location?: { hostname?: string } }).location?.hostname ?? "") ? computerWords().this : "your server",
           company: () => company,
-          line: (found) => (found ? "You already pay for one. It works here too." : "Use the one you already pay for."),
+          line: (found) => firstLine(found, company),
           foot: () => "",
           done: () => { close(); h.done(); },
         });

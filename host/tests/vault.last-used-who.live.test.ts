@@ -127,6 +127,9 @@ test("only an admin, and an agent working for one, is told when a shared key was
     // with "edit" on the key, a member's ways to the list of events and the history are open: the times must still not be in them
     const shared = await post(OWNER, "/v1/vault/share", { resource: { type: "vault_item", id: item }, subject: { kind: "person", id: "usr_noah" }, level: "edit" });
     assert.equal(shared.status, 200, shared.text);
+    // an agent only reaches the keys it was given, so the same agent gets this one; whom it works for then decides about the times
+    const given = await post(OWNER, "/v1/vault/share", { resource: { type: "vault_item", id: item }, subject: { kind: "agent", id: "agt_scout" }, level: "edit" });
+    assert.equal(given.status, 200, given.text);
     const used = await post(OWNER, "/v1/vault/use", { item, purpose: "a nightly run" });
     assert.equal(used.status, 200, used.text);
     const told = async (who: string) => {

@@ -2997,7 +2997,7 @@
     {
       "deferred": false,
       "name": "engine_defaults_set",
-      "summary": "Set the caller default model, provider, effort and fallback order (the chat default)",
+      "summary": "Set the caller default model, effort, fallback and account order",
       "toolset": "meta"
     },
     {

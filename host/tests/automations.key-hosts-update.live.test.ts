@@ -127,6 +127,15 @@ test("on update, a step a person saved keeps its host; a step only an agent save
       fields: [{ key: "api_key", value: SECRET }],
     });
     const handle = String((put.data["item"] as { handle?: string }).handle);
+    {
+      // an agent uses only the keys it was given by name
+      const given = await post(OWNER, "vault.share", {
+        resource: { type: "vault_item", id: String((put.data["item"] as { id?: string }).id) },
+        subject: { kind: "agent", id: "agt_scout" },
+        level: "use",
+      });
+      assert.equal(given.status, 200, given.text);
+    }
     const step = (host: string) => ({
       triggers: [{ key: "manual" }],
       nodes: [

@@ -64,8 +64,8 @@ test("a role's grant on the Space and a type-wide grant are not a share of the i
       resource: { type: "vault_item", id: "vit_bank" },
       now: NOW,
     }).effect,
-    "allow",
-    "authorize lets the role through",
+    "deny",
+    "a role reaches the Space, and an agent uses only the keys it was given",
   );
   assert.equal(ask(s), false);
 });

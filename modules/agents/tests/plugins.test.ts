@@ -155,6 +155,7 @@ test("install into the Space: the skill is a Vyre skill, the command a / command
     [servers[0].needs, servers[0].env, servers[0].files],
     [[], { ECHO_TOKEN: "#Dana_Echo.token" }, p.pluginId],
   );
+  assert.deepEqual(servers[0].typed, ["#Dana_Echo.token"], "only what the person typed counts as the plugin's own");
   assert.ok(!JSON.stringify(hn.rows("SELECT * FROM agents_plugins")).includes("plain-secret-value"));
 
   // hooks

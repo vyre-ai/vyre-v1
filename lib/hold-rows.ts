@@ -5,7 +5,7 @@ export interface CardRow {
   text: string;
 }
 
-const ROW_CAPS: ReadonlySet<string> = new Set(["schema.apply", "projects.create", "projects.teammates.create", "tasks.create", "agents.update"]);
+const ROW_CAPS: ReadonlySet<string> = new Set(["schema.apply", "projects.create", "projects.teammates.create", "tasks.create", "agents.update", "threads.delete", "threads.leave"]);
 const text = (v: unknown): string => (typeof v === "string" ? v : typeof v === "number" || typeof v === "boolean" ? String(v) : "");
 
 export function cardRows(cap: unknown, rows: unknown): CardRow[] {

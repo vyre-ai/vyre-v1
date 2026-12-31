@@ -141,12 +141,13 @@ function message(m: Msg, open: Record<string, boolean>, i: number, p: People, dr
     case 'ask':
       return m.ask.answered ? `<div class="nt">${E(m.ask.question + ' ' + (m.ask.answered === 'yes' ? m.ask.yes : m.ask.no))}</div>` : `<div data-askcard="${E(m.ask.id)}"></div>`;
     case 'note':
+      if (m.wait) return `<div class="nt ab"><span>${E(m.t)}</span><button class="hb-b" data-a="wait" data-key="${E(m.wait.key)}">${E(m.wait.label)}</button></div>`;
       if (m.open) return `<button class="nt" data-a="note-open" data-id="${E(m.id ?? '')}">${E(m.t)}</button>`;
       return m.to ? `<button class="nt" data-a="thread-note" data-id="${E(m.to)}">${E(m.t)}</button>` : `<div class="nt">${E(m.t)}</div>`;
     case 'fail':
       // the try asked for here is on its way; a try that fails too brings a new turn, so its own card says why
       if (m.turn && open['r' + m.turn]) return `<div class="fl" role="status"><span class="fl-t">Trying again</span></div>`;
-      return `<div class="fl" role="alert"><span class="fl-t">${E(m.t)}${m.why ? ` <span class="fl-w">${E(m.why)}</span>` : ''}</span>${m.ai ? '<button class="hb-b" data-a="acct-go" data-to="ai">AI accounts</button>' : ''}${m.fix && m.fix === p.me ? '<button class="hb-b" data-a="settings">Enter the code</button>' : ''}${m.turn ? `<button class="hb-b" data-a="retry" data-turn="${E(m.turn)}">Try again</button>` : ''}${m.ask ? `<button class="hb-b" data-a="askowner" data-person="${E(m.ask)}">Ask ${E((m.askName ?? '').split(' ')[0] || 'the owner')}</button>` : ''}</div>`;
+      return `<div class="fl" role="alert"><span class="fl-t">${E(m.t)}${m.why ? ` <span class="fl-w">${E(m.why)}</span>` : ''}</span>${m.ai ? '<button class="hb-b" data-a="acct-go" data-to="ai">AI accounts</button>' : ''}${m.signIn ? `<button class="hb-b" data-a="acct-go" data-to="ai">${E(m.signIn)}</button>` : ''}${(m.ways ?? []).map((w) => `<button class="hb-b" data-a="way" data-key="${E(w.key)}" data-turn="${E(w.turn)}"${w.steps ? ` data-steps="${E(w.steps)}"` : ''}>${E(w.label)}</button>`).join('')}${m.fix && m.fix === p.me ? '<button class="hb-b" data-a="settings">Enter the code</button>' : ''}${m.turn ? `<button class="hb-b" data-a="retry" data-turn="${E(m.turn)}">Try again</button>` : ''}${m.ask ? `<button class="hb-b" data-a="askowner" data-person="${E(m.ask)}">Ask ${E((m.askName ?? '').split(' ')[0] || 'the owner')}</button>` : ''}</div>`;
     case 'settled': {
       const on = !!open['n' + i];
       const has = m.body.length > 0;

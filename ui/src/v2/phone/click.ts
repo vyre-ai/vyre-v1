@@ -18,6 +18,7 @@ import { makeClickMore } from './click2.ts';
 import { makeChatMenuClick } from './chatmenu.ts';
 import { archiveRow, listKeys } from './archive.ts';
 import { keepNames, nameOf } from './threads.ts';
+import { pressWay } from './ways.ts';
 import { openReportProblem } from "../../States/report-event.ts";
 
 export interface Host {
@@ -213,7 +214,11 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
           });
           break;
         }
+        case 'wait':
+        case 'way':
         case 'retry': {
+          // Continue and Install run the turn again; the other buttons are done once pressed.
+          if (b.dataset['a'] !== 'retry' && !pressWay(h, b)) break;
           const thread = h.ctx().id ?? '';
           const key = 'r' + (b.dataset['turn'] ?? '');
           if (u.open[key]) break;

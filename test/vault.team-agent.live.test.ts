@@ -2,7 +2,6 @@
 // agent's computer only if the agent itself holds Use on it, by the real access engine; in the asker's own Assistant nothing changes. Nothing inside the daemon is faked.
 import test from "node:test";
 import assert from "node:assert/strict";
-import path from "node:path";
 import { boot, call, connect, makeAgent, seededDir } from "./support/live.ts";
 import { bindHost, bindKit, bindPlace, boundValues } from "../modules/terminal/projections.ts";
 import { handlers as terminal } from "../modules/terminal/impl.ts";
@@ -19,12 +18,12 @@ test("team agent: private and asker-only items are refused; shared with the agen
   try {
     await connect(d);
     const team = await makeAgent(d, "Deployer", "You deploy.");
-    // Olivia's Assistant: the seed's people were made before the agents module, so none was made for her; an agent of hers is marked as one, as onPersonCreated would have made it
-    const ownId = await makeAgent(d, "Olivia Assistant", "You help Olivia.");
-    const { DatabaseSync } = await import("node:sqlite");
-    const mdb = new DatabaseSync(path.join(dir, "modules.db"));
-    mdb.prepare(`UPDATE agents_agent SET "kind" = 'assistant' WHERE "id" = ?`).run(ownId);
-    mdb.close();
+    // Olivia's Assistant, made and marked as the first start does it
+    const made = await write(d, "agents.create", { name: "Olivia Assistant", role: "You help Olivia.", sharing: "me" });
+    assert.equal(made.status, 200, JSON.stringify(made.data));
+    const ownId = made.data.agent.agentId as string;
+    const chief = await write(d, "agents.set_chief", { agentId: ownId });
+    assert.equal(chief.status, 200, JSON.stringify(chief.data));
     const own = { agentId: ownId };
     const mineFolder = (await write(d, "vault.folders.create", { name: "Mine keys", scope: "mine" })).data.folder
       .id as string;
@@ -116,7 +115,19 @@ test("team agent: private and asker-only items are refused; shared with the agen
       conditions: { hiddenFields: ["password"] },
     });
     assert.equal(named.status, 200, JSON.stringify(named.data));
-    assert.equal(await ask("#For_Everyone.key", team), "value:", "shared with Everyone and with the guest by name");
+    // a share with Everyone is for people: the agent itself was not given these two keys, until somebody gives them to it by name
+    assert.equal(await ask("#For_Everyone.key", team), "denied:no_access", "everybody who may ask may use it, the agent was not given it");
+    assert.equal(await ask("#Bank.user", team), "denied:no_access", "the same for a field");
+    const agentItself = { kind: "agent", id: team };
+    await share(toSpace, agentItself);
+    const bankToAgent = await write(d, "access.share", {
+      resource: { type: "vault_item", id: bank },
+      subject: agentItself,
+      level: "use",
+      conditions: { hiddenFields: ["password"] },
+    });
+    assert.equal(bankToAgent.status, 200, JSON.stringify(bankToAgent.data));
+    assert.equal(await ask("#For_Everyone.key", team), "value:", "given to the agent, and everybody who may ask it may use it");
     assert.equal(await ask("#Bank.user", team), "value:", "the field everyone who may ask the agent may use");
     assert.equal(
       await ask("#Bank.password", team),

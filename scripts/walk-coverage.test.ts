@@ -29,10 +29,6 @@ export const PENDING: Readonly<Record<string, string>> = {
     "asking for a change to an open file, at computer and phone width: needs the exported app, a real daemon and Chromium; run by hand before ready",
   "apps/app/tests/page-requests.live.test.ts":
     "counts the requests Home, a chat and a project make when opened and checks they stay under the slow-connection limits: needs the exported app, a real daemon and Chromium; run by hand before ready",
-  "apps/app/tests/chats-sidebar-shots.live.test.ts":
-    "pictures and the no-dead-buttons click-through of the Chats sidebar: needs the exported app and a Chrome, run by hand on a box before ready (lane b-side); the lead may name it in a job",
-  "apps/app/tests/chats-sidebar-reach.live.test.ts":
-    "the walk that an archived chat and a chat past the first page are found and opened from the Chats sidebar, in a Team and a Personal Space: needs the exported app and a Chrome, run by hand on a box before ready (lane b-side); the lead may name it in a job",
   "test/relay-live-link.live.test.ts":
     "the ten-minute walk of a Space's live link through the relay shell and a local relay Worker: needs the exported app, a Chromium and tools/wrangler installed (npm ci --prefix tools/wrangler) and runs ten minutes; run by hand on a box before a relay deploy (RELAY_WALK_S=600); the lead may name it in a job with that install step",
   "test/far-enter.perf.test.ts":

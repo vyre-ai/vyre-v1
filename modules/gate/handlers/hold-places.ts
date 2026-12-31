@@ -2,19 +2,35 @@
 // something they may not open. Anything that can not be named gives no names at all, and then nobody is asked.
 import { PLACE_CAPS, type HoldPlace } from "../../../lib/hold-places.ts";
 import { EVERYONE_GROUP } from "../../../lib/space-folder.ts";
+import type { CardRow } from "../../../lib/hold-rows.ts";
 import { thingName } from "../../../lib/thing-name.ts";
 import { visibleText } from "../../../lib/visible-text.ts";
+import { clockIn, dateIn, validZone } from "../../../lib/zones.ts";
 import type { GateCtx } from "../projections.ts";
 import { notePlace } from "./hold-note.ts";
+import { zoneOf } from "./zone-of.ts";
 
 type Obj = Record<string, unknown>;
 type Member = { kind?: unknown; id?: unknown };
+/** A chat somebody is taken out of or that is hidden from everybody: the card names it and everybody else in it. */
+const OWN_CHAT: ReadonlySet<string> = new Set(["threads.delete", "threads.leave"]);
 const short = (v: unknown): string => (typeof v === "string" ? visibleText(v.trim(), 40) : "");
 
 const KINDS: Readonly<Record<string, string>> = { usr: "person", agt: "agent", grp: "group" };
 const seatOfId = (id: string): Member => ({ kind: KINDS[id.split("_")[0]!], id });
 
 const onlyGuest = (roles: unknown): boolean => Array.isArray(roles) && roles.length > 0 && roles.every((x) => x === "rol_guest");
+/** The rows of the card for a chat somebody is deleting or leaving; none for any other change. */
+export function placeRows(cap: string, place: HoldPlace): CardRow[] | undefined {
+  if (!OWN_CHAT.has(cap) || !place.chat) return undefined;
+  return [
+    { label: "Chat", text: place.chat.name || "No name" },
+    ...(place.chat.was === undefined ? [] : [{ label: "Name before an agent changed it", text: place.chat.was || "No name" }]),
+    { label: "Others in it", text: place.who || "Nobody else" },
+    ...(place.chat.started ? [{ label: "Started", text: place.chat.started }] : []),
+  ];
+}
+
 /** "Ben, Tess and Zed", at most four names and then how many more there are */
 const joined = (names: string[], total = names.length): string => {
   const shown = names.slice(0, 4);
@@ -61,6 +77,26 @@ export async function placeOf(ctx: GateCtx, cap: string, input: unknown, viewer:
     if (seats.length === 0 || names.some((n) => n === "")) return "";
     return joined(names, seats.length);
   };
+
+  if (OWN_CHAT.has(cap)) {
+    const t = (await read("threads.get", { threadId: i["threadId"] }))["thread"] as
+      | { title?: unknown; renamedFrom?: unknown; createdAt?: unknown; members?: Member[]; agents?: { agentId?: unknown }[] }
+      | undefined;
+    if (!t) return null;
+    const others: Member[] = [...(t.members ?? []).filter((m) => m.kind === "person" && m.id !== viewer), ...(t.agents ?? []).map((a) => ({ kind: "agent", id: a.agentId }))];
+    const who = await all(others);
+    // somebody who can not be named is never left off: then nobody is asked
+    if (others.length > 0 && !who) return null;
+    const name = short(t.title);
+    const zone = viewer ? await zoneOf(ctx, viewer) : undefined;
+    const set = zone && validZone(zone) ? zone : undefined;
+    const started = typeof t.createdAt === "number" ? `${dateIn(t.createdAt, set ?? "UTC", ctx.now())}, ${clockIn(t.createdAt, set ?? "UTC")}${set ? "" : " UTC"}` : "";
+    // an agent renamed it: the name it had says which chat this really is
+    const was = typeof t.renamedFrom === "string" ? short(t.renamedFrom) : undefined;
+    const renamed = was === undefined ? "" : was ? ` (an agent renamed it from “${was}”)` : " (an agent gave it that name)";
+    const where = name ? `the chat “${name}”${renamed}` : started ? `the chat started ${started}` : "";
+    return where ? { who, where, chat: { name, started, ...(was === undefined ? {} : { was }) } } : null;
+  }
 
   // a new channel: everybody it seats but the person who is asked, guests first so a cut never hides one
   if (cap === "channels.create") {

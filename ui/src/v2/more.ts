@@ -19,8 +19,7 @@ const AUTOMATIONS = [job("automations-all", "Change steps or retry a run")];
 const SETTINGS = [job("numbers", "Phone numbers"), job("requests", "Requests for access"), job("spend", "Money spent")];
 
 const BY_KIND: Record<string, (id: string | undefined) => Job[]> = {
-  mail: (id) => [
-    ...(id ? [job(`conversation:${id}`, "Read the whole thread")] : []),
+  mail: () => [
     job("mail-new", "Write a new mail"),
     job("dial", "Call a number"),
     job("go:calendar", "Open the calendar"),

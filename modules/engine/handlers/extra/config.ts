@@ -203,6 +203,8 @@ interface Defaults {
   model?: string;
   effort?: Effort;
   fallback: FallbackEntry[];
+  /** The person's own AI accounts in the order they set (manifests/engine.ts). */
+  accountOrder?: string[];
 }
 
 function defaultsOf(ctx: EngineCtx, person: string): Defaults {
@@ -217,7 +219,7 @@ export function defaultsGet(ctx: EngineCtx, _input: Record<string, never>): Defa
 
 export async function defaultsSet(
   ctx: EngineCtx,
-  input: { provider?: string; model?: string; effort?: Effort; fallback?: FallbackEntry[] },
+  input: { provider?: string; model?: string; effort?: Effort; fallback?: FallbackEntry[]; accountOrder?: string[] },
 ): Promise<{ ok: boolean }> {
   ensureExtra(ctx.db);
   const me = actorOf(ctx);
@@ -245,6 +247,7 @@ export async function defaultsSet(
     next.model = input.model;
   }
   if (input.effort !== undefined) next.effort = input.effort;
+  if (input.accountOrder !== undefined) next.accountOrder = [...new Set(input.accountOrder)];
   if (input.fallback !== undefined) {
     next.fallback = input.fallback.map((f) => {
       if (f.provider.trim() === "" || f.model.trim() === "")

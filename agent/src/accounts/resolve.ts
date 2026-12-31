@@ -171,7 +171,10 @@ function candidates(req: ResolveRequest, payerReason: "starter" | "steerer", pay
     const last = (a: AccountRow): number => (named(a) < 0 ? req.backupRefs.length : named(a));
     plans.sort((x, y) => named(x) - named(y));
     keys.sort(plans.some((a) => planAllowed(a, req, payer)) ? (x, y) => last(x) - last(y) : (x, y) => named(x) - named(y));
-    for (const a of [...plans, ...keys]) add(a.ref, payerReason, { via: "own" });
+    // the order the person set for their own accounts goes before all of that; one they did not list keeps its place behind the listed ones
+    const order = req.order ?? [];
+    const place = (a: AccountRow): number => (order.includes(a.ref) ? order.indexOf(a.ref) : order.length);
+    for (const a of [...plans, ...keys].sort((x, y) => place(x) - place(y))) add(a.ref, payerReason, { via: "own" });
   };
   const space = (): void => {
     const kept = req.accounts.map((a, i) => ({ a, i })).filter(({ a }) => covers(a, req));

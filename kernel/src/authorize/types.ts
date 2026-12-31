@@ -187,6 +187,10 @@ export interface Req {
   approved?: boolean | undefined;
   /** the caller's membership is all the access the action needs (level 'member'): no grant is looked for, but everyone must be active and the policies still apply */
   memberOnly?: boolean | undefined;
+  /** the server itself opens this key for something the agent may already use (its AI account, a connected app); the agent never gets it. Set by the gateway only, never from a caller's input */
+  serverTakes?: boolean | undefined;
+  /** the share rules are working out what the caller holds, for a share that is asked of a person: it opens nothing */
+  asksToShare?: boolean | undefined;
   /** build the plain-words trace for the Access checker (a deny always carries its failing step) */
   explain?: boolean | undefined;
   now: number;

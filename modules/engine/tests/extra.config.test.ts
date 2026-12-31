@@ -124,6 +124,9 @@ test("defaults are kept per person, merge field by field, and refuse what the Sp
   assert.deepEqual(contractErrors("engine.defaults.get", "out", got), []);
   const sam = { ...h.ctx, principal: { kind: "person" as const, id: "usr_sam" } };
   assert.deepEqual(H["engine.defaults.get"](sam, {}), { fallback: [] }, "Dana's choice is not Sam's");
+  await H["engine.defaults.set"](sam, { accountOrder: ["#Sam_Key", "#Sam_Plan", "#Sam_Key"] });
+  assert.deepEqual(H["engine.defaults.get"](sam, {}), { fallback: [], accountOrder: ["#Sam_Key", "#Sam_Plan"] });
+  assert.equal(H["engine.defaults.get"](h.ctx, {}).accountOrder, undefined);
 
   await H["engine.policy.set"](h.ctx, { allowedProviders: ["anthropic"] });
   await assert.rejects(

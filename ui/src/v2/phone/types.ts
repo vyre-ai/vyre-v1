@@ -147,13 +147,13 @@ export type Msg =
   | { k: 'old'; id: string; by: string; t: string; old: OldWords }
   | { k: 'settled'; by: string; t: string; m: string; body: string[] }
   | { k: 'fresh'; name?: string }
-  | { k: 'note'; t: string; to?: string; id?: string; open?: { kind: string; id: string; title?: string }; for?: string; ts?: number }
+  | { k: 'note'; t: string; to?: string; id?: string; wait?: { key: string; label: string }; open?: { kind: string; id: string; title?: string }; for?: string; ts?: number }
   /** A request the chat waits on: the card is the chat's own (room/card.ts). */
   | { k: 'ask'; ask: AskMessage }
   | { k: 'job'; job: JobMessage }
   /** The job an automation gave an agent: the card is the chat's own (room/job-brief.ts). */
   | { k: 'brief'; brief: BriefMessage }
-  | { k: 'fail'; by?: string; t: string; why?: string; turn?: string; ai?: true; fix?: string; ask?: string; askName?: string }
+  | { k: 'fail'; by?: string; t: string; why?: string; turn?: string; ai?: true; signIn?: string; ways?: { key: string; label: string; turn: string; steps?: string }[]; fix?: string; ask?: string; askName?: string }
   | { k: 'pass'; from: string; to: string; why: string }
   | { k: 'subs'; by: string; n: number; t: string; m: string };
 

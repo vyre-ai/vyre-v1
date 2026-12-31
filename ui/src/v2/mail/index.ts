@@ -38,7 +38,8 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     if (wanted === null) return;
     const row = openRow(), shown = row?.dataset["id"] ?? "";
     const to = wanted ? Array.from(root.querySelectorAll(".nr > button.rh") as ArrayLike<HTMLElement>).find((b) => b.dataset["id"] === wanted) : row;
-    if (shown !== wanted && !to) return;
+    // no row for it (yet, or ever): a letter or conversation is read by itself, anything else waits for its row
+    if (shown !== wanted && !to) { if (model.openOne(wanted)) wanted = null; return; }
     wanted = null;
     if (shown !== (to?.dataset["id"] ?? "") || (row && to === row)) pressOf(to!);
   };

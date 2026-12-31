@@ -1,5 +1,6 @@
 # Changelog
 
+- 68 test files that only watched the old screens are gone (12,681 lines). Nobody gets those screens any more. Every test that guards access, sign-in, keys, approvals, a restore or lost data stays until 2.0 has its own.
 - The test for a quiet agent on the Forum waits until the agent has started, up to 30 seconds. It counted 100 looks before, which a fast machine finished first, and that stopped Beta 22.
 - The direct DevTools line from an agent's terminal to its Space browser is off unless VYRE_BROWSER_DIRECT is 1: a review found ways to read a sign-in through it. The Chrome tools work as before.
 - Building the app no longer ends well with blank pages: each copy of the repository exports with a temporary folder of its own, and the export stops when a page loads no script.

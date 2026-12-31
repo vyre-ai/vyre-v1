@@ -1,6 +1,6 @@
 # engine.defaults.set
 
-Set the caller default model, provider, effort and fallback order (the chat default)
+Set the caller default model, effort, fallback and account order
 
 | | |
 |---|---|
@@ -33,6 +33,7 @@ type In = {
       model: string;
       accountRef?: string;
     }>;
+  accountOrder?: Array<string>;
 };
 ```
 
@@ -57,6 +58,9 @@ type Out = {
 {
   "name": "example",
   "input": {
+    "accountOrder": [
+      "example"
+    ],
     "effort": "low",
     "fallback": [
       {

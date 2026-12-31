@@ -42,6 +42,9 @@ export function rounded(values: readonly number[]): number[] {
   return whole.map((k) => k * 1000);
 }
 
+/** A figure beside a part. Something too small to round to a thousand is not nothing. */
+const size = (shown: number, real: number): string => (shown === 0 && real > 0 ? "under 1k" : tokens(shown));
+
 /** A percent to one place, the only shape of number a tree may set on an element. */
 const share = (of: number): string => `${(Math.min(Math.max(of, 0), 1) * 100).toFixed(1)}%`;
 const x = (i: number, n: number): number => (n < 2 ? 0 : (i * WIDE) / (n - 1));
@@ -85,13 +88,14 @@ function insideLines(items: readonly ContextItem[], whole: number): Array<{ name
   const each = rounded(sized.map((i) => i.tokens ?? 0));
   const rest = whole - each.reduce((a, b) => a + b, 0);
   const fits = sized.length > 0 && rest >= 0;
-  const lines = items.map((i) => ({ name: i.name, value: fits && i.tokens !== undefined ? tokens(each[sized.indexOf(i)] ?? 0) : "" }));
+  const lines = items.map((i) => ({ name: i.name, value: fits && i.tokens !== undefined ? size(each[sized.indexOf(i)] ?? 0, i.tokens) : "" }));
   return fits && rest > 0 ? [...lines, { name: "Everything else", value: tokens(rest) }] : lines;
 }
 
 function partRow(p: ContextPart, mark: string, now: number, open: boolean): Child[] {
+  const real = p.series.at(-1) ?? 0;
   const more = p.items?.length || p.note;
-  const inside = [h("span", { cls: "cx-key", attrs: { "aria-hidden": "true" } }), h("span", { cls: "cx-name" }, p.name), h("span", { cls: "cx-val" }, tokens(now))];
+  const inside = [h("span", { cls: "cx-key", attrs: { "aria-hidden": "true" } }), h("span", { cls: "cx-name" }, p.name), h("span", { cls: "cx-val" }, size(now, real))];
   const row = more
     ? h("button", { cls: `cx-row ${mark}`, act: "ctx-part", data: { id: p.id }, attrs: { type: "button", "aria-expanded": String(open) } }, inside, h("span", { cls: "cx-chev", attrs: { "aria-hidden": "true" } }, "\u203a"))
     : h("div", { cls: `cx-row ${mark}` }, inside);
@@ -112,7 +116,8 @@ export function contextCard(who: string, map: ContextMap, shown: ContextShown = 
     { cls: "in-card cx" + (map.parts.some((p) => open.includes(p.id)) ? " has-open" : "") },
     h("h3", null, who),
     h("p", { cls: "cx-works" }, whole, `${who} works from `, h("span", { cls: "in-num" }, tokens(now)), "."),
-    chart(map, shown),
+    // one reply is one point: nothing to draw a shape through yet
+    map.messages.length > 1 ? chart(map, shown) : null,
     fold ? h("p", { cls: "cx-said", attrs: { role: "status" } }, fold.words) : null,
     h("div", { cls: "cx-parts" }, map.parts.map((p, k) => partRow(p, marks(map, p, k, open), each[k] ?? 0, open.includes(p.id))).reverse().flat()),
   );
@@ -146,5 +151,5 @@ export function contextMapFrom(raw: unknown): ContextMap | undefined {
     return at !== undefined && at < messages.length && words ? [{ at, words }] : [];
   });
   const total = count(m["total"]);
-  return messages.length > 1 && parts.length ? { messages, parts, ...(folds.length ? { folds } : {}), ...(total === undefined ? {} : { total }) } : undefined;
+  return messages.length && parts.length ? { messages, parts, ...(folds.length ? { folds } : {}), ...(total === undefined ? {} : { total }) } : undefined;
 }

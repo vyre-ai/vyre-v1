@@ -768,6 +768,10 @@ export async function pluginGet(ctx: AgentsCtx, input: { pluginId: string }) {
 
 // ---- commands ---------------------------------------------------------------------------------------------------------------------------------------------
 
+/** The handles a person typed into this plugin's secret options: its own keys, which open for its programs. Never one its files name. */
+const typedKeys = (p: Plug): string[] =>
+  p.contents.userConfig.flatMap((u) => (u.sensitive && p.config[u.key] ? [p.config[u.key]!] : []));
+
 /** `${user_config.KEY}` becomes the option's value, or its default; a secret option stays a handle. Returns the keys that had nothing. */
 function fill(text: string, p: Plug): { text: string; missing: string[] } {
   const missing: string[] = [];
@@ -917,6 +921,7 @@ export interface McpSpecOut {
   name: string;
   from: "plugin" | "connection";
   pluginId?: string;
+  typed?: string[];
   transport: "stdio" | "http" | "sse" | "ws";
   command?: string;
   args: string[];
@@ -971,6 +976,7 @@ export async function mcpServers(ctx: AgentsCtx, input: { agentId?: string }) {
         headers: mapv(m.headers),
         needs: [],
         files: p.id,
+        typed: typedKeys(p),
         ...(m.command ? { command: f(m.command) } : {}),
         ...(m.url ? { url: f(m.url) } : {}),
       });
@@ -1068,6 +1074,7 @@ export async function hooksList(ctx: AgentsCtx, input: { agentId?: string }) {
         matcher: h.matcher,
         command,
         args,
+        typed: typedKeys(p),
         ...(h.timeoutSec ? { timeoutSec: h.timeoutSec } : {}),
       });
     }

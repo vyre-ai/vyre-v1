@@ -192,6 +192,11 @@ export function ProviderPage({
             </View>
           </View>
         </View>
+        {provider.keyInAddress === true ? (
+          <Text style={s.error} accessibilityRole="alert" testID="provider-key-in-address">
+            This address had a key in it, and other people could read it. Make a new key with the provider, then disconnect this account and add it again.
+          </Text>
+        ) : null}
         {ask !== null ? (
           <InlineConfirm
             testID="provider-confirm"

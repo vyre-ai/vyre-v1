@@ -1738,6 +1738,20 @@ if ("provider" in o0) lf(o0["provider"], p + "/provider", e, L_446a505861);
 if ("model" in o0) lf(o0["model"], p + "/model", e, L_446a505861);
 if ("effort" in o0) lf(o0["effort"], p + "/effort", e, L_68e229a184);
 if ("fallback" in o0) d_s_40764fac9e(o0["fallback"], p + "/fallback", e);
+if ("accountOrder" in o0) {
+{
+const x1 = o0["accountOrder"];
+const g1 = typeOf(x1);
+const b1: string[] = []; lf(x1, p + "/accountOrder", b1, L_ede80168e0); if (b1.length) e.push(...b1);
+if (g1 === "array") {
+if (g1 === 'array') { const a1 = x1 as unknown[];
+for (let i1 = 0; i1 < a1.length; i1++) {
+lf(a1[i1], p + "/accountOrder" + '/' + i1, e, L_446a505861);
+}
+}
+}
+}
+}
 }
 }
 }
@@ -1754,6 +1768,20 @@ if ("provider" in o0) lf(o0["provider"], p + "/provider", e, L_446a505861);
 if ("model" in o0) lf(o0["model"], p + "/model", e, L_446a505861);
 if ("effort" in o0) lf(o0["effort"], p + "/effort", e, L_68e229a184);
 if ("fallback" in o0) d_s_40764fac9e(o0["fallback"], p + "/fallback", e);
+if ("accountOrder" in o0) {
+{
+const x1 = o0["accountOrder"];
+const g1 = typeOf(x1);
+const b1: string[] = []; lf(x1, p + "/accountOrder", b1, L_ede80168e0); if (b1.length) e.push(...b1);
+if (g1 === "array") {
+if (g1 === 'array') { const a1 = x1 as unknown[];
+for (let i1 = 0; i1 < a1.length; i1++) {
+lf(a1[i1], p + "/accountOrder" + '/' + i1, e, L_446a505861);
+}
+}
+}
+}
+}
 }
 }
 }

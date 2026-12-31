@@ -101,7 +101,7 @@ export function createViews(c: ViewCtx): { html(): string } {
     if (!x) return "";
     if (x === "loading") return shape("rows", 2);
     if (x === "failed") return '<p class="grey">That letter could not be opened.</p>';
-    return `<section class="sec"><div class="lab">${esc(x.subj)}</div>${thread([x.msg], "one")}</section>`;
+    return `<section class="sec"><div class="lab">${esc(x.subj)}</div>${thread(x.msgs, "one")}</section>`;
   };
 
   const heartBlock = (a: Answered): string => {

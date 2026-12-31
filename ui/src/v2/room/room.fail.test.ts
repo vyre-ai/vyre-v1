@@ -167,3 +167,18 @@ test("a bare engine stop sends nobody to Details, which the new chat does not ha
   const c = await chat([person(0), fail(1, { message: "x" })]);
   assert.equal(c.cards()[0]!.includes("Details"), false);
 });
+
+test("an AI account that is missing is said once, under the newest reply that could not start", async () => {
+  const none = { code: "engine.no_account", message: "There is no AI account for this chat.", retryable: true };
+  const c = await chat([person(1), fail(2, none), person(3), fail(4, none), person(5), fail(6, none)]);
+  assert.equal(c.cards().length, 1);
+  await c.press("retry");
+  assert.deepEqual(c.sent, [{ turnId: "tr_6" }]);
+});
+
+test("another agent without an account, or another fault, keeps its own card", async () => {
+  const none = { code: "engine.no_account", message: "There is no AI account for this chat." };
+  const other = { ...fail(4, none), author: { kind: "agent", id: "agt_b" } };
+  const c = await chat([person(1), fail(2, none), person(3), other, person(5), fail(6)]);
+  assert.equal(c.cards().length, 3);
+});

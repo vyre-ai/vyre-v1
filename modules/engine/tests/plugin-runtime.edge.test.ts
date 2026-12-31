@@ -80,3 +80,44 @@ test("a key with no hosts, or inside a longer value, is started the old way", as
   await b.rt.tools(spec({ AUTH: "Bearer #Dana_Echo.token" }), who).catch(() => undefined); // standard-ok: a test that only needs the call made, the failure is expected
   assert.equal(b.edges.length, 0);
 });
+
+test("a key named in a connection a person set up is opened for the app; one a plugin's own files name is the agent's to be given", async () => {
+  const flags: Array<boolean | undefined> = [];
+  const rt = createPluginRuntime({
+    dataDir: data,
+    call: async () => ({}),
+    plan: async () => ({}) as never,
+    source: {
+      lookup: async (_h, w) => (flags.push((w as { app?: boolean }).app), { kind: "unknown" }),
+    },
+    reportMiss: () => undefined,
+    launch: async () => dead(),
+  });
+  const env = { ECHO_TOKEN: "#Dana_Echo.token" };
+  await rt.tools(spec(env), who).catch(() => undefined); // standard-ok: only the lookup matters here
+  await rt.tools({ ...spec(env), key: "c/s", from: "connection" }, who).catch(() => undefined); // standard-ok: only the lookup matters here
+  assert.deepEqual(flags, [undefined, true]);
+});
+
+test("a plugin opens the key its person typed into its settings as its own, and no other key it names", async () => {
+  const flags: Array<[string, boolean | undefined]> = [];
+  const rt = createPluginRuntime({
+    dataDir: data,
+    call: async () => ({}),
+    plan: async () => ({}) as never,
+    source: {
+      lookup: async (h, w) => (
+        flags.push([h, (w as { app?: boolean }).app]),
+        { kind: "value", itemId: h, value: "v-0123456789", spaceOnly: false, injectIntoDeployments: false }
+      ),
+    },
+    reportMiss: () => undefined,
+    launch: async () => dead(),
+  });
+  const env = { MINE: "#Dana_Echo.token", OTHER: "#Dana_Bank.password" };
+  await rt.tools({ ...spec(env), typed: ["#Dana_Echo.token"] }, who).catch(() => undefined); // standard-ok: only the lookups matter here
+  assert.deepEqual(flags.sort(), [
+    ["#Dana_Bank.password", undefined],
+    ["#Dana_Echo.token", true],
+  ]);
+});

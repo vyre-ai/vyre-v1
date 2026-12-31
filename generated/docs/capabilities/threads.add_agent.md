@@ -39,6 +39,7 @@ type Out = {
     threadId: string;
     kind: "chat" | "channel" | "thread" | "ask" | "run" | "helper" | "console";
     title?: string;
+    renamedFrom?: string;
     starter?: string;
     channelId?: string;
     parentThreadId?: string;
@@ -192,6 +193,7 @@ type Out = {
       "projectId": "prj_a1b2c3",
       "reach": "project",
       "recordId": "rec_a1b2c3",
+      "renamedFrom": "example",
       "repliers": [
         {
           "id": "usr_a1b2c3",

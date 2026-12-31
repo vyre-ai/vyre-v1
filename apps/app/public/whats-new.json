@@ -1,11 +1,11 @@
 {
-  "version": "2.0.1-beta.29",
+  "version": "2.0.1-beta.30",
   "lines": [
     "This is a beta: an early version, with changes that are still being tested.",
-    "Archive a chat or a thread where it stands, bring it back, and fold the list of threads.",
-    "The Context page shows what fills a chat, part by part, in real numbers.",
-    "The safety copy before an update takes much less time.",
-    "A request to connect a service goes to another admin when the first one can not act.",
-    "An email that waits for your yes always says which chat it was asked in."
+    "Whoever approves a Vault request sees only that it was done, never its result.",
+    "An agent only uses the keys it was given. Any other key of yours stays closed to it.",
+    "In a goal with a helper, the agent asks you before it deletes, sends or shares anything.",
+    "\"All done\" shows only when real work ended, and it names the work.",
+    "Mail shows a letter with its whole thread, and old mail links open there."
   ]
 }

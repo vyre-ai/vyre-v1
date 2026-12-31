@@ -6,6 +6,7 @@
 // Project roles reuse the 0.6 idea in kernel/gateway/project-members.js@dbd2dfb: a team role is a grant tagged with source 'project:<id>' and
 // removing the member revokes by source. Role to level: Lead manage, Member edit, Reviewer view, Guest view (spec 2.4).
 // Path mapping: this packet owns handlers/share.ts; the capability table in handlers/index.ts is wired to these functions (one edit, no logic).
+import { THROUGH_AGENT } from "../../../lib/through-agent.ts";
 import { closedOnShelves } from "./closed-shelves.ts";
 import { checkSpaceGiven } from "./places.ts";
 import { leaving } from "../../../host/src/seams/answer-kept.ts";
@@ -93,6 +94,8 @@ export interface ShareCtx extends AccessCtx {
   mayAll?: (people: string[], action: { perm: string | null; level: "view" | "use" }, resource: { type: string; id: string }) => boolean;
   /** why this may not leave for that folder: it belongs to a closed project (contracts ctx.ts) */
   staysPut?: (id: string, to: string) => string | null;
+  /** set by the share and unshare rules on themselves, never by a caller */
+  asksToShare?: boolean;
 }
 
 /** Project team roles write grants through access.share with source 'project:<id>' (spec 2.4). */
@@ -585,6 +588,7 @@ export function levelFor(
   now: number,
   actingFor?: string,
   snap: AccessSnapshot = store.snapshot(),
+  asksToShare = false,
 ): Level | null {
   const row = store.resourceRow(res.id);
   const d = authorize(snap, {
@@ -594,6 +598,7 @@ export function levelFor(
     resource: { type: res.type, id: res.id },
     ...(row ? { row } : {}),
     now,
+    ...(asksToShare ? { asksToShare } : {}),
   });
   if (d.effect !== "allow") return null;
   const me = snap.info(principal);
@@ -617,7 +622,7 @@ export function actingId(ctx: { actingFor?: Ref | string | undefined }): string 
 }
 
 function callerLevel(ctx: ShareCtx, store: AccessStore, res: ResourceRec): Level | null {
-  return levelFor(store, ctx.principal.id, res, ctx.now(), actingId(ctx));
+  return levelFor(store, ctx.principal.id, res, ctx.now(), actingId(ctx), undefined, ctx.asksToShare);
 }
 
 /**
@@ -1806,7 +1811,11 @@ export function mineInVault(store: AccessStore, res: ResourceRec): string | null
 }
 
 /** Everything that can refuse a share, in one place: share() and the check made before anybody is asked for a yes (mayShare) both run it. Writes nothing. */
-function shareRules(ctx: ShareCtx, store: AccessStore, input: ShareInput) {
+/** The same call, marked as working out a share: an agent asking to share a key is judged on what it holds in the Space, and a person still decides. */
+const forSharing = (ctx: ShareCtx): ShareCtx => Object.assign(Object.create(ctx) as ShareCtx, { asksToShare: true });
+
+function shareRules(of: ShareCtx, store: AccessStore, input: ShareInput) {
+  const ctx = forSharing(of);
   const trace = ctx.trace.traceId;
   const res = resourceOf(ctx, store, input.resource);
   input = { ...input, level: agentLevel(res.type, input.level) }; // Can chat with is Can use
@@ -1847,7 +1856,9 @@ function shareRules(ctx: ShareCtx, store: AccessStore, input: ShareInput) {
     assertDelegation(ctx, store, res, input.subject, input.level, cond, grant?.id);
   // asked last, so only who could share it hears why
   const mine = mineInVault(store, res);
-  if (mine) raise(trace, "validation.precondition_failed", mine);
+  // the one grant that does open something there: a single key, Use, given to an agent for its owner's own turns, which is what typing a key your agent asked for writes (vault requests)
+  const forOwnTurns = res.type === "vault_item" && input.subject.kind === "agent" && input.level === "use" && input.source === `${THROUGH_AGENT}${actingId(ctx) ?? ctx.principal.id}`;
+  if (mine && !forOwnTurns) raise(trace, "validation.precondition_failed", mine);
   return { res, level: input.level, cond, found: grant };
 }
 
@@ -2138,7 +2149,8 @@ function mayRemove(ctx: ShareCtx, store: AccessStore, g: GrantRec): boolean {
 type UnshareInput = { grantId?: string; resource?: ResourceRef; subject?: SubjectRef; source?: string };
 
 /** The rows an unshare would take away, refused when the caller may not: unshare() and mayUnshare both run it. Writes nothing. */
-function unshareRules(ctx: ShareCtx, store: AccessStore, input: UnshareInput) {
+function unshareRules(of: ShareCtx, store: AccessStore, input: UnshareInput) {
+  const ctx = forSharing(of);
   const trace = ctx.trace.traceId;
   if (!input.grantId && !input.resource && !input.source)
     raise(trace, "validation.bad_input", "name a grant, a resource or a source");

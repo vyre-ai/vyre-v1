@@ -5,6 +5,7 @@ import { isHostOwnService } from "../../../lib/trust.ts";
 import { ensure, insertMessage, lastMessages, messageBy, raise, threadBy } from "../projections.ts";
 import { dropName } from "./title-state.ts";
 import { dropKeptName, takeNameForLine } from "./former-name.ts";
+import { forgetNameBeforeAgent } from "./title-state.ts";
 import type { ChatCtx } from "../projections.ts";
 
 /** Written by the server only: a person's own words are never of kind "system", whatever they say. */
@@ -39,6 +40,7 @@ export function followWords(ctx: ChatCtx, m: { id: string; thread: string; body:
   const old = titleFromRequest(m.body);
   if (old === null) return;
   dropKeptName(ctx.db, m.thread, old);
+  forgetNameBeforeAgent(ctx.db, m.thread, old);
   const line = ctx.db.all(
     "SELECT id, body FROM chat_message WHERE thread = ? AND threadSeq > (SELECT threadSeq FROM chat_message WHERE id = ?) AND kind = 'system' AND (body = ? OR substr(body, 1, ?) = ?) AND author LIKE 'usr_%' ORDER BY threadSeq LIMIT 1",
     m.thread, m.id, LINE, NAMED.length, NAMED,

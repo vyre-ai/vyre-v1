@@ -55,7 +55,7 @@ export interface GrantRec {
 
 const NONE: readonly string[] = Object.freeze([]);
 /** The team, as a grant names it. */
-const EVERYONE_KEY = "group:grp_everyone";
+export const EVERYONE_KEY = "group:grp_everyone";
 /** Given to the Member role by hand is given to everybody who works here, as with Everyone. */
 const TEAM_KEYS = new Set([EVERYONE_KEY, "role:rol_member"]);
 

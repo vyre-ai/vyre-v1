@@ -24,8 +24,8 @@ async function open(work: WorkTruth | null, crew: Crew | null = null) {
 }
 
 test('finished work is called All done, on the yes of the server', async () => {
-  const { said } = await open(read({ done: true }));
-  assert.match(said(), /All done/);
+  const { said } = await open(read({ done: true, plan: [{ agentId: 'mira', steps: [{ text: 'Find the file', state: 'done' }] }] }));
+  assert.match(said(), /All done: Find the file\./);
 });
 
 test('work that is not finished says what is missing and never All done', async () => {

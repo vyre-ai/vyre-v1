@@ -83,3 +83,9 @@ test("a check that comes back bad is never called good", async () => {
   assert.ok(words(el).includes("This backup did not pass the check."), words(el));
   assert.ok(!words(el).includes("restores cleanly"), words(el));
 });
+
+test("Back up now hands the server the request key it insists on", () => {
+  const run = maps.act?.["settings.backup-run"];
+  assert.equal(run?.cap, "backup.run");
+  assert.deepEqual(run?.input ? run.input({ idempotencyKey: "once" }) : { idempotencyKey: "once" }, { idempotencyKey: "once" });
+});

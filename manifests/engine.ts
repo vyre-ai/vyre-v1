@@ -1632,6 +1632,7 @@ export default defineManifest({
         model: t.opt(t.str()),
         effort: t.opt(effort),
         fallback: t.arr(t.obj({ provider: t.str(), model: t.str(), accountRef: t.opt(accountRef) })),
+        accountOrder: t.opt(t.arr(t.str())),
       },
       tool: "meta",
     }),
@@ -1659,13 +1660,14 @@ export default defineManifest({
     ),
     write(
       "engine.defaults.set",
-      "Set the caller default model, provider, effort and fallback order (the chat default)",
+      "Set the caller default model, effort, fallback and account order",
       {
         in: {
           provider: t.opt(t.str()),
           model: t.opt(t.str()),
           effort: t.opt(effort),
           fallback: t.opt(t.arr(t.obj({ provider: t.str(), model: t.str(), accountRef: t.opt(accountRef) }))),
+          accountOrder: t.opt(t.arr(t.str())),
         },
         out: { ok: t.bool() },
         tool: "meta",

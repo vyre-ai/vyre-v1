@@ -174,7 +174,7 @@ test("a page too long for a chat loses its middle, never its start or its lesson
 
 test("the context holds identity, where, skills, what the agent can do and the time, from reads made as the asker", async () => {
   const f = fake(FULL);
-  const ctx = await createContextBuilder({ call: f.call, skills, now: () => at }).build(input());
+  const ctx = await createContextBuilder({ call: f.call, skills, now: () => at, keysOf: () => ["Dana_Lawmatics"] }).build(input());
   const text = (id: string): string => ctx.sections.find((s) => s.id === id)?.text ?? "";
   assert.match(
     text("identity"),
@@ -806,9 +806,21 @@ test("a shared place gives the Space's zone and now in it, so agents write dates
   assert.match(sharedTimeLine(at, "Not/AZone"), /^It is Thursday, 29 October 2026, 22:07 \(UTC\)\./);
 });
 
+test("an agent is told the keys it was given, not the ones its settings only name", async () => {
+  const f = fake({ ...FULL });
+  const can = async (keys: string[]): Promise<string> =>
+    (await createContextBuilder({ call: f.call, skills, now: () => at, keysOf: () => keys }).build(input())).sections.find(
+      (s) => s.id === "can",
+    )?.text ?? "";
+  const given = await can(["Stripe"]);
+  assert.match(given, /#Stripe/);
+  assert.doesNotMatch(given, /Dana_Lawmatics/);
+  assert.match(await can([]), /Vault: no items are set for you/);
+});
+
 test("the Vault line tells the agent not to ask again when a key is refused above its clearance", async () => {
   const f = fake({ ...FULL });
-  const ctx = await createContextBuilder({ call: f.call, skills, now: () => at }).build(input());
+  const ctx = await createContextBuilder({ call: f.call, skills, now: () => at, keysOf: () => ["Dana_Lawmatics"] }).build(input());
   const can = ctx.sections.find((s) => s.id === "can")?.text ?? "";
   assert.match(can, /#Dana_Lawmatics/);
   assert.match(can, /refused as above your clearance, do not ask again/);

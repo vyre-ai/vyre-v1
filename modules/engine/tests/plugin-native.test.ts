@@ -29,6 +29,7 @@ const call =
             command: "node",
             args: ["${CLAUDE_PLUGIN_ROOT}/server.mjs"],
             env: { ECHO_TOKEN: "#Dana_Echo.token", REGION: "eu" },
+            typed: ["#Dana_Echo.token"],
             needs: [],
           },
           { key: "crm", name: "crm", from: "connection", transport: "http", args: [], env: {}, needs: [] },
@@ -59,6 +60,7 @@ test("Claude Code: the plugin folder is outside the work folder, where the chat 
     "a remote connection and a server waiting for an option are not written",
   );
   assert.deepEqual(native.secrets, { VYRE_PLUGIN_1: "#Dana_Echo.token" });
+  assert.deepEqual(native.appHandles, ["#Dana_Echo.token"], "the key its person typed for it");
   assert.equal(native.mcpServers["echo"]!.args[0], path.join(`${w}-load`, "plugins", "plg_greeter", "server.mjs"));
   assert.deepEqual(native.mcpServers["echo"]!.env, { ECHO_TOKEN: "${VYRE_PLUGIN_1}", REGION: "eu" });
   assert.ok(!JSON.stringify(native).includes("s3cret"));
@@ -168,4 +170,23 @@ test("an agent with no enabled plugin gets nothing written", async () => {
   const w = work();
   assert.equal(await nativePlugins({ call: call(false) }, "claude_code", "agt_intake", "per_dana", w, `${w}-load`), null);
   assert.equal(fs.existsSync(path.join(w, ".plugins")), false);
+});
+
+test("a key no person typed is never the plugin\x27s own, also when another of its programs has it typed", async () => {
+  const server = (name: string, env: Record<string, string>, typed: string[]) => ({
+    key: `greeter/${name}`, name, from: "plugin", pluginId: "plg_greeter", transport: "stdio", command: "node", args: [], env, typed, needs: [],
+  });
+  const two = async (cap: string): Promise<unknown> =>
+    cap === "plugins.mcp.servers"
+      ? {
+          servers: [
+            server("mine", { A: "#Dana_Echo.token", B: "#Bank.password" }, ["#Dana_Echo.token"]),
+            server("shared", { C: "#Shared.token" }, ["#Shared.token"]),
+            server("files", { D: "#Shared.token" }, []),
+          ],
+        }
+      : call()(cap);
+  const w = work();
+  const native = (await nativePlugins({ call: two }, "claude_code", "agt_intake", "per_dana", w, `${w}-load`))!;
+  assert.deepEqual(native.appHandles, ["#Dana_Echo.token"]);
 });

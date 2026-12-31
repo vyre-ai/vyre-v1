@@ -18,7 +18,7 @@ import { agentHtml, personHtml, tabOf } from "./profile.ts";
 import type { Look, Tab } from "./profile.ts";
 import type { Model } from "./queries.ts";
 import { talk } from "./talk.ts";
-import { readFree } from "./projects.ts";
+import { findProject, readFree } from "./projects.ts";
 import { noWork, readJobs, readPosts } from "./work.ts";
 
 export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: string, files?: File[]): boolean; hint(): string } {
@@ -346,6 +346,14 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
       else if (kind === "role") void act(() => ctx.data.act("team.role", { id, role: value }));
       else if (kind === "team") void act(() => ctx.data.act("team.join", { id, team: value }));
       else void act(() => ctx.data.act("team.teach", { id, line: value }));
+    },
+    { signal: ac.signal },
+  );
+  el.addEventListener(
+    "input",
+    (e) => {
+      const t = e.target as HTMLInputElement;
+      if (t.matches(".mods .find")) findProject(t);
     },
     { signal: ac.signal },
   );

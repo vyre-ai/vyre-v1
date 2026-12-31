@@ -31,7 +31,8 @@ import { dropOtherSignin, holds, oneServerSignin, sameAccount, SIGNIN_KEYS, setS
 import { currentKeyPort } from "./crypto.ts";
 import type { SigninPort } from "./use.ts";
 import { readFileSync } from "node:fs";
-import { addressProblem, builtinDefs } from "./provider-defs.ts";
+import { addressProblem, builtinDefs, shownAddress } from "./provider-defs.ts";
+import { eraseKey, usedByAnother } from "./erase-key.ts";
 import { addressMoved, MOVED } from "./key-address.ts";
 import { forget as forgetSpaceKey, mayManage as mayManageSpaceKey, spaceKeyModels, spaceKeyProviderId } from "./space-key.ts";
 import { dropUses, isSpaceAccount, keepModels, keepsNothingOf, setKeepsNothing, setUses, spaceFields } from "./space-accounts.ts";
@@ -198,7 +199,7 @@ function rowOut(
     state: sub && str(p, "state") === "ok" && !hasSignin(item) ? "needs_sign_in" : str(p, "state"),
     keepsNothing: keepsNothingOf(ctx, p),
     ...signInEnds(ctx, p),
-    ...(address ? { address: str(address, "address") } : {}),
+    ...(address ? shownAddress(str(address, "address")) : {}),
     ...(c?.keyless || str(p, "connection") === "local_model" ? { keyless: true } : {}),
     ...(spaceKey !== null && spaceKey === str(p, "id") ? { spaceKey: true } : {}),
     ...(sub &&
@@ -653,8 +654,10 @@ export async function remove(ctx: VaultCtx, input: { providerId: string }) {
   const p = providerById(ctx, input.providerId);
   mayAct(ctx, p, "manage");
   const onServer = holds(ctx, str(p, "itemId"), SERVER_SIGNIN_FIELD);
-  if (itemOf(ctx, str(p, "itemId"))) await itemDelete(ctx, { itemId: str(p, "itemId") });
+  const itemId = str(p, "itemId");
+  if (itemOf(ctx, itemId) && !usedByAnother(ctx, itemId, str(p, "id"))) await itemDelete(ctx, { itemId });
   if (onServer) await hostOf()?.signin?.signOut?.(str(p, "owner"));
+  eraseKey(ctx, itemId, str(p, "id"));
   ctx.db.run(`UPDATE vault_provider SET "deleted_at" = ? WHERE "id" = ?`, ctx.now(), str(p, "id"));
   forgetSpaceKey(ctx, str(p, "id"));
   ctx.emit("provider.removed", `entity/${str(p, "id")}`, { providerId: str(p, "id") }, { vis: "participants" });
@@ -1237,7 +1240,7 @@ function defOut(c: CatalogEntry, ctx: VaultCtx): Record<string, unknown> {
   return {
     key: c.key,
     name: c.name,
-    base: c.base ?? "",
+    base: shownAddress(c.base ?? "").address,
     keyless: c.keyless === true,
     models: c.models ?? [],
     connected: mine,

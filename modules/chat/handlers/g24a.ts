@@ -38,7 +38,7 @@ import { lineWithoutKeys } from "./pasted.ts";
 import { applyMode } from "./modes.ts";
 import { load, out, touch } from "./load.ts";
 import { followMode, placeOf } from "./follow.ts";
-import { markRenamed } from "./title-state.ts";
+import { markRenamed, forgetNameBeforeAgent, keepNameBeforeAgent, nameBeforeAgent } from "./title-state.ts";
 import { linkProject, mustSeePlace, projectFor, setProjectOf } from "./link.ts";
 import { listWithState } from "./line.ts";
 import { letGuestIn } from "./guest-in.ts";
@@ -93,7 +93,9 @@ export function unreadOf(ctx: Pick<ChatCtx, "db">, threadId: string, person: str
 
 export async function get(ctx: ChatCtx, input: { threadId: string }) {
   const t = load(ctx, input.threadId);
-  return out(ctx, t.id);
+  const { thread } = out(ctx, t.id);
+  const before = nameBeforeAgent(ctx.db, t.id);
+  return { thread: before === undefined || before === thread.title ? thread : { ...thread, renamedFrom: before } };
 }
 
 /**
@@ -319,6 +321,8 @@ export async function update(ctx: ChatCtx, input: { threadId: string; title: str
   if (isMainChat(ctx.db, t)) raise(ctx, "validation.precondition_failed", "This is your chat with this agent. It keeps the agent's name.");
   touch(ctx, t.id, "title = ?", title);
   markRenamed(ctx, t.id);
+  if (ctx.principal.kind === "person") forgetNameBeforeAgent(ctx.db, t.id);
+  else keepNameBeforeAgent(ctx.db, t.id, t.title ?? "");
   ctx.emit("thread.updated", t.id, { threadId: t.id, fields: ["title"] });
   return out(ctx, t.id);
 }

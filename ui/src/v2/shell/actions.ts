@@ -475,10 +475,12 @@ export function installActions(app: App): Actions {
       keep(app);
       return app.attach.clear();
     }
+    /* what is typed to the Vault may be a key: it goes to the Vault or stays in the box, never to an agent */
+    if (f?.surface === "vault" && !l?.surface?.say?.(text)) return;
     app.field.value = "";
     keep(app);
     app.renderRecent();
-    if (l?.surface?.say?.(text)) return;
+    if (f?.surface === "vault" || l?.surface?.say?.(text)) return;
     void app.ask(text);
   };
   const toggleMenu = (b: HTMLElement): void => {

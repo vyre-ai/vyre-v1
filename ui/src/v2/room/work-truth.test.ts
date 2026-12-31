@@ -25,8 +25,18 @@ test("the server's answer is kept only when it has the shape the room knows", ()
   assert.equal(truthOf({ done: true, missing: [], rows: [{ ...ROW, state: "flying" }], plan: [] }), null, "a state the room does not know is refused");
 });
 
+test("an answer that made nothing is never called done; finished work is named", () => {
+  const answered = truth({ done: true, rows: [{ ...ROW, state: "done", startedAt: 1, endedAt: 4 }] });
+  assert.equal(doneLine(answered), null, "a reply or a plan is not work that ended");
+  const helper = { ...ROW, kind: "helper", id: "h1", name: "Price check", state: "done", startedAt: 1, endedAt: 4 };
+  assert.equal(doneLine(truth({ done: true, rows: [helper] })), "All done: Price check.");
+  const steps = ["List the clients", "Draft Ana", "Draft Bo", "Draft Cy"].map((text) => ({ text, state: "done" }));
+  assert.equal(doneLine(truth({ done: true, plan: [{ agentId: "mira", steps }] })), "All done: List the clients, Draft Ana and 2 more.");
+});
+
 test("All done is said only when the log says done, with nothing missing", () => {
-  assert.equal(doneLine(truth({ done: true })), DONE_WORD);
+  const ran = { ...ROW, kind: "command", id: "c1", name: "npm test", state: "done", startedAt: 1, endedAt: 9000 };
+  assert.equal(doneLine(truth({ done: true, rows: [ran] })), `${DONE_WORD}: npm test.`);
   assert.equal(doneLine(truth({ done: false, missing: [{ kind: "question", text: "Which price?" }] })), "Not done: a question is still open: Which price.");
   assert.equal(doneLine(truth({ done: false, missing: [{ kind: "failed", text: "Otto" }] })), "Not done: Otto failed.");
   assert.equal(doneLine(truth({ done: false, missing: [{ kind: "stopped", text: "A helper" }] })), "Not done: A helper was stopped.");

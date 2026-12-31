@@ -128,8 +128,8 @@ const filesOf = (m: Message): { files?: { name: string; meta: string; id?: strin
 
 export const msgOf = (m: Message): Msg => {
   if (m.k === 'm') return { ...filesOf(m), k: 'm', id: m.id, by: m.by, ...(m.sentFor ? { sentFor: m.sentFor } : {}), at: '', t: m.text, ...(m.work ? { work: m.work } : {}), ...(m.goal ? { goal: m.goal } : {}), ...(m.calls?.length ? { calls: m.calls } : {}), ...(m.replies ? { replies: m.replies } : {}) };
-  if (m.k === 'fail') return { k: 'fail', t: m.text, ...(m.by ? { by: m.by } : {}), ...(m.why ? { why: m.why } : {}), ...(m.ai ? { ai: true as const } : {}), ...(m.fix ? { fix: m.fix } : {}), ...(m.turn ? { turn: m.turn } : {}), ...(m.ask ? { ask: m.ask, askName: m.askName ?? '' } : {}) };
-  if (m.k === 'line') return { k: 'note', t: m.text, id: m.id, ...(m.thread ? { to: m.thread } : {}), ...(m.open ? { open: m.open } : {}), ...(m.for ? { for: m.for } : {}), ...(m.ts ? { ts: m.ts } : {}) };
+  if (m.k === 'fail') return { k: 'fail', t: m.text, ...(m.by ? { by: m.by } : {}), ...(m.why ? { why: m.why } : {}), ...(m.ai ? { ai: true as const } : {}), ...(m.go ? { signIn: m.go.label } : {}), ...(m.ways ? { ways: m.ways } : {}), ...(m.fix ? { fix: m.fix } : {}), ...(m.turn ? { turn: m.turn } : {}), ...(m.ask ? { ask: m.ask, askName: m.askName ?? '' } : {}) };
+  if (m.k === 'line') return { k: 'note', t: m.text, id: m.id, ...(m.wait ? { wait: m.wait } : {}), ...(m.thread ? { to: m.thread } : {}), ...(m.open ? { open: m.open } : {}), ...(m.for ? { for: m.for } : {}), ...(m.ts ? { ts: m.ts } : {}) };
   if (m.k === 'note') return m.fresh ? { k: 'fresh', name: nameAbove(m.text) } : { k: 'note', t: m.text };
   if (m.k === 'ask') return { k: 'ask', ask: m };
   if (m.k === 'job') return { k: 'job', job: m };
@@ -498,6 +498,9 @@ export const maps: LiveMaps = {
     'phone.oldContinue': act(shellMaps, 'shell.old_work.continue'),
     ...absentMaps.act,
     'phone.retry': get({ get: roomMaps.act! }, 'room.retry'),
+    'phone.run_on_server': get({ get: roomMaps.act! }, 'room.run_on_server'),
+    'phone.run_here': get({ get: roomMaps.act! }, 'room.run_here'),
+    'phone.untrash': get({ get: roomMaps.act! }, 'room.untrash'),
     'phone.goalStart': get({ get: roomMaps.act! }, 'room.goal.start'),
     'phone.goalExtend': act(shellMaps, 'shell.extend'),
     'phone.goalClose': act(shellMaps, 'shell.close'),

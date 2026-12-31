@@ -1635,10 +1635,6 @@
     "ms": 273,
     "at": "2026-11-11T05:14:40.000Z"
   },
-  "apps/app/src/shell/ask/askpane-more.test.tsx": {
-    "ms": 5044,
-    "at": "2026-11-11T05:14:40.000Z"
-  },
   "apps/app/src/shell/ask/askpane.test.tsx": {
     "ms": 6316,
     "at": "2026-11-11T05:14:40.000Z"
@@ -1987,14 +1983,6 @@
     "ms": 609,
     "at": "2026-11-11T05:14:40.000Z"
   },
-  "apps/app/tests/apps.editors.live.test.ts": {
-    "ms": 975,
-    "at": "2026-11-11T05:14:40.000Z"
-  },
-  "apps/app/tests/apps.email-ask.live.test.ts": {
-    "ms": 488,
-    "at": "2026-11-11T05:14:40.000Z"
-  },
   "apps/app/tests/apps.form-choices.live.test.ts": {
     "ms": 807,
     "at": "2026-11-11T05:14:40.000Z"
@@ -2009,18 +1997,6 @@
   },
   "apps/app/tests/auth.personal.live.test.ts": {
     "ms": 533,
-    "at": "2026-11-11T05:14:40.000Z"
-  },
-  "apps/app/tests/automations.home.live.test.ts": {
-    "ms": 533,
-    "at": "2026-11-11T05:14:40.000Z"
-  },
-  "apps/app/tests/chat.layout.live.test.ts": {
-    "ms": 1888,
-    "at": "2026-11-11T05:14:40.000Z"
-  },
-  "apps/app/tests/chat.surfaces.live.test.ts": {
-    "ms": 870,
     "at": "2026-11-11T05:14:40.000Z"
   },
   "apps/app/tests/chats-mounted.test.tsx": {
@@ -2067,26 +2043,6 @@
     "ms": 542,
     "at": "2026-11-11T05:14:40.000Z"
   },
-  "apps/app/tests/console.ecosystem.live.test.ts": {
-    "ms": 818,
-    "at": "2026-11-11T05:14:40.000Z"
-  },
-  "apps/app/tests/console.error-details.live.test.ts": {
-    "ms": 871,
-    "at": "2026-11-11T05:14:40.000Z"
-  },
-  "apps/app/tests/console.health-fresh.live.test.ts": {
-    "ms": 791,
-    "at": "2026-11-11T05:14:40.000Z"
-  },
-  "apps/app/tests/console.infra.live.test.ts": {
-    "ms": 600,
-    "at": "2026-11-11T05:14:40.000Z"
-  },
-  "apps/app/tests/console.network-metrics.live.test.ts": {
-    "ms": 632,
-    "at": "2026-11-11T05:14:40.000Z"
-  },
   "apps/app/tests/console.pages-parity-a.live.test.ts": {
     "ms": 933,
     "at": "2026-11-11T05:14:40.000Z"
@@ -2111,24 +2067,12 @@
     "ms": 710,
     "at": "2026-11-11T05:14:40.000Z"
   },
-  "apps/app/tests/console.server-pagination.live.test.ts": {
-    "ms": 656,
-    "at": "2026-11-11T05:14:40.000Z"
-  },
-  "apps/app/tests/console.speed-trace.live.test.ts": {
-    "ms": 756,
-    "at": "2026-11-11T05:14:40.000Z"
-  },
   "apps/app/tests/console.usage-limits.live.test.ts": {
     "ms": 674,
     "at": "2026-11-11T05:14:40.000Z"
   },
   "apps/app/tests/console.webhooks.live.test.ts": {
     "ms": 574,
-    "at": "2026-11-11T05:14:40.000Z"
-  },
-  "apps/app/tests/crew.hookline.live.test.ts": {
-    "ms": 689,
     "at": "2026-11-11T05:14:40.000Z"
   },
   "apps/app/tests/diff-honest.test.tsx": {
@@ -2163,32 +2107,12 @@
     "ms": 542,
     "at": "2026-11-11T05:14:40.000Z"
   },
-  "apps/app/tests/onboarding.chip.live.test.ts": {
-    "ms": 526,
-    "at": "2026-11-11T05:14:40.000Z"
-  },
   "apps/app/tests/onboarding.flow.live.test.ts": {
     "ms": 23470,
     "at": "2026-11-09T22:56:00.000Z"
   },
-  "apps/app/tests/onboarding.reopen.live.test.ts": {
-    "ms": 661,
-    "at": "2026-11-11T05:14:40.000Z"
-  },
   "apps/app/tests/open-link.live.test.ts": {
     "ms": 1070,
-    "at": "2026-11-11T05:14:40.000Z"
-  },
-  "apps/app/tests/overview.real.live.test.ts": {
-    "ms": 618,
-    "at": "2026-11-11T05:14:40.000Z"
-  },
-  "apps/app/tests/polish.phone.live.test.ts": {
-    "ms": 725,
-    "at": "2026-11-11T05:14:40.000Z"
-  },
-  "apps/app/tests/polish.shots.live.test.ts": {
-    "ms": 466,
     "at": "2026-11-11T05:14:40.000Z"
   },
   "apps/app/tests/projects-shell-kit.test.ts": {
@@ -2239,10 +2163,6 @@
     "ms": 1655,
     "at": "2026-11-11T05:14:40.000Z"
   },
-  "apps/app/tests/records.views.live.test.ts": {
-    "ms": 534,
-    "at": "2026-11-11T05:14:40.000Z"
-  },
   "apps/app/tests/recovery.account.live.test.ts": {
     "ms": 637,
     "at": "2026-11-11T05:14:40.000Z"
@@ -2255,20 +2175,12 @@
     "ms": 397,
     "at": "2026-11-11T05:14:40.000Z"
   },
-  "apps/app/tests/speed.producers.live.test.ts": {
-    "ms": 499,
-    "at": "2026-11-11T05:14:40.000Z"
-  },
   "apps/app/tests/sync.endpoint.live.test.ts": {
     "ms": 706,
     "at": "2026-11-11T05:14:40.000Z"
   },
   "apps/app/tests/sync.live-update.live.test.ts": {
     "ms": 829,
-    "at": "2026-11-11T05:14:40.000Z"
-  },
-  "apps/app/tests/tab-switch.live.test.ts": {
-    "ms": 1216,
     "at": "2026-11-11T05:14:40.000Z"
   },
   "apps/app/tests/tasks.page.live.test.ts": {
@@ -6191,10 +6103,6 @@
     "ms": 255,
     "at": "2026-11-11T05:14:40.000Z"
   },
-  "scripts/shots/real-app.apps.live.test.ts": {
-    "ms": 435,
-    "at": "2026-11-11T05:14:40.000Z"
-  },
   "scripts/shots/real-app.test.ts": {
     "ms": 427,
     "at": "2026-11-11T05:14:40.000Z"
@@ -6475,24 +6383,12 @@
     "ms": 9980,
     "at": "2026-11-11T05:14:40.000Z"
   },
-  "test/crew.ask.journey.live.test.ts": {
-    "ms": 2235,
-    "at": "2026-11-11T05:14:40.000Z"
-  },
-  "test/crew.journey.live.test.ts": {
-    "ms": 2291,
-    "at": "2026-11-11T05:14:40.000Z"
-  },
   "test/crew.live.test.ts": {
     "ms": 26135,
     "at": "2026-11-11T05:14:40.000Z"
   },
   "test/crew.local.live.test.ts": {
     "ms": 37264,
-    "at": "2026-11-11T05:14:40.000Z"
-  },
-  "test/crew.plain.journey.live.test.ts": {
-    "ms": 1947,
     "at": "2026-11-11T05:14:40.000Z"
   },
   "test/crew.plainfirst.live.test.ts": {
@@ -6505,10 +6401,6 @@
   },
   "test/crew.status.live.test.ts": {
     "ms": 15367,
-    "at": "2026-11-11T05:14:40.000Z"
-  },
-  "test/crew.thread.journey.live.test.ts": {
-    "ms": 2128,
     "at": "2026-11-11T05:14:40.000Z"
   },
   "test/crm-to-records.test.ts": {
@@ -6645,10 +6537,6 @@
   },
   "test/helper.notes.live.test.ts": {
     "ms": 27428,
-    "at": "2026-11-11T05:14:40.000Z"
-  },
-  "test/helper.rows.journey.live.test.ts": {
-    "ms": 2062,
     "at": "2026-11-11T05:14:40.000Z"
   },
   "test/helper.walk.journey.live.test.ts": {
@@ -7158,10 +7046,6 @@
   "test/terminal.workspace.live.test.ts": {
     "ms": 400,
     "at": "2026-11-09T22:56:00.000Z"
-  },
-  "test/theme.firstframe.live.test.ts": {
-    "ms": 640,
-    "at": "2026-11-11T05:14:40.000Z"
   },
   "test/threads.notify.team.live.test.ts": {
     "ms": 17317,

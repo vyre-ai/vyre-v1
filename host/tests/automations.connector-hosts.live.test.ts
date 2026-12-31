@@ -102,6 +102,16 @@ test("a connector request carries a Vault key only to hosts a person approved fo
       fields: [{ key: "api_key", value: SECRET }],
     });
     const handle = String((put.data["item"] as { handle?: string }).handle);
+    // an agent uses only the keys it was given by name
+    const give = async (made: typeof put) => {
+      const given = await post(OWNER, "vault.share", {
+        resource: { type: "vault_item", id: String((made.data["item"] as { id?: string }).id) },
+        subject: { kind: "agent", id: "agt_scout" },
+        level: "use",
+      });
+      assert.equal(given.status, 200, given.text);
+    };
+    await give(put);
     assert.equal((await post(OWNER, "access.connector_builder.grant", { agentId: "agt_scout" })).status, 200);
     // the agent's own connector, on domains it chose
     assert.equal(
@@ -212,6 +222,7 @@ test("a connector request carries a Vault key only to hosts a person approved fo
       fields: [{ key: "api_key", value: SECRET }],
     });
     const handle2 = String((key2.data["item"] as { handle?: string }).handle);
+    await give(key2);
     assert.equal(
       (await post(AGENT, "connectors.init", { key: "agentapp", title: "Agent app", mode: "api", source: false }))
         .status,
@@ -445,6 +456,7 @@ test("a connector request carries a Vault key only to hosts a person approved fo
     // 7. an agent's sync spec sample is the same rule: a key goes only to a host a person approved for it. A host nobody approved waits for a person (the card), nothing is sent to it, and
     // nothing is recorded until a person says yes. Any other connector to that host is still refused.
     const before7 = sent.filter((x) => x.key).length;
+    await give(key3);
     const probe = await post(AGENT, "sync_specs.sample", {
       auth: { vaultHandle: handle3, style: "header", header: "X-Api-Key" },
       domain: "nobody-approved.example",

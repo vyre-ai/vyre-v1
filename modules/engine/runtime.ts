@@ -176,6 +176,8 @@ export interface EngineHostSeam {
   chatLabel?(threadId: string): string | undefined;
   /** The project a task or a folder is in (daemon/project-above.ts), nearest first; undefined when there is none or it could not be read. */
   projectOver?(of: { taskId?: string; folderId?: string }): string | undefined;
+  /** the names of the keys an agent was given and may use for this person (host/src/daemon/agent-keys.ts) */
+  keysOf?(agentId: string, asker: string): readonly string[];
   /** Somebody in this chat who may use this agent that sits in it (host/src/seams/agent-beside.ts); undefined when there is nobody left. */
   agentPersonIn?(threadId: string, agentId: string): string | undefined;
   /** The real session opener. A daemon passes the host's `session` ports instead and the module builds it; a test passes a scripted one here. */
@@ -1354,6 +1356,7 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
       skills: h.skills ?? capabilitySkills(h.call),
       now,
       ...(h.projectOver ? { projectOver: h.projectOver } : {}),
+      ...(h.keysOf ? { keysOf: h.keysOf.bind(h) } : {}),
       ...(h.mayAll ? { closedHere: (threadId: string, asker: string, things: readonly Thing[]) => closedReads(audienceDeps(), things, { threadId, asker }) } : {}),
       handoff: (threadId, agentId, at) =>
         takeHandoff(threadId, agentId) ?? (at.driver ? takingOver(ctx.db, { threadId, agentId, turnId: at.turnId, driver: at.driver }) : undefined),

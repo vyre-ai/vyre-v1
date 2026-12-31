@@ -161,6 +161,15 @@ test("the connector build in the skill's order, as the agent, against a stand-in
       fields: [{ key: "api_key", value: SECRET }],
     });
     assert.equal(put.status, 200, put.text);
+    {
+      // an agent uses only the keys it was given by name
+      const given = await post(OWNER, "vault.share", {
+        resource: { type: "vault_item", id: String((put.data["item"] as { id?: string }).id) },
+        subject: { kind: "agent", id: "agt_scout" },
+        level: "use",
+      });
+      assert.equal(given.status, 200, given.text);
+    }
     assert.equal((await post(OWNER, "access.connector_builder.grant", { agentId: "agt_scout" })).status, 200);
     const chat = await post(OWNER, "chat.start", { kind: "chat", agentIds: ["agt_scout"] });
     const threadId = String((chat.data["thread"] as { threadId?: string }).threadId);

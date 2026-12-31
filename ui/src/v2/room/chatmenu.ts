@@ -60,7 +60,7 @@ export function createChatMenu(d: ChatMenuDeps): ChatMenu {
       f.oneChat = agentMain(state.mate, state.threads, id);
       if (f.threadId) {
         m.facts = f;
-        m.chrome = f.project?.id ?? state.mate ?? ((state.head?.solo && state.composer?.lead) || undefined);
+        m.chrome = f.project?.id ?? state.project?.id ?? state.mate ?? ((state.head?.solo && state.composer?.lead) || undefined);
         m.text = f.name;
         if (m.title && !mayRename(f)) m.title = false;
       }

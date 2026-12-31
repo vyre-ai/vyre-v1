@@ -90,6 +90,8 @@ export interface ResolveRequest {
   stepKey?: string;
   /** Backup keys, best first: the step's backup, then the Space's fallback order. */
   backupRefs: readonly string[];
+  /** The person's own accounts in the order they set; the first that can pay does. Empty or absent: sign-ins before keys. */
+  order?: readonly string[];
   policy: AccountsPolicy;
   /** The accounts the paying person can see: their own (Mine) plus the shared ones. */
   accounts: readonly AccountRow[];

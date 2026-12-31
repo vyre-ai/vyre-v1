@@ -9239,6 +9239,7 @@ export type ChatAsksOfOut = {
       threadId: string;
       kind: "chat" | "channel" | "thread" | "ask" | "run" | "helper" | "console";
       title?: string;
+      renamedFrom?: string;
       starter?: string;
       channelId?: string;
       parentThreadId?: string;
@@ -9475,6 +9476,7 @@ export type ChatForkOut = {
     threadId: string;
     kind: "chat" | "channel" | "thread" | "ask" | "run" | "helper" | "console";
     title?: string;
+    renamedFrom?: string;
     starter?: string;
     channelId?: string;
     parentThreadId?: string;
@@ -9555,6 +9557,7 @@ export type ChatHandoffOut = {
     threadId: string;
     kind: "chat" | "channel" | "thread" | "ask" | "run" | "helper" | "console";
     title?: string;
+    renamedFrom?: string;
     starter?: string;
     channelId?: string;
     parentThreadId?: string;
@@ -9692,6 +9695,7 @@ export type ChatHelperStartOut = {
     threadId: string;
     kind: "chat" | "channel" | "thread" | "ask" | "run" | "helper" | "console";
     title?: string;
+    renamedFrom?: string;
     starter?: string;
     channelId?: string;
     parentThreadId?: string;
@@ -10118,6 +10122,7 @@ export type ChatOpenAsChatOut = {
     threadId: string;
     kind: "chat" | "channel" | "thread" | "ask" | "run" | "helper" | "console";
     title?: string;
+    renamedFrom?: string;
     starter?: string;
     channelId?: string;
     parentThreadId?: string;
@@ -10823,6 +10828,7 @@ export type ChatStartOut = {
     threadId: string;
     kind: "chat" | "channel" | "thread" | "ask" | "run" | "helper" | "console";
     title?: string;
+    renamedFrom?: string;
     starter?: string;
     channelId?: string;
     parentThreadId?: string;
@@ -10908,6 +10914,7 @@ export type ChatThreadOut = {
     threadId: string;
     kind: "chat" | "channel" | "thread" | "ask" | "run" | "helper" | "console";
     title?: string;
+    renamedFrom?: string;
     starter?: string;
     channelId?: string;
     parentThreadId?: string;
@@ -15469,6 +15476,7 @@ export type EngineDefaultsGetOut = {
       model: string;
       accountRef?: string;
     }>;
+  accountOrder?: Array<string>;
 };
 export type EngineDefaultsSetIn = {
   provider?: string;
@@ -15479,6 +15487,7 @@ export type EngineDefaultsSetIn = {
       model: string;
       accountRef?: string;
     }>;
+  accountOrder?: Array<string>;
 };
 export type EngineDefaultsSetOut = {
   ok: boolean;
@@ -37574,6 +37583,7 @@ export type PluginsHooksListOut = {
       command: string;
       args: Array<string>;
       timeoutSec?: number;
+      typed?: Array<string>;
     }>;
 };
 export type PluginsInstallIn = {
@@ -37737,6 +37747,7 @@ export type PluginsMcpServersOut = {
       needs: Array<string>;
       hub?: "composio" | "pipedream";
       oauth?: boolean;
+      typed?: Array<string>;
       connectionId?: string;
     }>;
 };
@@ -38941,6 +38952,7 @@ export type ProvidersAddOut = {
     state: "ok" | "needs_sign_in" | "failing";
     keepsNothing?: boolean;
     address?: string;
+    keyInAddress?: boolean;
     keyless?: boolean;
     spaceKey?: boolean;
     unopenable?: boolean;
@@ -39020,6 +39032,7 @@ export type ProvidersCustomAddOut = {
     state: "ok" | "needs_sign_in" | "failing";
     keepsNothing?: boolean;
     address?: string;
+    keyInAddress?: boolean;
     keyless?: boolean;
     spaceKey?: boolean;
     unopenable?: boolean;
@@ -39087,6 +39100,7 @@ export type ProvidersListOut = {
       state: "ok" | "needs_sign_in" | "failing";
       keepsNothing?: boolean;
       address?: string;
+      keyInAddress?: boolean;
       keyless?: boolean;
       spaceKey?: boolean;
       unopenable?: boolean;
@@ -39166,6 +39180,7 @@ export type ProvidersSetKeepsNothingOut = {
     state: "ok" | "needs_sign_in" | "failing";
     keepsNothing?: boolean;
     address?: string;
+    keyInAddress?: boolean;
     keyless?: boolean;
     spaceKey?: boolean;
     unopenable?: boolean;
@@ -39219,6 +39234,7 @@ export type ProvidersSetSpaceUseOut = {
     state: "ok" | "needs_sign_in" | "failing";
     keepsNothing?: boolean;
     address?: string;
+    keyInAddress?: boolean;
     keyless?: boolean;
     spaceKey?: boolean;
     unopenable?: boolean;
@@ -39339,6 +39355,7 @@ export type ProvidersSubscriptionCompleteOut = {
     state: "ok" | "needs_sign_in" | "failing";
     keepsNothing?: boolean;
     address?: string;
+    keyInAddress?: boolean;
     keyless?: boolean;
     spaceKey?: boolean;
     unopenable?: boolean;
@@ -39424,6 +39441,7 @@ export type ProvidersUsesSetOut = {
     state: "ok" | "needs_sign_in" | "failing";
     keepsNothing?: boolean;
     address?: string;
+    keyInAddress?: boolean;
     keyless?: boolean;
     spaceKey?: boolean;
     unopenable?: boolean;
@@ -53163,6 +53181,7 @@ export type ThreadsAddAgentOut = {
     threadId: string;
     kind: "chat" | "channel" | "thread" | "ask" | "run" | "helper" | "console";
     title?: string;
+    renamedFrom?: string;
     starter?: string;
     channelId?: string;
     parentThreadId?: string;
@@ -53245,6 +53264,7 @@ export type ThreadsAgentConfigureOut = {
     threadId: string;
     kind: "chat" | "channel" | "thread" | "ask" | "run" | "helper" | "console";
     title?: string;
+    renamedFrom?: string;
     starter?: string;
     channelId?: string;
     parentThreadId?: string;
@@ -53326,6 +53346,7 @@ export type ThreadsAgentCreateOut = {
     threadId: string;
     kind: "chat" | "channel" | "thread" | "ask" | "run" | "helper" | "console";
     title?: string;
+    renamedFrom?: string;
     starter?: string;
     channelId?: string;
     parentThreadId?: string;
@@ -53410,6 +53431,7 @@ export type ThreadsAgentSettingsSetOut = {
     threadId: string;
     kind: "chat" | "channel" | "thread" | "ask" | "run" | "helper" | "console";
     title?: string;
+    renamedFrom?: string;
     starter?: string;
     channelId?: string;
     parentThreadId?: string;
@@ -53530,6 +53552,7 @@ export type ThreadsCloseOut = {
     threadId: string;
     kind: "chat" | "channel" | "thread" | "ask" | "run" | "helper" | "console";
     title?: string;
+    renamedFrom?: string;
     starter?: string;
     channelId?: string;
     parentThreadId?: string;
@@ -53610,6 +53633,7 @@ export type ThreadsContinueFromOut = {
     threadId: string;
     kind: "chat" | "channel" | "thread" | "ask" | "run" | "helper" | "console";
     title?: string;
+    renamedFrom?: string;
     starter?: string;
     channelId?: string;
     parentThreadId?: string;
@@ -53717,6 +53741,7 @@ export type ThreadsGetOut = {
     threadId: string;
     kind: "chat" | "channel" | "thread" | "ask" | "run" | "helper" | "console";
     title?: string;
+    renamedFrom?: string;
     starter?: string;
     channelId?: string;
     parentThreadId?: string;
@@ -53830,6 +53855,7 @@ export type ThreadsListOut = {
       threadId: string;
       kind: "chat" | "channel" | "thread" | "ask" | "run" | "helper" | "console";
       title?: string;
+      renamedFrom?: string;
       starter?: string;
       channelId?: string;
       parentThreadId?: string;
@@ -53917,6 +53943,7 @@ export type ThreadsListWithStateOut = {
       threadId: string;
       kind: "chat" | "channel" | "thread" | "ask" | "run" | "helper" | "console";
       title?: string;
+      renamedFrom?: string;
       starter?: string;
       channelId?: string;
       parentThreadId?: string;
@@ -53997,6 +54024,7 @@ export type ThreadsMainOut = {
     threadId: string;
     kind: "chat" | "channel" | "thread" | "ask" | "run" | "helper" | "console";
     title?: string;
+    renamedFrom?: string;
     starter?: string;
     channelId?: string;
     parentThreadId?: string;
@@ -54137,6 +54165,7 @@ export type ThreadsMembersAddOut = {
     threadId: string;
     kind: "chat" | "channel" | "thread" | "ask" | "run" | "helper" | "console";
     title?: string;
+    renamedFrom?: string;
     starter?: string;
     channelId?: string;
     parentThreadId?: string;
@@ -54215,6 +54244,7 @@ export type ThreadsMembersRemoveOut = {
     threadId: string;
     kind: "chat" | "channel" | "thread" | "ask" | "run" | "helper" | "console";
     title?: string;
+    renamedFrom?: string;
     starter?: string;
     channelId?: string;
     parentThreadId?: string;
@@ -54292,6 +54322,7 @@ export type ThreadsMoveOut = {
     threadId: string;
     kind: "chat" | "channel" | "thread" | "ask" | "run" | "helper" | "console";
     title?: string;
+    renamedFrom?: string;
     starter?: string;
     channelId?: string;
     parentThreadId?: string;
@@ -54377,6 +54408,7 @@ export type ThreadsOutsideAgentAddOut = {
     threadId: string;
     kind: "chat" | "channel" | "thread" | "ask" | "run" | "helper" | "console";
     title?: string;
+    renamedFrom?: string;
     starter?: string;
     channelId?: string;
     parentThreadId?: string;
@@ -54459,6 +54491,7 @@ export type ThreadsOutsideAgentRemoveOut = {
     threadId: string;
     kind: "chat" | "channel" | "thread" | "ask" | "run" | "helper" | "console";
     title?: string;
+    renamedFrom?: string;
     starter?: string;
     channelId?: string;
     parentThreadId?: string;
@@ -54567,6 +54600,7 @@ export type ThreadsRemoveAgentOut = {
     threadId: string;
     kind: "chat" | "channel" | "thread" | "ask" | "run" | "helper" | "console";
     title?: string;
+    renamedFrom?: string;
     starter?: string;
     channelId?: string;
     parentThreadId?: string;
@@ -54643,6 +54677,7 @@ export type ThreadsReopenOut = {
     threadId: string;
     kind: "chat" | "channel" | "thread" | "ask" | "run" | "helper" | "console";
     title?: string;
+    renamedFrom?: string;
     starter?: string;
     channelId?: string;
     parentThreadId?: string;
@@ -54719,6 +54754,7 @@ export type ThreadsRestoreOut = {
     threadId: string;
     kind: "chat" | "channel" | "thread" | "ask" | "run" | "helper" | "console";
     title?: string;
+    renamedFrom?: string;
     starter?: string;
     channelId?: string;
     parentThreadId?: string;
@@ -54796,6 +54832,7 @@ export type ThreadsSetAgentRepliesOut = {
     threadId: string;
     kind: "chat" | "channel" | "thread" | "ask" | "run" | "helper" | "console";
     title?: string;
+    renamedFrom?: string;
     starter?: string;
     channelId?: string;
     parentThreadId?: string;
@@ -54873,6 +54910,7 @@ export type ThreadsSetFolderOut = {
     threadId: string;
     kind: "chat" | "channel" | "thread" | "ask" | "run" | "helper" | "console";
     title?: string;
+    renamedFrom?: string;
     starter?: string;
     channelId?: string;
     parentThreadId?: string;
@@ -54950,6 +54988,7 @@ export type ThreadsSetModeOut = {
     threadId: string;
     kind: "chat" | "channel" | "thread" | "ask" | "run" | "helper" | "console";
     title?: string;
+    renamedFrom?: string;
     starter?: string;
     channelId?: string;
     parentThreadId?: string;
@@ -55027,6 +55066,7 @@ export type ThreadsSetPlanModeOut = {
     threadId: string;
     kind: "chat" | "channel" | "thread" | "ask" | "run" | "helper" | "console";
     title?: string;
+    renamedFrom?: string;
     starter?: string;
     channelId?: string;
     parentThreadId?: string;
@@ -55106,6 +55146,7 @@ export type ThreadsSetReachOut = {
     threadId: string;
     kind: "chat" | "channel" | "thread" | "ask" | "run" | "helper" | "console";
     title?: string;
+    renamedFrom?: string;
     starter?: string;
     channelId?: string;
     parentThreadId?: string;
@@ -55219,6 +55260,7 @@ export type ThreadsStartOut = {
     threadId: string;
     kind: "chat" | "channel" | "thread" | "ask" | "run" | "helper" | "console";
     title?: string;
+    renamedFrom?: string;
     starter?: string;
     channelId?: string;
     parentThreadId?: string;
@@ -55302,6 +55344,7 @@ export type ThreadsUpdateOut = {
     threadId: string;
     kind: "chat" | "channel" | "thread" | "ask" | "run" | "helper" | "console";
     title?: string;
+    renamedFrom?: string;
     starter?: string;
     channelId?: string;
     parentThreadId?: string;

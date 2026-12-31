@@ -729,11 +729,13 @@ export function createLiveHub(o: LiveOptions): LiveHub {
           // a phone that loses its network, or is put to sleep, hangs up without a close frame: that end is written down too, as 1006
           let broke = "";
           socket.on("close", () => {
-            const was = c.closed || broke !== "";
+            // an end after a socket error still has to be told: only close() above has told it already
+            const told = c.closed && broke === "";
             c.closed = true;
             conns.delete(c.id);
-            if (!was) contained(() => c.link?.gone("peer closed"));
-            if (broke !== "" || !was) logClosed(c, 1006, broke || "peer gone without a close frame");
+            if (told) return;
+            contained(() => c.link?.gone("peer closed"));
+            logClosed(c, 1006, broke || "peer gone without a close frame");
           });
           socket.on("error", (e: NodeJS.ErrnoException) => {
             if (!c.closed) broke = `socket error ${e.code ?? ""}`.trim();

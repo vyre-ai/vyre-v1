@@ -173,6 +173,18 @@ test("the admin who was asked can not act any more: the card offers to ask again
   assert.deepEqual(w.called("tasks.transition").map((c) => c.input["taskId"]).sort(), ["tsk_1", "tsk_2"]);
 });
 
+test("an admin who was moved down after being asked gets no form, and no key of theirs is kept", async () => {
+  const admins = ["usr_admin", "usr_second"];
+  const w = room({ unusable: ["vfd_fin"], admins });
+  const { requestId } = await ask(w, "HubSpot");
+  await handlers["vault.connect_card.ask_admin"](person(w), { requestId, admin: "usr_admin" } as never);
+  admins.splice(admins.indexOf("usr_admin"), 1);
+  const theirs = await card(w, requestId!, "usr_admin");
+  assert.deepEqual([theirs.state, theirs.mayFill], ["admin", false]);
+  await assert.rejects(submit(w, requestId!, [{ key: "token", value: KEY }], "usr_admin"), (e: unknown) => (e as { error?: { code?: string } }).error?.code === "permission.no_grant");
+  assert.equal(w.called("vault.item.put").length, 0, "nothing was saved");
+});
+
 test("a service with no connector answers no_connector with the one next step, and draws no card", async () => {
   const w = room();
   const r = await ask(w, "Zendesk");

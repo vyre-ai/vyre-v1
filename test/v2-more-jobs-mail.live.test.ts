@@ -102,11 +102,10 @@ test("jobs behind More: write and send a mail, read a whole thread", { timeout: 
       await page.getByText("Say who to write to and what about.").first().waitFor({ timeout: 8_000 });
     });
 
-    await job(t, page, "read the whole thread", async () => {
-      const started = await behindMore(page, s.web.origin, `/v2/w/mail/${conversationId}`, "Read the whole thread");
-      await notNow();
+    // an old conversation address is checked in front.test.ts: this harness serves every page as asked for on the old screens
+    await job(t, page, "read the whole thread: 2.0 Mail shows it itself", async () => {
+      await page.goto(`${s.web.origin}/v2/w/mail/${conversationId}`);
       await page.getByText(tail).first().waitFor({ timeout: 10_000 });
-      await backTo(page, started);
     });
   } finally {
     await s.close();

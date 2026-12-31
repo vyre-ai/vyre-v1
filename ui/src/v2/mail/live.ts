@@ -91,9 +91,19 @@ export const maps: LiveMaps = {
     "mail.one": {
       cap: "mail.message.get",
       input: (i) => ({ messageId: str(rec(i)["id"]) }),
-      out: (raw): FoundLetter => {
-        const m = rec(rec(raw)["message"]);
-        return { subj: str(m["subject"]) || "No subject", msg: msgOf({ ...m, at: m["sentAt"], body: rec(raw)["text"], html: rec(raw)["html"], attachments: rec(raw)["attachments"] }) };
+      out: async (raw, _i, _also, call): Promise<FoundLetter> => {
+        const m = rec(rec(raw)["message"]), subj = str(m["subject"]) || "No subject", threadId = str(m["threadId"]);
+        // a draft is not part of the thread yet, so it is shown by itself
+        const thread = call && threadId && m["status"] !== "draft" ? list(rec(await call("mail.thread.get", { threadId }))["messages"]) : [];
+        return { subj, msgs: thread.length ? thread.map(msgOf) : [msgOf({ ...m, at: m["sentAt"], body: rec(raw)["text"], html: rec(raw)["html"], attachments: rec(raw)["attachments"] })] };
+      },
+    },
+    "mail.conversation": {
+      cap: "inbox.threads",
+      input: (i) => ({ conversationId: str(rec(i)["id"]) }),
+      out: (raw): FoundLetter | null => {
+        const threads = list(rec(raw)["threads"]), msgs = threads.flatMap((t) => list(t["messages"]).map((m) => rec(m["message"]))).sort((a, b) => num(a["at"]) - num(b["at"])).map(msgOf);
+        return msgs.length ? { subj: str(threads[0]?.["subject"]) || "No subject", msgs } : null;
       },
     },
     "mail.letters": {

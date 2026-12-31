@@ -116,7 +116,7 @@ export const maps: LiveMaps = {
     "settings.team-add": { cap: "access.groups.add_member" },
     "settings.team-remove": { cap: "access.groups.remove_member" },
     "settings.team-delete": { cap: "access.groups.delete" },
-    "settings.backup-run": { cap: "backup.run", input: () => ({}) },
+    "settings.backup-run": { cap: "backup.run" },
     "settings.backup-save": { cap: "backup.config_set" },
     "settings.backup-check": { cap: "backup.verify" },
     "settings.computer-code": { cap: "network.server_join_code" },

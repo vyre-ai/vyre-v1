@@ -318,6 +318,28 @@ test("a Mine Vault folder and what is in it are private: the share says no, it d
   }
 });
 
+test("the one key in Mine that can be given: to an agent, for its owner's own turns, and nothing wider", async () => {
+  const r = rig();
+  for (const [id, type, parentId] of [["vfd_mine", "vault_folder", null], ["vit_mine", "vault_item", "vfd_mine"]] as const) {
+    r.store.resources.set(id, { id, type, parentId, label: "public", ownerId: "usr_admin", holds: 0 });
+    r.store.bump();
+  }
+  putPrincipal(r.store, { id: "agt_a", kind: "agent", name: "Scout" });
+  r.store.bump();
+  const item = { type: "vault_item", id: "vit_mine" } as const;
+  const agent = { kind: "agent", id: "agt_a" } as const;
+  const own = `through-agent:${r.ctx.principal.id}`;
+  const no = (more: Record<string, unknown>, why: string) =>
+    assert.rejects(share(r.ctx, { resource: item, subject: agent, level: "use", source: own, ...more }), /is private/, why);
+  await no({ source: undefined }, "without naming whose turns");
+  await no({ source: "through-agent:anyone" }, "for anyone who asks the agent");
+  await no({ source: "through-agent:usr_b" }, "for somebody else's turns");
+  await no({ subject: { kind: "person", id: "usr_b" } }, "to a person");
+  await no({ resource: { type: "vault_folder", id: "vfd_mine" } }, "the whole folder");
+  for (const level of ["view", "edit", "manage"]) await no({ level }, `more or other than use: ${level}`);
+  await share(r.ctx, { resource: item, subject: agent, level: "use", source: own });
+});
+
 test("link grants: none is made for anything Restricted, by its own label or a folder above it (lead ruling 3 Nov, l-labelinherit)", async () => {
   const r = rig();
   const admin = r.ctx;

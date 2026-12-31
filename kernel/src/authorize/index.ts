@@ -5,6 +5,7 @@
 // Hot path: nothing is allocated for an ordinary person allow beyond the Decision and its Scope; ids are minted on first read; step text is built only for `explain` and on a deny.
 import { mintId } from "../../../lib/ids.ts";
 import { evalExpr } from "./expr.ts";
+import { EVERYONE_KEY } from "./snapshot.ts";
 import type { AccessSnapshot, GrantRec, SubjectInfo } from "./snapshot.ts";
 import { makersOf } from "./makers.ts";
 import { lends, lendsTheirTask } from "./lent.ts";
@@ -76,6 +77,25 @@ let sawExpired = false,
 /** Held through a role: the role's own grant over the company, or the copy of it made for one person. A grant that names a role on one thing is somebody's share, not this. */
 const fromRole = (g: GrantRec): boolean =>
   (g.key.startsWith("role:") && g.row.resource_type === "space") || g.row.source?.startsWith("role:") === true;
+const inVault = (type: string | null | undefined): boolean => type === "vault_item" || type === "vault_folder";
+const SHARE_ASKS: ReadonlySet<string> = new Set(["access.share", "vault.share"]);
+/**
+ * An agent uses only the keys it was given: a grant on the key or on a folder it is in, naming the agent or a group a person put it in. Its grant on the whole Space, its role and a share with Everyone reach
+ * the rest of the work, the folders too, and never a key. The server opening a key for something the agent may already use (its AI account, a connected app) is not the agent asking for the key: that stays, up
+ * to Use. So does a person's own Assistant while it acts for them: it is their hands, and their own access stays the ceiling.
+ */
+const onlyGivenKeys = (s: SubjectInfo, req: Req, res: ResourceRow): boolean =>
+  s.p.kind === "agent" &&
+  res.id !== "" &&
+  res.type === "vault_item" &&
+  // asking to share a key opens nothing: the door holds it for a person, who decides
+  !(req.asksToShare === true || SHARE_ASKS.has(req.cap ?? "")) &&
+  !(
+    rankOf(req.action.level) <= rankOf("use") &&
+    (req.serverTakes === true || (s.p.assistant === true && req.actingFor !== undefined && s.p.owner === req.actingFor))
+  );
+const givenKey = (g: GrantRec): boolean =>
+  inVault(g.row.resource_type) && !!g.row.resource_id && g.key !== EVERYONE_KEY && !g.key.startsWith("role:");
 /** What an Automation's grant on a channel is good for: the post, and channels.get, which finds the main chat of a step that names only the channel (its name, topic and people, no message). */
 const POSTS: ReadonlySet<string> = new Set(["chat.post", "channels.get"]);
 /** Does the owner of the Automation this grant was made for work here now: neither suspended or gone, nor a guest? */
@@ -97,10 +117,12 @@ function collect(
   notNamed = false,
 ): void {
   const now = req.now,
-    fields = req.fields;
+    fields = req.fields,
+    givenOnly = onlyGivenKeys(s, req, res);
   for (let j = 0; j < list.length; j++) {
     const g = list[j]!;
     if (g.rank < need || !s.keys.has(g.key)) continue;
+    if (givenOnly && !givenKey(g)) continue;
     // a role is held for being in the company: in the Vault it lets a person use what is shared, never change it (a changed address sends the company key elsewhere). Changing takes Manage from a role,
     // being the maker, or Edit given by name
     if (need >= LEVEL_RANK.edit && g.rank < LEVEL_RANK.manage && (res.type === "vault_item" || res.type === "vault_folder") && fromRole(g))
@@ -229,10 +251,12 @@ function evalSubject(
   // owning the thing is owning it; for a create (no id yet) it is owning the container or any container above it: the Space owner can create anywhere in the Space, a member in a record they own
   // an owner's assistant acts with its owner's access to what the owner owns, up to Use: "summarize my inbox" works for the person whose mailbox it is, for no one else's. Manage stays with the person.
   // Only mailboxes so far; another kind of private thing joins here when its owner's assistant is decided.
-  // A Mine Vault folder is its person's alone (a private root): an agent reaches what is in it only when it acts for that person, up to Use, which is how a chat reads that person's own AI account.
+  // A Mine Vault folder is its person's alone (a private root): an agent reaches it only when it acts for that person, up to Use. A key in it is a key like any other (onlyGivenKeys): the person's own
+  // Assistant and the server (which is how a chat reads that person's own AI account) open it, any other agent has to be given it.
   const root = chain[chain.length - 1];
   const viaMine =
     p.kind === "agent" &&
+    !onlyGivenKeys(s, req, res) &&
     (res.type === "vault_item" || res.type === "vault_folder") &&
     res.id !== "" &&
     req.actingFor !== undefined &&

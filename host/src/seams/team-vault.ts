@@ -15,6 +15,8 @@ type Who = {
   asker: string;
   where: "host" | "device" | "computer";
   account?: boolean;
+  /** A person wrote this handle into a connected app: the server opens it for the app, as it does for the AI account. */
+  app?: boolean;
   place?: string;
   device?: string;
 };

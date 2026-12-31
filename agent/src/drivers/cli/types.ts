@@ -88,6 +88,8 @@ export interface NativePlugins {
   >;
   /** Environment variable name to the Vault handle whose value goes there (the existing fill). */
   secrets: Readonly<Record<string, string>>;
+  /** Handles among those that are a plugin's own key, typed by its person. */
+  appHandles?: readonly string[];
 }
 
 export interface CommandOptions {

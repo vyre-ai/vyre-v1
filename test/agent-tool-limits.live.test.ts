@@ -434,3 +434,20 @@ test("an agent's first call of its own work and what waits for it runs: a CLI en
     await d.stop();
   }
 });
+
+test("an agent does many steps in one go on a started server: forty records made and counted, one answer back", async () => {
+  const d = await boot(seededDir(), null);
+  try {
+    const s = await session(d, await makeAgent(d, "Looper", "You tidy records."), "looper");
+    const script = `for (let i = 1; i <= 40; i++) await tool("records_create", { type: "company", fields: { name: "Batch " + i } });
+const found = await tool("records_query", { type: "company", limit: 200 });
+return { made: 40, batch: (JSON.stringify(found).match(/"Batch [0-9]+"/g) ?? []).length };`;
+    const r = await s.tool("run_script", { script });
+    assert.notEqual(r.isError, true, JSON.stringify(r));
+    const out = r.structuredContent.data;
+    assert.equal(out.steps, 41, JSON.stringify(out));
+    assert.ok(out.result.batch >= 40, JSON.stringify(out));
+  } finally {
+    await d.stop();
+  }
+});

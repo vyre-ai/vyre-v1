@@ -3,7 +3,7 @@ export type OlderId =
   | "computers" | "backups" | "export" | "services" | "general" | "models" | "ai-see" | "approvals"
   | "signin-rules" | "email" | "signin" | "network" | "speed" | "profile" | "appearance" | "notifications" | "ai"
   /* one thing, on the page of the app as it was that opens it */
-  | `automation:${string}` | `file:${string}` | `conversation:${string}`
+  | `automation:${string}` | `file:${string}`
   /* a page of the app as it was, behind a window's "More" (more.ts) */
   | "mail-new" | "dial" | "record-types"
   | "vault-all" | "vault-requests" | "connect-app" | "automations-all" | "forms" | "sites" | "templates"

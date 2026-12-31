@@ -39,6 +39,8 @@ function placeOfThing(kind: string, id: string): string | null {
       return `c/${at}`;
     case "project":
       return `p/${at}`;
+    case "conversation":
+      return `w/mail/${at}`;
     case "file":
       return `w/file/${at}`;
     case "folder":

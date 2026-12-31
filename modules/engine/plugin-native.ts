@@ -22,6 +22,7 @@ interface Spec {
   args: string[];
   env: Record<string, string>;
   needs: string[];
+  typed?: string[];
 }
 const HANDLE = /^#[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)?$/;
 
@@ -83,6 +84,9 @@ export async function nativePlugins(
   ).servers;
   const mcpServers: Record<string, { command: string; args: string[]; env: Record<string, string> }> = {};
   const secrets: Record<string, string> = {};
+  // the plugin's own keys, typed by its person; a handle any server names without that stays the agent's to be given
+  const own = new Set<string>(),
+    named = new Set<string>();
   let n = 0;
   for (const s of servers) {
     // a plugin's own stdio server only: a remote one cannot be reached from the sandbox, and a connection made by hand is Vyre's to run
@@ -106,6 +110,7 @@ export async function nativePlugins(
       if (HANDLE.test(v)) {
         const name = `VYRE_PLUGIN_${++n}`;
         secrets[name] = v;
+        (s.typed?.includes(v) ? own : named).add(v);
         env[k] = "${" + name + "}";
       } else if (/#[A-Za-z0-9_]+/.test(v))
         ok = false; // a handle inside other text is not filled
@@ -114,5 +119,5 @@ export async function nativePlugins(
     if (!ok) continue;
     mcpServers[s.name] = { command: fix(s.command), args: s.args.map(fix), env };
   }
-  return { dirs, mcpServers, secrets };
+  return { dirs, mcpServers, secrets, appHandles: [...own].filter((h) => !named.has(h)) };
 }

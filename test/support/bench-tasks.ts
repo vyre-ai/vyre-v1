@@ -187,6 +187,13 @@ async function seed(d: Daemon): Promise<World> {
     fields: [{ key: "api_key", value: SECRET, secret: true }],
     idempotencyKey: key("vi"),
   });
+  // an agent only uses the keys it was given; a name in its settings gives it nothing
+  await ok(d, "vault.share", {
+    resource: { type: "vault_item", id: (item.item?.id ?? item.id) as string },
+    subject: { kind: "agent", id: agentId },
+    level: "use",
+    idempotencyKey: key("vg"),
+  });
   return {
     d,
     agentId,

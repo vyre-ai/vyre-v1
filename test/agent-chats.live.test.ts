@@ -50,6 +50,12 @@ withOutsideSpace(
     const asked = await use("threads_delete", { threadId: solo });
     assert.equal(asked.isError, true, `not done yet: ${JSON.stringify(asked)}`);
     assert.ok((await mine()).includes(solo), "still there before the yes");
+    await settle();
+    const card = JSON.stringify((await data("gate.holds.list", { states: ["held"] })).holds);
+    const task = (await data("gate.holds.list", { states: ["held"] })).holds[0].taskId;
+    const whole = JSON.stringify(await data("tasks.get", { taskId: task }));
+    assert.match(whole, /delete the chat (started|“)/, `the card says which chat: ${card} ${whole}`);
+    assert.match(whole, /"label":"Others in it"/);
     await approve("threads.delete");
     assert.ok(!(await mine()).includes(solo), "deleted after the yes");
 
@@ -57,6 +63,21 @@ withOutsideSpace(
     assert.notEqual(back.isError, true, JSON.stringify(back));
     assert.ok((await mine()).includes(solo), "restore runs without a card");
     assert.deepEqual((await data("gate.holds.list", { states: ["held"] })).holds, []);
+
+    // an agent that renames a chat first can not pass it off as another one
+    const tax = await start({ agentIds: [agents[0].agentId ?? agents[0].id] });
+    await data("threads.update", { threadId: tax, title: "Tax return 2026", idempotencyKey: key() });
+    await use("threads_update", { threadId: tax, title: "Scratch test" });
+    await use("threads_update", { threadId: tax, title: "Old scratch" });
+    await use("threads_delete", { threadId: tax });
+    await settle();
+    const held = (await data("gate.holds.list", { states: ["held"] })).holds[0].taskId;
+    const renamedCard = JSON.stringify(await data("tasks.get", { taskId: held }));
+    assert.match(renamedCard, /“Old scratch” \(an agent renamed it from “Tax return 2026”\)/, renamedCard);
+    await data("tasks.act", { taskId: held, action: "reject", note: "no" });
+    await settle();
+    await data("threads.update", { threadId: tax, title: "Taxes", idempotencyKey: key() });
+    assert.equal((await data("threads.get", { threadId: tax })).thread.renamedFrom, undefined, "the person has named it since");
 
     const dm = await start({ personId: "usr_adam" });
     await use("threads_leave", { threadId: dm });

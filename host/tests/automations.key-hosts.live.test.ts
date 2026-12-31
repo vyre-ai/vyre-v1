@@ -127,6 +127,15 @@ test("an agent's test read sends a Vault key only to a host a person approved fo
     });
     assert.equal(plain.status, 200, plain.text);
     const plainId = String((plain.data["item"] as { id?: string }).id);
+    // an agent uses only the keys it was given by name
+    for (const id of [plainId, String((notely.data["item"] as { id?: string }).id)]) {
+      const given = await post(OWNER, "/v1/vault/share", {
+        resource: { type: "vault_item", id },
+        subject: { kind: "agent", id: "agt_scout" },
+        level: "use",
+      });
+      assert.equal(given.status, 200, given.text);
+    }
     const read = (who: string, item: string, host: string) =>
       post(who, "/v1/automations/try_read", {
         method: "GET",

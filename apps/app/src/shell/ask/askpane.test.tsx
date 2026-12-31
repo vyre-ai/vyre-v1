@@ -1,4 +1,3 @@
-// Part 1 of 2; part 2 is askpane-more.test.tsx (split to keep each file inside the 30 s watchdog).
 // The Ask pane drawn (owner rule, rc.17): every door opens the one pane beside the place it was pressed in, with the thing as its chip, and the route never moves to Chats. The pane keeps
 // the place mounted, its width is remembered per place, Escape closes it, the chip's x makes it about the place, New starts fresh and Open in Chats is the one way to Chats.
 import test from "node:test";

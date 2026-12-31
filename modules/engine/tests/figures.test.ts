@@ -170,3 +170,11 @@ test("parts that would add to more than the provider counted are shrunk to fit i
   const map = (await figuresOf(ctx, { threadId: T })).agents.find((a) => a.agentId === A)?.contextMap;
   assert.deepEqual(map?.parts.map((p) => [p.id, p.series[0]]), [["vyre", 250], ["talk", 750]]);
 });
+
+test("after only one reply the context already comes part by part", async () => {
+  const { h, ctx, me } = setup();
+  turn(h, { asker: me, from: NOW - 9000, to: NOW - 8000, info: info({ contextTokens: 30_000, parts: { seq: 1, sizes: { talk: { "": 120 }, vyre: { "Who the agent is": 3000 } } } }) });
+  const map = (await figuresOf(ctx, { threadId: T })).agents.find((a) => a.agentId === A)?.contextMap;
+  assert.deepEqual(map?.messages, [1]);
+  assert.deepEqual(map?.parts.map((p) => [p.id, p.series]), [["own", [26880]], ["vyre", [3000]], ["talk", [120]]]);
+});

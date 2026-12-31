@@ -9,7 +9,6 @@ ui/src/v2/more.ts automations-all
 
 ui/src/v2/more.ts connect-app
 
-ui/src/v2/more.ts conversation:
 
 ui/src/v2/more.ts dial
 

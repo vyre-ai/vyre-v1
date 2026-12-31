@@ -110,7 +110,7 @@ function contextPage(f: Figures, _front: string, nameOf: Names, _now: number, sh
   const cards = f.agents.flatMap((a) => {
     const c = a.context;
     if (!c) return [];
-    if (a.contextMap && a.contextMap.messages.length > 1) return [contextCard(nameOf(a.agentId), a.contextMap, shown)];
+    if (a.contextMap) return [contextCard(nameOf(a.agentId), a.contextMap, shown)];
     const pct = share(c.used, c.window);
     const graph = course(a.contextTrail, 52, c.window);
     return [card(nameOf(a.agentId), h("p", null, `${pct}% full, ${thousands(c.used)} of ${thousands(c.window)} tokens`), bar(pct, pct >= FULL), graph ? h("p", { cls: "in-under" }, "Over time") : null, graph)];

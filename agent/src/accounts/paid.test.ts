@@ -83,3 +83,14 @@ test("a member's own paid key that somebody else set is asked for first, whichev
 test("the only account a person has is what their chat uses anyway: no question", () => {
   assert.equal(resolveAccount(base({ threadAccountRef: "#Dana" })).needsYes, undefined);
 });
+
+test("the order a person set for their own accounts decides which pays first; with none, a sign-in goes before a key", () => {
+  const plan = row({ ref: "#Plan", kind: "subscription", mine: true, ownerId: "usr_dana", spaceMayUse: true });
+  const work = row({ ref: "#Work", mine: true, ownerId: "usr_dana" });
+  const spare = row({ ref: "#Spare", mine: true, ownerId: "usr_dana" });
+  const ask = (order?: string[]) => resolveAccount(base({ accounts: [work, spare, plan], ...(order ? { order } : {}) })).accountRef;
+  assert.equal(ask(), "#Plan");
+  assert.equal(ask([]), "#Plan");
+  assert.equal(ask(["#Spare", "#Plan"]), "#Spare");
+  assert.equal(ask(["#Gone", "#Work"]), "#Work", "a name that is no account is passed over");
+});

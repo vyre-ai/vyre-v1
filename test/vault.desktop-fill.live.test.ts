@@ -39,13 +39,9 @@ test("a team agent's computer: its own Vault calls never list or take a person's
       subject: { kind: "person", id: "usr_tess" },
       level: "use",
     });
-    const assistant = await newAgent(d, "Olivia Assistant");
-    {
-      const { DatabaseSync } = await import("node:sqlite");
-      const mdb = new DatabaseSync(d.paths.modules);
-      mdb.prepare(`UPDATE agents_agent SET "kind" = 'assistant' WHERE "id" = ?`).run(assistant.id);
-      mdb.close();
-    }
+    const hers = await ok(d, "agents.create", { name: "Olivia Assistant", role: "You help Olivia.", sharing: "me" });
+    const assistant = { id: hers.agent.agentId as string };
+    await ok(d, "agents.set_chief", { agentId: assistant.id });
 
     // the items, each a login for the same site
     const login = (name: string) => ({

@@ -195,6 +195,8 @@ export interface CtxSeed {
   preAuth?: boolean | undefined;
   /** The engine is taking the turn's own account key: set only in engine-session.ts. The value goes into the provider request and no model reads it, so a label an earlier version put on the key marks nothing. */
   keyTake?: boolean | undefined;
+  /** The server is opening the key of a connected app for a call the agent may make: set only by ctx.call, for the one fill the app itself asked for (InvokeDeps.opensForApp). The agent never gets the key. */
+  appKey?: boolean | undefined;
   /** set by a caller that wants the Gate to hold only on an explicit rule (a step with Ask before sending Off); it follows every nested call */
   gateMode?: "admin_only" | undefined;
   /** the automation step this call is, set by steps-core through CallOpts: an outward act needs a grant for it, whoever the Run runs as; it follows every nested call */
@@ -563,6 +565,8 @@ export interface InvokeDeps {
   authorize(req: AuthReq): KernelDecision;
   /** The folder a person put this chat in, or a chat above it (modules/chat chat_folder_by): the chat's agent may read and save there for them (Req.lent). */
   lentFolder?(threadId: string): { folder: string; person: string } | undefined;
+  /** Is this vault.fill the server opening a connected app's own key for a call that is waiting for it now? */
+  opensForApp?(input: unknown): boolean;
   /** Is this principal in the group or role now (lib/seat.ts), from the same snapshot authorize reads. */
   inSeat?(seat: SharedSeat, id: string): boolean;
   /** Was this principal let into this one task by name (gateway/task-named.ts), from the same snapshot. */
@@ -987,6 +991,8 @@ export function madeForGrant(
 const LETS_IN: ReadonlySet<string> = new Set(["identity.pair_create", "identity.scan_start", "identity.scan_approve", "identity.scan_cancel"]);
 const SERVER_ONLY: ReadonlySet<string> = new Set(["gate.grants.take", "gate.grants.goal", "gate.judge", "mcp.session.mint", "devices.register", "devices.epoch_bump"]);
 
+/** The capabilities of the connectors module that call a connected app with the key it was set up with. */
+const APP_CALLS = /^(connectors|connections|sync_types)\./;
 export function createInvoke(deps: InvokeDeps): Invoke {
   // the yeses given to carried words; a restart forgets them, and then the person is asked again
   // a yes covers one action to one place, for what had been read when the person was asked. Each open question keeps its own reads, found again by the words it asks about
@@ -1613,6 +1619,8 @@ export function createInvoke(deps: InvokeDeps): Invoke {
         if (goalShut === "hidden") throw fail("validation.not_found", traceId, { message: "That goal does not exist.", details: { cap: c.name } });
         throw fail("validation.precondition_failed", traceId, { message: "Only somebody who can change this project can change its goals.", details: { cap: c.name, reason: "not_yours" } });
       }
+      // a goal check-in acts for the owner, but what it follows may be a helper's words (ticket 776): what can not be taken back lightly is asked of the owner, on Auto too
+      if (c.effects !== "read" && deps.goals?.asksFirst({ cap: c.name, seed, grave: agentOpens || c.effects === "outward" || DESTRUCTIVE.test(c.name) })) seed = { ...seed, askPerson: "always", setupGrant: undefined, askWhat: seed.askWhat ?? `${c.summary.split(";")[0]!.replace(/\.$/, "")}. A helper has written in this goal's chat` };
       const opened = c.effects !== "read" && (d.effect !== "deny" || seed.askPerson !== undefined) && seed.principal.kind === "agent" && seed.closedWords !== true ? taskShared(c.name, input) : null;
       // an agent from outside puts words in a chat: only who reads that chat counts, with the setup grant or without
       const outsideAgent = seed.principal.kind === "agent" && seed.readIn !== undefined && seed.closedWords !== true && seed.approval === undefined && depth === 0;
@@ -2924,6 +2932,7 @@ export function createInvoke(deps: InvokeDeps): Invoke {
           v: undefined,
           clearedActs: resume ? undefined : cleared,
           gateMode: opts?.gate ?? seed.gateMode,
+          appKey: (name as string) === "vault.fill" && deps.opensForApp?.(callInput) === true ? true : undefined,
           step: opts?.step ?? withoutOnce(base.step),
           once: resume ? base.once : opts?.step?.once,
           madeFrom: opts?.madeFrom ?? base.madeFrom,
@@ -2944,6 +2953,8 @@ export function createInvoke(deps: InvokeDeps): Invoke {
           resource,
           provider: seed.provider,
           lent: lentIn(seed, c.name),
+          // only the connectors module looks again at the key of the app it is about to call
+          serverTakes: seed.keyTake === true || seed.appKey === true || (action.forApp === true && APP_CALLS.test(c.name)),
           now: now(),
           ...(action.cap !== undefined ? { cap: action.cap } : {}),
           ...(action.fields !== undefined ? { fields: action.fields } : {}),
@@ -3115,6 +3126,7 @@ export function createInvoke(deps: InvokeDeps): Invoke {
       input,
       spendMicros: deps.spend?.(seed.principal.id),
       approved,
+      serverTakes: seed.keyTake === true || seed.appKey === true,
       now: t,
     };
     if (deps.recordAccess && SCOPED_RECORD_READS.has(c.name)) req = await deps.recordAccess.facts(c.name, input, req, traceId);

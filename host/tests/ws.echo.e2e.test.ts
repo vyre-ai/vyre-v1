@@ -38,7 +38,7 @@ const echoCap = {
   summary: "",
 } as unknown as CapabilityDef;
 
-function rig(o: { hbMs?: number; deadMs?: number } = {}) {
+function rig(o: { hbMs?: number; deadMs?: number; sync?: NonNullable<Parameters<typeof createLiveHub>[0]["sync"]> } = {}) {
   const sink = new LogSink({ batchMs: 0 });
   const snap = new AccessSnapshot();
   snap.putRole({ id: "member", clearance: 3, perms: ["demo.edit"], name: "Member" });
@@ -561,6 +561,33 @@ test("a peer that is gone without a close frame is written down too, as 1006", a
       await new Promise((resolve) => setImmediate(resolve));
     assert.equal(String(row?.["result"]), "1006");
     assert.match(String(row?.["attrs"]), /peer gone|socket error/);
+  } finally {
+    await r.hub.close();
+    r.sink.close();
+  }
+});
+
+test("a socket that ends with an error is let go of at once, not after the dead window", async () => {
+  const ended: string[] = [];
+  const r = rig({
+    sync: {
+      accept: (t: { onClose(cb: (why?: string) => void): void }) => {
+        t.onClose((why?: string) => ended.push(why ?? ""));
+        return { close: () => undefined };
+      },
+    } as unknown as NonNullable<Parameters<typeof createLiveHub>[0]["sync"]>,
+  });
+  const port = await r.hub.listen();
+  try {
+    const raw = net.connect(port, "127.0.0.1");
+    raw.write(
+      "GET /live?token=dana&device=dev_reset HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n",
+    );
+    await new Promise((resolve) => raw.once("data", resolve));
+    raw.resetAndDestroy();
+    for (const end = Date.now() + 5_000; !ended.length && Date.now() < end; )
+      await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(ended, ["peer closed"]);
   } finally {
     await r.hub.close();
     r.sink.close();

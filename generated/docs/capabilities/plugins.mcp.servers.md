@@ -48,6 +48,7 @@ type Out = {
       needs: Array<string>;
       hub?: "composio" | "pipedream";
       oauth?: boolean;
+      typed?: Array<string>;
       connectionId?: string;
     }>;
 };
@@ -89,6 +90,9 @@ type Out = {
         "oauth": true,
         "pluginId": "plg_a1b2c3",
         "transport": "stdio",
+        "typed": [
+          "example"
+        ],
         "url": "example"
       }
     ]

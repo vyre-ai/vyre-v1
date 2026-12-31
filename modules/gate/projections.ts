@@ -778,7 +778,7 @@ export function previewBlocks(
         ...(capName === "members.invites.create" ? { wants: holdShort(capName, input) } : {}),
         // a change of tables, in the names people see: the question, and every change as a row
         ...(capName === "schema.apply" ? { wants: holdShort(capName, input, { tables: names?.tables ?? {}, empties: names?.empties ?? {} }), rows: tableRows(input, visibleAddress, names?.tables, names?.empties) } : {}),
-        ...(names?.rows ? { wants: holdShort(capName, input, names.agent ? { agent: names.agent } : {}), rows: names.rows } : {}),
+        ...(names?.rows ? { wants: holdShort(capName, input, { ...(names.agent ? { agent: names.agent } : {}), ...(names.place ? { place: names.place } : {}) }), rows: names.rows } : {}),
         ...(holdId ? { holdId } : {}),
         ...(note ? { note, noteSigners: own ? plainCopySigners(a, input) : (unnamed?.noteSigners ?? []) } : {}),
         ...(outward ? { outward: { ...outward, ...(edited ? { edited } : {}) } } : {}),
