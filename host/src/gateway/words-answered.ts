@@ -23,7 +23,7 @@ export const CHECKED: ReadonlySet<string> = new Set([
   "vault.folders.create", "projects.links.link",
   // the Space AI key account name is read by every member in AI providers
   "providers.space_key.rename",
-  "goals.board.add", "goals.mark_stuck",
+  "goals.board.add", "goals.mark_stuck", "projects.board.set",
   "meetings.schedule",
   "goals.criteria.set",
   // pages of a project, read by everybody who can open it

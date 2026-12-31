@@ -31,6 +31,19 @@ const PAGE: Page = {
     { from: "booked calls", to: "customers", verb: "become" }, { from: "customers", to: "payments", verb: "make" }, { from: "partners", to: "customers", verb: "send us" },
   ],
 };
+const thing = (list: string, one: string, many: string, links: Array<[string, string]> = [], kinds: Array<[string, string]> = []) => ({
+  list, one, many, can: ["add", "change"] as Array<"add" | "change">,
+  links: links.map(([to, via]) => ({ to, via })), kinds: kinds.map(([name, sentence]) => ({ name, sentence, version: 1 })),
+});
+const THINGS = [
+  thing("ad", "Ad", "Ads"),
+  thing("lead", "Lead", "Leads", [["ad", "Came from"]]),
+  thing("reply", "Reply", "Replies", [["lead", "Written by"]]),
+  thing("meeting", "Meeting", "Meetings", [["lead", "With"]], [["booked calls", "A call still to come or held, cancelled ones left out."]]),
+  thing("customer", "Customer", "Customers", [["lead", "Was"]], [["customers", "A business whose payment covers today."]]),
+  thing("payment", "Payment", "Payments", [["customer", "From"]]),
+];
+const COUNTS: Record<string, number> = { ad: 6, lead: 318, reply: 74, meeting: 41, customer: 214, payment: 1290 };
 let draft: Page | null = null;
 let shared: Page = PAGE;
 let draftAt = 0;
@@ -54,6 +67,8 @@ export const sample: SampleSet = {
   ],
   "dashboard.page": (): PageAnswer => ({ page: draft ?? shared, mine: draft !== null, ...(draft ? { draftAt } : {}), canPublish: true, zone: "Asia/Bangkok" }),
   "dashboard.numbers": () => numbers,
+  "dashboard.things": () => THINGS,
+  "dashboard.count": (input) => ({ count: COUNTS[(input as { type: string }).type] ?? 0 }),
   "dashboard.value": value,
   "dashboard.save": (input) => {
     draft = (input as { page: Page }).page;

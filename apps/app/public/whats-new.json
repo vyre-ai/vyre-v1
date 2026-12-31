@@ -1,11 +1,8 @@
 {
-  "version": "2.0.1-beta.31",
+  "version": "2.0.1-beta.32",
   "lines": [
     "This is a beta: an early version, with changes that are still being tested.",
-    "Settings is all new: profile, sign-in, notifications, spend, looks, network, export and restore, on the computer and the phone.",
-    "A new person's Home begins with their agent and their own words.",
-    "Sign in to GitHub once, and git and gh in the terminal work, on your own computer too.",
-    "An agent that reads your mail gets its passwords hidden. You still see the whole letter.",
-    "After an AI account refused its key, a new key gets the chat going again. Try now works on the phone too."
+    "Repairs in projects, chats, Records and tasks.",
+    "96 changes since the beta before this one."
   ]
 }

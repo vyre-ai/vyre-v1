@@ -179,3 +179,8 @@ interface HostCallCtx {
   now(): number;
   db: { all(sql: string, ...a: unknown[]): unknown[]; run(sql: string, ...a: unknown[]): { changes: number } };
 }
+
+// A share through Files is an access share: what would refuse that one is said before anybody is asked for a yes (host askable.ts)
+export const askChecks = {
+  "files.share": (_ctx: unknown, input: { fileId: string; subject: unknown; level: string }) => ({ also: "access.share", input: { resource: { type: "file", id: input.fileId }, subject: input.subject, level: input.level } }),
+};

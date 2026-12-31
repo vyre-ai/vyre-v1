@@ -14,6 +14,7 @@ import { AUTOMATION, wordsOf } from "../filled-by.ts";
 import { AI_PAUSED, GOAL_BUDGET } from "../../../lib/words/failure.ts";
 import type { ShellTurn } from "../shell-internet.ts";
 import { messageHandled } from "../message-arrival.ts";
+import { needsOwner } from "./routine-run.ts";
 import { attachedLine } from "../../../agent/src/turn-engine/attached.ts";
 import { askedIn, callsOff, isGoAhead, proposedIn, stoppedIn } from "../../../lib/asked.ts";
 import { changedIn, endsIn, namedIn, smallTalk } from "../../../lib/named.ts";
@@ -1089,7 +1090,11 @@ export function createBridge(o: BridgeOptions): Bridge {
             blocks: HELD_BACK.has(body) ? noCards(r.blocks) : r.line === undefined ? r.blocks : [...r.blocks, noteBlock(r.line)],
             mentions: [
               ...msg.mentions,
-              ...askerMention(e.threadId, e.authorId, r?.turnId).filter(
+              ...[
+                ...askerMention(e.threadId, e.authorId, r?.turnId),
+                // a morning check that found something down names its owner, which is what notifies them
+                ...(r.routineOwner && needsOwner(msg.body) ? [{ kind: "person" as const, id: r.routineOwner }] : []),
+              ].filter(
                 (m) => !msg.mentions.some((x) => x.id === m.id),
               ),
             ],

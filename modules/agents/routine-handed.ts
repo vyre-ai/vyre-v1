@@ -97,6 +97,22 @@ export function keepBack(db: Db, routineId: string, back: Back): void {
   );
 }
 
+// ---- whose words it is -------------------------------------------------------------------------------------------------------------------------------------
+
+/** The person said so: they pressed Save, or asked for it in a message of their own. */
+export function noteWord(db: Db, r: RoutineRec, byHand: boolean): void {
+  db.run("INSERT OR REPLACE INTO agents_routine_word (routineId, person, byHand, bodyJson) VALUES (?, ?, ?, ?)", r.id, r.ownerId, byHand ? 1 : 0, JSON.stringify(bodyOf(r)));
+}
+/**
+ * Is this routine, as it stands now, its owner's own word: for exactly this job, at this time? "hand" when they saved it themselves, "asked" when their agent wrote it because they asked. One that waits for something to
+ * happen is not: a stranger's mail would start it.
+ */
+export function wordOf(db: Db, r: RoutineRec): "hand" | "asked" | undefined {
+  const w = (db.all("SELECT person, byHand, bodyJson FROM agents_routine_word WHERE routineId = ?", r.id) as Row[])[0];
+  if (!w || r.watchRef !== undefined || w["person"] !== r.ownerId || w["bodyJson"] !== JSON.stringify(bodyOf(r))) return undefined;
+  return Number(w["byHand"]) === 1 ? "hand" : "asked";
+}
+
 // ---- on and off ------------------------------------------------------------------------------------------------------------------------------------------
 
 /** The row first, as the truth; the wake follows, and the reconcile brings along a wake that could not. */
@@ -346,6 +362,7 @@ export async function onAskPressed(
     ctx.db.run("DELETE FROM agents_routine_ask WHERE id = ?", String(ask["id"]));
     if (isWaiting(ctx.db, r.id)) ctx.db.run("DELETE FROM agents_routine_was WHERE routineId = ?", r.id);
     await setRunning(ctx, r.id, true);
+    noteWord(ctx.db, r, true); // the item showed them all of it, and they pressed
     ctx.emit("agent.routine_changed", r.agentId, { agentId: r.agentId, routineId: r.id, op: "updated" });
   } else {
     // what the button said is no longer possible: a new item says why

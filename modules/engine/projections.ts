@@ -46,6 +46,8 @@ export interface EngineCtx {
   actingFor?: string | undefined;
   /** The chat the caller works in, set by the server for an agent's tool call (never by the agent). */
   thread?: string | undefined;
+  /** What started the turn this call was made in, stamped by the tool layer (never by the agent). */
+  turn?: { kind: string; messageId?: string | undefined; authorKind?: string | undefined; authorId?: string | undefined } | undefined;
   depth?: number | undefined;
   forwarded?: boolean | undefined;
   /** Which door the call came through, set by the host ("engine" for the turn engine's own calls). */

@@ -18,6 +18,7 @@ HTTP 422. Retryable: no.
 - forms.choices_set
 - import.commit
 - plugins.install
+- projects.board.set
 - sheets.append_rows
 - skills.add
 - skills.mine.add

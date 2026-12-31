@@ -3,8 +3,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRoot } from "test-renderer";
-import { find, installDom, mount, textOf } from "../../../../../../ui/src/testing/dom.ts";
+import { find, installDom, mount, press, textOf } from "../../../../../../ui/src/testing/dom.ts";
 import { HelperRow } from "./helper-row.tsx";
+import { foldHelperRows } from "./helper-rows.ts";
+import { sendBackWords } from "../../../../../../lib/reviewer.ts";
 
 const block = {
   id: "b1",
@@ -78,6 +80,30 @@ test("a raised helper card names the helper, and a reader who cannot read the ta
       textOf(find(root, "approval-others-tsk_1")),
       "Rates on the web (Scout) is waiting for the OK of the person who asked.",
     );
+  } finally {
+    off();
+  }
+});
+
+const reviewed = (answer: string, title = "Reviewer: check the work") =>
+  foldHelperRows([
+    { messageId: "m1", body: "@Reviewer", blocks: [{ type: "helper", id: "b1", state: "live", data: { title, helperThreadId: "thr_r", agentId: "agt_a" } }] },
+    { messageId: "m2", body: answer, blocks: [{ type: "helper", id: "b2", data: { status: "done", threadId: "thr_r" } }] },
+  ])[0]!.blocks[0]!;
+
+test("a reviewer that found something offers Send it back, once; all done, or another helper, offers nothing", async () => {
+  const off = installDom();
+  try {
+    const sent: string[] = [];
+    const row = async (b: unknown) => mount(createRoot, <HelperRow block={b as never} onOpen={() => undefined} onSendBack={(a) => sent.push(a)} />);
+    const bad = await row(reviewed("The total is wrong: it says 40, the file adds to 42. Not all done."));
+    await press(find(bad, "helper-row-b1-send-back")!);
+    await press(find(bad, "helper-row-b1-send-back")!);
+    assert.deepEqual(sent, ["agt_a"]);
+    assert.match(textOf(find(bad, "helper-row-b1-send-back")!), /Sent back/);
+    assert.equal(find(await row(reviewed("The total is right.\nAll done.")), "helper-row-b1-send-back"), null);
+    assert.equal(find(await row(reviewed("Found three rates.", "Rates on the web")), "helper-row-b1-send-back"), null);
+    assert.equal(sendBackWords("Aria"), "@Aria fix what the reviewer found, then say what you changed.");
   } finally {
     off();
   }

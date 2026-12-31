@@ -23,9 +23,10 @@ interface Figure extends Value {
 
 /** The company's name, for the top of the screen, and the zone its days are counted in. */
 async function company(ctx: TvCtx): Promise<{ place: string; zone: string }> {
-  const got = (await ctx.call("spaces.get", {})) as { space?: { name?: unknown; timezone?: unknown } } | undefined;
-  const { name, timezone } = got?.space ?? {};
-  return { place: typeof name === "string" ? name : "", zone: validZone(timezone) ? timezone : "UTC" };
+  const got = (await ctx.call("spaces.get", {})) as { space?: { name?: unknown; timezone?: unknown; kind?: unknown } } | undefined;
+  const { name, timezone, kind } = got?.space ?? {};
+  // somebody by themselves has no company: their screen is the Personal TV
+  return { place: kind === "personal" ? "Personal TV" : typeof name === "string" ? name : "", zone: validZone(timezone) ? timezone : "UTC" };
 }
 
 async function ask(ctx: TvCtx, name: string, days?: Span): Promise<Value> {

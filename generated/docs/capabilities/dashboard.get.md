@@ -43,6 +43,11 @@ type Out = {
         to: string;
         verb: string;
       }>;
+    places?: Array<{
+        list: string;
+        x: number;
+        y: number;
+      }>;
   };
   mine: boolean;
   draftAt?: number;
@@ -82,6 +87,13 @@ type Out = {
           "from": "Booked call",
           "to": "Booked call",
           "verb": "brings"
+        }
+      ],
+      "places": [
+        {
+          "list": "customer",
+          "x": 1,
+          "y": 1
         }
       ]
     },

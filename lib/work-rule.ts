@@ -13,6 +13,12 @@ export const WORK_RULE = [
   "A simple question, thanks or small talk gets one short answer and no work around it.",
 ].join(" ");
 
+/** After a person turned a request down, never after one that only ran out of time. It goes ahead of GO_ON. */
+export const NOT_AGAIN = "Do not ask for the same thing again, in other words either. If the reason given says what to change, you may ask once for the changed version.";
+
+/** Beside a refusal the agent already had once. */
+export const SAME_NO = "You were already refused this for the same reason. Other words or another try will not change it: find another way that is allowed, or tell the person what is missing.";
+
 /** Ends every refusal an agent reads (agent/src/tools/model-error.ts): the no stands, the job goes on. */
 export const GO_ON = "Do not go around it: go on with everything else you can do, and say at the end what could not be done.";
 

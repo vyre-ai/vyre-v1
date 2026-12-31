@@ -10,6 +10,7 @@ import { registry } from "../../../generated/registry.ts";
 import { validateInput } from "../../../generated/validators.ts";
 import type { CapabilityDef } from "../../../packages/contracts/src/types.ts";
 import { sendGateApplies, send, sendAs, sendPreview, TRACE_HEADER } from "../handlers/send.ts";
+import { askChecks } from "../impl.ts";
 import { sendCancel } from "../handlers/undo.ts";
 import { setMailLinksHost } from "../handlers/unsubscribe.ts";
 import { codeOf, contractErrors, NOW } from "../fixtures/harness.ts";
@@ -75,6 +76,7 @@ export function stack(o: RigOptions = {}, authorize: (req: { action: { level: st
       return b.events.map((e, i) => ({ ...e, seq: commits.length * 10 + i + 1 }));
     },
     gate,
+    askCheck: (cap) => (askChecks as Record<string, Handler>)[cap],
     services: () => ({ db: r.h.ctx.db, schedule: r.ctx.schedule }),
     now: () => r.ctx.now(),
     ...(idem ? { idem } : {}),
@@ -140,7 +142,8 @@ test("an agent's send is held for approval before anything is stored or sent", a
   const res = await s.invoke("mail.send", sendIn(), s.as(AGENT));
   assert.deepEqual([res.status, res.status === "held" ? res.taskId : null], ["held", "tsk_hold01"]);
   assert.deepEqual(s.parked, [{ cap: "mail.send", act: "send", principal: "agt_scout01" }]);
-  assert.equal(s.r.seen.length, 0); // not even the suppression list was asked
+  // only the setting that says whether agents may send was read, before the card: not even the suppression list was asked, and nothing went to a provider
+  assert.deepEqual(s.r.seen.map((x) => x.cap), ["settings.get"]);
   assert.equal(s.r.h.rows(`SELECT * FROM mail_message`).length, 0);
   assert.equal(s.commits.length, 0);
 });
@@ -279,4 +282,20 @@ test("one message each: when the first has left and the second is refused, no la
   await said(press());
   const toPat = s.r.calls("resend.send_email").filter((c) => String(c.input.to) === "pat@acme.test");
   assert.equal(toPat.length, 1);
+});
+
+test("a send from a shared inbox that neither the agent nor its person may use asks nobody; with the person allowed, they are asked", async () => {
+  const shared = (may: string[]) => (req: unknown) => {
+    const r = req as { principal: string; action: { perm: string | null; direct?: boolean } };
+    // only the mailbox's own two questions: comms.shared_send, or a share of this one inbox
+    const shut = (r.action.perm === "comms.shared_send" || r.action.direct === true) && !may.includes(r.principal);
+    return shut ? { ...ALLOW, effect: "deny", reason: "no_grant" } : ALLOW;
+  };
+  const seed = (s: ReturnType<typeof stack>) => s.as(AGENT, { actingFor: PERSON.id });
+  const none = stack({}, shared([]));
+  await assert.rejects(none.invoke("mail.send", sendIn(), seed(none)), (e) => codeOf(e) === "permission.no_grant");
+  assert.deepEqual(none.parked, [], "no card for a yes that could not work");
+  const theirs = stack({}, shared([PERSON.id]));
+  assert.equal((await theirs.invoke("mail.send", sendIn(), seed(theirs))).status, "held");
+  assert.equal(theirs.parked.length, 1);
 });

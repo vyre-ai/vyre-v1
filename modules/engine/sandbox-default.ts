@@ -10,6 +10,7 @@ import {
   createEgressProxy,
   startNetWall,
   validHostPattern,
+  MAC_PROGRAMS,
 } from "../../sandbox/src/index.ts";
 import type { EgressEvent, EgressRule, LocalRoute } from "../../sandbox/src/index.ts";
 import type { SecretEdge } from "../../sandbox/src/egress-secrets.ts";
@@ -283,7 +284,7 @@ export function enginePath(
  * Where the installed CLI engines live, so Seatbelt can let them read their own program. A CLI installed with npm under nvm (`~/.nvm/versions/node/v24/bin/claude`), bun, volta or Claude Code's
  * own installer (`~/.claude/local/claude`) sits outside the folders the profile always opens. For each CLI found on PATH the folder that holds the link and the install prefix above it are returned
  * (the link's own and the real file's), so a prefix that holds the CLI, its node_modules and its node can be read. Never the home folder, a parent of it, or the folders that hold a person's sign-ins
- * and history (`~/.claude`, `~/.codex`, `~/.grok`): only a folder inside them.
+ * and history (`~/.claude`, `~/.codex`, `~/.grok`): only a folder inside them. Never a whole system folder either, or the home of somebody else.
  */
 export function cliInstallRoots(
   env: { PATH?: string | undefined },
@@ -291,13 +292,6 @@ export function cliInstallRoots(
   exists: (p: string) => boolean = fs.existsSync,
   real: (p: string) => string = fs.realpathSync,
 ): string[] {
-  const closed = new Set([".claude", ".codex", ".grok"].map((d) => path.join(home, d)));
-  const tooWide = (p: string): boolean =>
-    p === "/" ||
-    p === home ||
-    home.startsWith(`${p}${path.sep}`) ||
-    closed.has(p) ||
-    ["/usr", "/bin", "/sbin", "/System", "/Library", "/private", "/Users", "/Applications"].includes(p);
   const out = new Set<string>();
   for (const dir of (env.PATH ?? "").split(path.delimiter)) {
     if (dir === "" || !path.isAbsolute(dir)) continue;
@@ -316,10 +310,45 @@ export function cliInstallRoots(
         path.dirname(target),
         path.dirname(path.dirname(target)),
       ])
-        if (!tooWide(p)) out.add(p);
+        if (!tooWide(p, home)) out.add(p);
     }
   }
   return [...out];
+}
+
+/** A folder that holds far more than one program: the disk, a system folder, anybody's home or a parent of it, and the folders of a home where sign-ins, history and other programs' data lie. */
+function tooWide(p: string, home: string): boolean {
+  return (
+    p === home ||
+    home.startsWith(p === "/" ? p : `${p}/`) ||
+    [".claude", ".codex", ".grok", ".local", ".local/share", ".config", "Library"].some((d) => p === path.join(home, d)) ||
+    ["/home", "/Users"].includes(path.dirname(p)) ||
+    // a folder right under the disk itself is the system's or a whole department's, never one program's
+    path.dirname(p) === "/"
+  );
+}
+
+const realOr = (p: string): string => {
+  try {
+    return fs.realpathSync(p);
+  } catch {
+    return p; // not there yet: known by its name
+  }
+};
+
+/** Node's install folder, when it holds Node and nothing of anybody else (nvm, Homebrew's Cellar, an unpacked download); null where Node shares it with other tools (/usr/local, ~/.local, a home). */
+function nodeFolder(node: string, home: string): string | null {
+  const bin = path.dirname(node);
+  const dir = path.dirname(bin);
+  if (path.basename(bin) !== "bin" || tooWide(dir, home)) return null;
+  return ["/usr/local", "/opt/homebrew", "/opt/local"].includes(dir) ? null : dir;
+}
+
+/** The AI programs installed beside this Node (npm puts them there), by their own folders. */
+function besideNode(node: string, home: string): string[] {
+  const bin = path.dirname(node);
+  const dir = path.basename(bin) === "bin" ? path.dirname(bin) : bin;
+  return cliInstallRoots({ PATH: bin }, home).filter((p) => p === dir || p.startsWith(`${dir === "/" ? "" : dir}/`));
 }
 
 /**
@@ -389,6 +418,8 @@ export async function defaultSandbox(o: DefaultSandboxOptions): Promise<DefaultS
     : (o.egress ?? wallEgress());
   const hosts = egress.allow;
   const node = o.node ?? process.execPath;
+  // the walls of one person never open the folder everybody's data is in, also when a program was installed above it
+  const holdsData = (p: string): boolean => insideFolder(realOr(o.dataDir), realOr(p), platform);
   const unavailable = (reason: string): DefaultSandbox => ({
     plan: { sandbox: { kind: "server", reason }, dataDir: o.dataDir, egressHosts: hosts },
     close: async () => undefined,
@@ -499,11 +530,12 @@ export async function defaultSandbox(o: DefaultSandboxOptions): Promise<DefaultS
   const gapHere = cliSandboxGap({ platform, ...(o.bwrapPaths ? { bwrapPaths: o.bwrapPaths } : {}) });
   if (gapHere !== null) return unavailable(gapHere);
   if (platform === "linux") {
+    const programRead = [...(o.programRead ?? []), ...besideNode(node, process.env["HOME"] ?? "/").filter((p) => !holdsData(p))];
     const bw = (dir: string): EngineSandbox => ({
       kind: "bwrap",
       wallDir: dir,
       node,
-      ...(o.programRead ? { programRead: o.programRead } : {}),
+      ...(programRead.length > 0 ? { programRead } : {}),
     });
     const wall = await startNetWall({ ...egress, egress: { local: localRoute } });
     // a turn's own wall: the rule it carries (the Space's choice when it started) and its own record of where it went
@@ -522,15 +554,19 @@ export async function defaultSandbox(o: DefaultSandboxOptions): Promise<DefaultS
     const { port } = await proxy.listen();
     // Seatbelt denies reads by default: the program being run (this Node, and the CLI's install folders) must be readable.
     const home = process.env["HOME"] ?? "/";
+    const realNode = realOr(node); // the rules go by real names
     const programRead = [
       ...(o.programRead ?? []),
       ...appleDeveloperRoots(),
-      path.dirname(path.dirname(node)),
-      path.join(home, ".local"),
-      "/opt/homebrew",
-      "/usr/local",
-      ...cliInstallRoots({ PATH: enginePath(process.env, home) }, home),
+      // Node's own file and never the folder around it; Homebrew's Node finds its libraries in Homebrew's folders below
+      realNode,
+      // programs only, never what they keep: the rest of ~/.local holds other programs' data and sign-ins (an AI program installed there is opened by its own folder, cliInstallRoots)
+      path.join(home, ".local", "bin"),
+      ...MAC_PROGRAMS,
+      ...cliInstallRoots({ PATH: enginePath(process.env, home) }, home).filter((p) => !holdsData(p)),
     ].filter((p) => p !== "/");
+    const folder = nodeFolder(realNode, home);
+    const fixed = [realNode, ...(folder ? [folder] : [])];
     const openWall = async (
       e: WallEgress,
       onEvent?: (ev: EgressEvent) => void,
@@ -543,9 +579,9 @@ export async function defaultSandbox(o: DefaultSandboxOptions): Promise<DefaultS
         ...(secrets ? { secrets } : {}),
       });
       const l = await p.listen();
-      return { sandbox: { kind: "seatbelt", proxyPort: l.port, programRead }, close: () => p.close() };
+      return { sandbox: { kind: "seatbelt", proxyPort: l.port, programRead, fixed }, close: () => p.close() };
     };
-    return done({ kind: "seatbelt", proxyPort: port, programRead }, () => proxy.close(), openWall);
+    return done({ kind: "seatbelt", proxyPort: port, programRead, fixed }, () => proxy.close(), openWall);
   }
   return unavailable(`CLI engines cannot be sandboxed on ${platform}`);
 }

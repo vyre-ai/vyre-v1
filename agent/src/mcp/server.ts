@@ -9,7 +9,7 @@ import { COMMAND_CAP } from "../../../lib/key-command.ts";
 import { turnSeedOf } from "../tools/turn-start.ts";
 import { heldAct, isBuiltinAct } from "../tools/home-gate.ts";
 import { safeContent } from "../tools/model-error.ts";
-import { GO_ON } from "../../../lib/work-rule.ts";
+import { GO_ON, SAME_NO } from "../../../lib/work-rule.ts";
 import { splitPictures } from "../tools/result-pictures.ts";
 import { TOOL_PICTURE_UNSEEN_LINE } from "../engine/lines.ts";
 import { IMAGE_MAX_BASE64, IMAGE_TYPES } from "../../../lib/images.ts";
@@ -178,6 +178,8 @@ interface Session {
   clientName: string | undefined;
   /** Asks this session already drew a card for: a repeat returns the same hold, and draws no second card. */
   asked: Set<string>;
+  /** What this session was already refused (tool, code and reason): the second time it is told that asking again will not change it. */
+  noes: Set<string>;
   /** The addresses a client of a handshake revision asked to watch (resources/subscribe): its GET stream is told when one changes. A client of the current revision names them on its listen request instead. */
   subs: Set<string>;
   /** The deferred tools this caller is listed from the start, whatever it searched for since: a stateless client's list never changes because of its own earlier requests. */
@@ -360,6 +362,7 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
       ctx,
       tokenKey,
       asked: new Set<string>(),
+      noes: new Set<string>(),
       subs: new Set<string>(),
       fixed,
       checkedAt: now(),
@@ -436,6 +439,17 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
       .map(toolView);
     if (s.caller.kind === "outside" || !s.ctx.thread.planMode) tools.push(USE_TOOL_VIEW);
     return kept(s, tools).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  }
+
+  /** The same refusal a second time. A thing that was not found is left out: two different things can be missing. */
+  function saidTwice(s: Session, tool: string, error: { code: string; details?: unknown }): { again?: string } {
+    if (!error.code.startsWith("permission.") || error.code === "permission.not_found") return {};
+    const key = `${tool}|${error.code}|${String((error.details as { reason?: unknown } | undefined)?.reason ?? "")}`;
+    if (!s.noes.has(key)) {
+      s.noes.add(key);
+      return {};
+    }
+    return { again: SAME_NO };
   }
 
   /** The text a model reads. The same data also travels as structuredContent unless it had to be cut: a cut answer is never sent twice. */
@@ -707,7 +721,8 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
       return { result: textResult(structured, true, structured) };
     }
     deps.onCall?.(s.caller, t.name, "error", { cap: t.cap, threadId });
-    return { result: textResult({ error: out.error }, true, { error: out.error }) };
+    const failed = { error: out.error, ...saidTwice(s, t.name, out.error) };
+    return { result: textResult(failed, true, failed) };
   }
 
   /**

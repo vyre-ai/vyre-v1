@@ -1,6 +1,6 @@
 // Sample answers for the harness: the shape live.ts gives, with made-up events. The product never draws from this.
 import type { SampleSet } from "../provider/types.ts";
-import { addDays, weekDays } from "./days.ts";
+import { addDays, dayStart, weekDays } from "./days.ts";
 import type { Event1, Opened, Written } from "./queries.ts";
 
 // Thursday 17 December 2026, where the harness's clock stands
@@ -50,4 +50,11 @@ export const sample: SampleSet = {
     return { deleted: true };
   },
   "calendar.answer": () => ({}),
+  "session.me": { id: "usr_me" },
+  "calendar.find_time": (i) => {
+    const { from, durationMinutes } = i as { from: number; durationMinutes: number };
+    const at = (d: number, h: number) => new Date(addDays(dayStart(from), d)).setHours(h, 0, 0, 0);
+    return { slots: [at(1, 10), at(1, 14), at(4, 9)].map((s) => ({ startsAt: s, endsAt: s + durationMinutes * 60_000 })) };
+  },
+  "calendar.availability": (i) => ({ busy: [], unknown: (i as { people: string[] }).people.filter((p) => p.endsWith("@elsewhere.example")) }),
 };

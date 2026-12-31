@@ -32,6 +32,8 @@ export interface AudioOut {
   cut(who: string): void;
   /** Sounds queued or playing now. */
   playing(): number;
+  /** How loud what is playing right now is, 0 to 1: the line moves with it. */
+  level(): number;
   close(): Promise<void>;
 }
 
@@ -40,6 +42,7 @@ export function createAudioOut(ctx: AudioCtxLike): AudioOut {
   const live = new Map<SourceLike, string>();
   const cutAsk = new Set<string>();
   const owner = new Map<string, string>(); // request id -> who
+  let loud: { from: number; to: number; level: number }[] = [];
   return {
     play(f) {
       if (cutAsk.has(f.requestId)) return;
@@ -58,6 +61,7 @@ export function createAudioOut(ctx: AudioCtxLike): AudioOut {
       const at = Math.max(ctx.currentTime, next);
       src.start(at);
       next = at + buf.duration;
+      loud.push({ from: at, to: next, level: Math.min(1, Math.sqrt(pcm.reduce((sum, v) => sum + v * v, 0) / n) * 5) });
       live.set(src, f.requestId);
       src.onended = () => { live.delete(src); };
       void ctx.resume();
@@ -66,9 +70,15 @@ export function createAudioOut(ctx: AudioCtxLike): AudioOut {
       for (const [req, w] of owner) if (w === who) cutAsk.add(req);
       for (const [src] of live) { src.onended = null; try { src.stop(); } catch (e) { void e; } }
       live.clear();
+      loud = [];
       next = 0;
     },
     playing: () => live.size,
+    level() {
+      loud = loud.filter((x) => x.to > ctx.currentTime);
+      const now = loud[0];
+      return now && now.from <= ctx.currentTime ? now.level : 0;
+    },
     close: () => ctx.close(),
   };
 }

@@ -19,7 +19,7 @@ Park a call that authorize held: render the exact preview, create the Approve ta
 | HTTP | POST /v1/gate/park |
 | MCP tool | none |
 | CLI | none |
-| Emits | gate.requested |
+| Emits | gate.requested, gate.revised |
 
 ## Input
 

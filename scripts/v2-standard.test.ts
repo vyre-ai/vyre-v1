@@ -391,3 +391,38 @@ test("speed: a large diff is checked in under five seconds", () => {
   assert.equal(r.findings.length, 0, JSON.stringify(r.findings.slice(0, 3)));
   assert.ok(ms < 5000, `took ${ms} ms`);
 });
+
+// built from parts, as above
+const OLD = w("apps/app", "/src/");
+test("no-old-screen: a new import of an old screen fails, the 2.0 shell and old files among themselves pass", () => {
+  bad("no-old-screen", "ui/src/v2/a.ts", `import { x } from "../../../${OLD}places/x.ts";`);
+  bad("no-old-screen", "lib/a.ts", `export { x } from "../${OLD}shell/x.ts";`);
+  good("no-old-screen", "ui/src/v2/a.ts", 'import { x } from "../../../apps/app/src/v2/x.ts";');
+  good("no-old-screen", "apps/app/src/places/a.ts", 'import { x } from "./b.ts";');
+});
+
+test("no-second-helper: a second esc or a name lib has fails; changing the one there is passes", () => {
+  bad("no-second-helper", "ui/src/v2/mail/a.ts", "export function esc(s: string) { return s; }");
+  bad("no-second-helper", "ui/src/v2/mail/a.ts", "export const money = (n: number) => n;");
+  good("no-second-helper", "ui/src/v2/esc.ts", "export function esc(s: string) { return s; }", { isNew: false, base: { "ui/src/v2/esc.ts": "export function esc(s) { return s; }" } });
+  good("no-second-helper", "ui/src/v2/mail/a.ts", "export function escMail(s: string) { return s; }");
+  good("no-second-helper", "ui/src/v2/mail/a.ts", "export function read(s: string) { return s; }");
+});
+
+test("no-raw-id: randomUUID fails outside lib/ids.ts", () => {
+  bad("no-raw-id", "modules/notes/handlers/a.ts", "const id = randomUUID();");
+  good("no-raw-id", "lib/ids.ts", "const id = randomUUID();");
+  good("no-raw-id", "modules/notes/tests/a.test.ts", "const id = randomUUID();");
+});
+
+test("no-growing-big-file: a long file that gets much longer fails; a few lines, the same or shorter pass", () => {
+  const big = (n: number) => "const a = 1;\n".repeat(n);
+  const at = (now: number, was: number) => {
+    const ctx = { readHead: () => big(now), readBase: () => big(was), ioBaseline: new Set<string>() };
+    return evaluate({ files: [{ ...file("host/src/a.ts", "const b = 2;"), isNew: false }], commits: [], ctx }).findings.map((f) => f.rule);
+  };
+  assert.ok(!at(1230, 1200).includes("no-growing-big-file"));
+  assert.ok(at(1231, 1200).includes("no-growing-big-file"));
+  assert.ok(!at(1200, 1200).includes("no-growing-big-file"));
+  assert.ok(!at(900, 800).includes("no-growing-big-file"));
+});

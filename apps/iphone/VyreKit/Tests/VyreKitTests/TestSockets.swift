@@ -1,5 +1,17 @@
 import Foundation
+#if canImport(Glibc)
 import Glibc
+private let streamKind = streamKind
+private let noSignal = Int32(MSG_NOSIGNAL)
+#else
+import Darwin
+private let streamKind = SOCK_STREAM
+private let noSignal: Int32 = 0
+#endif
+
+// outside the class, where close and send mean the system's own
+private func shutFile(_ fd: Int32) { _ = close(fd) }
+private func put(_ fd: Int32, _ from: UnsafeRawPointer, _ count: Int) -> Int { send(fd, from, count, noSignal) }
 @testable import VyreKit
 
 /// A small WebSocket client for tests: Linux has none in Foundation that can be relied on.
@@ -18,7 +30,11 @@ final class TestSocket: Socket, @unchecked Sendable {
   private let reads = DispatchQueue(label: "socket.read")
 
   init(_ url: URL) throws {
-    fd = socket(AF_INET, Int32(SOCK_STREAM.rawValue), 0)
+    fd = socket(AF_INET, streamKind, 0)
+    #if canImport(Darwin)
+      var one: Int32 = 1
+      setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
+    #endif
     var to = sockaddr_in()
     to.sin_family = sa_family_t(AF_INET)
     to.sin_port = in_port_t(UInt16(url.port ?? 80).bigEndian)
@@ -27,7 +43,7 @@ final class TestSocket: Socket, @unchecked Sendable {
       $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
     }
     guard connected == 0 else {
-      Glibc.close(fd)
+      shutFile(fd)
       throw TestError(what: "no line")
     }
     let host = "\(url.host ?? ""):\(url.port ?? 80)"
@@ -42,7 +58,7 @@ final class TestSocket: Socket, @unchecked Sendable {
     }
   }
 
-  deinit { Glibc.close(fd) }
+  deinit { shutFile(fd) }
 
   func send(_ text: String) async throws { try frame(1, Array(text.utf8)) }
 
@@ -91,7 +107,7 @@ final class TestSocket: Socket, @unchecked Sendable {
     try lock.withLock {
       var at = 0
       while at < bytes.count {
-        let n = bytes[at...].withUnsafeBytes { Glibc.send(fd, $0.baseAddress, $0.count, Int32(MSG_NOSIGNAL)) }
+        let n = bytes[at...].withUnsafeBytes { put(fd, $0.baseAddress!, $0.count) }
         guard n > 0 else { throw TestError(what: "the line broke") }
         at += n
       }

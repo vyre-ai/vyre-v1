@@ -1983,15 +1983,7 @@ export function createInvoke(deps: InvokeDeps): Invoke {
         });
       }
       if (!approved) await deps.gate?.refuses?.(c.name, input, { ...seed, trace });
-      if (d.effect === "hold") {
-        const g = d.obligations.find((o) => o.type === "gate");
-        return waitOrRefuse(
-          g && g.type === "gate" ? g.act : (c.gate?.act ?? "approve"),
-          d.decisionId,
-          audit("hold", d.reason),
-        );
-      }
-      // Files and connector authorization are separate questions: a call that reaches a connector's source folder must pass the connector's own check as well
+      // Files and connector authorization are separate questions: a call that reaches a connector's source folder must pass the connector's own check as well. Asked before any card: a yes would not get past it
       const guarded = deps.sourceGuard?.check({ cap: c.name, input, seed, now: t });
       if (guarded) {
         await deps.audit?.(audit("deny", guarded.reason));
@@ -1999,6 +1991,14 @@ export function createInvoke(deps: InvokeDeps): Invoke {
           message: "This folder is the source of a connector. Changing it takes edit access to that connector as well.",
           details: { cap: c.name, reason: guarded.reason, connector: guarded.key },
         });
+      }
+      if (d.effect === "hold") {
+        const g = d.obligations.find((o) => o.type === "gate");
+        return waitOrRefuse(
+          g && g.type === "gate" ? g.act : (c.gate?.act ?? "approve"),
+          d.decisionId,
+          audit("hold", d.reason),
+        );
       }
       await notBehindPage();
       // what an agent reads for a person inside a chat is noted, so its answer is checked against everyone who reads that chat before it is posted there (seams/answer-reads.ts, gap 6)

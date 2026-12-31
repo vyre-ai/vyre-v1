@@ -31,6 +31,8 @@ before(() => {
   file("full.test.ts", runs);
   file("part.test.ts", runs, skips);
   file("none.test.ts", skips);
+  file("listed.test.ts", skips);
+  fs.writeFileSync(path.join(dir, "test/not-run.txt"), "test/listed.test.ts\ta made case\n");
   file("slow.live.test.ts", runs);
   spawnSync("git", ["init", "-q"], { cwd: dir });
   spawnSync("git", ["add", "-A"], { cwd: dir });
@@ -55,20 +57,17 @@ const run = async (
 
 describe("both runners", { concurrency: 4 }, () => {
   for (const runner of RUNNERS) {
-    test(`${runner}: only a file whose tests all ran is ok; the others say what did not run`, async () => {
-      const r = await run(
-        `${path.basename(runner)}-marks`,
-        runner,
-        "--files",
-        "test/full.test.ts",
-        "test/part.test.ts",
-        "test/none.test.ts",
-      );
+    test(`${runner}: only a file whose tests all ran is ok; the others say what did not run; one that ran nothing fails unless listed`, async () => {
+      const files = ["--files", "test/full.test.ts", "test/part.test.ts", "test/none.test.ts"];
+      const unlisted = await run(`${path.basename(runner)}-unlisted`, runner, ...files);
+      assert.equal(unlisted.status, process.platform === "linux" ? 1 : 0, unlisted.out);
+      if (process.platform === "linux") assert.match(unlisted.out, /test\/none\.test\.ts: none of its tests ran/);
+      // listed.test.ts is on test/not-run.txt: it prints skip and the run passes
+      const r = await run(`${path.basename(runner)}-listed`, runner, "--files", "test/full.test.ts", "test/listed.test.ts");
       assert.equal(r.status, 0, r.out);
-      assert.match(r.out, /^ok +test\/full\.test\.ts/m);
-      assert.match(r.out, /^part test\/part\.test\.ts \(1 of its tests did not run: no built web app\)$/m);
-      assert.match(r.out, /^skip test\/none\.test\.ts \(no built web app\)$/m);
-      assert.match(r.out, /2 with skipped tests/);
+      assert.match(r.out, /^skip test\/listed\.test\.ts \(no built web app\)$/m);
+      assert.match(unlisted.out, /^ok +test\/full\.test\.ts/m);
+      assert.match(unlisted.out, /^part test\/part\.test\.ts \(1 of its tests did not run: no built web app\)$/m);
     });
 
     test(`${runner}: a partly skipped pass is not replayed as ok the second time`, async () => {

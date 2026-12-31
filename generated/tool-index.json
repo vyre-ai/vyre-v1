@@ -7736,6 +7736,18 @@
     },
     {
       "deferred": false,
+      "name": "projects_board_get",
+      "summary": "The project's live board. how: what a program is. broke: why it failed",
+      "toolset": "records"
+    },
+    {
+      "deferred": false,
+      "name": "projects_board_set",
+      "summary": "Set the board everybody on the project sees (null: remove). Lead or manager only. Read projects.board.get first: how says what to write",
+      "toolset": "records"
+    },
+    {
+      "deferred": false,
       "name": "projects_cascade",
       "summary": "Propose the cascade after something slips: which later tasks move and which dates still hold (an agent may call this too)",
       "toolset": "tasks"

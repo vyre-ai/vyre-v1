@@ -60,8 +60,10 @@ import {
 } from "../projections.ts";
 import { isHostService } from "../../../lib/trust.ts";
 import type { ActDef, GateCtx, Hold, PrincipalRef, RuleRow, Scope } from "../projections.ts";
+import { sameCard } from "./same-card.ts";
 import { dropHold } from "./approve.ts";
 import { askForRest, soFar } from "./many.ts";
+import { intoWaiting } from "./repeat.ts";
 import type { Job } from "./many.ts";
 import { erasedWith, outsideRead, refuseUselessErase } from "./erase-ask.ts";
 import { refuseTakenName } from "./name-taken.ts";
@@ -568,6 +570,21 @@ export async function park(ctx: GateCtx, input: In): Promise<unknown> {
   if (input.threadId) hold.threadId = input.threadId;
   if (input.step) hold.step = input.step;
   if (ask) hold.askedBy = { kind: ask.by.kind, id: ask.by.id };
+  // the line about somebody else writing stays beside whatever else the card has to say
+  const draw = async (holdId: string, changed?: string) =>
+    withAbout(
+      plain
+        ? askBlocks({ act: a.key, what: plain.what, agentName, capName: input.capName, input: input.input, calls: isWords(input.capName) ? await calledNames(ctx, input.input) : undefined, ...(input.closedWords === true ? { unused: input.capName === "tasks.create" && input.threadId !== undefined ? ["source"] : [], readers: readers && fewNames(readers.names), names: await givenTo(ctx, input.input) } : {}) })
+        : cardBlocks(a, input.capName, input.input, undefined, holdId, names, false, input.step ? unnamedReceiver(input.input, input.capName, input.step.filled === true) : undefined),
+      stands.about,
+      [changed, input.note as string | undefined, input.closedWords === true ? closedNote(input.closedFacts) : input.changed === true ? CHANGED_LATER : undefined].filter(Boolean).join("\n") || undefined,
+    );
+  // asked again before it was answered: the request that waits takes the new words
+  const waits = rest || input.changed === true ? undefined : await intoWaiting(ctx, hold, draw);
+  if (waits) return clean({ holdId: waits.id, taskId: waits.taskId, runId: waits.runId });
+  // a card that has something of its own to say (facts from memory, a change) is always its own: the open one may not say it
+  const waiting = rest || input.changed === true || (input.closedFacts?.length ?? 0) > 0 ? undefined : await sameCard(ctx.db, hold);
+  if (waiting) return clean({ holdId: waiting.id, taskId: waiting.taskId });
   ctx.db.run("UPDATE gate_holds SET result = NULL WHERE result IS NOT NULL AND expires_at < ?", ctx.now()); // an answer nobody collected is not kept past its hold
   if (rest) askForRest(ctx, rest, id); // no wait between this and the next line
   insertHold(ctx.db, hold);
@@ -593,14 +610,7 @@ export async function park(ctx: GateCtx, input: In): Promise<unknown> {
                 ? "Approve lets it delete the rest of this job without asking again. All of it can be put back from the Trash."
                 : rule.reason,
         assigned: approver,
-        blocks: withAbout(
-          plain
-            ? askBlocks({ act: a.key, what: plain.what, agentName, capName: input.capName, input: input.input, calls: isWords(input.capName) ? await calledNames(ctx, input.input) : undefined, ...(input.closedWords === true ? { unused: input.capName === "tasks.create" && input.threadId !== undefined ? ["source"] : [], readers: readers && fewNames(readers.names), names: await givenTo(ctx, input.input) } : {}) })
-            : cardBlocks(a, input.capName, input.input, undefined, id, names, false, input.step ? unnamedReceiver(input.input, input.capName, input.step.filled === true) : undefined),
-          stands.about,
-          // the line about somebody else writing stays beside whatever else the card has to say
-          [input.note as string | undefined, input.closedWords === true ? closedNote(input.closedFacts) : input.changed === true ? CHANGED_LATER : undefined].filter(Boolean).join("\n"),
-        ),
+        blocks: await draw(id),
         source: { kind: "gate", id },
         // made with the card, never after it: Needs you opens the chat the act was asked in, and person_only refuses any reassigning (tasks.assign, delegate, escalate)
         notes: theirs || input.threadId ? clean({ "gate.person_only": theirs ? "1" : undefined, "gate.asked_in": input.threadId ? String(input.threadId) : undefined }) : undefined,

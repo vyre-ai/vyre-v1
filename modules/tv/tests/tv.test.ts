@@ -132,3 +132,8 @@ test("an agent turns a TV off for the admin who asked it", async () => {
   await h.call("tv.stop", { id: screen!.id }, askedBy(ADMIN.id));
   assert.equal((await h.call("tv.screen", { secret }, HOST)).state, "off");
 });
+
+test("the screen is headed by the company's name, and by Personal TV for somebody by themselves", async () => {
+  assert.equal((await harness().call("tv.show", {})).place, "Northwind");
+  assert.equal((await harness({ kind: "personal" }).call("tv.show", {})).place, "Personal TV");
+});

@@ -7,7 +7,7 @@
 // Which run proves a commit: a finished `shots.yml` run that concluded success, whose head commit is exactly the tagged commit, OR whose head commit has exactly the same tree (a squash merge to main is a new
 // commit with the same files as the integration branch head it was made from; shots never runs on main itself), OR whose head commit comes before the tagged one with nothing but this gate changed since.
 // Every walk job must have succeeded, none skipped: a run dispatched with only some walks skips the others and proves nothing. The one exception (Ivan, 25 Dec 2026): the button check
-// (release-evidence-clicks) may be red. It must still have run, and the line names it as not passed. Anything else, including a lookup that failed, means "no run", and the release stops with the reason.
+// (release-evidence-clicks, and release-evidence-new-clicks for the 2.0 screens until their walk is first clean) may be red. It must still have run, and the line names it as not passed. Anything else, including a lookup that failed, means "no run", and the release stops with the reason.
 import { API, getAll, getJson } from "../lib/gh-api.ts";
 import type { GetOptions } from "../lib/gh-api.ts";
 
@@ -23,10 +23,18 @@ export const WALK_JOBS: readonly string[] = [
   "release-evidence-walks-d",
   "release-evidence-clicks (team)",
   "release-evidence-clicks (personal)",
+  "release-evidence-new-clicks (team)",
+  "release-evidence-new-clicks (personal)",
 ];
 
 /** These may fail without stopping a release. Failed, not skipped, cancelled or missing. */
-const MAY_FAIL: readonly string[] = ["release-evidence-clicks (team)", "release-evidence-clicks (personal)"];
+const MAY_FAIL: readonly string[] = [
+  "release-evidence-clicks (team)",
+  "release-evidence-clicks (personal)",
+  // the 2.0 screens: may be red until their walk is clean once, then these two come out
+  "release-evidence-new-clicks (team)",
+  "release-evidence-new-clicks (personal)",
+];
 const mayBeRed = (name: string, result: string | null | undefined) =>
   MAY_FAIL.includes(name) && (result === "failure" || result === "timed_out");
 
@@ -116,7 +124,7 @@ export async function findShotsRun(o: { repo: string; sha: string } & GetOptions
     const red = jobs.filter((j) => mayBeRed(j.name, j.conclusion)).map((j) => j.name);
     const clicks = red.length
       ? `release-evidence and the four walks jobs succeeded. NOT PASSED: ${red.join(", ")} (the button check does not block a release), see ${run.html_url}`
-      : "release-evidence, release-evidence-walks and both release-evidence-clicks jobs all succeeded";
+      : "release-evidence, release-evidence-walks and all four button check jobs succeeded";
     return {
       run,
       how,

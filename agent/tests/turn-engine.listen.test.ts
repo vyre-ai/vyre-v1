@@ -169,3 +169,17 @@ test("a round to all the agents: each answers, an answer sets off no summary, an
     ["intake"],
   );
 });
+
+test("one agent called by name in a chat with a lead: one answer, the lead adds none until the person writes again", async () => {
+  const p = scriptedProvider({ script: quiet });
+  const engine = createTurnEngine({ holder: "host:s", openSession: p.openSession });
+  engine.openThread({ id: "C", kind: "chat", starter: "dana", agents: agents() });
+  assert.deepEqual(
+    engine.receive({ threadId: "C", author: person("dana"), mentions: [{ kind: "agent", id: "docs" }], body: "@Docs one line" } as never).responders,
+    ["docs"],
+  );
+  for (const body of ["Looking", "My answer"])
+    assert.deepEqual(engine.receive({ threadId: "C", author: agent("docs"), mentions: [], depth: 1, body } as never).responders, []);
+  await engine.idle("C");
+  assert.deepEqual(engine.receive({ threadId: "C", author: person("dana"), mentions: [], body: "Thanks, and you?" } as never).responders, ["intake"]);
+});

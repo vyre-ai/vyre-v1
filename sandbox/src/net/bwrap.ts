@@ -78,11 +78,12 @@ export interface WalledCommand {
   enforcement: { files: "kernel"; network: "kernel" };
 }
 
-/** The Node install prefix, when it is not under /usr (an Actions toolcache, a version manager): the sandbox needs to see the binary and nothing else of it. */
-function nodePrefix(node: string): string | undefined {
-  if (node.startsWith("/usr/")) return undefined;
-  const bin = path.posix.dirname(node);
-  return path.posix.basename(bin) === "bin" ? path.posix.dirname(bin) : bin;
+/**
+ * Node's own file, when it is not one of the system's (an Actions toolcache, a version manager): the wall opens that one file. Never the folder it is in: around ~/bin/node that is the home, around
+ * /bin/node the whole disk. An AI program installed beside Node is opened by its own folder (programRead).
+ */
+function nodeFile(node: string): string | undefined {
+  return ["/usr/", "/bin/", "/sbin/"].some((d) => node.startsWith(d)) ? undefined : node;
 }
 
 export function bwrapWallCommand(
@@ -97,10 +98,10 @@ export function bwrapWallCommand(
   const node = o.node ?? process.execPath;
   // --unshare-all and no --share-net: a new network namespace, which bwrap brings loopback up in and nothing else.
   const a: string[] = ["--die-with-parent", "--new-session", "--unshare-all", "--cap-drop", "ALL"];
-  const prefix = nodePrefix(node);
+  const ownNode = nodeFile(node);
   // without a slash at the end or "..", so that a folder is known as the closed one it is
   const programs = (o.programRead ?? []).map((p) => path.posix.resolve(p));
-  for (const p of [...SYSTEM_RO, ...(prefix ? [prefix] : []), ...programs]) a.push("--ro-bind-try", p, p);
+  for (const p of [...SYSTEM_RO, ...(ownNode ? [ownNode] : []), ...programs]) a.push("--ro-bind-try", p, p);
   a.push(
     ...identityBinds(o.identity, [
       ...checked.mounts.filter((m) => m.mode === "rw").map((m) => m.host),
@@ -135,7 +136,8 @@ export function bwrapWallCommand(
   if (acc) {
     // the person's folders and package locations; then over them what stays closed (an empty folder over a folder, /dev/null over a file); then the configs; the work folder and scratch follow
     const { mounts, stops, deny, keep } = closedOf(acc);
-    const ro = acc.roFiles.map((p) => (opensAt(mounts, p) ? placesOf(p, stops).real : p));
+    // Node last: where the tools' folders are open for writing, the program that runs the next wall still stays as it is
+    const ro = [...acc.roFiles, ...(ownNode ? [ownNode] : [])].map((p) => (opensAt(mounts, p) ? placesOf(p, stops).real : p));
     // only what is there can be closed: an empty folder that means nothing is made, a file that is missing is not, because an empty one could change how the person's terminal starts (put-aside.ts looks after those)
     for (const k of keep) if (k.make && !fs.existsSync(k.path)) fs.mkdirSync(k.path, { recursive: true });
     // the outer ones first: a mount hides what was mounted inside it before
@@ -167,7 +169,7 @@ export function bwrapWallCommand(
     a.push("--bind", checked.scratch, checked.scratch, "--ro-bind", link, link);
   }
   a.push("--ro-bind", o.wallDir, GUEST_DIR);
-  const basePath = o.basePath ?? `${prefix ? `${prefix}/bin:` : ""}/usr/local/bin:/usr/bin:/bin`;
+  const basePath = o.basePath ?? `${ownNode ? `${path.posix.dirname(ownNode)}:` : ""}/usr/local/bin:/usr/bin:/bin`;
   const env: Record<string, string> = {
     ...(spec.env ?? {}),
     ...(acc?.env ?? {}),

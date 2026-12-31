@@ -65,7 +65,9 @@ export interface TrayOpts {
   /** The app's clock, for how long each one has waited. */
   now?: number | undefined;
   /** The choice picked on each question, not yet approved. */
-  picked?: Record<string, string> | undefined;
+  picked?: Record<string, string[]> | undefined;
+  /** The words written on each question, not yet sent. */
+  typed?: Record<string, string> | undefined;
   /** The answer being given to a goal that missed its date. */
   missed?: MissedState;
 }
@@ -98,10 +100,15 @@ export function trayHtml(o: TrayOpts): string {
       const g = a.goes;
       const goes = g ? `<details class="x7-goes" data-act="peek"><summary>${esc(g.line)}</summary><div>${g.to ? `<p class="dim">To ${esc(g.to)}</p>` : ""}${g.subject ? `<p><b>${esc(g.subject)}</b></p>` : ""}<p class="x7-goes-b">${esc(g.body)}</p></div></details>` : "";
       /* the choices are picked, then approved: nothing is picked for the person, since nothing says which the agent would take */
-      const picked = a.choices?.find((c) => c.key === o.picked?.[a.id])?.key;
-      const picks = a.choices ? `<div class="x7-picks" role="radiogroup" aria-label="Choices">${a.choices.map((c) => `<button class="btn q line" role="radio" aria-checked="${c.key === picked}" data-act="pick" data-ask="${esc(a.id)}" data-pick="${esc(c.key)}"><b>${esc(c.label)}</b>${c.detail ? `<span class="dim">${esc(c.detail)}</span>` : ""}</button>`).join("")}</div>` : "";
-      const yes = a.choices ? `data-pick="${esc(picked ?? "")}"${picked ? "" : " disabled"}` : "";
-      const main = `<button class="btn wkp big2" data-act="approve" data-ask="${esc(a.id)}" ${yes}>${esc(a.choices ? "Answer" : a.action)}</button>`;
+      const picked = (a.choices ?? []).map((c) => c.key).filter((k) => o.picked?.[a.id]?.includes(k));
+      const written = a.words ? (o.typed?.[a.id] ?? "") : "";
+      const answers = !!(a.choices || a.words);
+      const list = a.choices ? `<div class="x7-picks${a.multi ? " many" : ""}" role="${a.multi ? "group" : "radiogroup"}" aria-label="Choices">${a.choices.map((c) => `<button class="btn q line" role="${a.multi ? "checkbox" : "radio"}" aria-checked="${picked.includes(c.key)}" data-act="pick" data-ask="${esc(a.id)}" data-pick="${esc(c.key)}"><b>${esc(c.label)}</b>${c.detail ? `<span class="dim">${esc(c.detail)}</span>` : ""}</button>`).join("")}</div>` : "";
+      const hint = a.choices ? "Your own answer" : "Your answer";
+      const box = a.words ? `<input class="x7-own" type="text" data-ask="${esc(a.id)}" data-stop="1" value="${esc(written)}" placeholder="${hint}" aria-label="${hint}" autocomplete="off">` : "";
+      const picks = list + box;
+      const yes = answers ? `data-pick="${esc(picked.join(" "))}"${picked.length || written.trim() ? "" : " disabled"}` : "";
+      const main = `<button class="btn wkp big2" data-act="approve" data-ask="${esc(a.id)}" ${yes}>${esc(answers ? "Answer" : a.action)}</button>`;
       return `<div class="dcard n" data-id="${esc(a.id)}"${p ? ` data-act="open-card" data-open="${esc(p.id)}"` : ""}><div class="dc-h">${face}<div class="dc-t"><b>${a.see ? `<button class="x7-see" data-act="see-chat" data-id="${esc(a.see)}" title="Open the chat">${esc(a.text)}</button>` : esc(a.text)}</b>${showWhere && p ? `<button class="dc-j" data-act="open-project" data-id="${esc(p.id)}">${where}${CHEV}</button>` : ""}</div>${o.asks.length > 1 ? `<span class="dn-pos">${i + 1} of ${o.asks.length}</span>` : ""}</div>${steps}${under || wait ? `<span class="cost n${face ? " f" : ""}"><i></i>${[under ? esc(under) : "", wait].filter(Boolean).join(" ")}</span>` : ""}${goes}${picks}${a.missed ? missedHtml("tray", a.missed, o.missed, o.now ?? 0) : `<div class="nacts">${main}${a.link || a.start || (a.yes && !a.no) || (a.kind === "work" && a.readIn) ? "" : `<button class="btn q line big2" data-act="reject" data-ask="${esc(a.id)}">${esc(a.no?.label ?? "Not now")}</button>`}</div>`}</div>`;
     })
     .join("");

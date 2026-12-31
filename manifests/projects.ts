@@ -17,6 +17,7 @@ import {
   write,
 } from "../packages/contracts/src/index.ts";
 import { id, pageIn, pageOut } from "./_common.ts";
+import { boardCapabilities, boardEvents } from "./_projects-board.ts";
 
 const role = t.enm("lead", "member", "reviewer", "guest");
 const principal = t.str({
@@ -380,6 +381,7 @@ export default defineManifest({
       p: { projectId: id.project, mark: t.opt(mark), by: t.str() },
       subject: ["project", "/projectId"],
     }),
+    ...boardEvents,
     ev(
       "project.update_drafted",
       "The status update has a new draft (written from the project facts, or edited in place)",
@@ -797,6 +799,7 @@ export default defineManifest({
         errors: ["validation.bad_input"],
       },
     ),
+    ...boardCapabilities,
     write(
       "projects.update.draft",
       "Draft the status update again from the project facts, on the asker's own AI account; it is kept as the draft and posted only by Post",

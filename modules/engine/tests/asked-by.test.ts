@@ -58,11 +58,11 @@ function run(
   return qseq;
 }
 
-test("a turn a person's own message started is asked by that person, with the message", () => {
+test("a turn a person's own message started is asked by that person, with the message", async () => {
   const h = harness();
   say(h, "msg_a", 1, "person", PERSON, 5000);
   run(h, { kind: "message", messageId: "msg_a", from: PERSON });
-  const out = H["engine.turn.asked_by"](agentCtx(h), {});
+  const out = await H["engine.turn.asked_by"](agentCtx(h), {});
   assert.deepEqual(out, {
     kind: "message",
     routine: false,
@@ -72,7 +72,7 @@ test("a turn a person's own message started is asked by that person, with the me
   assert.deepEqual(contractErrors("engine.turn.asked_by", "out", out), []);
 });
 
-test("a person's message added while the turn runs counts; another person's does not", () => {
+test("a person's message added while the turn runs counts; another person's does not", async () => {
   const h = harness();
   say(h, "msg_a", 1, "person", PERSON, 5000);
   say(h, "msg_b", 2, "person", PERSON, 6000);
@@ -89,14 +89,14 @@ test("a person's message added while the turn runs counts; another person's does
     h.ctx.db.run("UPDATE engine_thread_queue SET steer = 1, state = 'consumed', folded_into = ? WHERE qseq = ?", q, qseq);
     assert.ok(qseq > q);
   }
-  assert.deepEqual(H["engine.turn.asked_by"](agentCtx(h), {}).askedBy, {
+  assert.deepEqual((await H["engine.turn.asked_by"](agentCtx(h), {})).askedBy, {
     person: PERSON,
     messageIds: ["msg_a", "msg_b"],
     at: 6000,
   });
 });
 
-test("a message taken into the turn before does not count for the turn after it, though it was sent later", () => {
+test("a message taken into the turn before does not count for the turn after it, though it was sent later", async () => {
   const h = harness();
   for (const [i, id] of ["msg_a", "msg_b", "msg_c"].entries()) say(h, id, i + 1, "person", PERSON, 5000 + i);
   const first = run(h, { kind: "message", messageId: "msg_a", from: PERSON });
@@ -108,10 +108,10 @@ test("a message taken into the turn before does not count for the turn after it,
   h.ctx.db.run("UPDATE engine_thread_queue SET steer = 1, state = 'consumed', folded_into = ? WHERE qseq = ?", first, late);
   h.ctx.db.run("UPDATE engine_thread_queue SET state = 'done' WHERE qseq = ?", first);
   h.ctx.db.run("UPDATE engine_thread_queue SET state = 'running' WHERE qseq = ?", next);
-  assert.deepEqual(H["engine.turn.asked_by"](agentCtx(h), {}).askedBy, { person: PERSON, messageIds: ["msg_b"], at: 5001 });
+  assert.deepEqual((await H["engine.turn.asked_by"](agentCtx(h), {})).askedBy, { person: PERSON, messageIds: ["msg_b"], at: 5001 });
 });
 
-test("a wake, a hand-off, a routine and a watcher turn are never asked for by a person", () => {
+test("a wake, a hand-off, a routine and a watcher turn are never asked for by a person", async () => {
   for (const row of [
     { kind: "wake" as const, from: PERSON },
     { kind: "handoff" as const, from: PERSON },
@@ -120,54 +120,54 @@ test("a wake, a hand-off, a routine and a watcher turn are never asked for by a 
     const h = harness();
     say(h, "msg_a", 1, "person", PERSON);
     run(h, row);
-    const out = H["engine.turn.asked_by"](agentCtx(h), {});
+    const out = await H["engine.turn.asked_by"](agentCtx(h), {});
     assert.equal(out.askedBy, undefined, JSON.stringify(row));
     assert.equal(out.kind, row.kind);
   }
 });
 
-test("a turn an agent's message started is not asked for, even when it speaks for the person", () => {
+test("a turn an agent's message started is not asked for, even when it speaks for the person", async () => {
   const h = harness();
   say(h, "msg_a", 1, "agent", "agt_other");
   run(h, { kind: "message", messageId: "msg_a", from: PERSON });
-  assert.equal(H["engine.turn.asked_by"](agentCtx(h), {}).askedBy, undefined);
+  assert.equal((await H["engine.turn.asked_by"](agentCtx(h), {})).askedBy, undefined);
 });
 
-test("no running turn for this agent in this chat: nobody asked", () => {
+test("no running turn for this agent in this chat: nobody asked", async () => {
   const h = harness();
   say(h, "msg_a", 1, "person", PERSON);
   H["engine.turn.enqueue"](h.server, { threadId: T, agentId: A, kind: "message", messageId: "msg_a", from: PERSON }); // queued, not running
-  assert.deepEqual(H["engine.turn.asked_by"](agentCtx(h), {}), { kind: "none", routine: false });
+  assert.deepEqual((await H["engine.turn.asked_by"](agentCtx(h), {})), { kind: "none", routine: false });
   run(h, { kind: "message", messageId: "msg_a", from: PERSON });
   assert.deepEqual(
-    H["engine.turn.asked_by"](agentCtx(h, { thread: "thr_elsewhere" }), {}),
+    (await H["engine.turn.asked_by"](agentCtx(h, { thread: "thr_elsewhere" }), {})),
     { kind: "none", routine: false },
     "another chat",
   );
   assert.deepEqual(
-    H["engine.turn.asked_by"](agentCtx(h, { principal: { kind: "agent", id: "agt_else" } }), {}),
+    (await H["engine.turn.asked_by"](agentCtx(h, { principal: { kind: "agent", id: "agt_else" } }), {})),
     { kind: "none", routine: false },
     "another agent",
   );
   assert.deepEqual(
-    H["engine.turn.asked_by"](agentCtx(h, { principal: { kind: "person", id: PERSON } }), {}),
+    (await H["engine.turn.asked_by"](agentCtx(h, { principal: { kind: "person", id: PERSON } }), {})),
     { kind: "none", routine: false },
     "a person has no turn",
   );
 });
 
-test("only the server's own nested call may ask: a call straight from outside, or one forwarded for a caller, is refused", () => {
+test("only the server's own nested call may ask: a call straight from outside, or one forwarded for a caller, is refused", async () => {
   const h = harness();
   say(h, "msg_a", 1, "person", PERSON);
   run(h, { kind: "message", messageId: "msg_a", from: PERSON });
   for (const over of [{ depth: 0 }, { depth: undefined }, { forwarded: true }])
-    assert.throws(
-      () => H["engine.turn.asked_by"](agentCtx(h, over), {}),
+    await assert.rejects(
+      async () => H["engine.turn.asked_by"](agentCtx(h, over), {}),
       (e) => codeOf(e) === "permission.role_lacks_permission",
     );
 });
 
-test("a line a person did not type is never asking: a poke, a helper's restart line, the owner pressing a card, an automation's chat post", () => {
+test("a line a person did not type is never asking: a poke, a helper's restart line, the owner pressing a card, an automation's chat post", async () => {
   // all of these are authored by the person and reach the queue as their message, but chat does not mark them typed (chat/handlers/post.ts:150), so the engine keeps no typed row
   for (const what of [
     "a poke",
@@ -179,13 +179,13 @@ test("a line a person did not type is never asking: a poke, a helper's restart l
     const h = harness();
     say(h, "msg_a", 1, "person", PERSON, 1000, false);
     run(h, { kind: "message", messageId: "msg_a", from: PERSON });
-    const out = H["engine.turn.asked_by"](agentCtx(h), {});
+    const out = await H["engine.turn.asked_by"](agentCtx(h), {});
     assert.equal(out.askedBy, undefined, what);
     assert.equal(out.kind, "message");
   }
 });
 
-test("a typed message that starts the turn counts, and a steering line that was not typed does not join it", () => {
+test("a typed message that starts the turn counts, and a steering line that was not typed does not join it", async () => {
   const h = harness();
   say(h, "msg_a", 1, "person", PERSON, 5000);
   say(h, "msg_b", 2, "person", PERSON, 6000, false);
@@ -198,7 +198,7 @@ test("a typed message that starts the turn counts, and a steering line that was 
     from: PERSON,
   });
   h.ctx.db.run("UPDATE engine_thread_queue SET steer = 1, state = 'consumed', folded_into = ? WHERE qseq = ?", q, qseq);
-  assert.deepEqual(H["engine.turn.asked_by"](agentCtx(h), {}).askedBy, {
+  assert.deepEqual((await H["engine.turn.asked_by"](agentCtx(h), {})).askedBy, {
     person: PERSON,
     messageIds: ["msg_a"],
     at: 5000,
@@ -219,12 +219,11 @@ test("a failed watcher turn retried by the owner is still a routine turn, so it 
   const retry = h.rows("SELECT qseq, routine FROM engine_thread_queue ORDER BY qseq DESC LIMIT 1")[0]!;
   assert.equal(retry["routine"], 1, "the retry keeps the routine mark");
   h.ctx.db.run("UPDATE engine_thread_queue SET state = 'running' WHERE qseq = ?", retry["qseq"]);
-  assert.equal(H["engine.turn.asked_by"](agentCtx(h), {}).askedBy, undefined);
+  assert.equal((await H["engine.turn.asked_by"](agentCtx(h), {})).askedBy, undefined);
 });
 
-// KNOWN GAP, open until the tool seed carries the turn (plan P1: carry turnId or qseq and key on it). The answer is keyed by (thread, agent), so a call still in flight from a wake turn the owner just
-// interrupted reads the owner's new interrupt row. This test states today's behaviour; when the seed carries the turn, it is replaced by one that expects "not asked".
-test("known gap: a call from a cancelled wake turn reads the owner's interrupt that replaced it as asked", async () => {
+// The answer is keyed by (thread, agent), so a call still on its way from a turn the owner just interrupted finds the owner's new message running. The stamp on the call says which turn it was made in.
+test("a late call from a stopped turn does not pass as asked by the interrupt that replaced it", async () => {
   const h = harness();
   say(h, "msg_int", 1, "person", PERSON, 7000);
   const wake = run(h, { kind: "wake", from: PERSON });
@@ -237,11 +236,11 @@ test("known gap: a call from a cancelled wake turn reads the owner's interrupt t
     from: PERSON,
   });
   h.ctx.db.run("UPDATE engine_thread_queue SET state = 'running' WHERE qseq = ?", qseq);
-  assert.equal(
-    H["engine.turn.asked_by"](agentCtx(h), {}).askedBy?.person,
-    PERSON,
-    "the gap: the cancelled turn's late call counts as asked",
-  );
+  const asks = async (turn?: { kind: string; authorId?: string }) => (await H["engine.turn.asked_by"]({ ...agentCtx(h), ...(turn ? { turn } : {}) }, {})).askedBy?.person;
+  assert.equal(await asks({ kind: "wake" }), undefined, "made in the stopped wake turn");
+  assert.equal(await asks({ kind: "message", authorId: "agt_other" }), undefined, "made in a turn another agent's message started");
+  assert.equal(await asks({ kind: "interrupt", authorId: PERSON }), PERSON, "made in the new turn");
+  assert.equal(await asks(), PERSON, "no stamp: the queue alone says it");
 });
 
 test("a database from rc.26 (every engine table, no typed-message table) is brought up by ensure() without a duplicate-column error", () => {
@@ -260,16 +259,16 @@ const press = (h: ReturnType<typeof harness>, id: string, seq: number, who = PER
   h.ctx.db.run("INSERT INTO engine_pressed_message (message_id, thread_id, at) VALUES (?, ?, ?)", id, T, 1000);
 };
 
-test("a pressed answer is nobody's order, and names who answered", () => {
+test("a pressed answer is nobody's order, and names who answered", async () => {
   const h = harness();
   press(h, "msg_p", 1);
   run(h, { kind: "message", messageId: "msg_p", from: PERSON });
-  const out = H["engine.turn.asked_by"](agentCtx(h), {});
+  const out = await H["engine.turn.asked_by"](agentCtx(h), {});
   assert.deepEqual(out, { kind: "message", routine: false, goalWake: "", answeredBy: PERSON });
   assert.deepEqual(contractErrors("engine.turn.asked_by", "out", out), []);
 });
 
-test("nobody answered when the line was posted in their name, somebody else sent it, or it is a routine or a wake", () => {
+test("nobody answered when the line was posted in their name, somebody else sent it, or it is a routine or a wake", async () => {
   const cases: Array<(h: ReturnType<typeof harness>) => void> = [
     (h) => (say(h, "msg_p", 1, "person", PERSON, 1000, false), run(h, { kind: "message", messageId: "msg_p", from: PERSON })),
     (h) => (press(h, "msg_p", 1, OTHER), run(h, { kind: "message", messageId: "msg_p", from: PERSON })),
@@ -280,13 +279,13 @@ test("nobody answered when the line was posted in their name, somebody else sent
   for (const [i, make] of cases.entries()) {
     const h = harness();
     make(h);
-    const out = H["engine.turn.asked_by"](agentCtx(h), {}) as { askedBy?: unknown; answeredBy?: unknown };
+    const out = (await H["engine.turn.asked_by"](agentCtx(h), {})) as { askedBy?: unknown; answeredBy?: unknown };
     assert.equal(out.askedBy, undefined, `${i}`);
     assert.equal(out.answeredBy, undefined, `${i}`);
   }
 });
 
-test("a pressed answer read together with somebody else's message answers for nobody", () => {
+test("a pressed answer read together with somebody else's message answers for nobody", async () => {
   for (const [who, answered] of [[OTHER, undefined], [PERSON, PERSON]] as const) {
     const h = harness();
     say(h, "msg_w", 1, "person", who);
@@ -296,6 +295,6 @@ test("a pressed answer read together with somebody else's message answers for no
     const waited = line("msg_w", who);
     const q = run(h, { kind: "message", messageId: "msg_p", from: PERSON });
     h.ctx.db.run("UPDATE engine_thread_queue SET state = 'consumed', folded_into = ? WHERE qseq = ?", q, waited);
-    assert.equal((H["engine.turn.asked_by"](agentCtx(h), {}) as { answeredBy?: string }).answeredBy, answered);
+    assert.equal(((await H["engine.turn.asked_by"](agentCtx(h), {})) as { answeredBy?: string }).answeredBy, answered);
   }
 });

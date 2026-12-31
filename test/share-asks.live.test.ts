@@ -167,3 +167,19 @@ test("a lead that a step of an automation wrote opens nothing to a guest when th
   await run(String(mine.automation?.id ?? mine.automationId), "Step by hand");
   assert.ok((await grantsOf(await folderNamed("Step by hand"), "owner")).includes("usr_tess"), "a lead the person wrote in their own step has the folder");
 });
+
+test("a share only an admin can make brings no card, through the Share of Files as through the other", async () => {
+  const file = (await r.must("member", "files.create", { name: "Rota.md", folderId: folder.id, content: { text: "one" } })).file;
+  const fileId = String(file.fileId ?? file.id);
+  await r.must("member", "access.share", { resource: { type: "file", id: fileId }, subject: { kind: "agent", id: r.assistant("member") }, level: "manage" });
+  const everyone = { kind: "group", id: "grp_everyone" };
+  const ways: Record<string, () => Promise<ToolOut>> = {
+    access_share: () => share({ resource: { type: "file", id: fileId }, subject: everyone, level: "view" }),
+    files_share: () => r.act("member", "files_share", { fileId, subject: everyone, level: "view" }),
+  };
+  for (const [way, call] of Object.entries(ways)) {
+    const { out, made } = await asked(call);
+    assert.equal(made.length, 0, `${way} asked for a yes that could not work: ${JSON.stringify(made).slice(0, 300)}`);
+    assert.match(out.text, /admin/i, way);
+  }
+});

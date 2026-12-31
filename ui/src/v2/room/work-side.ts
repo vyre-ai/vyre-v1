@@ -261,7 +261,9 @@ export function sidePanel(s: RoomState): VNode | null {
   const title = lead ? (s.workAway ? lead.name + ": not known" : saying(lead)) : !s.workAway && going(rows) ? "Still working" : "Work in this chat";
   const front = lead?.agentId ?? read?.top?.agentId ?? s.view?.thread.lead ?? "";
   const page = s.workPage === "plan" ? plan && planPage(plan, rows) : s.workPage ? instrumentPage(s.workPage, read?.numbers, (id) => firstName(s, id), s.now ?? 0, front, s.context ?? {}) : null;
-  const empty = !away && !end && !list && !lead && !read ? h("p", { cls: "wr-none" }, "Nothing is running in this chat.") : null;
+  const body = [away, end, open, plan ? bars(plan) : null, list, instrumentTiles(read?.numbers, front)];
+  // nothing at all to draw, whether the read has answered or not: it says so and is never a blank side
+  const empty = !lead && !body.some(Boolean) ? h("p", { cls: "wr-none" }, "Nothing is running in this chat.") : null;
   return h(
     "aside",
     { cls: "wk-panel wr-side", data: { key: "wr-side:" + thread(s) }, attrs: { "aria-label": "Work in this chat" } },
@@ -274,6 +276,6 @@ export function sidePanel(s: RoomState): VNode | null {
       plan && !page ? h("button", { cls: "wr-act", act: "work-plan", attrs: { type: "button" } }, "Plan") : null,
       iconButton("work-close", "Close", "close"),
     ),
-    h("div", { cls: "wk-body" }, page ?? [away, end, open, plan ? bars(plan) : null, list ?? empty, instrumentTiles(read?.numbers, front)]),
+    h("div", { cls: "wk-body" }, page ?? empty ?? body),
   );
 }

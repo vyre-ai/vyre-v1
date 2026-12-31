@@ -137,7 +137,9 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
       fresh = ctx.now();
       old = false;
       age();
-      const name = (space as { name?: string } | null)?.name ?? "";
+      const own = (space as { kind?: string } | null)?.kind === "personal";
+      const name = own ? "Personal TV" : (space as { name?: string } | null)?.name ?? "";
+      if (own) ctx.onAction({ type: "title", title: name });
       const next = JSON.stringify([answer, name]);
       if (next === seen && !force && state === "ready") return;
       seen = next;

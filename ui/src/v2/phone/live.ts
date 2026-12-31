@@ -1,5 +1,6 @@
 // The live map of the phone. The phone is a layout over the same data as the desktop, so each name takes the desktop's map for the same data (its capability and its input) and only
 // reshapes the answer. Running is the run surface's own map. A name with no map answers nothing on a live Space and is listed in GAPS.md; nothing here invents data.
+import { answerGiven } from '../room/answers.ts';
 import { folderNotesMap } from '../room/folder-notes.ts';
 import { SHUT_VIEW } from '../provider/shut.ts';
 import { nameAbove } from '../fresh.ts';
@@ -107,11 +108,13 @@ const askOf = (a: Ask, kind?: string): AskFull => ({
   // as on a computer (asksOf): a request that must be read whole is opened, never answered here
   ...(a.opens ? { ch: [], reply: 'none' as const, open: { kind: a.opens.kind as 'chat' | 'loop', id: a.opens.id }, ...(a.no ? { later: a.no.label } : {}) } : {}),
   ...(a.readIn && (a.readIn.threadId || a.kind !== 'answer') ? { ch: [], reply: 'none' as const, open: a.readIn.threadId ? { kind: 'chat' as const, id: a.readIn.threadId } : { kind: 'project' as const, id: a.project }, ...(a.no && a.kind !== 'work' ? { later: a.no.label } : {}) } : {}),
-  // an agent's question with its own answers is answered here, as on a computer; its chat stays one press away
-  ...(a.choices
+  // an agent's question is answered here, as on a computer; its chat stays one press away
+  ...(a.choices || a.words
     ? {
-        ch: a.choices.map((c): [string, string] => [c.label, c.detail ?? '']),
-        keys: a.choices.map((c) => c.key),
+        ch: (a.choices ?? []).map((c): [string, string] => [c.label, c.detail ?? '']),
+        keys: (a.choices ?? []).map((c) => c.key),
+        ...(a.multi ? { multi: true } : {}),
+        ...(a.words ? { words: true } : {}),
         reply: 'none' as const,
         ...(a.readIn?.threadId ? { open: { kind: 'chat' as const, id: a.readIn.threadId } } : {}),
         ...(a.no ? { later: a.no.label } : {}),
@@ -474,9 +477,8 @@ export const maps: LiveMaps = {
       input: (i) => {
         const k = answersOf(str(rec(i)['kind']));
         const own = str(rec(i)['key']);
-        const pick = str(rec(i)['pick']);
         const note = own === 'dismiss' ? str(rec(i)['note']) : '';
-        return { taskId: str(rec(i)['id']), ...(rec(i)['no'] === true ? noOf(i) : { action: own || k.yes }), ...(pick ? { answer: { keys: [pick] } } : {}), ...(note ? { note } : {}) };
+        return { taskId: str(rec(i)['id']), ...(rec(i)['no'] === true ? noOf(i) : { action: own || k.yes }), ...answerGiven(rec(i)), ...(note ? { note } : {}) };
       },
       out: () => ({ ok: true, done: 'Done.' }),
     },

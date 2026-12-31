@@ -3,11 +3,11 @@
 //   - nothing loads from any address; the page's own inline script, style and data pictures run
 //   - frame-src 'none' belongs to the page AROUND the frame, so the framed page cannot send itself somewhere else (a policy cannot stop a page navigating itself, only its parent's can)
 //   - no new tabs and no form posts. Saving a file the page made still works; a download from elsewhere is a navigation and is blocked like one
-//   - only scripts Vyre has prepared run, so the video-call feature is gone wherever one runs (artifact-scripts.ts)
+//   - only scripts Vyre has prepared run, so the video-call feature is gone wherever one runs (lib/page-scripts.ts)
 // The page's text travels in the frame's srcdoc, so no second request (and no sign-in cookie for it) is needed.
 // Anything else runs no script and has no link to press: a drawing is shown as a picture, other XML as text, and a type not known to be harmless is saved rather than opened.
 import type http from "node:http";
-import { prepareScripts } from "./artifact-scripts.ts";
+import { prepareScripts } from "../../../lib/page-scripts.ts";
 
 /** The sentence under every page. */
 export const CLOSED_WORDS = "This page cannot show anything from a website.";

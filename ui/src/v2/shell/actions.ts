@@ -34,6 +34,13 @@ import { chatLines, namedChats, type OldChat } from "./chat-list.ts";
 import { openReportProblem } from "../../States/report-event.ts";
 
 const PLACES: Array<[string, string, string]> = [["mail", "Mail", "envelope"], ["files", "Files", "folder"], ["library", "Library", "lib"], ["settings", "Settings", "gear"]];
+/** Screens a person looks for by name. The product's search reads what people made, never its own screens, so these are offered beside its answer. */
+const screensNamed = (typed: string, shared: boolean): Hit[] =>
+  typed.length < 2
+    ? []
+    : ([["dashboard", "Dashboard", "panes"], ["tv", shared ? "TV" : "Personal TV", "monitor"]] as const)
+        .filter(([, title]) => title.toLowerCase().startsWith(typed) || title.toLowerCase().split(" ").some((w) => w.startsWith(typed)))
+        .map(([id, title, icon]): Hit => ({ kind: "place", id, title, sub: "Place", icon }));
 /** The width of .sg-menu (shell.css). */
 const MORE_W = 270;
 const two = (n: number): string => String(n).padStart(2, "0");
@@ -50,6 +57,16 @@ export interface Actions {
   palPick(h: Hit): void;
   openPalette(only?: boolean): Promise<void>;
   send(): void;
+  /** Words written on a request card in the need-you panel. */
+  typedAnswer(field: HTMLInputElement): void;
+}
+
+/** The panel's button can be pressed once something is picked or written. */
+function readyToAnswer(card: HTMLElement, picks: readonly string[], text: string): void {
+  const yes = card.querySelector<HTMLButtonElement>('[data-act="approve"]');
+  if (!yes) return;
+  yes.dataset["pick"] = picks.join(" ");
+  yes.disabled = !picks.length && !text.trim();
 }
 
 export function installActions(app: App): Actions {
@@ -107,6 +124,8 @@ export function installActions(app: App): Actions {
     const inside = thread ?? (p.spot ? { spot: p.spot } : t.kind === "forum" ? t.at && { id: t.at } : t.kind === "team" && t.id && t.view && { id: t.id, view: t.view });
     if (was && inside) app.live.get(p.key)?.surface?.update(inside);
     if (was && settingsAi) app.live.get(p.key)?.surface?.update({ id: accountAt ?? "ai" });
+    /* the same for one part of Settings, as "Invite" on the Team page asks for */
+    if (was && t.kind === "settings" && !t.id && t.view) app.live.get(p.key)?.surface?.update({ view: t.view });
     if (t.begin) app.live.get(p.key)?.surface?.begin?.(t.begin);
     /* Team chosen again while it shows a profile goes back to everyone */
     if (t.kind === "team" && !t.id) app.live.get(p.key)?.surface?.update({ id: "" });
@@ -382,12 +401,12 @@ export function installActions(app: App): Actions {
     const n = q.trim().toLowerCase();
     const named = (h: Hit): boolean => h.title.toLowerCase().startsWith(n);
     const ranked = (rows: Hit[]): Hit[] => (n ? [...rows.filter(named), ...rows.filter((h) => !named(h))] : rows);
-    if (got && (got.length > 0 || q.trim())) return [...latest, ...ranked([...got, ...old])]; // the product answered (an empty page for a blank query is not an answer)
+    if (got && (got.length > 0 || q.trim())) return [...latest, ...screensNamed(n, S.shared), ...ranked([...got, ...old])]; // the product answered (an empty page for a blank query is not an answer)
     const all: Hit[] = [
       ...S.projects.map((p): Hit => ({ kind: "project", id: p.id, title: p.title, sub: p.short, icon: "proj" })),
       ...PLACES.map(([id, title, icon]): Hit => ({ kind: "place", id, title, sub: "Place", icon })),
     ];
-    return [...latest, ...all.filter((h) => !n || (h.title + " " + h.sub).toLowerCase().includes(n)).slice(0, 8), ...old];
+    return [...latest, ...screensNamed(n, S.shared), ...all.filter((h) => !n || (h.title + " " + h.sub).toLowerCase().includes(n)).slice(0, 8), ...old];
   };
   let palSeq = 0;
   /** `again`: the same words asked once more by the shell itself, so the row the person chose stays lit wherever it stands now. */
@@ -585,8 +604,13 @@ export function installActions(app: App): Actions {
         app.go(ask.opens);
         return;
       }
-      const pick = b.dataset["pick"];
-      if (ask?.readIn && !pick) {
+      /* only the panel's button answers a question: the tile on Home opens the chat */
+      const answering = "pick" in b.dataset && !!(ask?.choices || ask?.words);
+      const picks = answering ? (S.picked[id] ?? []) : [];
+      const text = answering && ask?.words ? (S.typed[id] ?? "").trim() : "";
+      const answered = picks.length > 0 || text !== "";
+      if (answering && !answered) return;
+      if (ask?.readIn && !answered) {
         app.go(ask.readIn.threadId ? { kind: "chat", id: ask.readIn.threadId } : { kind: "project", id: ask.project });
         return;
       }
@@ -596,7 +620,7 @@ export function installActions(app: App): Actions {
         });
         return;
       }
-      void app.tell(ask?.kind === "work" && !ask.yes ? "shell.decide" : "shell.approve", { ask: id, ...(pick ? { key: "answer", pick } : ask?.yes ? { key: ask.yes.key } : {}) }).then((sentence) => {
+      void app.tell(ask?.kind === "work" && !ask.yes ? "shell.decide" : "shell.approve", { ask: id, ...(answered ? { key: "answer", picks, ...(text ? { text } : {}) } : ask?.yes ? { key: ask.yes.key } : {}) }).then((sentence) => {
         if (sentence) notice(app, sentence);
       });
     },
@@ -604,16 +628,17 @@ export function installActions(app: App): Actions {
     peek: () => undefined,
     pick: (b) => {
       const { ask, pick } = b.dataset;
-      if (!ask || !pick) return;
-      S.picked[ask] = pick;
+      const card = b.closest<HTMLElement>(".dcard");
+      if (!ask || !pick || !card) return;
+      const many = b.getAttribute("role") === "checkbox";
+      const had = S.picked[ask] ?? [];
+      S.picked[ask] = !many ? [pick] : had.includes(pick) ? had.filter((k) => k !== pick) : [...had, pick];
+      /* one choice or one's own words, not both */
+      const own = card.querySelector<HTMLInputElement>(".x7-own");
+      if (!many && own) own.value = S.typed[ask] = "";
       /* only the card changes: drawing the panel again would slide it in again */
-      const card = b.closest(".dcard");
-      card?.querySelectorAll<HTMLElement>('[data-act="pick"]').forEach((x) => x.setAttribute("aria-checked", String(x === b)));
-      const yes = card?.querySelector<HTMLButtonElement>('[data-act="approve"]');
-      if (yes) {
-        yes.dataset["pick"] = pick;
-        yes.disabled = false;
-      }
+      card.querySelectorAll<HTMLElement>('[data-act="pick"]').forEach((x) => x.setAttribute("aria-checked", String(S.picked[ask]!.includes(x.dataset["pick"] ?? ""))));
+      readyToAnswer(card, S.picked[ask]!, own?.value ?? "");
     },
     "recent-open": (b) => app.go({ kind: "chat", id: b.dataset["id"], title: b.dataset["t"], mainOf: b.dataset["p"] }),
     "see-chat": (b) => app.go({ kind: "chat", id: b.dataset["id"] }),
@@ -953,5 +978,17 @@ export function installActions(app: App): Actions {
       app.live.get(key)?.article.querySelector(".x7-notice")?.remove();
     },
   };
-  return { table, palQuery, palPick, openPalette, send };
+  const typedAnswer = (field: HTMLInputElement): void => {
+    const id = field.dataset["ask"] ?? "";
+    const card = field.closest<HTMLElement>(".dcard");
+    if (!id || !card) return;
+    S.typed[id] = field.value;
+    /* one choice or one's own words, not both */
+    if (field.value.trim() && card.querySelector('[data-act="pick"][role="radio"]')) {
+      S.picked[id] = [];
+      card.querySelectorAll<HTMLElement>('[data-act="pick"]').forEach((x) => x.setAttribute("aria-checked", "false"));
+    }
+    readyToAnswer(card, S.picked[id] ?? [], field.value);
+  };
+  return { table, palQuery, palPick, openPalette, send, typedAnswer };
 }

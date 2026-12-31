@@ -2,6 +2,7 @@
 // as it is made through settings.set, which returns the previous value so Undo is one more call. A change the Space's floor refuses says so in a sentence and the control goes back.
 import type { ReactElement } from "react";
 import { View } from "react-native";
+import { LongText } from "./LongText.tsx";
 import { ZonePicker } from "../../../../../ui/src/ZonePicker/index.tsx";
 import { deviceZone, validZone, zoneCity } from "../../../../../lib/zones.ts";
 import { refreshZones } from "../../shell/zones/ZonesHost.tsx";
@@ -120,6 +121,8 @@ export function SettingControl({ row }: { row: SettingRow }): ReactElement {
           onCommit={(n) => void change(row, splitList(n))}
         />
       );
+    case "long":
+      return <LongText value={typeof v === "string" ? v : ""} label={label} testID={`ctl-${row.key}`} onCommit={(n) => void change(row, n)} />;
     default:
       return <Value text={summaryOf(v)} testID={`ctl-${row.key}`} />;
   }
@@ -202,6 +205,22 @@ export function SettingRowFor({
   const sub = zoneRow
     ? `It is ${timeIn(data.clock().now, row.value as string)} for you now. ${differs ? `This computer is in ${zoneCity(device)}.` : "Matches this computer."}`
     : subOf(row);
+  if (c.kind === "long")
+    return (
+      <View>
+        <SettingsRow
+          id={row.key}
+          label={rowLabel(row)}
+          first={first}
+          found={found}
+          {...(rowHelp(row) ? { help: rowHelp(row)! } : {})}
+          {...(changed ? { control: <SmallButton label="Back to the original" testID={`reset-${row.key}`} onPress={() => void reset()} /> } : {})}
+        />
+        <View style={{ paddingHorizontal: 16, paddingBottom: 14 }}>
+          <SettingControl row={row} />
+        </View>
+      </View>
+    );
   return (
     <SettingsRow
       id={row.key}

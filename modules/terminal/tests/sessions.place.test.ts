@@ -5,9 +5,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createLocalHost, createShellHost, handlers, isDangerCall, setTerminalHost } from "../impl.ts";
 import type { ShellRun } from "../impl.ts";
-import { bindHost, bindPlace, bindTeam, boundHost, commandsOf } from "../projections.ts";
+import { bindDeviceOwner, bindHost, bindPlace, bindTeam, boundHost, commandsOf } from "../projections.ts";
 import type { TermCtx, TurnPlace } from "../projections.ts";
-import { codeOf, contractErrors, fakeHost, harness, reset } from "../fixtures/harness.ts";
+import { asked as askedFor, codeOf, contractErrors, fakeHost, harness, reset } from "../fixtures/harness.ts";
 import type { Harness } from "../fixtures/harness.ts";
 
 const h = handlers as unknown as Record<string, (ctx: TermCtx, input: any) => Promise<any> | any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -39,6 +39,7 @@ function setup(
   const hn = harness();
   const host = fakeHost(scripts);
   bindHost(host.host);
+  bindDeviceOwner(() => "yes");
   const asked: Array<{ space: string; threadId?: string; agentId: string; person: string }> = [];
   if (place !== "unbound") {
     const answer: TurnPlace | null = place;
@@ -47,7 +48,9 @@ function setup(
       return answer;
     });
   }
-  const agent: TermCtx = { ...hn.as(AGENT, "usr_dana", "run_1"), thread: "thr_chat" };
+  // the person asked for it, where it goes to their computer (device-lock.ts); an agent's own computer asks other things of the server
+  const onDevice = place !== null && place !== "unbound" && place.deviceId !== undefined && !(place.team && place.agentComputer);
+  const agent: TermCtx = { ...hn.as(AGENT, "usr_dana", "run_1"), thread: "thr_chat", ...(onDevice ? { call: askedFor("usr_dana") } : {}) };
   return { hn, host, asked, agent };
 }
 const opened = (host: ReturnType<typeof fakeHost>): unknown[] =>
@@ -166,7 +169,8 @@ test("Team: the agent's computer first when it has one; without one the turn's c
   {
     // an explicit agent computer is the agent's choice and is not read again
     const { host, agent, asked } = setup(PERSONAL_HERE);
-    await call(agent, "terminal.run", { command: "echo hi", host: "agent_computer", idempotencyKey: idem() });
+    const { call: _, ...plain } = agent;
+    await call(plain, "terminal.run", { command: "echo hi", host: "agent_computer", idempotencyKey: idem() });
     assert.deepEqual(opened(host), [{ host: "agent_computer", agentId: "agt_test" }]);
     assert.deepEqual(asked, []);
   }
@@ -205,11 +209,11 @@ test("session reuse: one session per agent, person and computer; another compute
   const d = await call(agent, "terminal.run", { command: "echo hi", idempotencyKey: idem() });
   assert.equal(d.terminalId, a.terminalId, "back on the first computer, the first session");
   const other = await call(
-    { ...hn.as({ kind: "agent", id: "agt_other" }, "usr_dana"), thread: "thr_chat" },
+    { ...hn.as({ kind: "agent", id: "agt_other" }, "usr_dana"), thread: "thr_chat", call: askedFor("usr_dana") },
     "terminal.run",
     { command: "echo hi", idempotencyKey: idem() },
   );
-  const ravi = await call({ ...hn.as(AGENT, "usr_ravi"), thread: "thr_chat" }, "terminal.run", {
+  const ravi = await call({ ...hn.as(AGENT, "usr_ravi"), thread: "thr_chat", call: askedFor("usr_ravi") }, "terminal.run", {
     command: "echo hi",
     idempotencyKey: idem(),
   });
@@ -375,6 +379,7 @@ test("the daemon's machine is used when nothing is bound in the process, a host 
     shell: sh.run,
     home: "/Users/dana",
     runsHere: (t) => t.host === "device",
+    ownsDevice: () => "yes",
     place: async (a) => {
       asked.push(a.person);
       return PERSONAL_HERE;
@@ -382,7 +387,7 @@ test("the daemon's machine is used when nothing is bound in the process, a host 
   });
   try {
     const hn: Harness = harness();
-    const agent: TermCtx = { ...hn.as(AGENT, "usr_dana"), thread: "thr_chat" };
+    const agent: TermCtx = { ...hn.as(AGENT, "usr_dana"), thread: "thr_chat", call: askedFor("usr_dana") };
     const out = await call(agent, "terminal.run", { command: "echo hi", idempotencyKey: idem() });
     assert.deepEqual([out.exitCode, out.output], [0, "hi"]);
     assert.deepEqual(asked, ["usr_dana"]);
@@ -412,7 +417,7 @@ test("a terminal the call names is checked at Use by the handler, now that the c
   ).terminal.terminalId as string;
   const mine = (await call(hn.ctx, "terminal.open", { host: "device", deviceId: "dev_mac", idempotencyKey: idem() }))
     .terminal.terminalId as string;
-  const agent: TermCtx = { ...hn.as(AGENT, "usr_dana"), thread: "thr_chat" };
+  const agent: TermCtx = { ...hn.as(AGENT, "usr_dana"), thread: "thr_chat", call: askedFor("usr_dana") };
   hn.allowOnly(
     (action, resource) => !(resource.type === "terminal" && resource.id === ravis && action.level === "use"),
   );

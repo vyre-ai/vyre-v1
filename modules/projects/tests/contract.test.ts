@@ -22,8 +22,10 @@ import { mkChain, mkProject, run } from "../fixtures/seed.ts";
 
 const mine = registry.capabilities.filter((c) => c.module === "projects");
 
-test("the handler table covers exactly the 51 capabilities of the projects manifest", () => {
-  assert.equal(mine.length, 51); // 48 of l-projview (with overview_doc.restore), the one l-crews added, and archive and unarchive (l-menus)
+const PROGRAM = "const draw = (f) => h('h1', null, f.project);";
+
+test("the handler table covers exactly the 54 capabilities of the projects manifest", () => {
+  assert.equal(mine.length, 54); // the live board added three; 48 of l-projview (with overview_doc.restore), the one l-crews added, and archive and unarchive (l-menus)
   assert.deepEqual(Object.keys(handlers).sort(), mine.map((c) => c.name).sort());
   for (const c of mine) assert.equal(typeof handlers[c.name], "function", c.name);
 });
@@ -495,6 +497,41 @@ const scenarios: Scenario[] = [
     setup: withProject,
     run: (hn, p) => run(hn, "projects.set", { projectId: p.projectId, health: "great" }),
     expect: "validation.bad_input",
+  },
+  {
+    cap: "projects.board.set",
+    setup: withProject,
+    run: (hn, p) => run(hn, "projects.board.set", { projectId: p.projectId, program: PROGRAM }),
+  },
+  {
+    cap: "projects.board.set",
+    setup: withProject,
+    run: (hn, p) => run(hn, "projects.board.set", { projectId: p.projectId, program: " " }),
+    expect: "validation.bad_input",
+  },
+  {
+    cap: "projects.board.set",
+    setup: withProject,
+    run: (hn, p) => run(hn, "projects.board.set", { projectId: p.projectId, program: "x".repeat(60_001) }),
+    expect: "validation.too_large",
+  },
+  {
+    cap: "projects.board.broke",
+    setup: async (hn) => {
+      const p = await withProject(hn);
+      await run(hn, "projects.board.set", { projectId: p.projectId, program: PROGRAM });
+      return p;
+    },
+    run: (hn, p) => run(hn, "projects.board.broke", { projectId: p.projectId, version: 1, why: "error" }),
+  },
+  {
+    cap: "projects.board.get",
+    setup: async (hn) => {
+      const p = await withProject(hn);
+      await run(hn, "projects.board.set", { projectId: p.projectId, program: PROGRAM });
+      return p;
+    },
+    run: (hn, p) => run(hn, "projects.board.get", { projectId: p.projectId }),
   },
   {
     cap: "projects.update.draft",

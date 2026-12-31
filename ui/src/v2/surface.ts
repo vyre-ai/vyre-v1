@@ -134,7 +134,7 @@ export interface Surface {
   /** The surface reads chosen files itself when they are sent, so the composer must not send them ahead. */
   readsFiles?(): boolean;
   /** Given by a surface that keeps files: the composer's plus adds straight into it. Called inside the person's press; false when nothing can be added where they are. */
-  addFiles?(): boolean;
+  addFiles?: (() => boolean) | undefined;
   hint?(): string;
   /** Given by a surface that is showing a box of its own for new words: the composer under the windows is put away meanwhile. */
   hasBox?(): boolean;

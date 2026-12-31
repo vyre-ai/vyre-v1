@@ -1,0 +1,2 @@
+# Tests that block a release although the rules in scripts/lib/gate.mjs would send them to the night. guard adds names here.
+test/chat-ecosystem.live.test.ts

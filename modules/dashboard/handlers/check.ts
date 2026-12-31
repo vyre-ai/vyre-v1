@@ -20,5 +20,11 @@ export function checkPage(ctx: DashboardCtx, page: Page): Page {
     names.get(keyOf(name)) ?? bad(`A link points to "${name.trim()}", which is not on the page.`);
   const link = ({ from, to, verb }: Page["links"][number]) =>
     keyOf(from) === keyOf(to) ? bad("A number cannot be joined to itself.") : { from: end(from), to: end(to), verb };
-  return { items, links: page.links.map(link) };
+  const lists = new Set<string>();
+  const places = (page.places ?? []).map(({ list, x, y }) => {
+    if (lists.has(list)) return bad("A thing is on the map twice. Put each one on it once.");
+    lists.add(list);
+    return { list, x, y };
+  });
+  return { items, links: page.links.map(link), ...(places.length ? { places } : {}) };
 }

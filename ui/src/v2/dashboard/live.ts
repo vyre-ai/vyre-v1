@@ -9,6 +9,8 @@ export const maps: LiveMaps = {
     "dashboard.page": { cap: "dashboard.get" },
     "dashboard.numbers": { cap: "numbers.list", out: (a) => ((a as { numbers?: Listed[] } | null)?.numbers ?? []).map(({ suggestions, ...n }) => ({ ...n, suggested: suggestions?.[0] })) },
     "dashboard.value": { cap: "numbers.value" },
+    "dashboard.things": { cap: "numbers.things", out: (a) => (a as { things?: unknown[] } | null)?.things ?? [] },
+    "dashboard.count": { cap: "records.counts" },
   },
   act: {
     "dashboard.save": { cap: "dashboard.save" },

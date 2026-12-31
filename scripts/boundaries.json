@@ -151,7 +151,7 @@
       ]
     },
     "B3": {
-      "text": "only kernel and modules/vault import crypto primitives for key handling; allowCryptoFiles names the sanctioned others (websocket accept hash, envelope payload hash, ACME account and CSR keys; lib/snapshot.ts only hashes public contract text (tools and tests), no key is involved); tests may hash; the relay checks route signatures and the WebSocket handshake (relay/node, relay/worker tests); also these, which only fingerprint content or make random names and numbers: upgrade-1-to-2, license-activate, artifact-scripts, tv (keeps only a print of a television's secret), call-key, app pack-files (md5 names a packed file by its content), huddles guests and rooms, terminal edge, egress-secrets (placeholders); and these five, which do more: seams/turn and turn-child make and check the short-lived huddle call passwords (HMAC-SHA1) and their secret, huddles/handlers/relay makes the secret of the huddle relay, lib/pg-wire logs in to a customer database (SCRAM and md5), sandbox/egress-ca signs the certificates of the agents protected internet access (ECDSA P-256)",
+      "text": "only kernel and modules/vault import crypto primitives for key handling; allowCryptoFiles names the sanctioned others (websocket accept hash, envelope payload hash, ACME account and CSR keys; lib/snapshot.ts only hashes public contract text (tools and tests), no key is involved); tests may hash; the relay checks route signatures and the WebSocket handshake (relay/node, relay/worker tests); also these, which only fingerprint content or make random names and numbers: upgrade-1-to-2, license-activate, page-scripts, tv (keeps only a print of a television's secret), call-key, app pack-files (md5 names a packed file by its content), huddles guests and rooms, terminal edge, egress-secrets (placeholders); and these five, which do more: seams/turn and turn-child make and check the short-lived huddle call passwords (HMAC-SHA1) and their secret, huddles/handlers/relay makes the secret of the huddle relay, lib/pg-wire logs in to a customer database (SCRAM and md5), sandbox/egress-ca signs the certificates of the agents protected internet access (ECDSA P-256)",
       "allowCrypto": [
         "kernel",
         "modules/vault"
@@ -174,7 +174,7 @@
         "relay/worker/tests/wire.js",
         "host/src/daemon/upgrade-1-to-2.ts",
         "host/src/license-activate.ts",
-        "host/src/routes/artifact-scripts.ts",
+        "lib/page-scripts.ts",
         "host/src/routes/tv.ts",
         "host/src/seams/turn.ts",
         "host/src/seams/turn-child.ts",
@@ -226,7 +226,6 @@
     "dynamicOk": [
       "modules/computers/sbrowser/face.ts",
       "modules/memory/local-embedder.ts",
-      "ui/src/theme/theme.firstframe.test.ts",
       "host/src/loader.ts",
       "host/src/daemon/warm-cache.ts",
       "host/src/daemon/slice-import.ts",
@@ -644,13 +643,6 @@
     },
     {
       "rule": "layer",
-      "file": "ui/src/v2/forum/live.test.ts",
-      "spec": "../../../../modules/forum/fixtures/harness.ts",
-      "reason": "test-only: it proves the part against the other side's real code; no product code crosses this edge",
-      "until": "2027-01-31"
-    },
-    {
-      "rule": "layer",
       "file": "ui/src/v2/harness/real.mjs",
       "spec": "../../../../scripts/shots/ensure-deps.mjs",
       "reason": "test-only: it proves the part against the other side's real code; no product code crosses this edge",
@@ -835,13 +827,6 @@
       "rule": "layer",
       "file": "host/tests/text-source.test.ts",
       "spec": "../../modules/forum/fixtures/harness.ts",
-      "reason": "test-only: it proves the part against the other side's real code; no product code crosses this edge",
-      "until": "2027-01-31"
-    },
-    {
-      "rule": "layer",
-      "file": "ui/src/v2/team/live.test.ts",
-      "spec": "../../../../modules/agents/fixtures/harness.ts",
       "reason": "test-only: it proves the part against the other side's real code; no product code crosses this edge",
       "until": "2027-01-31"
     }

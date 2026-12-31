@@ -21,6 +21,11 @@ public actor LiveLine {
 
   static let beat: Duration = .seconds(15)
   static let deadAfter: Duration = .seconds(40)
+  /// The server beats every 15 s: a line quiet for longer than this, when the phone comes back to it, is probably dead.
+  static let quietAfter: Duration = .seconds(20)
+
+  /// A relay ends a connection after an hour, however busy. The line is replaced before that, so there is no moment without one.
+  static let oldAfter: Duration = .seconds(50 * 60)
 
   private let server: Server
   private let sockets: any SocketOpener
@@ -32,11 +37,29 @@ public actor LiveLine {
   private var pause: Task<Void, Never>?
   private var heard = ContinuousClock.now
   private var tries = 0
+  private let note: @Sendable (LineEnd) -> Void
+  /// Why this app is closing the line, set before it does.
+  private var ours: String?
+  private var current: (any Socket)?
+  private var renewing: Task<Ready?, Never>?
+  private var droppedAt: ContinuousClock.Instant?
+  private let quiet: Duration
+  private let beatEvery: Duration
+  private let silence: Duration
+  private let old: Duration
 
   init(
-    server: Server, sockets: any SocketOpener, deviceId: String, appVersion: String, epoch: Int?,
+    server: Server, sockets: any SocketOpener, deviceId: String, appVersion: String, epoch: Int?, quiet: Duration = LiveLine.quietAfter,
+    beat: Duration = LiveLine.beat, deadAfter: Duration = LiveLine.deadAfter,
+    oldAfter: Duration = LiveLine.oldAfter,
+    note: @escaping @Sendable (LineEnd) -> Void = LineLog.write,
     tell: @escaping @Sendable (News) async -> Void
   ) {
+    self.note = note
+    self.quiet = quiet
+    self.beatEvery = beat
+    self.silence = deadAfter
+    self.old = oldAfter
     self.server = server
     self.sockets = sockets
     self.deviceId = deviceId
@@ -49,11 +72,60 @@ public actor LiveLine {
   func start() {
     tries = 0
     pause?.cancel()
-    guard running == nil else { return }
+    if running != nil {
+      if ContinuousClock.now - heard > quiet { renew("quiet for too long") }
+      return
+    }
+    // so the first opening is measured too: coming back after the phone put the app to sleep is one
+    droppedAt = .now
     running = Task { await self.run() }
   }
 
-  func stop() async {
+  /// Puts a new line in the old one's place: the new one is opened and answered first, so there is no time without one while the old one still carries.
+  /// The server closes the older line of a phone by itself. What it says between the two is read again, as at every opening.
+  func renew(_ why: String) {
+    guard running != nil, current != nil, renewing == nil else { return }
+    renewing = Task { await self.prepare(why) }
+  }
+
+  private struct Ready: Sendable {
+    let socket: any Socket
+    let hello: String
+  }
+
+  private func prepare(_ why: String) async -> Ready? {
+    var opened: (any Socket)?
+    var alarm: Task<Void, Never>?
+    defer { alarm?.cancel() }
+    do {
+      let socket = try await connect()
+      opened = socket
+      alarm = Task { if (try? await Task.sleep(for: .seconds(10))) != nil { socket.close() } }
+      try await socket.send(hello())
+      let answer = try await socket.receive()
+      if !Task.isCancelled {
+        if let old = current {
+          ours = why
+          old.close()
+        }
+        return Ready(socket: socket, hello: answer)
+      }
+    } catch {
+      note(LineEnd(who: "opening", code: 0, reason: LineEnd.name(error), openMs: nil))
+    }
+    opened?.close()
+    renewing = nil
+    return nil
+  }
+
+  private func connect() async throws -> any Socket {
+    let ticket = try await server.liveTicket()
+    return try await sockets.open(address(ticket))
+  }
+
+  func stop(_ why: String = "stopped") async {
+    ours = why
+    renewing?.cancel()
     let was = running
     running = nil
     was?.cancel()
@@ -62,8 +134,15 @@ public actor LiveLine {
   }
 
   private func run() async {
+    var ready: Ready?
     while !Task.isCancelled {
-      let goOn = await once()
+      let goOn = await once(ready)
+      ready = nil
+      if let next = renewing {
+        ready = await next.value
+        renewing = nil
+        if Task.isCancelled { ready?.socket.close() } else if ready != nil { continue }
+      }
       if Task.isCancelled { return }
       await tell(.closed)
       guard goOn else {
@@ -81,32 +160,47 @@ public actor LiveLine {
   }
 
   /// One opening, until it ends. False when trying again makes no sense.
-  private func once() async -> Bool {
+  private func once(_ ready: Ready?) async -> Bool {
     let socket: any Socket
     do {
-      let ticket = try await server.liveTicket()
-      socket = try await sockets.open(address(ticket))
+      if let ready { socket = ready.socket } else { socket = try await connect() }
     } catch CallError.signedOut(let refusal) {
       await tell(.signedOut(refusal))
       return false
     } catch {
+      note(LineEnd(who: "opening", code: 0, reason: LineEnd.name(error), openMs: nil))
       return true
     }
+    current = socket
     heard = .now
+    ours = nil
+    let opened = ContinuousClock.now
     let keep = Task { await self.keepAlive(socket) }
     defer {
       keep.cancel()
       socket.close()
+      current = nil
     }
     return await withTaskCancellationHandler {
       do {
-        try await socket.send(hello())
+        if let ready {
+          if let goOn = try await hear(Data(ready.hello.utf8), socket) {
+            ended(socket, opened, nil)
+            return goOn
+          }
+        } else {
+          try await socket.send(hello())
+        }
         while true {
           let text = try await socket.receive()
           heard = .now
-          if let goOn = try await hear(Data(text.utf8), socket) { return goOn }
+          if let goOn = try await hear(Data(text.utf8), socket) {
+            ended(socket, opened, nil)
+            return goOn
+          }
         }
       } catch {
+        ended(socket, opened, error)
         return true
       }
     } onCancel: {
@@ -131,6 +225,10 @@ public actor LiveLine {
         await tell(.epoch(ok.epoch))
       }
       tries = 0
+      if let droppedAt {
+        note(LineEnd(who: "back", code: 0, reason: "", openMs: Self.ms(since: droppedAt)))
+        self.droppedAt = nil
+      }
       await tell(.open)
     case "purge":
       return await taken(frame.epoch ?? 0)
@@ -157,12 +255,40 @@ public actor LiveLine {
   }
 
   private func keepAlive(_ socket: any Socket) async {
+    let since = ContinuousClock.now
     while !Task.isCancelled {
-      try? await Task.sleep(for: Self.beat)
+      try? await Task.sleep(for: beatEvery)
       if Task.isCancelled { return }
-      guard ContinuousClock.now - heard < Self.deadAfter else { return socket.close() }
+      let still = ContinuousClock.now - heard
+      // a quiet line may only be a busy server: a second one is opened beside it, and it is given up when that one answers, or after twice as long
+      guard still < silence * 2 else {
+        ours = "nothing heard for 80 s"
+        return socket.close()
+      }
+      if still >= silence { renew("nothing heard for 40 s") }
+      if ContinuousClock.now - since >= old { renew("near the relay's hour") }
       try? await socket.send(#"{"t":"hb","seq":0}"#)
     }
+  }
+
+  private func ended(_ socket: any Socket, _ opened: ContinuousClock.Instant, _ error: (any Error)?) {
+    let ms = Self.ms(since: opened)
+    if droppedAt == nil { droppedAt = .now }
+    if let ours {
+      note(LineEnd(who: "app", code: 1000, reason: ours, openMs: ms))
+    } else if let said = socket.closedWith {
+      note(LineEnd(who: "server", code: said.code, reason: said.reason, openMs: ms))
+    } else if let error {
+      note(LineEnd(who: "network", code: 1006, reason: LineEnd.name(error), openMs: ms))
+    } else {
+      note(LineEnd(who: "app", code: 1000, reason: "the server's word ended it", openMs: ms))
+    }
+    ours = nil
+  }
+
+  private static func ms(since: ContinuousClock.Instant) -> Int {
+    let age = (ContinuousClock.now - since).components
+    return Int(age.seconds * 1000 + age.attoseconds / 1_000_000_000_000_000)
   }
 
   private func hello() throws -> String {

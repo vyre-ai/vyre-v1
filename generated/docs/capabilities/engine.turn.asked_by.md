@@ -39,6 +39,7 @@ type Out = {
     at: number;
   };
   answeredBy?: string;
+  routineBy?: string;
   goalWake?: string;
 };
 ```
@@ -68,7 +69,8 @@ type Out = {
     },
     "goalWake": "example",
     "kind": "message",
-    "routine": true
+    "routine": true,
+    "routineBy": "usr_a1b2c3"
   }
 }
 ```

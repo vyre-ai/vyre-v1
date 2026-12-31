@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -267,5 +268,20 @@ test("everything that is not a beta still stops without green walks: a release, 
     const r = await gate(v);
     assert.equal(r.code, 1, `${JSON.stringify(v)} must stop`);
     assert.ok(r.asked > 0, `${JSON.stringify(v)} must be looked up`);
+  }
+});
+
+test("the button check of the 2.0 screens is a job, has to run, and a red one does not stop a release yet", () => {
+  const yml = readFileSync(new URL("../../.github/workflows/shots.yml", import.meta.url), "utf8");
+  const job = yml.split("\n  release-evidence-new-clicks:\n")[1]?.split(/\n  [a-z][a-z-]*:\n/)[0] ?? "";
+  assert.match(job, /space: \[personal, team\]/);
+  assert.match(job, /dead-buttons\.mjs .*--front /);
+  assert.doesNotMatch(job, /--no-gate|--update-baseline|continue-on-error/);
+  const run = { id: 10, head_sha: "a", status: "completed", conclusion: "failure", event: "push", html_url: "u" };
+  for (const name of ["release-evidence-new-clicks (team)", "release-evidence-new-clicks (personal)"]) {
+    const red = WALK_JOBS.map((n) => ({ name: n, conclusion: n === name ? "failure" : "success" }));
+    assert.deepEqual(whyShotsNotGreen(run, red), []);
+    const gone = red.filter((j) => j.name !== name);
+    assert.match(whyShotsNotGreen({ ...run, conclusion: "success" }, gone).join("; "), /is missing/);
   }
 });

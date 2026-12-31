@@ -55,6 +55,18 @@ const space = <T>(f: (db: DatabaseSync) => T): T => {
     db.close();
   }
 };
+test("a restored field's history names the person who restored it, never Vyre", async () => {
+  await makeType("histcase");
+  const id = await create("histcase", "kept words");
+  await apply([{ op: "field.drop", type: "histcase", field: "note" }]);
+  await call("schema.restore_field", { type: "histcase", field: "note" });
+  await settle();
+  const got = (await read("records.activity", { type: "histcase", recordId: id })) as unknown as { entries: { kind: string; field?: string; actor: string }[] };
+  const note = got.entries.filter((e) => e.field === "note");
+  assert.ok(note.length > 0, JSON.stringify(got.entries));
+  assert.deepEqual(got.entries.filter((e) => !/usr_/.test(e.actor)), []);
+});
+
 /** The tables of the Space file that hold the text anywhere. */
 const tablesHolding = (value: string): string[] =>
   space((db) =>

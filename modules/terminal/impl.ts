@@ -24,6 +24,7 @@ import {
   forgetExpiredPeople,
   openTabForRun,
   stopRuns,
+  streamSees,
 } from "./handlers/sessions.ts";
 import { screenOf } from "./handlers/sessions.ts";
 import { createWatcher } from "./watch.ts";
@@ -41,6 +42,7 @@ import {
   bindHost,
   bindKit,
   bindMachineHost,
+  bindDeviceOwner,
   bindMachinePlace,
   bindMachineValues,
   bindPlace,
@@ -65,7 +67,7 @@ import { jobEnded, jobResumed, tidyTabs } from "./tab-tidy.ts";
 import { workspaceList } from "./open-list.ts";
 import { forgetUse, newUseClock, syncUseClock } from "./use-clock.ts";
 import type { WorkspaceFleet } from "./fleet.ts";
-import type { AdoptArgs, Db, PlaceOf, Target, TermCtx, TermState, TerminalHost, ValueSource } from "./projections.ts";
+import type { AdoptArgs, Db, OwnsDevice, PlaceOf, Target, TermCtx, TermState, TerminalHost, ValueSource } from "./projections.ts";
 import { networkRoom, networkRoomFinding, siteRoom } from "./netroom.ts";
 import { DEFAULT_SOFT_CAP_MB, volumeFinding } from "./volumes.ts";
 import type { RoomFinding } from "./netroom.ts";
@@ -1417,6 +1419,8 @@ export interface TerminalHostSeam {
   /** A session for this target lives on this machine. Anything else is another machine, which this one cannot reach. */
   runsHere(target: Target): boolean;
   place?: PlaceOf;
+  /** Is this computer that person's own (device-lock.ts)? Omitted: no agent works on it. */
+  ownsDevice?: OwnsDevice;
   /** The Space's Vault, for a #Handle.field in a command: the vault.use check as the agent for the person, then the value (host/src/seams/engine-session.ts). Omitted: a handle stays text. */
   values?: ValueSource;
   /** Agent workspaces on this machine (the Space server): where Docker is and which image, and the Files and project folders to mount. Omitted: this host has none. */
@@ -1680,6 +1684,7 @@ export function setTerminalHost(seam: TerminalHostSeam | null): void {
   inTrashCheck = seam?.workspaces?.inTrash ?? null;
   bindMachineHost(seam === null ? null : createLocalHost(seam, workspaceManager ?? undefined));
   bindMachinePlace(seam?.place ?? null);
+  bindDeviceOwner(seam?.ownsDevice ?? null);
   bindMachineValues(seam?.values ?? null);
   // agent commands go to a workspace when there is a machine for this agent's one right now; with none (no runtime, no server) they go where the turn runs, as before
   bindWorkspaces(fleet ? (agentId) => fleet.available(agentId) : false);
@@ -1980,6 +1985,8 @@ export const hostCalls = {
   /** terminal_run's new tab, opened and committed before its command runs (only terminal.run may call it: host/src/daemon/consumers.ts MODULE_PATH_CALL). */
   "terminal.open_tab": (ctx: TermCtx, input: unknown): Promise<{ terminalId: string }> =>
     openTabForRun(ctx, input as Parameters<typeof openTabForRun>[1]),
+  /** An open view of a terminal asks whether its person may still see it (handlers/sessions.ts streamSees). */
+  "terminal.stream_sees": (ctx: TermCtx, input: unknown): Promise<boolean> => streamSees(ctx, input as { terminalId: string }),
   "terminal.workspace_revoke": async (
     _ctx: TermCtx,
     input: { agentId?: unknown; projectId?: unknown },

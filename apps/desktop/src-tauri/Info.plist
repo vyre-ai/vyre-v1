@@ -20,6 +20,8 @@
   </dict>
   <key>NSMicrophoneUsageDescription</key>
   <string>Vyre listens only while you press the mic, so your words land in the message.</string>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>Vyre works in other apps on this Mac only for tasks you give it.</string>
   <key>LSApplicationCategoryType</key>
   <string>public.app-category.productivity</string>
 </dict>

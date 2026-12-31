@@ -869,6 +869,8 @@ async function run(raw) {
         session_id: session,
       }),
     );
+    // FAKE_BG_HOLD_MS keeps the turn running that long before its result, so a test can act while it runs
+    await new Promise((r) => setTimeout(r, Number(process.env.FAKE_BG_HOLD_MS ?? 0)));
     out(msg([{ type: "text", text: "I am waiting for all three." }]));
     out({
       type: "result",

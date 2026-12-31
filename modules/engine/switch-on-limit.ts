@@ -54,7 +54,11 @@ export function createLimitSwitch(d: LimitSwitchDeps): {
   const theirs = new Map<string, boolean>();
   const isTheirs = (q: AccountQuery, a: ResolvedAccount): boolean => !a.shared && a.via !== "space" && a.payer === q.askerId;
   const accountFor = async (q: AccountQuery): Promise<ResolvedAccount | null> => {
-    const a = await d.accountFor(q);
+    // with an account already passed over, "no account serves the model" only says there is no other one: the failure that sent us here stays the answer, and a resting account is tried again
+    const a = await d.accountFor(q).catch((e: unknown) => {
+      if ((e as { code?: unknown } | null)?.code === "engine.model_unavailable" && q.unavailable?.length) return null;
+      throw e;
+    });
     if (a) theirs.set(`${q.askerId}|${a.ref}`, isTheirs(q, a));
     return a;
   };

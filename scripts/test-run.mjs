@@ -13,8 +13,9 @@ import { fileURLToPath } from "node:url";
 import { takeSlot } from "./lib/box-slots.mjs";
 import { TEST, importsAndNamed, cacheKey, noCache, startsServer, reachesServer, opensScreen } from "./lib/graph.mjs";
 import { splitPerf } from "./lib/perf-skip.mjs";
+import { blocking } from "./lib/gate.mjs";
 import { endGroupsOnExit, killGroup, spawnGroup } from "./lib/proc-group.mjs";
-import { greenLine, skipFailure, skippedOf } from "./lib/skips.mjs";
+import { greenLine, neverRan, notRunList, skipFailure, skippedOf } from "./lib/skips.mjs";
 import { capTimesFor, withPatternSlow } from "./lib/slow-list.mjs";
 import { testEnv } from "./lib/test-env.mjs";
 import { ownTmp } from "./lib/own-tmp.mjs";
@@ -64,6 +65,7 @@ else if (arg("--affected")) {
   files = r.all ? [...tracked].filter((f) => TEST.test(f)) : r.files;
 } else files = [...tracked].filter((f) => TEST.test(f));
 files = files.filter((f) => TEST.test(f) && tracked.has(f)).sort();
+if (arg("--gate")) files = blocking(files, read); // only what stops a release (scripts/lib/gate.mjs)
 for (const e of withPatternSlow(files, slow, read)) slowBy.set(e.file, e); // slow by pattern (golden steps) as well as by list
 files = files.filter((f) => (arg("--slow") ? slowBy.has(f) : !slowBy.has(f)));
 // Files somebody named and this run leaves out are said, and the run fails: "0 failed" over fewer files than were asked for reads as if all of them passed (22 Dec). --rest-ok is for a list a program made.
@@ -127,6 +129,8 @@ const run = async (f) => {
     free();
   }
 };
+const NOT_RUN = path.join(REPO, "test/not-run.txt");
+const listedNotRun = notRunList(fs.existsSync(NOT_RUN) ? fs.readFileSync(NOT_RUN, "utf8") : "");
 const runNow = (f, key, marker) =>
   new Promise((resolve) => {
     const cap = (slowBy.get(f)?.capSec ?? 30) * 1000 * capTimes /* ruling 52: 30 s fast cap, was 20 */,
@@ -157,7 +161,7 @@ const runNow = (f, key, marker) =>
       if (!(await killGroup(p))) out += `\n${f}: some of its processes were still there 5 s after the file ended\n`;
       tmp.drop();
       const ms = Date.now() - t0;
-      const why = code === 0 && arg("--no-skip") ? skipFailure(f, out) : null;
+      const why = code !== 0 ? null : arg("--no-skip") ? skipFailure(f, out) : neverRan(f, out, listedNotRun);
       const ok = code === 0 && why === null;
       const skipped = ok && skippedOf(out).n > 0;
       if (ok && !skipped && marker) {

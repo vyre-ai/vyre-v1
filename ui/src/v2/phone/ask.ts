@@ -16,6 +16,8 @@ export interface AskUi {
   /** Which ask is in view; empty means the first waiting. */
   id: string;
   pick: Record<string, number>;
+  /** The rows ticked on a question that takes several. */
+  many?: Record<string, number[]>;
   ev: boolean;
   more: boolean;
   how: boolean;
@@ -82,13 +84,18 @@ export function viewAsk(d: Asks, u: AskUi, clock: () => number = () => 0): strin
       ? `<div class="ak-ev" style="min-height:0;padding:14px 16px"><span><b${a.steps ? ' style="white-space:pre-line"' : ""}>${E(a.evS)}</b></span></div>`
       : '';
   const words = `<div class="ak-say"><input ${box} type="text" placeholder="Say it in your words" value="${E(note)}" autocomplete="off" aria-label="Say it in your words"><button class="snd" data-a="saysend" data-id="${E(a.id)}"${off} aria-label="Send" title="Send">${I.send}</button></div>`;
+  const ticked = a.multi ? (u.many?.[a.id] ?? []) : [];
+  const on = (i: number): boolean => (a.multi ? ticked.includes(i) : i === pk);
+  const answered = (a.multi ? ticked.length > 0 : pk >= 0 && !!a.keys?.length) || (!!a.words && !!note.trim());
+  const hint = a.keys?.length ? 'Your own answer' : 'Your answer';
+  const own = a.words ? `<div class="ak-say"><input ${box} type="text" placeholder="${hint}" value="${E(note)}" autocomplete="off" aria-label="${hint}"></div>` : '';
   const no = pk === a.no;
   const asked = a.steps ? 'What should change?' : 'Why not?';
   const why = no ? `<div class="ak-say"><input ${box} type="text" placeholder="${asked} (optional)" value="${E(note)}" autocomplete="off" aria-label="${asked}"></div>` : '';
   const bar = a.missed
     ? missedBar(a.id, a.missed, u, off)
     : a.keys
-    ? `<button class="ak-go" data-a="approve" data-id="${E(a.id)}"${u.hold || pk < 0 ? ' disabled' : ''}>Answer</button>${a.later ? `<button class="ak-else" data-a="later" data-id="${E(a.id)}"${off}>${E(a.later)}</button>` : ''}${a.open ? `<button class="ak-else" data-a="askread" data-id="${E(a.id)}">Open the chat</button>` : ''}`
+    ? `${own}<button class="ak-go" data-a="approve" data-id="${E(a.id)}"${u.hold || !answered ? ' disabled' : ''}>Answer</button>${a.later ? `<button class="ak-else" data-a="later" data-id="${E(a.id)}"${off}>${E(a.later)}</button>` : ''}${a.open ? `<button class="ak-else" data-a="askread" data-id="${E(a.id)}">Open the chat</button>` : ''}`
     : a.start
     ? `<button class="ak-go" data-a="approve" data-id="${E(a.id)}"${off}>Start</button>`
     : a.open
@@ -109,7 +116,7 @@ export function viewAsk(d: Asks, u: AskUi, clock: () => number = () => 0): strin
       ${a.plan ? `<ol class="ak-plan">${a.plan.map((t) => `<li>${E(t)}</li>`).join('')}</ol>` : ''}
       ${a.allows ? `<p class="ak-allows">${E(a.allows)}</p>` : ''}
       ${ev}
-      <div class="ak-ch">${a.ch.map((c, i) => `<button class="ck${i === pk ? ' on' : ''}" data-a="pick" data-id="${E(a.id)}" data-i="${i}" aria-pressed="${i === pk}"><span class="rd"></span><span><b>${E(c[0])}${c[2] ? `<em>${E(nameOf(a.by))} suggests</em>` : ''}</b><span class="s">${E(c[1])}</span></span></button>`).join('')}</div>
+      <div class="ak-ch${a.multi ? ' many' : ''}">${a.ch.map((c, i) => `<button class="ck${on(i) ? ' on' : ''}" data-a="pick" data-id="${E(a.id)}" data-i="${i}" aria-pressed="${on(i)}"><span class="rd"></span><span><b>${E(c[0])}${c[2] ? `<em>${E(nameOf(a.by))} suggests</em>` : ''}</b><span class="s">${E(c[1])}</span></span></button>`).join('')}</div>
       ${a.more.length || Object.keys(a.reach).length ? `<div class="ak-ln"><span></span><span class="r">${a.more.length ? `<button data-a="ui" data-f="more" class="${u.more ? 'on' : ''}" aria-expanded="${u.more}">More</button>` : ''}${Object.keys(a.reach).length ? `<button data-a="ui" data-f="how" class="${u.how ? 'on' : ''}" aria-expanded="${u.how}">Why am I seeing this</button>` : ''}</span></div>` : ''}
       ${u.more ? `<ul class="ak-more">${a.more.map((t) => `<li>${E(t)}</li>`).join('')}</ul>` : ''}
       ${u.how ? reach(a) : ''}

@@ -4302,6 +4302,13 @@
   "projects_archive": {
     "projectId": "prj_a1b2c3"
   },
+  "projects_board_get": {
+    "projectId": "prj_a1b2c3"
+  },
+  "projects_board_set": {
+    "projectId": "prj_a1b2c3",
+    "program": "const draw = (facts) => h('h1', null, facts.project);"
+  },
   "projects_cascade": {
     "projectId": "prj_a1b2c3",
     "taskId": "tsk_a1b2c3"

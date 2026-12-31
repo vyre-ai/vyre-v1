@@ -8,7 +8,9 @@ import { read } from "./say.ts";
 import { readFigures, readTrend, readValue } from "./load.ts";
 import { drawn, lines, render } from "./render.ts";
 import type { View } from "./render.ts";
-import type { NumberInfo, Page, PageAnswer, Who } from "./queries.ts";
+import type { NumberInfo, Page, PageAnswer, Thing, Who } from "./queries.ts";
+import { mapLines, places, renderMap, shown } from "./business.ts";
+import type { MapView } from "./business.ts";
 import { drag } from "./drag.ts";
 import { sender } from "./send.ts";
 
@@ -28,6 +30,56 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
   let asked = 0;
   let unwatch: () => void = () => {};
   const undo: Step[] = [];
+  /** The numbers, or the business as a picture. */
+  let tab: "numbers" | "map" = "numbers";
+  const biz: { state: MapView["state"]; things: Thing[]; counts: MapView["counts"]; selected: string | null } = { state: "loading", things: [], counts: new Map(), selected: null };
+  let mapped = 0;
+  const mapView = (): MapView => ({ ...biz, numbers: v.numbers, page: v.page, note: v.note, mine: v.mine, canPublish: v.canPublish, canUndo: undo.length > 0, canAsk: ctx.askAgent !== undefined });
+  const tabs = (): string =>
+    `<div class="db-tabs" role="tablist">${(["numbers", "map"] as const).map((t) => `<button role="tab" aria-selected="${tab === t}" data-a="tab" data-v="${t}">${t === "map" ? "Map" : "Numbers"}</button>`).join("")}</div>`;
+  /** What there is and how many of each, read as the person looking. */
+  const readMap = async (): Promise<void> => {
+    const mine = ++mapped;
+    try {
+      const things = ((await ctx.data.get("dashboard.things", {})) as Thing[] | null) ?? [];
+      if (mine !== mapped || !alive) return;
+      biz.things = things;
+      biz.state = "ready";
+      draw();
+      const counts: MapView["counts"] = new Map();
+      await Promise.all(
+        shown({ things, counts }).map(async (t) => {
+          // a count that can not be had leaves that one without a figure, and the rest of the map stands
+          const got = await ctx.data.get("dashboard.count", { type: t.list }).catch(() => null);
+          const c = got as { count?: number; partial?: boolean } | null;
+          if (typeof c?.count === "number") counts.set(t.list, { n: c.count, part: c.partial === true });
+        }),
+      );
+      if (mine !== mapped || !alive) return;
+      biz.counts = counts;
+      draw();
+    } catch {
+      if (mine !== mapped || !alive) return;
+      if (biz.state !== "ready") biz.state = "failed";
+      draw();
+    }
+  };
+  const pickTab = (next: "numbers" | "map"): void => {
+    tab = next;
+    v.note = "";
+    v.menu = null;
+    draw();
+    if (tab === "map") void readMap();
+  };
+  const placeThing = (list: string, x: number, y: number): void => {
+    const thing = biz.things.find((t) => t.list === list);
+    if (!thing) return draw();
+    const at = places(shown(biz), v.page.places);
+    at.set(list, { list, x: Math.round(Math.min(94, Math.max(6, x)) * 10) / 10, y: Math.round(Math.min(92, Math.max(8, y)) * 10) / 10 });
+    // places of lists not drawn now are kept for when they are
+    const rest = (v.page.places ?? []).filter((p) => !at.has(p.list));
+    save({ ...v.page, places: [...rest, ...at.values()] }, `Moved ${thing.many}.`);
+  };
   let zone = "UTC";
   let draftAt: number | undefined;
   const v: View = {
@@ -49,14 +101,24 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     // a number that left the page is no longer the picked one, or every other would stay faint
     if (v.selected && !has(drawn(v), v.selected)) v.selected = null;
     v.canUndo = undo.length > 0;
-    el.innerHTML = render(v); // standard-ok: render() puts every value through esc()
+    if (biz.selected && !biz.things.some((t) => t.list === biz.selected)) biz.selected = null;
+    // words half typed in the box stay through a redraw
+    const box = el.querySelector<HTMLInputElement>(".db-teach input");
+    const typedWords = box ? { list: (box.form as HTMLFormElement).dataset["v"], text: box.value, on: document.activeElement === box } : null;
+    el.innerHTML = tabs() + (tab === "map" ? renderMap(mapView()) : render(v)); // standard-ok: both put every value through esc()
+    const again = el.querySelector<HTMLInputElement>(".db-teach input");
+    if (again && typedWords && (again.form as HTMLFormElement).dataset["v"] === typedWords.list) {
+      again.value = typedWords.text;
+      if (typedWords.on) again.focus({ preventScroll: true });
+    }
     // places and sizes are set as numbers here, never written into the markup
+    const things = tab === "map" ? places(shown(biz), v.page.places) : null;
     for (const n of Array.from(el.querySelectorAll<HTMLElement>(".db-nd"))) {
-      const item = has(drawn(v), n.dataset["v"] ?? "");
+      const item = things ? things.get(n.dataset["v"] ?? "") : has(drawn(v), n.dataset["v"] ?? "");
       if (!item) continue;
       n.style.setProperty("--x", String(item.x));
       n.style.setProperty("--y", String(item.y));
-      n.style.setProperty("--size", String(item.size));
+      if ("size" in item) n.style.setProperty("--size", String(item.size));
     }
     for (const w of Array.from(el.querySelectorAll<HTMLElement>(".db-vb"))) {
       w.style.setProperty("--x", w.dataset["x"] ?? "50");
@@ -225,7 +287,17 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
   const toTrigger = (menu: string): void => el.querySelector<HTMLElement>(`.db-wh[data-v="${menu}"]`)?.focus({ preventScroll: true });
 
   const press = (a: string, value: string): void => {
-    if (a === "menu") {
+    if (a === "tab") {
+      pickTab(value === "map" ? "map" : "numbers");
+      el.querySelector<HTMLElement>(`.db-tabs [data-v="${tab}"]`)?.focus({ preventScroll: true });
+    } else if (a === "thing") {
+      biz.selected = biz.selected === value ? null : value;
+      v.note = "";
+      draw();
+      // on a phone what was pressed is described below the list
+      if (biz.selected) el.querySelector(".db-about")?.scrollIntoView({ block: "nearest" });
+      el.querySelector<HTMLElement>(`.db-th[data-v="${CSS.escape(value)}"]`)?.focus({ preventScroll: true });
+    } else if (a === "menu") {
       v.menu = v.menu === value ? null : (value as View["menu"]);
       draw();
       el.querySelector<HTMLElement>(".db-menu [aria-checked=true]")?.focus({ preventScroll: true });
@@ -246,10 +318,14 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     } else if (a === "undo") undoOne();
     else if (a === "publish") publish();
     else if (a === "back") back();
-    else if (a === "list") ctx.onOpen({ kind: "data", id: value });
+    else if (a === "list") ctx.onOpen(value ? { kind: "data", id: value } : { kind: "data" });
     else if (a === "tv") ctx.onOpen({ kind: "tv" });
     else if (a === "accept" || a === "reject") decide(a === "accept", value);
-    else if (a === "retry") {
+    else if (a === "retry" && tab === "map") {
+      biz.state = "loading";
+      draw();
+      void readMap();
+    } else if (a === "retry") {
       v.state = "loading";
       draw();
       void load();
@@ -258,7 +334,8 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
 
   /** True when the page itself did what the sentence asked. */
   const typed = (text: string): boolean => {
-    if (v.state !== "ready") return false;
+    // on the map a sentence is for the agent, not for the numbers page behind it
+    if (v.state !== "ready" || tab === "map") return false;
     const ask = read(text, v.numbers.map((n) => n.name), v.page.items.map((i) => i.name));
     if (!ask) return false;
     if (ask.do === "period") show(ask.period ?? v.period, ask.against ?? v.against);
@@ -327,7 +404,25 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     }
     press(b.dataset["a"] ?? "", b.dataset["v"] ?? "");
   };
+  const teach = (e: Event): void => {
+    const form = (e.target as HTMLElement).closest<HTMLFormElement>(".db-teach");
+    if (!form) return;
+    e.preventDefault();
+    const thing = biz.things.find((t) => t.list === form.dataset["v"]);
+    const input = form.querySelector<HTMLInputElement>("input");
+    const words = input?.value.trim() ?? "";
+    if (!thing || !words || !ctx.askAgent) return;
+    input!.value = "";
+    ctx.askAgent(`A word for our business, about the list "${thing.many}" (${thing.list}): ${words}\nSuggest it as what that word means (numbers.suggest), so I can approve it.`);
+  };
+  el.addEventListener("submit", teach);
   const keys = (e: KeyboardEvent): void => {
+    // typing in the box is not a move on the map
+    if ((e.target as HTMLElement).tagName === "INPUT") return;
+    if (e.key === "Escape" && tab === "map" && biz.selected) {
+      biz.selected = null;
+      return draw();
+    }
     if (e.key === "Escape" && (v.menu || v.selected)) {
       const menu = v.menu;
       const was = v.selected;
@@ -341,6 +436,12 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     const n = (e.target as HTMLElement).closest<HTMLElement>(".db-nd");
     const by: Record<string, [number, number]> = { ArrowLeft: [-3, 0], ArrowRight: [3, 0], ArrowUp: [0, -3], ArrowDown: [0, 3] };
     const step = by[e.key];
+    if (tab === "map") {
+      const at = n && e.shiftKey && step ? places(shown(biz), v.page.places).get(n.dataset["v"] ?? "") : undefined;
+      if (!at || !step) return;
+      e.preventDefault();
+      return placeThing(at.list, at.x + step[0], at.y + step[1]);
+    }
     const item = n && e.shiftKey && step ? has(drawn(v), n.dataset["v"] ?? "") : undefined;
     if (!item || !step) return;
     e.preventDefault();
@@ -355,9 +456,15 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     // the lines follow the number as it moves
     (key, x, y) => {
       const svg = el.querySelector(".db-ln");
+      if (svg && tab === "map") {
+        const at = places(shown(biz), v.page.places).set(key, { list: key, x, y });
+        svg.outerHTML = mapLines(mapView(), shown(biz), at); // standard-ok: mapLines() puts every value through esc()
+        return;
+      }
       if (svg) svg.outerHTML = lines(v, withWaiting(moved(key, x, y), v.numbers)).paths; // standard-ok: lines() puts every value through esc()
     },
     (key, x, y) => {
+      if (tab === "map") return placeThing(key, x, y);
       const item = has(drawn(v), key);
       if (item) place(item.name, x, y);
       else draw();
@@ -379,6 +486,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     if (!alive) return;
     // someone else changed something: read again, without losing where the person is
     const stops = ["dashboard.numbers", "dashboard.page"].map((q) => ctx.data.watch(q, {}, () => void load()));
+    stops.push(ctx.data.watch("dashboard.things", {}, () => void (tab === "map" && readMap())));
     unwatch = () => stops.forEach((stop) => stop());
   });
 
@@ -396,6 +504,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
       dragging.stop();
       el.removeEventListener("click", click);
       el.removeEventListener("keydown", keys);
+      el.removeEventListener("submit", teach);
       el.innerHTML = "";
     },
   };

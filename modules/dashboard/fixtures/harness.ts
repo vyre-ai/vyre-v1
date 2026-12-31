@@ -64,6 +64,8 @@ export function harness(o: { zone?: unknown } = {}) {
       async call(c) {
         if (c === "engine.turn.asked_by") return who.asked ? { askedBy: { person: who.asked, messageIds: ["msg_1"], at: 0 } } : {};
         if (c === "threads.get") return { thread: { members: [who.asked, ...(who.alsoReading ?? [])].map((id) => ({ kind: "person", id })) } };
+        // the lists this person may open: only an admin sees "salary"
+        if (c === "schema.describe") return { types: [{ key: "customer" }, ...(who.id === ADMIN.id ? [{ key: "salary" }] : [])] };
         if (c !== "spaces.get") throw new Error(`unexpected call to ${c}`);
         return { space: { timezone: "zone" in o ? o.zone : "Asia/Bangkok" } };
       },

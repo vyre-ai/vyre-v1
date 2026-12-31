@@ -23,6 +23,7 @@ import {
 } from "../packages/contracts/src/index.ts";
 import { blockSchema, id, level, pageIn, pageOut, principalRef, purgeOut, replyTurn, turnStepFields } from "./_common.ts";
 import { TERMS } from "../lib/words/terms.ts";
+import { REVIEWER_RULES, REVIEWER_RULES_MAX } from "../lib/reviewer-rules.ts";
 
 const threadKind = t.enm("chat", "channel", "thread", "ask", "run", "helper", "console");
 const agentMode = t.enm("lead", "listen");
@@ -3437,6 +3438,7 @@ export default defineManifest({
       t.bool(),
       false,
     ),
+    setting("chat.reviewer_rules", "person", "Chats", "Reviewer rules", t.str({ maxLength: REVIEWER_RULES_MAX }), REVIEWER_RULES),
     setting("chat.agent_tabs", "person", "Chats", "Let agents open and switch side tabs for me", t.bool(), true),
     setting(
       "chat.ask_agent",

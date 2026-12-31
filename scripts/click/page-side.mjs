@@ -231,6 +231,9 @@ export function pointFor([idx, frame]) {
         y = Math.min(innerHeight - 1, Math.max(0, r.y + r.height * fy));
       const hit = document.elementFromPoint(x, y);
       if (own(hit)) return { x, y };
+      // the phone draws a full page over the screen it came from, which stays mounted: what is under it is not on the person's screen
+      const page = hit?.closest('[data-testid=phone-over]');
+      if (page && !page.contains(e)) return { x: null, y: null, behind: true };
       // a layer over the page: a dialog, a menu, a backdrop (a veil: window-sized and silent); the element is behind it, not under something that stays
       if (hit && !layer) {
         const hr = hit.getBoundingClientRect();

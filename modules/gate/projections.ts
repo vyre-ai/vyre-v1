@@ -791,21 +791,24 @@ export function previewBlocks(
 export { bindPayloadHash, payloadHasher } from "../../lib/payload-hasher.ts";
 export type { PayloadHasher } from "../../lib/payload-hasher.ts";
 
-/** Replace a held call's input and the two hashes made from it (the edit of a held message). */
-export function reviseHoldInput(db: Db, h: Hold, input: unknown, inputHash: string, payloadHash: string, inRelease = false): boolean {
-  const done = db.run(
+/** Replace a held call's input, the two hashes made from it and what it points at (the edit of a held message). Only while it still holds the words this was made from, so a yes or another change that came first wins. False: it did, and nothing is changed. */
+export function reviseHoldInput(db: Db, h: Hold, input: unknown, inputHash: string, payloadHash: string, inRelease = false, stands = h.stands): boolean {
+  const { changes } = db.run(
     // inRelease: the release itself writes the call out again, so it is the one that holds sending_at
-    `UPDATE gate_holds SET input = ?, input_hash = ?, payload_hash = ? WHERE id = ? AND state = 'held'${inRelease ? "" : " AND sending_at IS NULL"}`,
+    `UPDATE gate_holds SET input = ?, input_hash = ?, payload_hash = ?, stands = ? WHERE id = ? AND state = 'held' AND payload_hash = ?${inRelease ? "" : " AND sending_at IS NULL"}`,
     JSON.stringify(input ?? null),
     inputHash,
     payloadHash,
+    stands ?? null,
     h.id,
+    h.payloadHash,
   );
-  /* nothing changed: the send holds it, or it is decided */
-  if (Number(done.changes) === 0) return false;
+  if (Number(changes) !== 1) return false;
   h.input = input;
   h.inputHash = inputHash;
   h.payloadHash = payloadHash;
+  if (stands === undefined) delete h.stands;
+  else h.stands = stands;
   return true;
 }
 

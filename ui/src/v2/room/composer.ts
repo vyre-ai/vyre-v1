@@ -113,6 +113,8 @@ function box(s: RoomState): VNode | null {
   const canSend = !sending && (s.draft.trim() !== "" || files.length > 0);
   const listening = !!s.talk?.on;
   const talks = listening || (!!s.talk?.can && !s.guest);
+  // while there is nothing to send, the Send button is the voice button (DESIGN-ONE-LINE part 4)
+  const voice = talks && !listening && !working && !canSend && !sending && !s.guest;
   const pick = !!c.lead && choosesLead(s);
   const alone = !pick && !!c.lead && s.project?.lead === c.lead;
   return h(
@@ -136,7 +138,7 @@ function box(s: RoomState): VNode | null {
       aiButton(s),
       talks ? iconButton("talk", listening ? "Stop listening" : "Talk", "mic", { cls: "mic" + (listening ? " on" : ""), attrs: { id: "rm-mic", "aria-pressed": String(listening), title: listening ? "Stop listening" : "Talk" } }) : null,
       working ? h("button", { cls: "send stop", act: "stop", attrs: { type: "button", "aria-label": "Stop", title: "Stop" } }, icon("stop")) : null,
-      h("button", { cls: "send" + (canSend ? "" : " off"), act: "send", attrs: { type: "button", "aria-label": "Send", title: "Send", ...(canSend ? {} : { "aria-disabled": "true" }) } }, icon("up")),
+      voice ? h("button", { cls: "send", act: "voice", attrs: { type: "button", "aria-label": "Voice mode", title: "Voice mode" } }, icon("voice")) : h("button", { cls: "send" + (canSend ? "" : " off"), act: "send", attrs: { type: "button", "aria-label": "Send", title: "Send", ...(canSend ? {} : { "aria-disabled": "true" }) } }, icon("up")),
     ),
     popView(s),
   );

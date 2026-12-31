@@ -19,6 +19,8 @@ export interface Attach {
   over(): Over | null;
   drop(i: number): void;
   clear(): void;
+  /** The plus is there only where the surface in front takes files, which its code may tell after it arrives. */
+  offer(): void;
   /** After the screen changes: words and chosen files never follow to another place, where other people may read them. */
   sync(): void;
 }
@@ -100,6 +102,7 @@ export function createAttach(app: App): Attach {
   return {
     files: () => files,
     clear,
+    offer: plus,
     over() {
       const to = front();
       if (to.surface?.addFiles && to.surface.files?.() == null) return null;

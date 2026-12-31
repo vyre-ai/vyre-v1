@@ -8,6 +8,7 @@ import { withReversals } from "../../lib/reversal.ts";
 import { REVERSALS } from "./reversals.ts";
 import { compareHlc, parseHlc } from "../../lib/hlc.ts";
 import { openRecordStore, recordWriter } from "../../kernel/src/store/records.ts";
+import { writerOf } from "../../lib/record-writer.ts";
 import type { RecordWriter } from "../../kernel/src/store/records.ts";
 import { isSealedRef } from "../../kernel/src/store/values.ts";
 import { StoreError } from "../../kernel/src/store/types.ts";
@@ -937,19 +938,6 @@ type AnyCtx = {
   trace?: { traceId?: string };
   run?: string | undefined;
 };
-/**
- * Every write a call makes names who made it, as every other module's events do: the person or agent, the person an agent acts for, the trace and the run (never svc_records).
- * An automation step an agent wrote, and no person said yes to, runs under a person's name: the write names the agent, for that person, as its own write would.
- */
-export const writerOf = (ctx: AnyCtx): RecordWriter | null =>
-  ctx.principal?.id
-    ? {
-        actor: ctx.byAgent ?? ctx.principal.id,
-        ...(ctx.actingFor !== undefined ? { onBehalf: ctx.actingFor } : ctx.byAgent !== undefined ? { onBehalf: ctx.principal.id } : {}),
-        ...(ctx.trace?.traceId !== undefined ? { traceId: ctx.trace.traceId } : {}),
-        ...(ctx.run !== undefined ? { runId: ctx.run } : {}),
-      }
-    : null;
 export const handlers: LiveRecordsHandlers = withReversals(
   Object.fromEntries(
     Object.entries(table).map(([name, f]) => [

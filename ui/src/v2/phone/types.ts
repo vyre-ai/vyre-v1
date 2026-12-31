@@ -214,6 +214,10 @@ export interface AskFull {
   reach: { self?: string; asked?: Array<{ who: string; t: string }>; wait?: string; cost?: string; rule?: string };
   /** An agent's own answers to its question, one key for each row of `ch`: none is picked for the person, and the picked one is the answer. */
   keys?: string[];
+  /** More than one of them can be picked. */
+  multi?: boolean;
+  /** Words written in the box are an answer too. */
+  words?: boolean;
   /** [name, what it does, suggested]: the suggested choice is picked at first. */
   ch: Array<[string, string, (0 | 1)?]>;
   done: string;

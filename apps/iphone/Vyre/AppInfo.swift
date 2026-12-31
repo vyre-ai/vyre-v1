@@ -1,7 +1,7 @@
 import Foundation
 
 enum AppInfo {
-    static let name = "Vyre"
+    static let name = "Vyre AI"
 
     /// What a tester reads out when something is wrong: which version and which build this is.
     static func versionLine(version: String?, build: String?) -> String {

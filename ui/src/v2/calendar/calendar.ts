@@ -4,7 +4,7 @@ import { patch } from "../morph.ts";
 import type { Surface, SurfaceCtx } from "../surface.ts";
 import { addDays, dayStart, fieldsAt, isLong, monthOf, weekDays } from "./days.ts";
 import { dayHtml, eventHtml, formHtml, gridHtml, headHtml, HOUR_PX, stripHtml } from "./parts.ts";
-import type { Form } from "./parts.ts";
+import type { Form, Found } from "./parts.ts";
 import type { Cal, Opened, Week } from "./queries.ts";
 
 /** Below this many pixels seven days do not fit beside each other. */
@@ -34,6 +34,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     open: "",
     opened: null as Opened | null,
     form: null as Form | null,
+    found: null as Found,
     sure: false,
     all: false,
     busy: false,
@@ -63,7 +64,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
       : !S.week ? '<p class="cl-q" data-key="wait" role="status">Loading.</p>'
       : day ? dayHtml(S.day, events, S.cals, now, S.open) : gridHtml(week, events, S.cals, now, S.open);
     const more = S.week?.more ? '<p class="cl-q" data-key="more">This week has more events than fit here.</p>' : "";
-    const pop = S.form ? formHtml(S.form, S.cals, S.busy, S.said)
+    const pop = S.form ? formHtml(S.form, S.cals, S.busy, S.said, S.found, now)
       : S.opened ? eventHtml(S.opened, S.cals, now, S)
       : S.open ? `<h2 id="cl-pt">Event</h2>${S.said ? `<p class="cl-err" role="alert">${esc(S.said)}</p>` : '<p role="status">Loading.</p>'}` : "";
     patch(el, `<div class="cl${day ? " list" : ""}" data-key="page">${headHtml(monthOf(week, S.narrow), S.list && !S.narrow)}${day ? stripHtml(week, events, S.day, now) : ""}<div class="cl-body" data-key="body">${page}${more}</div></div>${pop ? `<div class="cl-back" data-act="shut" data-key="back"></div><div class="cl-pop" data-key="pop" role="dialog" aria-labelledby="cl-pt" tabindex="-1">${pop}</div>` : ""}`); // standard-ok: parts.ts puts every value through esc(), tested with hostile words
@@ -136,8 +137,41 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
   /** The person typed in the form that stands open. */
   let typed = false;
 
+  /** Free times of the next two weeks, for me and the guests, as long as the event is now. */
+  const find = async (): Promise<void> => {
+    const whole = readForm(), f = S.form;
+    if (!f) return;
+    const emails = f.people.split(/[\s,;]+/).filter(Boolean);
+    const wrong = emails.find((x) => !EMAIL.test(x));
+    const long = Math.round((f.endsAt - f.startsAt) / 60_000);
+    S.said = !whole ? "Fill in the dates and times." : wrong ? `${wrong} is not an email address.` : long < 5 || long > 600 ? "That length is too short or too long to look for." : "";
+    if (S.said) return draw();
+    const n = turn;
+    S.found = "wait";
+    draw();
+    try {
+      const me = ((await ctx.data.get("session.me", {})) as { id?: string } | null)?.id;
+      const people = [...new Set([...(me ? [me] : []), ...emails])];
+      if (!people.length) throw new Error("nobody");
+      const range = { people, from: ctx.now(), to: addDays(dayStart(ctx.now()), 14) };
+      const [free, busy] = await Promise.all([
+        ctx.data.get("calendar.find_time", { ...range, durationMinutes: long, workingHoursOnly: true, limit: 4 }),
+        ctx.data.get("calendar.availability", range),
+      ]) as [{ slots: { startsAt: number; endsAt: number }[] }, { unknown?: string[] }];
+      // an answer for guests or a length that have changed since is dropped
+      if (gone || n !== turn || S.found !== "wait") return;
+      S.found = { slots: free.slots, unseen: busy.unknown ?? [] };
+    } catch (e) {
+      if (gone || n !== turn || S.found !== "wait") return;
+      S.found = null;
+      S.said = sentenceOf(e);
+    }
+    draw();
+  };
+
   const shut = (): void => {
     turn++;
+    S.found = null;
     const back = from;
     Object.assign(S, { open: "", opened: null, form: null, sure: false, all: false, busy: false, said: "" });
     from = null;
@@ -168,7 +202,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
   const blank = (startsAt: number): void => {
     turn++;
     typed = false;
-    Object.assign(S, { open: "", opened: null, sure: false, said: "" });
+    Object.assign(S, { open: "", opened: null, sure: false, said: "", found: null });
     S.form = { id: "", calendarId: S.cals[0]?.id ?? "", title: "", startsAt, endsAt: startsAt + HOUR, allDay: false, where: "", emails: [], people: "", guests: [], version: 0, series: false, key: `calendar-${crypto.randomUUID()}` };
     draw();
     focusIn();
@@ -178,6 +212,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     if (!e) return;
     typed = false;
     S.said = "";
+    S.found = null;
     S.form = { ...e, emails: [], people: e.guests.map((g) => g.email).join(", "), key: "" };
     draw();
     focusIn();
@@ -262,6 +297,16 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
       // a finger beside the sheet must not lose what was typed; Cancel and Escape still close it
       case "shut": return typed && S.form && b.classList.contains("cl-back") ? focusIn() : shut();
       case "guests": S.all = true; return draw();
+      case "find": return void find();
+      case "pick": {
+        readForm();
+        if (!S.form) return;
+        Object.assign(S.form, { startsAt: Number(b.dataset["at"]), endsAt: Number(b.dataset["to"]) });
+        Object.assign(S, { found: null, said: "" });
+        typed = true;
+        draw();
+        return el.querySelector<HTMLElement>(".cl-pop [name=t0]")?.focus({ preventScroll: true });
+      }
       case "edit": return edit();
       case "ask-remove": S.sure = true; draw(); return focusIn();
       case "keep": S.sure = false; draw(); return focusIn();
@@ -272,6 +317,8 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
   const changed = (e: Event): void => {
     const t = e.target as HTMLInputElement, f = S.form;
     if (!f) return;
+    // what was found was for other guests or another length
+    if (S.found && ["people", "d0", "d1", "t0", "t1", "allDay"].includes(t.name)) S.found = null;
     if (t.name === "allDay") {
       readForm();
       f.allDay = t.checked;

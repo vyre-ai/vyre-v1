@@ -233,7 +233,6 @@ export async function bootReach(): Promise<Reach> {
         },
         110_000,
         () =>
-          `the model was asked: ${job.started === true}; ${Object.keys(job.out).length} of ${job.steps.length} tools answered (${Object.keys(job.out).join(',')}); log ` +
           JSON.stringify(
             (JSON.parse(hostLog(d)) as string[]).filter((l) => /turn failed|engine|error/i.test(l)).slice(0, 4),
           ).slice(0, 900),

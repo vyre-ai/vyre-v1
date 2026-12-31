@@ -158,8 +158,74 @@ import Testing
       clock.now += 200
       #expect(await outbox.send(through: server) { _ in } == .done)
     }
-    #expect(try await outbox.discard(big.id))
+    try await outbox.discard(big.id)
     #expect(await outbox.unsent.isEmpty)
+  }
+
+  /// Taken back after a try that was cut off: in one case the server has it already, in the other it never came.
+  @Test(arguments: [TestLine.Cut.after, .before]) func oneThatIsTakenBackIsNowhereInTheEnd(cut: TestLine.Cut) async throws {
+    let vyre = try TestVyre()
+    let phone = Phone(root: vyre.dir.appendingPathComponent("phone"))
+    let session = try await phone.signIn(vyre)
+    let server = try Server(address: vyre.address, token: phone.token(session.account), transport: phone.line)
+    let box = folder()
+    let outbox = try Outbox(folder: box)
+    phone.line.set(cut)
+    let item = try await outbox.add("taken back", to: vyre.ready.threadId)
+    #expect(await outbox.send(through: server) { _ in } == .later)
+    #expect(try vyre.bodies().contains("taken back") == (cut == .after))
+    try await outbox.discard(item.id)
+    #expect(await outbox.unsent.isEmpty)
+    #expect(await outbox.send(through: server) { _ in } == .later)
+    // the app was closed meanwhile, and it still knows
+    phone.line.set(.none)
+    let after = try Outbox(folder: box)
+    #expect(await after.unsent.isEmpty)
+    #expect(await after.send(through: server) { _ in Issue.record("it came back") } == .done)
+    #expect(!(try vyre.bodies().contains("taken back")))
+    #expect(try FileManager.default.contentsOfDirectory(atPath: box.path).isEmpty)
+  }
+
+  /// However long there is no line, and however often it is tried: what was taken back goes, and the message behind it comes.
+  @Test func oneThatIsTakenBackWaitsForTheLine() async throws {
+    let vyre = try TestVyre()
+    let phone = Phone(root: vyre.dir.appendingPathComponent("phone"))
+    let session = try await phone.signIn(vyre)
+    let server = try Server(address: vyre.address, token: phone.token(session.account), transport: phone.line)
+    let clock = Clock()
+    let outbox = try Outbox(folder: folder(), now: { clock.now })
+    phone.line.set(.after)
+    let item = try await outbox.add("taken back", to: vyre.ready.threadId)
+    #expect(await outbox.send(through: server) { _ in } == .later)
+    try await outbox.discard(item.id)
+    try await outbox.add("the one behind it", to: vyre.ready.threadId)
+    phone.line.set(.before)
+    for _ in 0..<20 {
+      #expect(await outbox.send(through: server) { _ in } == .later)
+      clock.now += 60
+    }
+    #expect(try vyre.bodies().contains("taken back"))
+    // the server is there, but the answers to this one call never come: it does not block the other one for ever
+    phone.line.set(.answers("/v1/chat/delete_message"))
+    #expect(await outbox.send(through: server) { _ in } == .done)
+    #expect(!(try vyre.bodies().contains("taken back")))
+    #expect(try vyre.bodies().contains("the one behind it"))
+  }
+
+  @Test func oneThatIsTakenBackWhileItIsOnItsWay() async throws {
+    let vyre = try TestVyre()
+    let phone = Phone(root: vyre.dir.appendingPathComponent("phone"))
+    let session = try await phone.signIn(vyre)
+    let server = try Server(address: vyre.address, token: phone.token(session.account), transport: phone.line)
+    let outbox = try Outbox(folder: folder())
+    phone.line.set(.holds("/v1/chat/post"))
+    let item = try await outbox.add("taken back", to: vyre.ready.threadId)
+    async let done = outbox.send(through: server) { _ in Issue.record("it came back") }
+    while !(try vyre.bodies().contains("taken back")) { try await Task.sleep(for: .milliseconds(50)) }
+    try await outbox.discard(item.id)
+    phone.line.set(.none)
+    #expect(await done == .done)
+    #expect(!(try vyre.bodies().contains("taken back")))
   }
 
   /// The answer was lost, but the server can be asked at once.

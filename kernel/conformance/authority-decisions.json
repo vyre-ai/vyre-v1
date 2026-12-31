@@ -902,6 +902,8 @@
     "portal.sign_in": "a visitor asks for a magic link or signs in to an account a person already made; it grants nothing",
     "previews.render": "makes a preview of a file version",
     "projects.apply_cascade": "Apply a cascade proposal, or keep the dates (projects.apply_cascade): an ordinary project, plan or Overview edit by someone who may edit it",
+    "projects.board.broke": "Say that the project's live board could not be shown (projects.board.broke): anybody who sees the project may, once for each version; the lead gets one fixed sentence in the project's channel, and nothing from the drawing or the facts",
+    "projects.board.set": "Set the project's live board (projects.board.set): a drawing kept by the project and seen only by the people on it; the handler lets in the project's lead or a person who manages it, and it is only code that is run shut off and answers with a list of parts",
     "projects.cascade": "Propose the cascade after something slips (projects.cascade): an ordinary project, plan or Overview edit by someone who may edit it",
     "projects.file_chat": "File a private chat under the project (projects.file_chat): an ordinary project, plan or Overview edit by someone who may edit it",
     "projects.files_folder": "The folder that holds a record's files (projects.files_folder): an ordinary project, plan or Overview edit by someone who may edit it",

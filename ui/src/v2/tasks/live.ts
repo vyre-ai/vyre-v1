@@ -32,7 +32,7 @@ export const rowsOf = (answer: unknown): Row[] => {
 };
 export const placeOf = (answer: unknown): Place => {
   const t = rec(rec(answer).task);
-  return { text: str(t.summary) || str(t.why), open: taskPlace(t) };
+  return { ...(str(t.title) ? { title: str(t.title) } : {}), text: str(t.summary) || str(t.why), open: taskPlace(t) };
 };
 
 const asked = (scope: "mine" | "given") => (i: unknown): unknown => ({ scope, ...(rec(i).done === true ? { done: true } : {}) });

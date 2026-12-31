@@ -7,6 +7,9 @@ import type { Handlers } from './handlers.ts';
 export const handlers: Handlers<HandlerCtx> = {
   "projects.apply_cascade": async (ctx) => { throw new VyreErr(notImplemented("projects.apply_cascade", ctx.trace)); },
   "projects.archive": async (ctx) => { throw new VyreErr(notImplemented("projects.archive", ctx.trace)); },
+  "projects.board.broke": async (ctx) => { throw new VyreErr(notImplemented("projects.board.broke", ctx.trace)); },
+  "projects.board.get": async (ctx) => { throw new VyreErr(notImplemented("projects.board.get", ctx.trace)); },
+  "projects.board.set": async (ctx) => { throw new VyreErr(notImplemented("projects.board.set", ctx.trace)); },
   "projects.cascade": async (ctx) => { throw new VyreErr(notImplemented("projects.cascade", ctx.trace)); },
   "projects.create": async (ctx) => { throw new VyreErr(notImplemented("projects.create", ctx.trace)); },
   "projects.crew": async (ctx) => { throw new VyreErr(notImplemented("projects.crew", ctx.trace)); },

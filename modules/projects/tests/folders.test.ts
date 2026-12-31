@@ -234,6 +234,66 @@ test("the folder takes the record's grants, the maker and the lead at Manage, wr
   );
 });
 
+/** The lead field written on a record, and the event the records module sends for it. */
+async function lead(h: Harness, id: string, to: string | null) {
+  const rec = h.world.records.get(id)!;
+  const from = rec.fields["lead"] ?? null;
+  rec.fields["lead"] = to;
+  await onRecordEvent(h.ctx, {
+    name: "record.updated",
+    payload: { recordId: id, type: "project", fields: { lead: to }, prev: { lead: from } },
+    actor: DANA,
+  });
+}
+const holds = (h: Harness, folderId: string, person: string) => h.world.grants.some((g) => g.resource.id === folderId && g.subject.id === person);
+
+test("whoever is replaced as lead loses the folder, and the new lead gets it", async () => {
+  const h = harness();
+  const id = mkRecord(h, { title: "Test", lead: LEO });
+  await created(h, id);
+  const folderId = String(h.world.records.get(id)!.fields["folder"]);
+  await lead(h, id, MAYA);
+  assert.equal(holds(h, folderId, LEO), false);
+  assert.equal(holds(h, folderId, MAYA), true);
+  await lead(h, id, null);
+  assert.equal(holds(h, folderId, MAYA), false, "an emptied field takes it back too");
+  assert.equal(holds(h, folderId, DANA), true, "the maker stays");
+});
+
+test("a replaced lead keeps what somebody shared with them, at that level", async () => {
+  const h = harness();
+  const id = mkRecord(h, { title: "Test", lead: LEO });
+  h.world.recordShares.set(id, [{ subject: { kind: "person", id: LEO }, level: "view" }]);
+  await created(h, id);
+  const folderId = String(h.world.records.get(id)!.fields["folder"]);
+  await lead(h, id, MAYA);
+  assert.deepEqual(
+    h.world.grants.filter((g) => g.resource.id === folderId && g.subject.id === LEO).map((g) => g.level),
+    ["view"],
+  );
+});
+
+test("a name written by somebody without full control of the folder lets nobody in", async () => {
+  const h = harness();
+  const id = mkRecord(h, { title: "Test", lead: LEO });
+  await created(h, id);
+  const folderId = String(h.world.records.get(id)!.fields["folder"]);
+  h.world.leadBy.set(id, MAYA);
+  h.world.noMove.add(`${MAYA}:${folderId}`);
+  await lead(h, id, MAYA);
+  assert.equal(holds(h, folderId, MAYA), false);
+  assert.equal(holds(h, folderId, LEO), false, "the replaced lead is still taken off");
+});
+
+test("the maker who was also the lead still has the folder when somebody else leads", async () => {
+  const h = harness();
+  const id = mkRecord(h, { title: "Test", lead: DANA });
+  await created(h, id);
+  const folderId = String(h.world.records.get(id)!.fields["folder"]);
+  await lead(h, id, MAYA);
+  assert.equal(holds(h, folderId, DANA), true);
+});
+
 test("access is brought in line again: a removed share is revoked, a changed level replaced, an equal one untouched", async () => {
   const h = harness();
   const id = mkRecord(h, { title: "Test" });

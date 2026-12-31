@@ -1537,7 +1537,11 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   });
   // the live stream of a terminal's screen, relayed (host/src/routes/terminal-stream.ts); the terminal module spends the ticket and keeps one watcher per terminal (modules/terminal/watch.ts)
   let terminalOpen: TerminalStreamDeps["open"] = () => Promise.resolve(null);
-  const terminalStream = createTerminalStream({ open: (t, k, r, send) => terminalOpen(t, k, r, send) });
+  let terminalSees: TerminalStreamDeps["maySee"] = () => Promise.resolve(false);
+  const terminalStream = createTerminalStream({
+    open: (t, k, r, send) => terminalOpen(t, k, r, send),
+    maySee: (t, p) => terminalSees(t, p),
+  });
   // a person's own computer links with their signed-in session (lane l-runson); who it is comes from the same resolver as the gateway, once the Space is open
   let closeIdleSessions: (person?: string) => Promise<number> = () => Promise.resolve(0);
   let idleSessions: (person?: string) => number = () => 0;
@@ -3255,6 +3259,8 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         (await hookRunner.call("computers.browser_stream_input", { agentId }, { principal: { kind: "person", id: personId } })) === true;
       browserSees = async (agentId, personId) =>
         (await hookRunner.call("computers.browser_stream_sees", { agentId }, { principal: { kind: "person", id: personId } })) === true;
+      terminalSees = async (terminalId, personId) =>
+        (await hookRunner.call("terminal.stream_sees", { terminalId }, { principal: { kind: "person", id: personId } })) === true;
       terminalOpen = async (terminalId, ticket, since, send) => {
         const mod = loaded.moduleExports.get("terminal") as
           | {
@@ -7693,6 +7699,8 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
               });
               return r.status === "ok" ? r.output : null;
             },
+            // the Space on this computer was made here for its owner. Once it was handed to somebody else nobody can say whose computer it runs on; and a computer that only joined a Space is not the Space owner's
+            deviceOwner: () => (!cfg.roles.includes("space") || access.handedOn() ? null : access.owner()),
             computerOf: (person) =>
               (
                 db!.all(
@@ -10157,8 +10165,6 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     ]).catch(() => undefined);
     // sign-in files a crash left behind go before the first turn; one whose person's Vault is closed waits, and the keyring's sweep asks again
     await leftSignins?.run();
-    // what a first request already needs is built now, not by the first call or a timer: a script asked for right after a start was told it cannot run here (Beta 31, 31 Dec 2026)
-    for (const p of hooks?.periodic ?? []) if (p.beforeListen) await hooks?.runPeriodic(p.name);
     bootMark("wiring and start-up passes");
     await prepareSinceIndexes();
     bootMark("since indexes");

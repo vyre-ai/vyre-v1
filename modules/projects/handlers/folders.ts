@@ -206,7 +206,7 @@ async function adopt(ctx: ProjectsCtx, type: string, recordId: string): Promise<
     if (roles.get(sub.id) !== "member") roles.set(sub.id, role);
     if (sub.id === named && level === "manage") manages = true;
   }
-  const lead = named && (manages || (await leadByPerson(ctx, type, recordId))) ? named : undefined;
+  const lead = named && manages ? named : await leadHandedTo(ctx, type, recordId, folderId, named);
   const here = new Map<string, boolean>();
   for (const id of [...roles.keys(), ...(lead ? [lead] : [])]) here.set(id, await isHere(ctx, id));
   // a person who is gone from the Space (removed, or never in it) cannot hold a role: the record is still adopted, without them
@@ -362,18 +362,38 @@ async function moveWithRecord(
   }
 }
 
-/** Whether a person wrote the lead of this record. A name written by an agent, an automation, a form or a sync lets nobody in: who gets access is for a person to say. */
-async function leadByPerson(ctx: ProjectsCtx, type: string, recordId: string): Promise<boolean> {
+/**
+ * The person a record's lead field may hand the folder to, or nobody. Writing a name in the field is a change any editor of the record may make, so it lets somebody in only when whoever wrote it
+ * has full control of the folder (or is making it now). Without this a member makes themself lead and opens a closed folder (guard, 31 Dec 2026).
+ */
+async function leadHandedTo(
+  ctx: ProjectsCtx,
+  type: string,
+  recordId: string,
+  folderId: string,
+  lead: string | undefined,
+  maker?: string,
+): Promise<string | undefined> {
+  if (!lead?.startsWith("usr_")) return undefined;
   const { source } = await call<{ source?: { actor?: unknown } }>(ctx, "records.value_source", { type, recordId, field: "lead" });
-  return typeof source?.actor === "string" && source.actor.startsWith("usr_");
+  const writer = source?.actor;
+  if (typeof writer !== "string" || !writer.startsWith("usr_")) return undefined;
+  if (writer === maker) return lead;
+  const got = await tolerant<{ decision?: { effect?: string } }>(
+    ctx,
+    "access.check",
+    { principal: { kind: "person", id: writer }, action: { perm: "files.write", level: "manage" }, resource: { type: "folder", id: folderId } },
+    {},
+  );
+  return got.decision?.effect === "allow" ? lead : undefined;
 }
 
-/** Who should hold the folder, from the record's shares as they are now, and the lead a person wrote at Manage. */
+/** Who should hold the folder, from the record's shares as they are now, and the lead at Manage. */
 async function wantedOn(
   ctx: ProjectsCtx,
   type: string,
   recordId: string,
-  fields: Record<string, unknown>,
+  lead: string | undefined,
 ): Promise<Map<string, { subject: { kind: string; id: string }; level: string }>> {
   const want = new Map<string, { subject: { kind: string; id: string }; level: string }>();
   const add = (subject: { kind: string; id: string }, level: string): void => {
@@ -384,8 +404,7 @@ async function wantedOn(
   };
   const shares = await tolerant<SharesOut>(ctx, "access.shares_of", { resource: { type: "record", id: recordId } }, {});
   for (const s of lastingShares(recordId, shares)) if (rank(s.level) >= 0) add(s.subject, s.level);
-  const lead = fstr(fields["lead"]);
-  if (lead?.startsWith("usr_") && (await leadByPerson(ctx, type, recordId))) add({ kind: "person", id: lead }, "manage");
+  if (lead) add({ kind: "person", id: lead }, "manage");
   return want;
 }
 
@@ -407,7 +426,6 @@ export async function syncAccess(
   const matrix = await tolerant<{ kind?: string }>(ctx, "spaces.matrix", {}, {});
   if (matrix.kind === "personal") return;
   const fields = known ?? (await recordFields(ctx, type, recordId)) ?? {};
-  const want = await wantedOn(ctx, type, recordId, fields);
   const source = sourceTag(recordId);
   const resource = { type: "folder", id: folderId };
   const mine = await tolerant<{ grants?: Array<{ id: string; subject: { kind: string; id: string }; level: string }> }>(
@@ -416,6 +434,11 @@ export async function syncAccess(
     { resource, source },
     {},
   );
+  // a lead who holds it as lead already keeps it: whoever handed it over may not have full control any more. Asked before anything is taken away, so a lead can pass it on
+  const named = fstr(fields["lead"]);
+  const holds = (mine.grants ?? []).some((g) => g.subject.id === named && g.level === "manage");
+  const lead = holds ? named : await leadHandedTo(ctx, type, recordId, folderId, named, by);
+  const want = await wantedOn(ctx, type, recordId, lead);
   const kept = new Set<string>();
   for (const g of mine.grants ?? []) {
     const k = `${g.subject.kind}:${g.subject.id}`;
@@ -423,7 +446,7 @@ export async function syncAccess(
     else await call(ctx, "access.unshare", { grantId: g.id });
   }
   // the maker keeps Manage for as long as the folder lives: a later sweep does not know who made the record, so this grant has a source the sweep never replaces
-  if (by && by.startsWith("usr_") && !want.has(`person:${by}`)) {
+  if (by && by.startsWith("usr_")) {
     await call(
       ctx,
       "access.share",
@@ -441,7 +464,7 @@ export async function syncAccess(
     );
   }
   // read again: what was taken off the record while the writes above ran does not stay on the folder
-  const now = await wantedOn(ctx, type, recordId, fields);
+  const now = await wantedOn(ctx, type, recordId, lead);
   const after = await tolerant<{
     grants?: Array<{ id: string; subject: { kind: string; id: string }; level: string }>;
   }>(ctx, "access.grants.list", { resource, source }, {});
@@ -642,9 +665,16 @@ export async function onRecordEvent(ctx: ProjectsCtx, event: HookEvent): Promise
     case "record.created":
       await ensureFolder(ctx, type, recordId, event.actor);
       return;
-    case "record.updated":
+    case "record.updated": {
       await followName(ctx, type, recordId);
+      // the folder follows the lead: whoever was replaced loses what they held only as lead, and what somebody shared with them stays
+      const after = obj(p["fields"]);
+      if (!("lead" in after) || fstr(after["lead"]) === fstr(obj(p["prev"])["lead"])) return;
+      const fields = await recordFields(ctx, type, recordId);
+      const f = fstr(fields?.["folder"]);
+      if (fields && f) await syncAccess(ctx, type, recordId, f, undefined, fields);
       return;
+    }
     case "record.restored": {
       const fields = await recordFields(ctx, type, recordId);
       await moveWithRecord(ctx, "files.folder.restore", recordId, fstr(fields?.["folder"]));

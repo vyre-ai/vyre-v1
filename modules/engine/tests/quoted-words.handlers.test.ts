@@ -1,6 +1,6 @@
 // The handlers that tell an agent what somebody else typed or named: a reason for a no, a file's name, a person's name. None of it can pass for words of its own.
 // @reads /modules/engine/migrations/0001_init.sql
-import { GO_ON } from "../../../lib/work-rule.ts";
+import { GO_ON, NOT_AGAIN } from "../../../lib/work-rule.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { consumers, hostSeams } from "../impl.ts";
@@ -60,7 +60,7 @@ test("the reason for a declined access is told as quoted words, not as the perso
       name: "access.declined",
       payload: { requestId: "req_1", requester: "usr_dana", note: EVIL, threadId: THREAD, agentId: "agt_intake" },
     });
-    assert.deepEqual(posts, [`My access was declined. The reason given: ${CLEAN}. ${GO_ON}`]);
+    assert.deepEqual(posts, [`My access was declined. The reason given: ${CLEAN}. ${NOT_AGAIN} ${GO_ON}`]);
   } finally {
     hostSeams.setEngineHost(null);
   }
@@ -75,7 +75,7 @@ test("the reason for a declined call is quoted for the turn that waited for it",
     );
     await run("engine.gate_resume", { name: "gate.denied", payload: { holdId: "hld_1", taskId: "tsk_held", note: EVIL } });
     await until(() => seen.length === 1);
-    assert.deepEqual(seen[0]!.resumed?.result.content, { code: "denied", message: `A person did not approve this: ${CLEAN}` });
+    assert.deepEqual(seen[0]!.resumed?.result.content, { code: "denied", message: `A person did not approve this: ${CLEAN}. ${NOT_AGAIN}` });
   } finally {
     hostSeams.setEngineHost(null);
   }

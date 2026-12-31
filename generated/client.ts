@@ -2507,6 +2507,11 @@ export function createClient(transport: Transport) {
     projects: {
       apply_cascade: call("projects.apply_cascade", 1),
       archive: call("projects.archive", 1),
+      board: {
+        broke: call("projects.board.broke", 1),
+        get: call("projects.board.get", 1),
+        set: call("projects.board.set", 1),
+      },
       cascade: call("projects.cascade", 1),
       create: call("projects.create", 1),
       crew: call("projects.crew", 1),

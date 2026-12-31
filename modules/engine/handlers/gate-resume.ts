@@ -9,6 +9,7 @@ import { ANSWERED, NO_WAKE } from "../../../agent/src/turn-engine/engine.ts";
 import { noteScriptAnswer } from "../script-host.ts";
 import { REASON } from "../held-notes.ts";
 import { inQuotes } from "../../../lib/in-quotes.ts";
+import { NOT_AGAIN } from "../../../lib/work-rule.ts";
 
 interface GateEvent {
   name: string;
@@ -94,8 +95,9 @@ export const gateResumeConsumers = {
       // a turned-down call tells the agent why when the person said: the reason is what they typed on Deny
       const note =
         event.name === "gate.denied" && typeof event.payload.note === "string" ? event.payload.note.trim() : "";
-      if (!approved && note !== "")
-        result = { ok: false, content: { code: "denied", message: `A person did not approve this: ${inQuotes(note, REASON)}` } };
+      // a hold passed on to someone else is no answer yet
+      if (event.name === "gate.denied" && (event.payload as { outcome?: string }).outcome !== "escalated")
+        result = { ok: false, content: { code: "denied", message: `A person did not approve this${note ? `: ${inQuotes(note, REASON)}` : ""}. ${NOT_AGAIN}` } };
       // the held call was a step of a script: the answer goes into the saved script, and the agent is told how to go on
       // a hold moved on to someone else may still get a yes, so the script keeps waiting
       const goOn = (event.payload as { outcome?: string }).outcome === "escalated" ? undefined : noteScriptAnswer(event.payload.taskId, approved, (result?.content as { data?: unknown } | undefined)?.data, note || undefined);

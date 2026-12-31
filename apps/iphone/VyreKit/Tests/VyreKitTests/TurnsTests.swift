@@ -3,7 +3,7 @@ import Testing
 @testable import VyreKit
 
 private func frame(_ kind: String, _ at: Int? = nil, _ text: String? = nil, messageId: String? = nil) -> TurnFrame {
-  .init(turn: "t1", delta: .init(kind: kind, threadId: "thr_1", agentId: "agt_1", text: text, at: at, triggerId: nil, messageId: messageId))
+  TurnFrame(turn: "t1", delta: .init(kind: kind, threadId: "thr_1", agentId: "agt_1", text: text, at: at, triggerId: nil, messageId: messageId))
 }
 private let t0 = Date(timeIntervalSince1970: 1000)
 
@@ -69,4 +69,14 @@ private func message(_ seq: Int, _ body: String = "m") -> Message {
   saved.newest(.init(messages: [message(40), message(41)], hasMore: true))
   #expect(saved.messages.map(\.threadSeq) == [40, 41])
   #expect(saved.hasOlder)
+}
+
+@Test func aNewStepIsAskedForAndShown() throws {
+  var turns = Turns()
+  _ = turns.hear(frame("start"), at: t0)
+  #expect(turns.hear(frame("steps"), at: t0) == "thr_1")
+  let now = try JSONDecoder().decode(
+    WritingNow.self, from: Data(#"{"turns":[{"turnId":"t1","agentId":"agt_1","text":"","steps":[{"id":"1","say":"Reading files","state":"running"}]}]}"#.utf8))
+  turns.fill("thr_1", now, askedAt: t0, at: t0)
+  #expect(turns.all[0].steps.map(\.say) == ["Reading files"])
 }

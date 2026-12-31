@@ -2,9 +2,9 @@
   "module": "dashboard",
   "capabilities": {
     "dashboard.discard@1": "d58979e6cf381d17791dbea394e4b8e504fee50f696d56c76c255005ab2d3a00",
-    "dashboard.get@1": "422ec2ccbaf7510345394dad5e70e08f0efbc303272ebbc599b635bd0b288c30",
+    "dashboard.get@1": "44738e09cb15ecbcb2e3341d2c45fa4f1fb33605cad649dda724462118bde42f",
     "dashboard.publish@1": "e306f17d3013b81abf3cf595bb5e19056c499d6a545f68641c16df0d062931ac",
-    "dashboard.save@1": "8fb787df2aabc6c70a661f4daf27bbfd5fd5d87fccb7b656914b91832915fdc6"
+    "dashboard.save@1": "02ea4726ea02474f6c838131286b75e4bbd80e0aa049752e1cf334554c11fbf5"
   },
   "events": {
     "dashboard.published": "a2c3906b99fffdf666ea7429966ff3c8fc1321662c3209709b145d300236c528"

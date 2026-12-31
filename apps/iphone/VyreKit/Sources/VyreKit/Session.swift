@@ -30,9 +30,18 @@ public actor Session {
   private var turns = Turns()
   private var unsent: [Unsent] = []
 
+  /// Messages the person took away: they are not shown any more, also when an answer asked for before that still has them.
+  private var leaving: Set<String> = []
+  /// Whether anybody wrote in a chat whose row does not say it, by the time the row had then.
+  private var written: [String: (at: Double, yes: Bool)] = [:]
+
   private let lineWatch = Watch<Line>()
+  private let heardWatch = Watch<Bool>()
   private let listWatch = Watch<ChatList>()
   private var chatWatch: [String: Watch<Chat>] = [:]
+  private var looks: [String: Looked] = [:]
+  /// Chats that were shown before the server had them, and what they are called there.
+  private var became: [String: String] = [:]
 
   private var reading: [String: Task<Void, Never>] = [:]
   private var again: Set<String> = []
@@ -51,7 +60,9 @@ public actor Session {
     self.transport = transport
     self.sockets = sockets
     self.appVersion = appVersion
-    server = Server(address: account.address, token: token, transport: transport)
+    var server = Server(address: account.address, token: token, transport: transport)
+    server.heard = { [heardWatch] in heardWatch.tell($0) }
+    self.server = server
     outbox = try Outbox(folder: folder.appendingPathComponent("unsent"))
     list = Self.read(ChatList.self, folder.appendingPathComponent("kept/list.json"))
   }
@@ -60,18 +71,54 @@ public actor Session {
 
   public func lines() -> AsyncStream<Line> { lineWatch.add(line) }
 
+  /// After every call: whether the server said something.
+  public func heard() -> AsyncStream<Bool> { heardWatch.add(nil) }
+
   public func chatList() -> AsyncStream<ChatList> {
     refreshList()
     return listWatch.add(list)
   }
 
-  public func chat(_ threadId: String) -> AsyncStream<Chat> {
+  /// One question a page shows. It is asked now, and again when something changes while somebody looks.
+  public func look(_ capability: String, _ input: JSON = [:], kept: Bool = true) -> AsyncStream<Look> {
+    let name = Question.name(capability, input)
+    if looks[name] == nil {
+      let had = kept ? Self.read(KeptLook.self, lookFile(name)).flatMap { $0.question == name ? $0.answer : nil } : nil
+      looks[name] = Looked(capability: capability, input: input, kept: kept, now: Look(answer: had))
+    }
+    ask(name)
+    return looks[name]!.watch.add(looks[name]!.now)
+  }
+
+  /// Something was done here that changes what these questions answer.
+  public func lookAgain(_ capabilities: String...) {
+    for (name, look) in looks where !look.watch.isEmpty && (capabilities.isEmpty || capabilities.contains(look.capability)) {
+      looks[name]?.askedAt = .distantPast
+      ask(name)
+    }
+  }
+
+  public func chat(_ asked: String) -> AsyncStream<Chat> {
+    let threadId = became[asked] ?? asked
     if saved[threadId] == nil { saved[threadId] = Self.read(Saved.self, file(threadId)) }
     refresh(threadId)
     let watch = chatWatch[threadId] ?? Watch()
     chatWatch[threadId] = watch
     return watch.add(shown(threadId))
   }
+
+  /// Starts a chat with its first message. It has a place on the phone at once and is made on the server as soon as there is a line; the id it has until then is given back.
+  public func start(_ opening: Opening, saying body: String, files: [Chosen] = [], at place: String? = nil) async throws -> String {
+    let threadId = place ?? Opening.newPlace()
+    try await outbox.add(body, to: threadId, files: files, opening: opening)
+    unsent = await outbox.unsent
+    show(threadId)
+    sendWaiting()
+    return threadId
+  }
+
+  /// What the server calls a chat that was started here, once it has it.
+  public func threadId(of place: String) -> String { became[place] ?? place }
 
   /// Everything still on its way out, in all chats.
   public func allUnsent() async -> [Unsent] {
@@ -106,12 +153,15 @@ public actor Session {
     sendWaiting()
   }
 
+  /// The phone's way to the server changed: a new line takes over from the old one, which may now lead nowhere.
+  public func renew(_ why: String) async { await live?.renew(why) }
+
   /// The app goes to the back. What is being sent goes on for as long as the phone allows.
-  public func pause() async {
+  public func pause(_ why: String = "paused") async {
     awake = false
     let was = live
     live = nil
-    await was?.stop()
+    await was?.stop(why)
     if case .signedOut = line { return }
     if !awake { show(.paused) }
   }
@@ -137,8 +187,12 @@ public actor Session {
     sendWaiting()
   }
 
-  @discardableResult
-  public func discard(_ id: String) async throws -> Bool { try await outbox.discard(id) }
+  /// Takes back a message that is still on its way.
+  public func discard(_ id: String) async throws {
+    try await outbox.discard(id)
+    leaving.insert(id)
+    sendWaiting()
+  }
 
   /// One page further back.
   public func older(_ threadId: String) async throws {
@@ -173,6 +227,58 @@ public actor Session {
     refresh(message.threadId)
   }
 
+  /// Takes one of the person's own messages away, for everyone in the chat. It leaves the screen at once and is back when that fails.
+  public func delete(_ message: Message) async throws {
+    let (threadId, id) = (message.threadId, message.messageId)
+    leaving.insert(id)
+    show(threadId)
+    do {
+      _ = try await takenBack(message)
+      let _: JSON = try await call("chat.delete_message", ["threadId": threadId, "messageId": id])
+    } catch {
+      leaving.remove(id)
+      show(threadId)
+      throw error
+    }
+    if var has = saved[threadId] {
+      has.messages.removeAll { $0.messageId == id }
+      hold(has, threadId)
+    }
+    refreshList()
+  }
+
+  /// Other words for one of the person's own messages. One that no agent has read yet is sent anew, so the agent reads the new words and not the old ones.
+  public func edit(_ message: Message, to body: String, agentNames: [String] = [], files: [Chosen] = []) async throws {
+    if try await takenBack(message) {
+      try await send(body, to: message.threadId, replyTo: message.replyTo, agentNames: agentNames, files: files)
+      return try await delete(message)
+    }
+    let was = age
+    let new: OneMessage = try await call(
+      "chat.edit", ["threadId": message.threadId, "messageId": message.messageId, "body": body])
+    guard was == age, var has = saved[message.threadId] else { return }
+    has.add(new.message)
+    hold(has, message.threadId)
+    show(message.threadId)
+    refreshList()
+  }
+
+  /// True when the message still waited behind other work of the agent, and does not any more.
+  private func takenBack(_ message: Message) async throws -> Bool {
+    do {
+      // While an answer is written the message may just be on its way into the queue, and the call below waits for it.
+      // At other times the queue is looked at first: about a message no agent ever got that call waits five seconds for nothing.
+      if !turns.all.contains(where: { $0.threadId == message.threadId && !$0.ended }) {
+        let queue: JSON = try await call("engine.queue.list", ["threadId": message.threadId])
+        guard queue["items"].list.contains(where: { $0["messageId"].text == message.messageId }) else { return false }
+      }
+      let out: JSON = try await call("engine.drop_queued", ["threadId": message.threadId, "messageId": message.messageId])
+      return out["dropped"].isTrue
+    } catch CallError.refused {
+      return false
+    }
+  }
+
   /// Any other call, with this sign-in.
   public func call<Out: Decodable & Sendable>(_ capability: String, _ input: some Encodable & Sendable) async throws -> Out {
     do {
@@ -181,6 +287,22 @@ public actor Session {
       await signedOut(refusal)
       throw CallError.signedOut(refusal)
     }
+  }
+
+  /// The same, for an answer that is read by hand.
+  @discardableResult
+  public func ask(_ capability: String, _ input: JSON = [:]) async throws -> JSON { try await call(capability, input) }
+
+  // MARK: - for files that were opened
+
+  var keptFolder: URL { folder.appendingPathComponent("kept") }
+  var keptAge: Int { age }
+  var mayKeep: Bool { !mustWipe && !closed }
+
+  /// Lets go of everything the phone keeps of this Vyre. It is read again when it is looked at. What is not sent yet stays.
+  public func forget() {
+    wipe()
+    refreshAll()
   }
 
   // MARK: - for Accounts
@@ -197,15 +319,17 @@ public actor Session {
     age += 1
     let was = live
     live = nil
-    await was?.stop()
+    await was?.stop("signed out, or signed in again")
     resend?.cancel()
     await outbox.close()
     let reads = Array(reading.values)
     for task in reads { task.cancel() }
     for task in reads { await task.value }
+    heardWatch.finish()
     lineWatch.finish()
     listWatch.finish()
     for watch in chatWatch.values { watch.finish() }
+    for look in looks.values { look.watch.finish() }
   }
 
   // MARK: - what comes in
@@ -245,6 +369,13 @@ public actor Session {
     for threadId in touched { show(threadId) }
   }
 
+  /// A chat that was started here is on the server now.
+  private func opened(_ place: String, _ threadId: String) {
+    became[place] = threadId
+    if saved[threadId] == nil { saved[threadId] = Saved() }
+    refreshList()
+  }
+
   private func arrived(_ message: Message) {
     guard !closed else { return }
     // only into a chat that is held; into an empty one it would look like the whole chat
@@ -264,7 +395,7 @@ public actor Session {
     let was = live
     live = nil
     // not waited for: this may be called from the line itself
-    Task { await was?.stop() }
+    Task { await was?.stop("signed out by the server") }
   }
 
   /// Everything the server gave goes. What the person wrote and is not sent yet stays: only this phone has it.
@@ -274,10 +405,16 @@ public actor Session {
     saved = [:]
     fresh = []
     turns = Turns()
+    (leaving, written) = ([], [:])
     mustWipe = true
     wipeDisk()
     listWatch.tell(ChatList())
     for threadId in chatWatch.keys { show(threadId) }
+    for name in looks.keys {
+      looks[name]?.now = Look()
+      looks[name]?.askedAt = .distantPast
+      looks[name]?.watch.tell(Look())
+    }
   }
 
   /// Tried again at the next wake when the disk said no; until then nothing new is kept.
@@ -298,7 +435,9 @@ public actor Session {
 
   private func sendUntilDone() async {
     while !Task.isCancelled {
-      switch await outbox.send(through: server, arrived: { [weak self] in await self?.arrived($0) }) {
+      switch await outbox.send(
+        through: server, opened: { [weak self] in await self?.opened($0, $1) }, arrived: { [weak self] in await self?.arrived($0) })
+      {
       case .done: return
       case .signedOut(let refusal): return await signedOut(refusal)
       case .later:
@@ -314,20 +453,70 @@ public actor Session {
   private func refreshAll() {
     refreshList()
     for (threadId, watch) in chatWatch where !watch.isEmpty { refresh(threadId) }
+    for (name, look) in looks where !look.watch.isEmpty { ask(name) }
   }
+
+  /// Changes can come many times in a second while agents work; the same question is asked at most this often.
+  private static let lookPause: TimeInterval = 1.5
+
+  private func ask(_ name: String) {
+    gather("look:" + name) {
+      guard let look = self.looks[name] else { return }
+      let wait = Self.lookPause + look.askedAt.timeIntervalSinceNow
+      if wait > 0 { try? await Task.sleep(for: .seconds(min(wait, Self.lookPause))) }
+      let was = self.age
+      self.looks[name]?.askedAt = Date()
+      var next = look.now
+      do {
+        next.answer = try await self.call(look.capability, look.input) as JSON
+        (next.fresh, next.failed) = (true, nil)
+      } catch CallError.refused(let refusal) {
+        next.failed = .refused(refusal.message)
+      } catch is CancellationError {
+        return
+      } catch {
+        next.failed = .noLine
+      }
+      guard was == self.age, let now = self.looks[name]?.now, now != next else { return }
+      self.looks[name]?.now = next
+      self.looks[name]?.watch.tell(next)
+      if look.kept, let answer = next.answer, answer != now.answer {
+        self.keep(KeptLook(question: name, answer: answer), self.lookFile(name))
+      }
+    }
+  }
+
+  private func lookFile(_ name: String) -> URL { folder.appendingPathComponent("kept/looks/\(Question.file(name)).json") }
 
   private func refreshList() {
     gather("list") {
       let was = self.age
-      guard let new: ChatList = try? await self.call("chat.recent", ["filter": "all"]), was == self.age else { return }
-      guard new != self.list else { return }
+      guard var new: ChatList = try? await self.call("chat.recent", ["filter": "all"]) else { return }
+      let empty = await self.empty(new)
+      new.leaveOut { empty.contains($0.threadId) }
+      guard was == self.age, new != self.list else { return }
       self.list = new
       self.listWatch.tell(new)
       self.keep(new, self.folder.appendingPathComponent("kept/list.json"))
     }
   }
 
+  /// The chats nobody has written in. The server lists one as soon as it is made with a person.
+  private func empty(_ list: ChatList) async -> Set<String> {
+    var none: Set<String> = []
+    for row in list.all where row.maybeEmpty(account.personId) {
+      if written[row.threadId]?.at != row.lastAt {
+        // without an answer it is shown: a chat with words in it must never be missing
+        guard let got: JSON = try? await call("threads.get", ["threadId": row.threadId]) else { continue }
+        written[row.threadId] = (row.lastAt, got["thread"]["lastMessageAt"].number != nil)
+      }
+      if written[row.threadId]?.yes == false { none.insert(row.threadId) }
+    }
+    return none
+  }
+
   private func refresh(_ threadId: String) {
+    guard !Opening.isPlace(threadId) else { return }
     gather(threadId) {
       let (was, asked) = (self.age, Date())
       guard let new: MessagePage = try? await self.call("chat.messages.list", Page(threadId: threadId)), was == self.age else { return }
@@ -375,13 +564,18 @@ public actor Session {
     lineWatch.tell(new)
   }
 
-  private func show(_ threadId: String) { chatWatch[threadId]?.tell(shown(threadId)) }
+  private func show(_ threadId: String) {
+    chatWatch[threadId]?.tell(shown(threadId))
+    // whoever still looks at the place it had before is told where it is now
+    for (place, real) in became where real == threadId { chatWatch[place]?.tell(shown(threadId)) }
+  }
 
-  private func shown(_ threadId: String) -> Chat {
+  private func shown(_ asked: String) -> Chat {
+    let threadId = became[asked] ?? asked
     let has = saved[threadId] ?? Saved()
     let rows = Chat.rows(
-      saved: has.messages, unsent: unsent.filter { $0.threadId == threadId }, turns: turns.all.filter { $0.threadId == threadId })
-    return Chat(threadId: threadId, rows: rows, hasOlder: has.hasOlder, fresh: fresh.contains(threadId))
+      saved: leaving.isEmpty ? has.messages : has.messages.filter { !leaving.contains($0.messageId) }, unsent: unsent.filter { $0.threadId == threadId }, turns: turns.all.filter { $0.threadId == threadId })
+    return Chat(threadId: threadId, rows: rows, hasOlder: has.hasOlder, fresh: fresh.contains(threadId) || Opening.isPlace(threadId))
   }
 
   private func file(_ threadId: String) -> URL {

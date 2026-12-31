@@ -18,7 +18,7 @@ export interface Row {
 }
 export interface Named { id: string; name: string }
 /** What a press on a task opens. No `open`: no chat or project holds it, so its own words are shown in the list. */
-export interface Place { text: string; open: { kind: string; id?: string; title?: string } | null }
+export interface Place { title?: string; text: string; open: { kind: string; id?: string; title?: string } | null }
 
 export type Queries = {
   "tasks.mine": { in: { done: boolean }; out: Row[] };

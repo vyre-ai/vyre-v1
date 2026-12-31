@@ -32,6 +32,7 @@ import { Writable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createGunzip } from "node:zlib";
 import { holdsSpace } from "./host-archive.ts";
+import { keptByAge } from "../keep.ts";
 import { dirname, isAbsolute, join, normalize, sep } from "node:path";
 import type { Ctx } from "../../../packages/contracts/src/ctx.ts";
 import { ERROR_CODES, VyreErr, NEXT_LABEL } from "../../../packages/contracts/src/errors.ts";
@@ -212,8 +213,6 @@ const enc = new TextEncoder();
 const dec = new TextDecoder();
 
 export const DAY_MS = 86_400_000;
-/** The newest backups kept after a run; older ones are rotated out. */
-export const KEEP = 14;
 export const DEFAULT_SCHEDULE = "0 3 * * *";
 const OBJECT_PREFIX = "b/";
 const INDEX_KEY = "index.vybk";
@@ -988,7 +987,7 @@ const keptIds = (ctx: BackupCtx): string[] =>
     .filter((r) => String(r?.["key"]).startsWith("keep:"))
     .map((r) => String(r?.["value"]));
 
-/** Keep the newest KEEP backups and drop any that predate the newest tombstone (erase purges the next rotation); the backup just taken (keepId) always stays. */
+/** Keep the automatic backups keep.ts names and drop any that predate the newest tombstone (erase purges the next rotation); the backup just taken (keepId) always stays. */
 async function rotate(
   ctx: BackupCtx,
   target: BackupTarget,
@@ -999,17 +998,12 @@ async function rotate(
   const items = doneItems(ctx);
   const keep = keptIds(ctx);
   const newestErase = tombs.reduce((m, t) => Math.max(m, t.at), 0);
-  // only scheduled and pre-update backups rotate out by count: a manual backup is a person's own and goes only when erasing someone purges it
-  let kept = 0;
+  // only scheduled and pre-update backups rotate out, by age (keep.ts): a manual backup is a person's own and goes only when erasing someone purges it
+  const byAge = keptByAge(items.filter((it) => it.kind !== "manual" && it.at >= newestErase), ctx.now());
   const drop = items.filter((it) => {
-    if (it.backupId === keepId) {
-      if (it.kind !== "manual") kept++;
-      return false;
-    }
-    if (keep.includes(it.backupId)) return false;
+    if (it.backupId === keepId || keep.includes(it.backupId)) return false;
     if (it.at < newestErase) return true;
-    if (it.kind === "manual") return false;
-    return ++kept > KEEP;
+    return it.kind !== "manual" && !byAge.has(it.backupId);
   });
   for (const it of drop) {
     await target.del(it.objectKey).catch(() => undefined);

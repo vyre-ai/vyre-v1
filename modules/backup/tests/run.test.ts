@@ -15,7 +15,6 @@ import type { World } from "../fixtures/world.ts";
 import { configureBackup, handlers } from "../handlers/index.ts";
 import {
   DAY_MS,
-  KEEP,
   dirTarget,
   exportBlocked,
   mergeTombstones,
@@ -247,35 +246,28 @@ test("a new machine finds its backups through the target's index", async () => {
   );
 });
 
-test("rotation keeps the newest scheduled backups and deletes the rest from the target; manual ones are never rotated out", async () => {
+test("rotation keeps one scheduled backup a day for a week and one a week for four weeks; manual ones are never rotated out", async () => {
   const w = await ready();
   const manual: string[] = [];
-  for (let i = 0; i < KEEP + 2; i++) {
+  for (let i = 0; i < 4; i++) {
     w.setNow(NOW + i * 1000);
     manual.push(((await call("backup.run", w.ctx, {})) as { backupId: string }).backupId);
   }
   const ids: string[] = [];
-  for (let i = 0; i < KEEP + 2; i++) {
-    w.setNow(readConfig(w.ctx).nextAt!);
+  const times: number[] = [];
+  for (let i = 0; i < 40; i++) {
+    times.push(readConfig(w.ctx).nextAt!);
+    w.setNow(times[i]!);
     ids.push(((await call("backup.run", w.ctx, {})) as { backupId: string }).backupId);
   }
-  const list = (await call("backup.list", w.ctx, { limit: 500 })) as {
-    backups: { backupId: string; kind: string }[];
-    total: number;
-  };
-  assert.equal(list.backups.filter((b) => b.kind === "scheduled").length, KEEP, "the newest scheduled ones stay");
-  assert.deepEqual(
-    list.backups.filter((b) => b.kind === "scheduled").map((b) => b.backupId),
-    ids.slice(2).reverse(),
-  );
-  assert.deepEqual(
-    list.backups
-      .filter((b) => b.kind === "manual")
-      .map((b) => b.backupId)
-      .sort(),
-    [...manual].sort(),
-    "every manual backup is still there",
-  );
+  const list = (await call("backup.list", w.ctx, { limit: 500 })) as { backups: { backupId: string; kind: string }[] };
+  // newest first: the last seven days, then the Sunday of each of the three weeks before
+  const last = times[times.length - 1]!;
+  const newest = ids.map((id, i) => ({ id, ago: Math.round((last - times[i]!) / 86_400_000), sunday: new Date(times[i]!).getUTCDay() === 0 })).reverse();
+  const want = newest.filter((r) => r.ago < 7 || (r.sunday && r.ago <= 28)).map((r) => r.id);
+  assert.equal(want.length, 10);
+  assert.deepEqual(list.backups.filter((b) => b.kind === "scheduled").map((b) => b.backupId), want);
+  assert.deepEqual(list.backups.filter((b) => b.kind === "manual").map((b) => b.backupId).sort(), [...manual].sort(), "every manual backup is still there");
   assert.ok(!w.target.objects.has(`b/${ids[0]}.vybk`) && !w.target.objects.has(`b/${ids[1]}.vybk`));
   assert.ok(manual.every((m) => w.target.objects.has(`b/${m}.vybk`)));
 });

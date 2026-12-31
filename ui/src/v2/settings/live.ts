@@ -74,6 +74,8 @@ export const maps: LiveMaps = {
     "ai.prefs": { cap: "settings.list", input: () => ({}) },
     "ai.usage": { cap: "engine.usage.query" },
     "settings.people": { cap: "access.principals.list", input: (i) => ({ kind: "person", status: "active", ...wholeList(i) }) },
+    "settings.devices": { cap: "devices.list", input: (i) => ({ person: asIn(i).person, limit: 500 }) },
+    "settings.reset-preview": { cap: "identity.reset_preview" },
     "settings.roles": { cap: "access.roles.list", input: () => ({ limit: 500 }) },
     "settings.teams": { cap: "access.groups.list", input: () => ({ limit: 500 }) },
     "settings.computers": { cap: "network.servers", input: () => ({}) },
@@ -148,6 +150,8 @@ export const maps: LiveMaps = {
         return { mailboxId: x.mailboxId, to: [{ address: d!.to }], subject: d!.subject, text: d!.text, idempotencyKey: x.idempotencyKey };
       },
     },
+    "settings.device-revoke": { cap: "devices.revoke" },
+    "settings.reset-start": { cap: "identity.reset_start" },
     "settings.role-assign": { cap: "access.roles.assign" },
     "settings.role-unassign": { cap: "access.roles.unassign" },
     "settings.role-preview": { cap: "access.roles.preview" },

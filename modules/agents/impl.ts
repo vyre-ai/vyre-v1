@@ -26,7 +26,7 @@ import {
 } from "./handlers/crud.ts";
 import { onMessageReceived, removeRoutine } from "./handlers/routines.ts";
 import { onAlarm } from "./handlers/alarms.ts";
-import { makeItems, onAskPressed, passedOn, setRunning, stopEveryLost, want } from "./routine-handed.ts";
+import { makeItems, onAskPressed, passedOn, setRunning, stopEveryLost, want, wordOf } from "./routine-handed.ts";
 import { followLeft, onLeftPressed } from "./left-behind.ts";
 import { settleWorking } from "./working-count.ts";
 import { memoryGuideConsumers } from "./memory-guide.ts";
@@ -354,6 +354,12 @@ export const hostCalls = {
   "agents.routine_set_in": (ctx: Ctx, i: { routineId: string }): { threadId?: string } => {
     const r = rows(ctx, `SELECT h."threadId" FROM agents_routine_home h JOIN agents_routine r ON r."id" = h."routineId" WHERE h."routineId" = ? AND r."ownerId" = ?`, i.routineId, askerOf(ctx))[0];
     return r ? { threadId: String(r["threadId"]) } : {};
+  },
+  /** Is this routine its owner's own word (routine-handed.ts wordOf)? Told to that owner's turn only. */
+  "agents.routine_word": (ctx: Ctx, i: { routineId: string }): { word?: "hand" | "asked" } => {
+    const r = routineBy(ctx.db, i.routineId);
+    const word = r && r.ownerId === askerOf(ctx) ? wordOf(ctx.db, r) : undefined;
+    return word ? { word } : {};
   },
   /** Is this somebody else's own Assistant or outside agent? For what only its person may choose, asked by the chat and the engine (lib/others-own.ts). An agent that is not there is nobody's. */
   "agents.others_own": (ctx: Ctx, i: { agentId: string }): { othersOwn: boolean; owner?: string } => {

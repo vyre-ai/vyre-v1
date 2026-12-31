@@ -65,7 +65,18 @@ export function eventHtml(o: Opened, cals: readonly Cal[], now: number, s: { sur
   return `<h2 id="cl-pt">${esc(e.title)}</h2><p>${esc(whenWords(e, now))}</p>${e.where ? `<p>${esc(e.where)}</p>` : ""}${cal ? `<p class="cl-cal" style="${mark(cals, e.calendarId)}">${esc(cal)}</p>` : ""}${people}${e.words ? `<p class="cl-words">${esc(e.words)}</p>` : ""}${answer}${s.said ? `<p class="cl-err" role="alert">${esc(s.said)}</p>` : ""}${foot}`;
 }
 
-export function formHtml(f: Form, cals: readonly Cal[], busy: boolean, said: string): string {
+/** The free times that were looked for: null while nobody asked. */
+export type Found = null | "wait" | { slots: { startsAt: number; endsAt: number }[]; unseen: string[] };
+
+function foundHtml(found: Found, now: number): string {
+  if (found === null) return `<button class="cl-link cl-find" type="button" data-act="find">Find a time</button>`;
+  if (found === "wait") return `<p class="cl-find" role="status">Looking.</p>`;
+  const list = found.slots.length ? found.slots.map((s) => `<button class="cl-b" type="button" data-act="pick" data-at="${s.startsAt}" data-to="${s.endsAt}">${esc(whenWords({ ...s, allDay: false }, now))}</button>`).join("") : "<p>No shared time in the next two weeks.</p>";
+  const unseen = found.unseen.length ? `<p class="cl-q">Not checked, their calendar is not here: ${esc(found.unseen.join(", "))}</p>` : "";
+  return `<div class="cl-find cl-slots" role="group" aria-label="Free times">${list}${unseen}</div>`;
+}
+
+export function formHtml(f: Form, cals: readonly Cal[], busy: boolean, said: string, found: Found = null, now = 0): string {
   // the last day of a whole-day event is the day before it ends
   const end = f.allDay ? addDays(f.endsAt, -1) : f.endsAt;
   const time = (n: string, at: number, l: string): string => (f.allDay ? "" : `<input type="time" name="${n}" value="${timeField(at)}" aria-label="${l}" required>`);
@@ -76,7 +87,7 @@ export function formHtml(f: Form, cals: readonly Cal[], busy: boolean, said: str
 <div class="cl-two"><span>Ends</span><input type="date" name="d1" value="${dateField(end)}" aria-label="End date" required>${time("t1", f.endsAt, "End time")}</div>
 <label class="cl-ck"><input type="checkbox" name="allDay"${f.allDay ? " checked" : ""}><span>All day</span></label>
 <label><span>Where</span><input name="where" value="${esc(f.where)}" maxlength="500" autocomplete="off"></label>
-<label><span>Guests</span><input name="people" value="${esc(f.people)}" placeholder="Email addresses" autocomplete="off" inputmode="email"></label>${pick}
+<label><span>Guests</span><input name="people" value="${esc(f.people)}" placeholder="Email addresses" autocomplete="off" inputmode="email"></label>${f.allDay ? "" : foundHtml(found, now)}${pick}
 ${f.series ? '<p class="cl-sure">This event repeats. Only this one changes.</p>' : ""}${said ? `<p class="cl-err" role="alert">${esc(said)}</p>` : ""}
 <div class="cl-f"><button class="cl-b on" type="submit"${busy ? ' aria-disabled="true"' : ""}>${f.id ? "Save" : "Add"}</button><button class="cl-b" type="button" data-act="shut">Cancel</button></div></form>`;
 }

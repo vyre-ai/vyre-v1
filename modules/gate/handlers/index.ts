@@ -1,4 +1,6 @@
 // One handler per gate capability (10). Parking, rules and reads live in hold.ts; release, deny, expire and the sweep in approve.ts.
+import type { GateCtx } from "../projections.ts";
+import { inTurn } from "./same-card.ts";
 import { deny, expire, release } from "./approve.ts";
 import { leftAdd, leftClear, leftDone, leftList } from "./left.ts";
 import { judge } from "./judge.ts";
@@ -53,7 +55,7 @@ export const handlers = {
   "gate.text.outside": textOutside,
   "gate.holds.list": holdsList,
   "gate.holds.revise": holdsRevise,
-  "gate.park": park,
+  "gate.park": (ctx: GateCtx, input: Parameters<typeof park>[1]) => inTurn(ctx, input, () => park(ctx, input)),
   "gate.result.take": resultTake,
   "gate.release": release,
   "gate.rules.list": rulesList,

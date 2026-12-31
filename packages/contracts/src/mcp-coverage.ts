@@ -640,6 +640,7 @@ export const NO_TOOL: ReadonlyArray<readonly [RegExp, string]> = [
     "terminal.run asks this itself when a command of an agent needs a saved key that no rule covers: the person says yes on the card, and the agent has nothing to call",
   ],
   [/^agents\.look\.(get|set|run|mark|missed)$/, "the night's ideas are for the person alone: their switch, their marks and their own night run; an agent is refused"],
+  [/^projects\.board\.broke$/, "The screen says this itself when a board cannot be drawn for the person looking at it; an agent draws with projects.board.set"],
   [/^agents\.set_chief$/, "a person's own press: only they choose which of their agents is their Chief of Staff"],
   [/^engine\.move_to_background$/, "A person's own press while they wait: Send now and Move to background. An agent leaves a long command running by itself (terminal_run, background)"],
   [/^tv\.pair$/, "Letting a new screen see the company's slides is an admin's own press, as signing in a device is"],

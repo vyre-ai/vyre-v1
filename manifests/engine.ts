@@ -1162,6 +1162,7 @@ export default defineManifest({
           routine: t.bool(),
           askedBy: t.opt(t.obj({ person: id.user, messageIds: t.arr(id.message), at: t.ts() })),
           answeredBy: t.opt(id.user),
+          routineBy: t.opt(id.user),
           // the goal wake-up (wakeId:attempt) the agent had last begun in this chat, empty when none
           goalWake: t.opt(t.str()),
         },

@@ -28,19 +28,23 @@ test("sessions live here only on the person's computer, and only when this daemo
     team: false,
     readAs: read,
     computerOf: () => "dev_mac",
+    deviceOwner: () => "usr_dana",
     env: { HOME: "/tmp" },
   });
   assert.equal(device.runsHere({ host: "device", deviceId: "dev_mac" }), true);
   assert.equal(device.runsHere({ host: "space_server" }), false);
+  assert.deepEqual([device.ownsDevice("usr_dana"), device.ownsDevice("usr_ravi")], ["yes", "no"]);
   assert.equal(device.runsHere({ host: "agent_computer", agentId: "agt_a" }), false);
   const server = createTerminalHostSeam({
     roles: ["space"],
     team: true,
     readAs: read,
     computerOf: () => "dev_mac",
+    deviceOwner: () => "usr_dana",
     env: { HOME: "/tmp" },
   });
   assert.equal(server.runsHere({ host: "device", deviceId: "dev_mac" }), false);
+  assert.equal(server.ownsDevice("usr_dana"), "server", "a server is nobody's own computer");
 });
 
 test("where a turn runs is read as the person: this computer, the agent's computer, a server pin; a server is never someone's computer", async () => {
@@ -51,6 +55,7 @@ test("where a turn runs is read as the person: this computer, the agent's comput
       team: false,
       env: { HOME: "/tmp" },
       computerOf: (p) => (p === "usr_dana" ? "dev_mac" : undefined),
+      deviceOwner: () => "usr_dana",
       readAs: async (person, cap) => {
         calls.push([person, cap]);
         return cap === "agents.get" ? { agent: { hasComputer } } : decided;
@@ -101,6 +106,7 @@ test("agent workspaces: handed over only when the machine can run them, with the
     team: true,
     readAs: read,
     computerOf: () => undefined,
+    deviceOwner: () => "usr_dana",
     env: { HOME: "/tmp" },
   });
   assert.equal(
@@ -117,6 +123,7 @@ test("agent workspaces: handed over only when the machine can run them, with the
       team: true,
       readAs: read,
       computerOf: () => undefined,
+      deviceOwner: () => "usr_dana",
       env: { HOME: "/tmp" },
       workspaces: { runner: { socket: "/run/vyre-sites/runner.sock", token: () => "t" }, projectsOf, idleMs: 1000 },
     });
@@ -130,6 +137,7 @@ test("agent workspaces: handed over only when the machine can run them, with the
       team: true,
       readAs: read,
       computerOf: () => undefined,
+      deviceOwner: () => "usr_dana",
       env: { HOME: "/tmp" },
       workspaces: { socketPath: "/var/run/docker.sock" },
     });
@@ -139,6 +147,7 @@ test("agent workspaces: handed over only when the machine can run them, with the
       team: true,
       readAs: read,
       computerOf: () => undefined,
+      deviceOwner: () => "usr_dana",
       env: { HOME: "/tmp" },
       workspaces: { image: "vyre/agent-workspace:test" },
     });

@@ -6,6 +6,9 @@ import type { Handlers } from './handlers.ts';
 export const handlers: Handlers<HandlerCtx> = {
   "projects.apply_cascade": async () => ({"moved":1} as unknown) as never,
   "projects.archive": async () => ({"archived":true,"changed":true} as unknown) as never,
+  "projects.board.broke": async () => ({"told":true} as unknown) as never,
+  "projects.board.get": async () => ({"board":{"at":1760000000000,"broke":"error","by":"example","program":"example","version":1},"how":"example"} as unknown) as never,
+  "projects.board.set": async () => ({"version":1} as unknown) as never,
   "projects.cascade": async () => ({"holds":[{"reason":"example","taskId":"tsk_a1b2c3"}],"moves":[{"fromDue":1760000000000,"fromStart":1760000000000,"taskId":"tsk_a1b2c3","toDue":1760000000000,"toStart":1760000000000}],"proposalId":"csc_a1b2c3","summary":"3 later tasks move, the Tuesday consult still holds"} as unknown) as never,
   "projects.create": async () => ({"channelId":"chn_a1b2c3","folderId":"fld_a1b2c3","note":"example","projectId":"prj_a1b2c3","recordId":"rec_a1b2c3"} as unknown) as never,
   "projects.crew": async () => ({"helpers":[{"agentId":"agt_a1b2c3","endedAt":1760000000000,"jobId":"example","name":"example","startedAt":1760000000000,"state":"working","threadId":"thr_a1b2c3","title":"example"}],"needsYou":1,"teammates":[{"agentId":"agt_a1b2c3","madeForProject":true,"name":"example","role":"lead","roleLine":"example","status":"awake"}],"working":1} as unknown) as never,

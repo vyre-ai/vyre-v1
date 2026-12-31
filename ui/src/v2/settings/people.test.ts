@@ -296,3 +296,51 @@ test("a license, one that is in its last days, or one that could not be read lea
     assert.ok(!words(el).includes("needs a license"), String(state));
   }
 });
+
+test("a window already showing Settings moves to the members when Team is asked for, also a second time", async () => {
+  const el = fakeEl();
+  const k = fakeCtx({ "settings.people": PEOPLE, "settings.roles": ROLES, "settings.whoami": OWNER, "settings.invites": { invites: [] }, "settings.agents": { principals: [] } }, { view: "home", start: ["still"] });
+  const s = mount(el as unknown as HTMLElement, k.ctx);
+  await settle();
+  for (const round of [1, 2]) {
+    s.update({ view: "team" });
+    await settle();
+    assert.ok(words(el).includes("Ben Cole is a Member"), round + ": " + words(el));
+    s.update({ id: "home" } as never);
+  }
+});
+
+test("a colleague's devices are listed, and one is signed out only after a second press", async () => {
+  const o = await open(OWNER, { "settings.devices": { devices: [{ id: "dev_1", name: "Ben's phone", location: "Phuket" }, { id: "dev_old", name: "Old laptop", revokedAt: 1 }] } });
+  press(o.el, "tm-acc-open");
+  await settle();
+  assert.ok(words(o.el).includes("Ben's phone"), words(o.el));
+  assert.ok(!words(o.el).includes("Old laptop"), "a signed out device is not listed");
+  press(o.el, "tm-acc-out");
+  assert.deepEqual(o.sent(), [], "nothing is sent before the second press");
+  press(o.el, "tm-acc-outgo");
+  await settle();
+  assert.deepEqual(o.sent()[0], ["settings.device-revoke", { deviceId: "dev_1" }]);
+});
+
+test("a reset code is made only after its cost is shown", async () => {
+  const o = await open(OWNER, { "settings.devices": { devices: [] }, "settings.reset-preview": { hasRecoveryCode: true, losses: [{ kind: "private_chats", count: 2 }] } },
+    (a) => (a === "settings.reset-start" ? { resetCode: "RESET-CODE-1", expiresAt: Date.UTC(2027, 0, 2) } : {}));
+  press(o.el, "tm-acc-open");
+  await settle();
+  press(o.el, "tm-acc-reset");
+  await settle();
+  assert.ok(words(o.el).includes("2 private chats may stay unreadable for good."), words(o.el));
+  assert.deepEqual(o.sent(), []);
+  press(o.el, "tm-acc-resetgo");
+  await settle();
+  assert.equal(o.sent()[0]![0], "settings.reset-start");
+  assert.ok(words(o.el).includes("RESET-CODE-1"), words(o.el));
+  press(o.el, "tm-acc-x");
+  assert.ok(!words(o.el).includes("RESET-CODE-1"));
+});
+
+test("somebody who may not manage access sees no sign-in word", async () => {
+  const { el } = await open(me("usr_b", []));
+  assert.ok(!can(el, "tm-acc-open"));
+});

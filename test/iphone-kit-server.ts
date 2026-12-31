@@ -20,7 +20,7 @@ const PASSWORD = "correct horse battery staple 9"; // secret-scan: fake
 const caddy: FetchFn = () =>
   Promise.resolve({ ok: true, status: 200, headers: { get: () => null }, text: () => Promise.resolve('{"apps":{"http":{}}}') });
 
-const ai = await vendor();
+const ai = await vendor({ scriptOnlyTurns: true });
 const realFetch = globalThis.fetch;
 globalThis.fetch = ((u: unknown, i?: RequestInit) => {
   const url = String((u as { url?: string })?.url ?? u);
@@ -34,7 +34,7 @@ const { pub, seed } = JSON.parse(fs.readFileSync(signer, "utf8")) as { pub: stri
 
 const HOUR = 3_600_000;
 const d = await startDaemon({
-  config: loadConfig(["--data-dir", dir, "--port", port, "--space", "spc_phone", "--space-name", "Acme", "--space-kind", "personal"], relay ? { VYRE_PHONE_RELAY_URL: relay } : {}, "1.2.3"),
+  config: loadConfig(["--data-dir", dir, "--port", port, "--space", "spc_phone", "--space-name", "Acme", "--space-kind", process.env.VYRE_KIT_KIND ?? "personal"], relay ? { VYRE_PHONE_RELAY_URL: relay } : {}, "1.2.3"),
   codeRoot: CODE_ROOT,
   platform: fakePlatform({
     os: "linux",

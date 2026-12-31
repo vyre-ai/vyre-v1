@@ -262,6 +262,7 @@ html[data-vf-still] .v2-settings *,.v2-settings.still *{animation:none!important
 .vs-w.q:hover:where(.v2-settings,.v2-settings *){color:var(--ink);border-bottom-color:var(--ink)}
 .vs-panel:where(.v2-settings,.v2-settings *) .vs-w{font-size:inherit}
 .vs-d:where(.v2-settings,.v2-settings *){margin:2px 0 16px}
+.vs-who:where(.v2-settings,.v2-settings *){padding-left:14px;border-left:2px solid var(--line)}
 .vs-sub:where(.v2-settings,.v2-settings *){margin:20px 0 8px;font-size:13px;font-weight:600;color:var(--ink3)}
 .vs-mt:where(.v2-settings,.v2-settings *){margin:-2px 0 14px;max-width:260px}
 .vs-meter:where(.v2-settings,.v2-settings *){display:block}

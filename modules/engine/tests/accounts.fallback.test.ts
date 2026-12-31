@@ -232,3 +232,34 @@ test("a key the person named as their own backup, and a company key on the agent
   });
   assert.deepEqual(await afterThePlan(["#Team_Anthropic_Key"], [], "key"), { paid: "#Team_Anthropic_Key", asked: [] });
 });
+
+test("no other account serves the picked model: the failure stays the answer, and a resting account is tried again", async () => {
+  const plan = { ref: "#Dana_Plan", driver: "claude_code", provider: "anthropic", kind: "subscription" as const, payer: "usr_dana", reason: "starter" as const };
+  const other = { ...plan, ref: "#Other" };
+  let second = true;
+  const sw = createLimitSwitch({
+    call: async () => ({ agent: {} }),
+    now: () => 0,
+    accountFor: async (q) => {
+      const gone = q.unavailable ?? [];
+      if (!gone.includes("#Dana_Plan")) return plan;
+      if (second) return other;
+      throw Object.assign(new Error("Claude Sonnet 5.5 cannot run here"), { code: "engine.model_unavailable" });
+    },
+  });
+  const q: AccountQuery = { threadId: "thr_1", agentId: "agt_1", askerId: "usr_dana" };
+  assert.equal((await sw.next({ ...q, unavailable: ["#Dana_Plan"] }))?.ref, "#Other", "the plan ran out and rests");
+  second = false;
+  assert.equal(await sw.next({ ...q, unavailable: ["#Dana_Plan"] }), null, "nothing to move to: the turn keeps the error it had");
+  assert.equal((await sw.resolve(q))?.ref, "#Dana_Plan", "only the resting account serves it, so it is tried again");
+});
+
+test("no account at all serves the picked model: the turn still says so", async () => {
+  const sw = createLimitSwitch({
+    call: async () => ({ agent: {} }),
+    accountFor: async () => {
+      throw Object.assign(new Error("cannot run here"), { code: "engine.model_unavailable" });
+    },
+  });
+  await assert.rejects(sw.resolve({ threadId: "thr_1", agentId: "agt_1", askerId: "usr_dana" }), { code: "engine.model_unavailable" });
+});

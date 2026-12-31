@@ -11,7 +11,19 @@ struct VyreApp: App {
                 .environment(model)
                 .tint(Theme.ink)
                 .task { await model.start() }
+                .onAppear {
+                    // opened anew counts as having been away
+                    Lock.one.away()
+                    if Lock.one.shut { Curtain.one.close() }
+                }
                 .onChange(of: phase) { _, next in
+                    switch next {
+                    case .active: Curtain.one.open()
+                    case .background:
+                        Lock.one.away()
+                        Curtain.one.close()
+                    default: Curtain.one.close()
+                    }
                     if next == .active { Task { await model.front() } }
                     if next == .background { Task { await model.back() } }
                 }
@@ -37,10 +49,9 @@ struct RootView: View {
         case .starting: Theme.floor.ignoresSafeArea()
         case .locked:
             ContentUnavailableView("Unlock your iPhone", systemImage: "lock", description: Text("Then open Vyre again."))
-        case .signIn: SignInView()
-        case .code(let challenge): CodeView(challenge: challenge)
+        case .signIn: WayInView(way: model.way)
         case .ready(let session, let account):
-            ChatListView(session: session, account: account).id(account.id)
+            MainView(session: session, account: account).id(account.id)
         }
     }
 }

@@ -94,6 +94,8 @@ export function installRender(app: App): void {
       for (let i = from; i < sg.children.length; i++) sg.children[i]!.setAttribute("data-layer", "");
     };
     const day = !!document.activeElement?.matches(".sg-tray .x7-mday");
+    const at = document.activeElement;
+    const own = at instanceof HTMLInputElement && at.matches(".sg-tray .x7-own") ? { id: at.dataset["ask"] ?? "", from: at.selectionStart, to: at.selectionEnd } : undefined;
     /* the words a person opened on a card stay open, at the line they were reading */
     const opened = Array.from(sg.querySelectorAll<HTMLElement>(".sg-tray .x7-goes[open]")).map((n) => ({ id: n.closest<HTMLElement>(".dcard")?.dataset["id"], top: n.querySelector("div")?.scrollTop ?? 0 }));
     const reading = document.activeElement?.matches(".sg-tray .x7-goes summary") ? document.activeElement.closest<HTMLElement>(".dcard")?.dataset["id"] : undefined;
@@ -104,7 +106,13 @@ export function installRender(app: App): void {
     sg.querySelectorAll("[data-layer]").forEach((n) => n.remove());
     drawPath(app);
     if (S.tray) {
-      layer(trayHtml({ asks: S.catchup ? S.catchup.asks : S.asks, projects: S.projects, dark: S.theme === "dark", away: !!S.awayOn, catchup: S.catchup, undone: S.undone, now: app.ctx.now(), picked: S.picked, missed: S.missed }));
+      layer(trayHtml({ asks: S.catchup ? S.catchup.asks : S.asks, projects: S.projects, dark: S.theme === "dark", away: !!S.awayOn, catchup: S.catchup, undone: S.undone, now: app.ctx.now(), picked: S.picked, typed: S.typed, missed: S.missed }));
+      /* words being written on a card stay under the hand, with the caret where it was */
+      if (own) {
+        const again = sg.querySelector<HTMLInputElement>(`.sg-tray .x7-own[data-ask="${CSS.escape(own.id)}"]`);
+        again?.focus({ preventScroll: true });
+        again?.setSelectionRange(own.from, own.to);
+      }
       if (day) sg.querySelector<HTMLElement>(".sg-tray .x7-mday")?.focus();
       for (const n of Array.from(sg.querySelectorAll<HTMLDetailsElement>(".sg-tray .x7-goes"))) {
         const id = n.closest<HTMLElement>(".dcard")?.dataset["id"], was = opened.find((o) => o.id === id);

@@ -6,6 +6,7 @@ import { scopedDb } from "../../../host/src/ctx/db.ts";
 import type { RawDb } from "../../../host/src/ctx/db.ts";
 import { validate } from "../../../packages/contracts/src/jsonschema.ts";
 import {
+  bindDeviceOwner,
   bindHost,
   bindKit,
   bindPlace,
@@ -68,6 +69,7 @@ export function harness(o: HarnessOptions = {}) {
     principal: o.principal ?? { kind: "person", id: "usr_dana" },
     ...(o.actingFor === undefined ? {} : { actingFor: o.actingFor }),
     ...(o.run === undefined ? {} : { run: o.run }),
+    origin: "user",
     trace: { traceId: TRACE },
     now: () => clock.t,
     db,
@@ -384,11 +386,20 @@ export function testKit(): VaultKit {
   };
 }
 
+/** The server says that this person's own message started the turn (engine.turn.asked_by); no other capability is there. */
+export const asked =
+  (person: string): NonNullable<TermCtx["call"]> =>
+  async (cap) => {
+    if (cap !== "engine.turn.asked_by") throw new Error(`${cap} is not here`);
+    return { kind: "message", routine: false, askedBy: { person, messageIds: ["msg_ask"], at: NOW } };
+  };
+
 export function reset(): void {
   bindHost(null);
   bindValues(null);
   bindTeam(null);
   bindPlace(null);
+  bindDeviceOwner(null);
   bindWorkspaces(false);
   bindKit(testKit());
   forgetAllSecrets();

@@ -145,6 +145,8 @@ export function createAccess(
   /** flag calendars connected to an outside service that were registered before the flag existed */
   markOutside(ids: readonly string[]): void;
   owner(): string | null;
+  /** the Space was handed to another owner at some time: then its owner says nothing about whose computer it runs on */
+  handedOn(): boolean;
   adopt(s: AccessSnapshot): void;
   /** the chat's own rule, asked for the tasks made from it (chat-door.ts), by whichever snapshot answers */
   askChats(open: AccessSnapshot["chatOpenTo"]): void;
@@ -154,7 +156,8 @@ export function createAccess(
   let current: AccessSnapshot = seeded,
     own = false;
   let chats: AccessSnapshot["chatOpenTo"] = null;
-  let owner: string | null = null;
+  let owner: string | null = null,
+    handed = false;
   return {
     get snap() {
       current.makerOf = makerOf;
@@ -165,6 +168,7 @@ export function createAccess(
       foldEvent(seeded, e);
       if (e.type === "space.ownership_transferred") {
         const p = body<{ from: string; to: string }>(e);
+        handed = true;
         if (
           p.from === owner &&
           typeof p.to === "string" &&
@@ -178,6 +182,7 @@ export function createAccess(
       }
     },
     owner: () => owner,
+    handedOn: () => handed,
     /** set the host's mark on resources that exist (hostOwnedMarks), as the access module does for its seq -1 marks */
     mark(ids) {
       for (const id of ids) {

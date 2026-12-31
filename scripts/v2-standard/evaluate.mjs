@@ -5,6 +5,7 @@ import { bareNumber, cutBeforeHide, fixedWait, folderLeft, lineBreaks } from "./
 import { htmlFromData, iconButtons } from "./rules-html.mjs";
 import { lineRules } from "./rules-line.mjs";
 import { commitMessages, fileSize, newDependencies } from "./rules-repo.mjs";
+import { growingBig, oldScreen, rawId, secondHelper } from "./rules-shared.mjs";
 import { emptyCatch, manifestComplete, secretInLog } from "./rules-text.mjs";
 
 const WAIVER = /(?:\/\/|\/\*|<!--)\s*standard-ok:(.*?)(?:\*\/|-->)?\s*$/;
@@ -39,6 +40,10 @@ export const RULES = [
   "no-fixed-wait",
   "all-line-breaks",
   "no-bare-number",
+  "no-old-screen",
+  "no-second-helper",
+  "no-raw-id",
+  "no-growing-big-file",
   "commit-message",
 ];
 
@@ -59,6 +64,10 @@ function checkFile(file, ctx) {
     ...manifestComplete(file, ctx),
     ...fileSize(file),
     ...newDependencies(file, ctx),
+    ...oldScreen(file),
+    ...secondHelper(file, ctx),
+    ...rawId(file),
+    ...growingBig(file, ctx),
   ];
 }
 

@@ -1,0 +1,108 @@
+# Files none of whose tests run in an ordinary run, and why. They are printed skip, never ok. A new one fails the run; the list only gets shorter.
+# Seeded from the release run of Beta 30. Most need a Docker engine (heavy job); SKIP and the signed-in Codex ones run nowhere.
+agent/tests/sandbox.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1 (the 20 s shard never starts containers or namespaces)
+apps/chrome/tests/ext-show-signin.e2e.test.ts	SKIP
+apps/chrome/tests/ext-show-signin.shown.e2e.test.ts	SKIP
+apps/chrome/tests/ext-show.e2e.test.ts	SKIP
+apps/desktop/tests/personal.heavy.test.ts	needs the built Mac app (VYRE_SHELL_APP) and VYRE_PERSONAL_PROOF=1
+golden/steps/07-gate.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1 (the CLI runs in the real sandbox)
+golden/steps/07-reply.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1 (the CLI runs in the real sandbox)
+host/src/caddy/accesslog.real.heavy.test.ts	needs Docker: set VYRE_HEAVY_DOCKER=1
+host/tests/automations.code.live.test.ts	needs VYRE_HEAVY_DOCKER=1 (the code runs in real bubblewrap)
+host/tests/chat-folder-guide.cli.live.test.ts	needs VYRE_HEAVY_DOCKER=1 (the CLI runs in the real sandbox)
+host/tests/chat.live.test.ts	needs VYRE_HEAVY_DOCKER=1 (the CLI runs in the real sandbox)
+host/tests/computers.control.live.test.ts	needs VYRE_HEAVY_DOCKER=1 (the computer is a real container)
+host/tests/computers.home-changes.live.test.ts	needs VYRE_HEAVY_DOCKER=1 (the computer is a real container)
+host/tests/computers.home-links.live.test.ts	needs VYRE_HEAVY_DOCKER=1 (the computer is a real container)
+host/tests/computers.home-sync.live.test.ts	needs VYRE_HEAVY_DOCKER=1 (the computer is a real container)
+host/tests/computers.lifecycle.live.test.ts	needs VYRE_HEAVY_DOCKER=1 (the computer is a real container)
+host/tests/computers.runner.live.test.ts	needs VYRE_HEAVY_DOCKER=1 (the computers are real containers)
+host/tests/goals.asked-by.cli.live.test.ts	needs VYRE_HEAVY_DOCKER=1 (the CLI runs in the real sandbox)
+host/tests/onboarding.assistant.live.test.ts	needs VYRE_HEAVY_DOCKER=1 (the CLI runs in the real sandbox)
+host/tests/proxy-trust.proxy.test.ts	Docker or the shipped Caddy image (caddy:2-alpine@sha256:eb4d35b7452d1ab6171fbdbe8d9275b2301dad6dad92115d91e19fb9b24d510
+host/tests/workspace.node.live.test.ts	needs VYRE_HEAVY_DOCKER=1 and VYRE_WORKSPACE_TEST_IMAGE (the workspace is a real container)
+modules/computers/tests/chrome-copy.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1 (the 20 s shard never starts containers)
+modules/computers/tests/lifecycle.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1 (the 20 s shard never starts containers)
+modules/computers/tests/sbrowser.asker.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1 (the Space browser is a real container)
+modules/computers/tests/sbrowser.firstcall.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1 (the 20 s shard never builds or starts the Space browser)
+modules/computers/tests/sbrowser.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1 (the 20 s shard never builds or starts the Space browser)
+modules/computers/tests/sbrowser.purge.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1 (real Docker and Chromium)
+modules/computers/tests/sbrowser.restart.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1 (the 20 s shard never starts the Space browser)
+modules/computers/tests/sbrowser.scale.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1 (real Docker and Chromium)
+modules/computers/tests/sbrowser.stop.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1 (real Docker and Chromium)
+modules/computers/tests/tools.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1 (the 20 s shard never starts containers)
+modules/engine/tests/access.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1
+modules/engine/tests/cli.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1
+modules/engine/tests/mac-claude-signin.heavy.test.ts	needs a Mac and VYRE_HEAVY_MAC=1
+modules/engine/tests/openweb.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1
+modules/engine/tests/plugin-runtime.heavy.test.ts	needs a Mac, or VYRE_HEAVY_DOCKER=1 with bubblewrap
+modules/engine/tests/sandbox.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1
+modules/engine/tests/sandbox.lowil.heavy.test.ts	VYRE_HEAVY_LOWIL=1 on a Windows runner
+modules/engine/tests/sandbox.mac.heavy.test.ts	needs a Mac and VYRE_HEAVY_MAC=1
+modules/engine/tests/sandbox.wsl.heavy.test.ts	VYRE_HEAVY_WSL=1 on a Windows runner with WSL2
+modules/engine/tests/script-host.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1
+modules/esign/tests/documenso.heavy.test.ts	needs Docker and VYRE_HEAVY_DOCKER=1
+modules/sites/tests/deploy-access.heavy.test.ts	needs Docker: set VYRE_HEAVY_DOCKER=1 on a box with a Docker engine (box B, the heavy job)
+modules/sites/tests/deploy-cancel.heavy.test.ts	needs Docker: set VYRE_HEAVY_DOCKER=1 on a box with a Docker engine (box B, the heavy job)
+modules/sites/tests/deploy-dockerfile.heavy.test.ts	needs Docker: set VYRE_HEAVY_DOCKER=1 on a box with a Docker engine (box B, the heavy job)
+modules/sites/tests/deploy-express.heavy.test.ts	needs Docker: set VYRE_HEAVY_DOCKER=1 on a box with a Docker engine (box B, the heavy job)
+modules/sites/tests/deploy-isolation.heavy.test.ts	needs Docker: set VYRE_HEAVY_DOCKER=1 on a box with a Docker engine (box B, the heavy job)
+modules/sites/tests/deploy-next.heavy.test.ts	needs Docker: set VYRE_HEAVY_DOCKER=1 on a box with a Docker engine (box B, the heavy job)
+modules/sites/tests/deploy-postgres.heavy.test.ts	needs Docker: set VYRE_HEAVY_DOCKER=1 on a box with a Docker engine (box B, the heavy job)
+modules/sites/tests/deploy-preview.heavy.test.ts	needs Docker: set VYRE_HEAVY_DOCKER=1 on a box with a Docker engine (box B, the heavy job)
+modules/sites/tests/deploy-python.heavy.test.ts	needs Docker: set VYRE_HEAVY_DOCKER=1 on a box with a Docker engine (box B, the heavy job)
+modules/sites/tests/deploy-railway.heavy.test.ts	needs Docker: set VYRE_HEAVY_DOCKER=1 on a box with a Docker engine (box B, the heavy job)
+modules/sites/tests/deploy-sources.heavy.test.ts	needs Docker: set VYRE_HEAVY_DOCKER=1 on a box with a Docker engine (box B, the heavy job)
+modules/sites/tests/deploy-static.heavy.test.ts	needs Docker: set VYRE_HEAVY_DOCKER=1 on a box with a Docker engine (box B, the heavy job)
+modules/sites/tests/deploy-vite.heavy.test.ts	needs Docker: set VYRE_HEAVY_DOCKER=1 on a box with a Docker engine (box B, the heavy job)
+modules/sites/tests/site-networks.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1 and VYRE_WORKSPACE_TEST_IMAGE
+modules/terminal/tests/edge.container.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1
+modules/terminal/tests/edge.tmux.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1
+modules/terminal/tests/keys.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1 (the 20 s shard never starts a tmux server)
+modules/terminal/tests/sessions.oneexec.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1
+modules/terminal/tests/tmux.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1 (the 20 s shard never starts a tmux server)
+modules/terminal/tests/workspace.heal.live.test.ts	needs VYRE_HEAVY_DOCKER=1 (the workspace is a real container)
+modules/terminal/tests/workspace.isolation.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1 and VYRE_WORKSPACE_TEST_IMAGE
+modules/terminal/tests/workspace.live.test.ts	needs VYRE_HEAVY_DOCKER=1 (the workspace is a real container)
+modules/terminal/tests/workspace.scale.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1 and VYRE_WORKSPACE_TEST_IMAGE (100 real containers)
+modules/terminal/tests/workspace.trash.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1 and VYRE_WORKSPACE_TEST_IMAGE
+sandbox/computer/stream.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1 (the 20 s shard never builds or starts the agent computer)
+scripts/install/linux/install.round8.heavy.test.ts	set VYRE_HEAVY_DOCKER=1 on a runner with Docker and the node:24-bookworm-slim image; this check is skipped by name, not 
+scripts/lib/marker-probe.test.ts	SKIP
+test/agent-browser-door.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1, VYRE_SPACE_BROWSER_IMAGE and VYRE_WORKSPACE_TEST_IMAGE
+test/agent-browser-gate.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1, VYRE_SPACE_BROWSER_IMAGE and VYRE_WORKSPACE_TEST_IMAGE
+test/agent-delete-for-good.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1 and VYRE_WORKSPACE_TEST_IMAGE
+test/agent-delete-for-good.people.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1 and VYRE_WORKSPACE_TEST_IMAGE
+test/browser-adopt.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1 and VYRE_SPACE_BROWSER_IMAGE (a built image)
+test/browser-cold-open.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1, VYRE_WORKSPACE_TEST_IMAGE and VYRE_SPACE_BROWSER_IMAGE
+test/browser-networks.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1
+test/cli-skills-connections.live.test.ts	needs a Mac, or VYRE_HEAVY_DOCKER=1 with bubblewrap (the CLI runs in the real sandbox)
+test/codex.daemon.live.test.ts	VYRE_TEST_CODEX_HOME names no signed-in Codex home
+test/codex.real.errors.live.test.ts	VYRE_TEST_CODEX_HOME is not set: no signed-in Codex home to run against
+test/codex.real.models.live.test.ts	VYRE_TEST_CODEX_HOME is not set: no signed-in Codex home to run against
+test/codex.real.turns.live.test.ts	VYRE_TEST_CODEX_HOME is not set: no signed-in Codex home to run against
+test/computer-open.soak.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1, VYRE_WORKSPACE_TEST_IMAGE and VYRE_SPACE_BROWSER_IMAGE
+test/computers.browser-real.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1 and VYRE_SPACE_BROWSER_IMAGE
+test/goals.resume.cli.live.test.ts	needs VYRE_HEAVY_DOCKER=1 (the CLI runs in the real sandbox)
+test/hooks.cli.live.test.ts	needs VYRE_HEAVY_DOCKER=1 (the CLI runs in the real sandbox)
+test/outside-agents.cli.live.test.ts	VYRE_CLAUDE_BIN is not set
+test/public-path.heavy.test.ts	needs Chromium: runs in the chrome-real job, with VYRE_REQUIRE_CHROME=1
+test/relay-live-link.live.test.ts	tools/wrangler is not installed (npm ci --prefix tools/wrangler)
+test/relay.run-on.staging.live.test.ts	needs VYRE_STAGING_RELAY=1 (the staging relay and the network)
+test/room-pack.real.live.test.ts	OPENCODE_API_KEY is not set
+test/shared-agent.wall.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1 and VYRE_WORKSPACE_TEST_IMAGE (the workspace is a real container)
+test/site-route.heavy.test.ts	needs Docker: runs in the images-docker job, with VYRE_HEAVY_DOCKER=1
+test/sites-agent.e2e.heavy.test.ts	needs Docker: VYRE_HEAVY_DOCKER=1 on a box with a Docker engine
+test/sites-deploy.e2e.heavy.test.ts	needs VYRE_SITES_E2E=1, SITES_E2E_IP and ports 80/443 on a box with Docker
+test/terminal-stream.kill.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1, VYRE_WORKSPACE_TEST_IMAGE and VYRE_SPACE_BROWSER_IMAGE
+test/terminal.asker.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1 and VYRE_WORKSPACE_TEST_IMAGE (the workspace is a real container)
+test/terminal.assistant-attach.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1 (the workspace is a real container)
+test/terminal.first-call.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1 (the workspace is a real container)
+test/terminal.hold-batch.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1 (the workspace is a real container)
+test/terminal.keys-once.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1 and VYRE_WORKSPACE_TEST_IMAGE (the workspace is a real container)
+test/terminal.restart.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1 and VYRE_WORKSPACE_TEST_IMAGE
+test/terminal.stop.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1 (the workspace is a real container)
+test/terminal.wall.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1 and VYRE_WORKSPACE_TEST_IMAGE (the workspace is a real container)
+test/terminal.wall2.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1 and VYRE_WORKSPACE_TEST_IMAGE (the workspace is a real container)
+test/terminal.workspace.live.test.ts	needs VYRE_HEAVY_DOCKER=1 (the workspace is a real container)
+test/workspace.jobs.heavy.test.ts	needs VYRE_HEAVY_DOCKER=1 and VYRE_WORKSPACE_TEST_IMAGE

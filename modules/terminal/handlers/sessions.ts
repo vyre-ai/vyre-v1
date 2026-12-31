@@ -4,6 +4,7 @@
 //   run                                                            the terminal_run tool: one command, run in a session, output scrubbed of every Vault value filled into it
 //   rules.get / rules.set / health
 // The machine does the work through the TerminalHost port (projections.ts); this module keeps what Vyre knows about a session and enforces who may do what in it.
+import { needDevice } from "../device-lock.ts";
 import { lookedAt, MAX_TABS, tabUsed } from "../tab-tidy.ts";
 import type { EdgeKey } from "../edge.ts";
 import { armLineWatch, disarmLineWatch, NEEDLE_MAX } from "../line-watch.ts";
@@ -390,8 +391,21 @@ export async function needWorkspace(ctx: TermCtx, agentId: string, facts?: Facts
     });
 }
 
-/** A session in a workspace is entered only by who may enter that workspace. */
-async function needAccess(ctx: TermCtx, x: SessionRow, facts?: Facts): Promise<SessionRow> {
+/** What a call does with a session. `type`: anything that puts words in or changes it. `look`: reads it, or stops what runs in it. `close`: ends it. */
+type Use = "type" | "look" | "close";
+
+/** A shell on the Space server reaches everything on it, so every use asks the right that opening one asks (terminal.open_server), not only that the terminal is yours: a role can be taken away while it runs. */
+function needServerShell(ctx: TermCtx, x: SessionRow): void {
+  if (x.host !== "space_server" || isTrustedService(ctx.principal)) return;
+  if (ctx.authorize({ perm: "server.services", level: "manage" }, { type: "space", id: ctx.space }).effect !== "allow")
+    raise(ctx, "permission.role_lacks_permission", "Your role no longer includes the server's command line.", { reason: "server_shell" });
+}
+
+/** A session in a workspace is entered only by who may enter that workspace, one on a person's computer on that person's word. */
+async function needAccess(ctx: TermCtx, x: SessionRow, facts?: Facts, use: Use = "type"): Promise<SessionRow> {
+  // ending a shell is not using it: its owner may always do that. Reading it is using it
+  if (use !== "close") needServerShell(ctx, x);
+  await needDevice(ctx, x.host, use !== "type" && (ctx.principal.kind === "person" || (x.agentId !== undefined && x.agentId === ctx.principal.id)));
   if (x.host === "agent_computer" && x.agentId !== undefined) {
     await needWorkspace(ctx, x.agentId, facts);
     // a helper from another agent works in the parent's workspace in its own tab: it does not type in the parent's or a sibling's
@@ -416,7 +430,7 @@ async function mayRead(ctx: TermCtx, x: SessionRow, facts?: Facts): Promise<"yes
   )
     return "no";
   try {
-    await needAccess(ctx, x, facts);
+    await needAccess(ctx, x, facts, "look");
     return "yes";
   } catch (e) {
     return (e as { error?: { code?: unknown } } | null)?.error?.code === "internal.unavailable" ? "unknown" : "no";
@@ -563,8 +577,10 @@ async function openSession(ctx: TermCtx, a: OpenInput, mapHostError: (e: unknown
     }
     await needWorkspace(ctx, a.agentId);
   }
-  if (a.host === "device" && a.deviceId === undefined)
-    raise(ctx, "validation.bad_input", "Say which computer to open the terminal on.");
+  if (a.host === "device") {
+    if (a.deviceId === undefined) raise(ctx, "validation.bad_input", "Say which computer to open the terminal on.");
+  }
+  await needDevice(ctx, a.host);
   const now = ctx.now();
   const owner = actorOf(ctx);
   if (a.host === "agent_computer" && a.agentId !== undefined) {
@@ -791,6 +807,43 @@ export async function mayKnow(ctx: TermCtx, x: SessionRow, facts: Facts): Promis
   return (await entry(ctx, x.agentId, facts)) === "yes";
 }
 
+/** Whose screen this is to see: who may enter the workspace, and there only their own terminal in their own place. Asked for a ticket, and again while a view is open (streamSees). */
+async function needScreen(ctx: TermCtx, x: SessionRow, use: Use = "type"): Promise<SessionRow> {
+  await needAccess(ctx, x, undefined, use);
+  needOwnTerminal(ctx, x);
+  await needOwnPlace(ctx, x);
+  return x;
+}
+
+/** A ticket for one view of this terminal by the caller, good once and for a minute. */
+async function newTicket(ctx: TermCtx, terminalId: string): Promise<{ ticket: string; expiresAt: number }> {
+  const now = ctx.now();
+  const ticket = ticketSecret();
+  const expiresAt = now + TICKET_MS;
+  ctx.db.run(
+    "INSERT INTO terminal_tickets (ticket_hash, terminal_id, person_id, expires_at, used_at) VALUES (?, ?, ?, ?, NULL)",
+    await sha256(ticket),
+    terminalId,
+    actorOf(ctx),
+    expiresAt,
+  );
+  touch(ctx.db, terminalId, now);
+  return { ticket, expiresAt };
+}
+
+/**
+ * May the person who makes this call still see this terminal's screen? The host asks it as the person of an open view, every few seconds (host/src/routes/terminal-stream.ts). Asking does not count as using
+ * the terminal. Only ever a person: as the host itself it is a no, because the host may see everything.
+ */
+export async function streamSees(ctx: TermCtx, input: { terminalId: string }): Promise<boolean> {
+  ensure(ctx.db);
+  if (ctx.principal.kind !== "person") return false;
+  const x = sessionBy(ctx.db, String(input.terminalId));
+  if (!x) return false;
+  await needScreen(ctx, x, "look");
+  return true;
+}
+
 /** What a terminal row says about a terminal that is not the caller's to see into. */
 export function terminalHint(x: SessionRow) {
   return {
@@ -942,7 +995,7 @@ export async function status(ctx: TermCtx, input: { terminalIds: string[] }) {
 
 export async function read(ctx: TermCtx, input: { terminalId: string; lines?: number; since?: number }) {
   ensure(ctx.db);
-  const x = await needAccess(ctx, live(ctx, input.terminalId));
+  const x = await needAccess(ctx, live(ctx, input.terminalId), undefined, "look");
   needOwnTerminal(ctx, x);
   await needOwnPlace(ctx, x);
   try {
@@ -960,26 +1013,14 @@ export async function read(ctx: TermCtx, input: { terminalId: string; lines?: nu
 
 export async function attach(ctx: TermCtx, input: { terminalId: string }) {
   ensure(ctx.db);
-  const x = await needAccess(ctx, live(ctx, input.terminalId));
-  needOwnTerminal(ctx, x);
-  await needOwnPlace(ctx, x);
+  const x = await needScreen(ctx, live(ctx, input.terminalId));
   let replay: string;
   try {
     replay = clean(scopeOf(x), (await (await hostFor(ctx, x)).read(input.terminalId, { lines: REPLAY_LINES })).text);
   } catch (e) {
     return unexpected(ctx, "attach", e);
   }
-  const now = ctx.now();
-  const ticket = ticketSecret();
-  const expiresAt = now + TICKET_MS;
-  ctx.db.run(
-    "INSERT INTO terminal_tickets (ticket_hash, terminal_id, person_id, expires_at, used_at) VALUES (?, ?, ?, ?, NULL)",
-    await sha256(ticket),
-    input.terminalId,
-    actorOf(ctx),
-    expiresAt,
-  );
-  touch(ctx.db, input.terminalId, now);
+  const { ticket, expiresAt } = await newTicket(ctx, input.terminalId);
   return { ticket, expiresAt, replay };
 }
 
@@ -989,23 +1030,11 @@ export async function attach(ctx: TermCtx, input: { terminalId: string }) {
  */
 export async function stream(ctx: TermCtx, input: { terminalId: string }) {
   ensure(ctx.db);
-  const x = await needAccess(ctx, live(ctx, input.terminalId));
-  needOwnTerminal(ctx, x);
-  await needOwnPlace(ctx, x);
+  const x = await needScreen(ctx, live(ctx, input.terminalId), "look");
   const host = await hostFor(ctx, x);
   if (!host.capture || !host.stream)
     raise(ctx, "validation.precondition_failed", "This terminal draws lines, not a screen.", { reason: "no_screen" });
-  const now = ctx.now();
-  const ticket = ticketSecret();
-  const expiresAt = now + TICKET_MS;
-  ctx.db.run(
-    "INSERT INTO terminal_tickets (ticket_hash, terminal_id, person_id, expires_at, used_at) VALUES (?, ?, ?, ?, NULL)",
-    await sha256(ticket),
-    input.terminalId,
-    actorOf(ctx),
-    expiresAt,
-  );
-  touch(ctx.db, input.terminalId, now);
+  const { ticket, expiresAt } = await newTicket(ctx, input.terminalId);
   return { ws: `/terminals/${x.terminalId}/ws`, ticket, expiresAt };
 }
 
@@ -1323,7 +1352,7 @@ export async function close(ctx: TermCtx, input: { terminalId: string }) {
   const x = sessionBy(ctx.db, input.terminalId);
   if (!x) raise(ctx, "validation.not_found", "There is no such terminal.", { terminalId: input.terminalId });
   if (x.closedAt !== undefined) return { closed: true };
-  await needAccess(ctx, x);
+  await needAccess(ctx, x, undefined, "close");
   // a manager may CLOSE (never read or type into) a terminal whose opener is no longer an active member: a way to clean up
   if (!ownerOk(ctx, x) && !(await orphanClosable(ctx, x))) needOwnTerminal(ctx, x);
   needKeyboard(ctx, fresh(ctx, x));
@@ -1398,7 +1427,7 @@ export function screenOf<T extends { text: string; cursor: { x: number; y: numbe
 
 export async function capture(ctx: TermCtx, input: { terminalId: string; lines?: number }) {
   ensure(ctx.db);
-  const x = await needAccess(ctx, live(ctx, input.terminalId));
+  const x = await needAccess(ctx, live(ctx, input.terminalId), undefined, "look");
   needOwnTerminal(ctx, x);
   await needOwnPlace(ctx, x);
   const host = await hostFor(ctx, x);
@@ -1616,7 +1645,7 @@ export async function keys(
 
 export async function interrupt(ctx: TermCtx, a: { terminalId: string }) {
   ensure(ctx.db);
-  const x = await needAccess(ctx, live(ctx, a.terminalId));
+  const x = await needAccess(ctx, live(ctx, a.terminalId), undefined, "look");
   needOwnTerminal(ctx, x);
   await needOwnPlace(ctx, x);
   needKeyboard(ctx, x);
@@ -2417,7 +2446,7 @@ export async function run(ctx: TermCtx, a: RunInput) {
 /** The commands of a terminal, newest first, and whether the output of each is still kept (terminal.log.list). Whoever may read the terminal may ask. */
 export async function logList(ctx: TermCtx, input: { terminalId: string; limit?: number }) {
   ensure(ctx.db);
-  const x = await needAccess(ctx, kept(ctx, input.terminalId));
+  const x = await needAccess(ctx, kept(ctx, input.terminalId), undefined, "look");
   needOwnTerminal(ctx, x);
   await needOwnPlace(ctx, x);
   return {
@@ -2451,7 +2480,7 @@ export async function logRead(
   },
 ) {
   ensure(ctx.db);
-  const x = await needAccess(ctx, kept(ctx, input.terminalId));
+  const x = await needAccess(ctx, kept(ctx, input.terminalId), undefined, "look");
   needOwnTerminal(ctx, x);
   await needOwnPlace(ctx, x);
   const scope = scopeOf(x);

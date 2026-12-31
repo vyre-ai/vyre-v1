@@ -35,6 +35,7 @@ export interface Link {
   verb: string;
 }
 export interface Page {
+  places?: Array<{ list: string; x: number; y: number }>;
   items: Item[];
   links: Link[];
 }

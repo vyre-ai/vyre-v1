@@ -8,7 +8,7 @@ const usageOf = (u?: { prompt_tokens: number; completion_tokens: number }) => {
   return { prompt_tokens: p, completion_tokens: c, total_tokens: p + c };
 };
 
-export async function vendor() {
+export async function vendor(opts: { scriptOnlyTurns?: boolean } = {}) {
   let calls = 0;
   const script: Array<{ status?: number; text?: string; hold?: boolean; pieces?: string[]; gapMs?: number; tool?: { name: string; args: unknown }; usage?: { prompt_tokens: number; completion_tokens: number } }> = [];
   const requests: string[] = [];
@@ -47,7 +47,9 @@ export async function vendor() {
         );
         return;
       }
-      const next = script.shift() ?? { text: "{}" };
+      // where a test scripts a whole conversation (the phone's kit), a scripted answer goes to an agent's turn, which offers tools; the small calls beside it (a chat's title) get nothing and take none
+      const beside = opts.scriptOnlyTurns === true && !(JSON.parse(body) as { tools?: unknown[] }).tools?.length;
+      const next = beside ? { text: "{}" } : (script.shift() ?? { text: "{}" });
       if (next.status && next.status !== 200) {
         res.writeHead(next.status, { "content-type": "application/json" });
         res.end(JSON.stringify({ error: { message: "vendor says no", type: "invalid_request_error" } }));

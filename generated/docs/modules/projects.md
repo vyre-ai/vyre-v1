@@ -4,10 +4,13 @@ Lane L3. Kind module. Version 0.1.0.
 
 Requires: agents, records, tasks.
 
-## Capabilities (51)
+## Capabilities (54)
 
 - [projects.apply_cascade](../capabilities/projects.apply_cascade.md): Apply a cascade proposal, or keep the dates
 - [projects.archive](../capabilities/projects.archive.md): Archive a project: it leaves the lists and stays readable, with its record, channel, folder and plan. A manager of the project
+- [projects.board.broke](../capabilities/projects.board.broke.md): The live board could not be shown to the person looking; its lead is told once for each version
+- [projects.board.get](../capabilities/projects.board.get.md): The project's live board. how: what a program is. broke: why it failed
+- [projects.board.set](../capabilities/projects.board.set.md): Set the board everybody on the project sees (null: remove). Lead or manager only. Read projects.board.get first: how says what to write
 - [projects.cascade](../capabilities/projects.cascade.md): Propose the cascade after something slips: which later tasks move and which dates still hold (an agent may call this too)
 - [projects.create](../capabilities/projects.create.md): Make a project: the record, exactly one channel and one folder (Projects/<name>), and an empty plan
 - [projects.crew](../capabilities/projects.crew.md): The helpers working for a project with a live state (Working, Done or Needs you) and what each is on, from the crews of the project's chats, and the project's teammates
@@ -58,9 +61,10 @@ Requires: agents, records, tasks.
 - [projects.update.draft](../capabilities/projects.update.draft.md): Draft the status update again from the project facts, on the asker's own AI account; it is kept as the draft and posted only by Post
 - [projects.update.edit](../capabilities/projects.update.edit.md): Edit the status update's draft in place
 
-## Events (28)
+## Events (29)
 
 - [project.archived](../events/project.archived.md): A project was archived: it left the lists and stays readable
+- [project.board_set](../events/project.board_set.md): The project's live board has a new drawing, or was taken off
 - [project.cascade_applied](../events/project.cascade_applied.md): A cascade proposal was applied
 - [project.cascade_proposed](../events/project.cascade_proposed.md): The plan proposed moving later tasks after a slip
 - [project.chat_filed](../events/project.chat_filed.md): A private chat was filed under a project (it stays private)

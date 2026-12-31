@@ -48,7 +48,8 @@ export interface ShellState {
   /** The project whose amber question is open on its card. */
   openAsk: string | null;
   /** The choice picked on an agent's question, by ask, until Approve sends it. */
-  picked: Record<string, string>;
+  picked: Record<string, string[]>;
+  typed: Record<string, string>;
   account: Account | null;
   email: string | null;
   /** The company has a Dashboard page, so Home has a tab for it. */
@@ -207,6 +208,7 @@ export function createApp(el: HTMLElement, ctx: ShellCtx): App {
     missed: null,
     openAsk: null,
     picked: {},
+    typed: {},
     account: null,
     email: null,
     dashboard: false,

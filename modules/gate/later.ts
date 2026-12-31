@@ -26,23 +26,27 @@ export function laterOf(capName: string, input: unknown): Later | undefined {
 /** A day and month this far off could be any year's, so the year is said. */
 const YEAR_SAID_AFTER = 300 * 86_400_000;
 
-/** What follows the sentence: the time in the zone of the person asked (UTC, and said so, when none is set). */
-export function laterWords(l: Later, now: number, zone?: string): string {
-  if (l.cron !== undefined) return `, ${repeatWords(l, now)}`;
-  const d = new Date(l.at ?? NaN);
-  if (Number.isNaN(d.getTime())) return ", later";
+/** A moment by the clock of the person who reads it (UTC, and said so, when none is set). */
+export function clockWords(at: number, now: number, zone?: string): string {
+  const d = new Date(at);
   const say = (timeZone: string): string =>
     new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", ...(Math.abs(d.getTime() - now) > YEAR_SAID_AFTER ? { year: "numeric" as const } : {}), hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone })
       .format(d)
       .replace(/^(\w+),? /, "$1 ")
       .replace(" at ", ", ");
-  let when: string;
   try {
-    when = zone ? say(zone) : `${say("UTC")} UTC`;
+    return zone ? say(zone) : `${say("UTC")} UTC`;
   } catch {
-    when = `${say("UTC")} UTC`;
+    return `${say("UTC")} UTC`;
   }
-  return `, later (${when})`;
+}
+
+/** What follows the sentence: the time in the zone of the person asked (UTC, and said so, when none is set). */
+export function laterWords(l: Later, now: number, zone?: string): string {
+  if (l.cron !== undefined) return `, ${repeatWords(l, now)}`;
+  const d = new Date(l.at ?? NaN);
+  if (Number.isNaN(d.getTime())) return ", later";
+  return `, later (${clockWords(l.at ?? NaN, now, zone)})`;
 }
 
 /** The card's blocks. For a plan they are those of the call it will make, marked with when. */

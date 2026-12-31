@@ -190,7 +190,8 @@ const styles = StyleSheet.create({
     borderTopColor: "var(--line)",
   },
   summaryText: { fontSize: 13, color: "var(--ink-3)" },
-  facts: { marginTop: 8, maxHeight: 200, overflow: "scroll" } as object,
+  // grows with the screen, so the last line is not sliced on a phone, and still scrolls on a short one
+  facts: { marginTop: 8, maxHeight: Platform.OS === "web" ? "min(320px, 40vh)" : 200, overflow: "scroll" } as object,
   fr: { flexDirection: "row", paddingVertical: 3 },
   fl: { width: 110, fontSize: 12, color: "var(--ink-4)", paddingRight: 10 },
   fv: { flex: 1, minWidth: 0, fontSize: 12, color: "var(--ink)" },

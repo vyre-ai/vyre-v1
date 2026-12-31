@@ -490,6 +490,12 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       }
       if (t.dataset['in'] === 'note') {
         u.ask.notes[t.dataset['id'] ?? u.ask.id] = t.value;
+        const q = D.asks?.asks.find((x) => x.id === t.dataset['id']);
+        if (q?.words) {
+          // one choice or one's own words, not both; the button follows what is written
+          if (!q.multi && t.value.trim()) delete u.ask.pick[q.id];
+          render();
+        }
         return;
       }
       if (t.dataset['in'] !== 'draft') return;

@@ -171,3 +171,13 @@ test("in a chat somebody else reads, an agent does not read out its person's dra
   assert.equal(got.mine, false);
   assert.equal(got.page, undefined);
 });
+
+test("places on the map are kept once each, and a person is handed only the places of lists they may open", async () => {
+  const h = harness();
+  const places = [{ list: "customer", x: 20, y: 30 }, { list: "salary", x: 60, y: 30 }];
+  await h.call("dashboard.save", { page: { ...page("Kept"), places } }, ADMIN);
+  await h.call("dashboard.publish", {}, ADMIN);
+  assert.deepEqual((await h.call("dashboard.get", {}, ADMIN)).page?.places, places);
+  assert.deepEqual((await h.call("dashboard.get", {}, BO)).page?.places, [places[0]]);
+  await assert.rejects(h.call("dashboard.save", { page: { ...page("Kept"), places: [places[0], places[0]] } }, ADMIN), /on the map twice/);
+});

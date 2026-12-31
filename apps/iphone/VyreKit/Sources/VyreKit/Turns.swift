@@ -6,6 +6,9 @@ public struct Turn: Equatable, Identifiable, Sendable {
   public let threadId: String
   public let agentId: String
   public internal(set) var text = ""
+  /// When this phone first heard of it, for "12 s" while it works.
+  public internal(set) var since = Date()
+  public internal(set) var steps: [Step] = []
   /// The message it answers, when known.
   public internal(set) var triggerId: String?
   /// No more text comes. The saved message is on its way.
@@ -37,7 +40,7 @@ public struct Turn: Equatable, Identifiable, Sendable {
 struct Turns: Equatable, Sendable {
   private(set) var all: [Turn] = []
 
-  /// One frame from the live line. Returns the chat whose beginning is missing and has to be asked for.
+  /// One frame from the live line. Returns the chat that has to be asked about: the beginning of an answer is missing, or there is a new step.
   mutating func hear(_ frame: TurnFrame, at now: Date) -> String? {
     let d = frame.delta
     guard let threadId = d.threadId else { return nil }
@@ -55,6 +58,8 @@ struct Turns: Equatable, Sendable {
     guard !all[i].ended else { return nil }
     all[i].heardAt = now
     if let triggerId = d.triggerId { all[i].triggerId = triggerId }
+    // the line only says that there is a step; its words are asked for
+    if d.kind == "steps" { return threadId }
     guard d.kind == "delta", let text = d.text else { return nil }
     let piece = Turn.Piece(at: d.at ?? all[i].text.utf16.count, text: text)
     if all[i].add(piece) { return nil }
@@ -68,6 +73,7 @@ struct Turns: Equatable, Sendable {
       let i = place(known.turnId, threadId, known.agentId, time)
       guard !all[i].ended else { continue }
       _ = all[i].add(.init(at: 0, text: known.text))
+      if let steps = known.steps?.items { all[i].steps = steps }
       let early = all[i].early
       all[i].early = []
       for piece in early where !all[i].add(piece) { all[i].early.append(piece) }

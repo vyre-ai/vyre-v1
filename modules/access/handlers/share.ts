@@ -2127,6 +2127,8 @@ function mayRemove(ctx: ShareCtx, store: AccessStore, g: GrantRec): boolean {
   if (isHostService(ctx.principal) && g.source?.startsWith("project:")) return true;
   // the host taking back what a chat membership gave (grants tagged chat:<thread>) when the person or agent leaves or is taken out (host/src/daemon/daemon.ts CHAT_LEAVES)
   if (isHostService(ctx.principal) && g.source?.startsWith("chat:")) return true;
+  // the host taking back the copy it made of a record's shares and lead on that record's folder (modules/projects/handlers/folders.ts syncAccess), as it may write it. On a folder, and not the maker's own grant
+  if (isHostService(ctx.principal) && g.resource.type === "folder" && g.source?.startsWith("projfolder:")) return true;
   // the host taking back what a goal gave on its folder (tagged goal:<id> and goal:<id>:mention), when the goal moves to a folder of its own (modules/goals/handlers/shared-folder.ts). On a folder, and nothing else
   if (isHostService(ctx.principal) && g.resource.type === "folder" && g.source?.startsWith("goal:")) return true;
   // the host taking back what an invite, or being added to that channel, gave a guest on a channel they are no longer in (modules/chat/handlers/guest-out.ts): a person's access, on a channel, and nothing else

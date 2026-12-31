@@ -96,6 +96,17 @@ test('with words in the box the button sends, and Stop stays beside it', async (
   await s.close();
 });
 
+test('what the agent is thinking shows in the view of its work', async () => {
+  const { s, frame } = await working();
+  await frame({ type: 'start', agentId: 'mira' });
+  await frame({ type: 'thinking', text: 'Checking who got the first send', thoughts: [{ at: 1, text: 'Checking who got the first send' }] });
+  assert.match(await s.text('.wk-line'), /Thinking/);
+  await s.click('.wk-open');
+  await s.advance(400);
+  assert.match(await s.text('.wk-sheet .wk-thought'), /Checking who got the first send/);
+  await s.close();
+});
+
 test('a reply already being written when the chat is opened shows, with Stop', async () => {
   const s = await open('calls:followup');
   await s.waitFor('.wk-line');

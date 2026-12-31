@@ -46,6 +46,7 @@ export function attach(app: App, a: Actions): () => void {
       e.preventDefault();
       return a.send();
     }
+    if (t.classList.contains("x7-own") && e.key === "Enter") return picksAWord(e) ? undefined : t.closest(".dcard")?.querySelector<HTMLButtonElement>('[data-act="approve"]')?.click();
     if (t.classList.contains("x7-newname") && e.key === "Enter") return picksAWord(e) ? undefined : a.table["ck-start"]?.(t);
     if (t.classList.contains("x7-mday") && (e.key === "Enter" || e.key === "Escape")) {
       e.preventDefault();
@@ -95,6 +96,7 @@ export function attach(app: App, a: Actions): () => void {
     const t = e.target as HTMLElement;
     if (t.classList.contains("x7-newname") && S.naming) S.naming.name = (t as HTMLInputElement).value;
     if (t.classList.contains("x7-mday") && S.missed) S.missed.day = (t as HTMLInputElement).value;
+    if (t.classList.contains("x7-own")) a.typedAnswer(t as HTMLInputElement);
     const piece = t.classList.contains("x7-olddone") ? openWork(S.old) : undefined;
     if (piece) S.old.done[idOfWork(piece)] = (t as HTMLTextAreaElement).value;
     if (t.classList.contains("x7-pathq")) typePath(app, (t as HTMLInputElement).value);

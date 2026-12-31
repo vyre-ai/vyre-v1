@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The code standard check for Vyre 2.0 (CODE-STANDARD.md part 2). It reads only what the branch ADDED relative to the base (default v2):
+// The code standard check for Vyre 2.0 (STANDARD.md). It reads only what the branch ADDED relative to the base (default v2):
 // `git diff --unified=0 base...HEAD`, added lines and new files, so old code never fails it.
 //   node scripts/v2-standard.mjs [base] [--base v2] [--head HEAD] [--json] [--gate]
 // Output: one line per finding as `path:line rule message`, then a count per rule, then every waiver. Exit 1 on any finding.
@@ -25,6 +25,22 @@ function baselineFiles(text) {
   }
 }
 
+/** Every name lib/ already exports at the base, with its file, so a second copy is caught. */
+function libExports(git, ref) {
+  const found = new Map();
+  let out = "";
+  try {
+    out = git(["grep", "-E", "^export (async )?(function|const|class) ", ref, "--", "lib/*.ts", "lib/*.mjs", ":(exclude)lib/*.test.*", ":(exclude)lib/**/*.test.*"]);
+  } catch {
+    return found;
+  }
+  for (const row of out.split("\n")) {
+    const m = /^[^:]+:([^:]+):export (?:async )?(?:function|const|class) ([A-Za-z_$][\w$]*)/.exec(row);
+    if (m) found.set(m[2], m[1]);
+  }
+  return found;
+}
+
 export function collect({ cwd = process.cwd(), base = "v2", head = "HEAD" } = {}) {
   const git = (args) => execFileSync("git", args, { cwd, encoding: "utf8", maxBuffer: 1 << 30, stdio: ["ignore", "pipe", "pipe"] });
   const mergeBase = git(["merge-base", base, head]).trim();
@@ -48,6 +64,7 @@ export function collect({ cwd = process.cwd(), base = "v2", head = "HEAD" } = {}
     readHead: (path) => show(head, path),
     readBase: (path) => show(mergeBase, path),
     ioBaseline: new Set(),
+    libExports: libExports(git, mergeBase),
   };
   let baseline = ctx.readHead(IO_BASELINE);
   for (const ref of IO_BASELINE_REFS) baseline ??= show(ref, IO_BASELINE);

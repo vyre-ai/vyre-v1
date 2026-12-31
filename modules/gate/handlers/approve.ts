@@ -359,12 +359,15 @@ export async function release(ctx: GateCtx, input: In): Promise<unknown> {
   const at = ctx.now();
   const won =
     ctx.db.run(
-      "UPDATE gate_holds SET sending_at = ?, error = NULL WHERE id = ? AND state = 'held' AND sending_at IS NULL AND json_extract(approver, '$.kind') = ? AND json_extract(approver, '$.id') = ?",
+      "UPDATE gate_holds SET sending_at = ?, error = NULL WHERE id = ? AND state = 'held' AND sending_at IS NULL AND payload_hash = ? AND json_extract(approver, '$.kind') = ? AND json_extract(approver, '$.id') = ?",
       at,
       h.id,
+      h.payloadHash,
       h.approver.kind,
       h.approver.id,
     ).changes === 1;
+  // the words changed since this yes was read: it was for the ones before
+  if (!won && getHold(ctx, h.id).payloadHash !== h.payloadHash) raise(ctx, "validation.precondition_failed", CHANGED, { reason: "changed" });
   if (!won) raise(ctx, "validation.precondition_failed", "This is being sent right now.", { reason: "sending" });
   // read once the hold is taken, right before it goes: the less time between the look and the send, the less can change between them
   let read: { files: Pin[]; words: Words[] };

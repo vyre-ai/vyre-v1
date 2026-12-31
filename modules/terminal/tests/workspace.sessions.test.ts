@@ -3,9 +3,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { handlers, mayEnterWorkspace } from "../impl.ts";
-import { bindHost, bindPlace, bindTeam, bindWorkspaces, commandsOf } from "../projections.ts";
+import { bindDeviceOwner, bindHost, bindPlace, bindTeam, bindWorkspaces, commandsOf } from "../projections.ts";
 import type { TermCtx, TurnPlace } from "../projections.ts";
-import { codeOf, contractErrors, fakeHost, harness, reset } from "../fixtures/harness.ts";
+import { asked, codeOf, contractErrors, fakeHost, harness, reset } from "../fixtures/harness.ts";
 import { IMAGE_MISSING_LINE } from "../workspace.ts";
 import { NO_PLACE } from "../fleet.ts";
 
@@ -35,6 +35,7 @@ function setup(place: TurnPlace | null | "unbound", o: { workspaces?: boolean } 
   const hn = harness();
   const host = fakeHost({ "echo hi": { exitCode: 0, output: "hi" } });
   bindHost(host.host);
+  bindDeviceOwner(() => "yes");
   bindWorkspaces(o.workspaces !== false);
   if (place !== "unbound") bindPlace(async () => place);
   const agent: TermCtx = { ...hn.as(AGENT, "usr_dana", "run_1"), thread: "thr_chat" };
@@ -81,7 +82,7 @@ test("the first command makes the session with no grant and no open call; the se
 test("a host that names the person's computer still gets it; a host with no workspaces keeps the older rule: where the turn runs; a Personal Space with a runtime has the workspace", async () => {
   {
     const { host, agent } = setup(TEAM_ON_MAC);
-    await call(agent, "terminal.run", { command: "echo hi", host: "device", idempotencyKey: idem() });
+    await call({ ...agent, call: asked("usr_dana") }, "terminal.run", { command: "echo hi", host: "device", idempotencyKey: idem() });
     assert.deepEqual(opened(host), [{ host: "device", deviceId: "dev_mac" }]);
   }
   {
@@ -89,7 +90,7 @@ test("a host that names the person's computer still gets it; a host with no work
       { team: true, agentComputer: false, runsOn: "device", deviceId: "dev_mac" },
       { workspaces: false },
     );
-    await call(agent, "terminal.run", { command: "echo hi", idempotencyKey: idem() });
+    await call({ ...agent, call: asked("usr_dana") }, "terminal.run", { command: "echo hi", idempotencyKey: idem() });
     assert.deepEqual(opened(host), [{ host: "device", deviceId: "dev_mac" }], "no workspaces here: as before");
   }
   {
@@ -105,7 +106,7 @@ test("a host that names the person's computer still gets it; a host with no work
       { workspaces: false },
     );
     bindTeam(() => false);
-    await call(agent, "terminal.run", { command: "echo hi", idempotencyKey: idem() });
+    await call({ ...agent, call: asked("usr_dana") }, "terminal.run", { command: "echo hi", idempotencyKey: idem() });
     assert.deepEqual(opened(host), [{ host: "device", deviceId: "dev_mac" }]);
   }
 });

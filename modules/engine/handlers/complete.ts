@@ -3,7 +3,7 @@
 import type { Ctx } from "../../../packages/contracts/src/ctx.ts";
 import type { ResolvedAccount } from "../../../agent/src/turn-engine/types.ts";
 import { ensureRuntime, completerOf, providerOfDriver } from "../runtime.ts";
-import { accountsList } from "./accounts.ts";
+import { accountsList, load } from "./accounts.ts";
 import {
   PROVIDER_DEFAULT_DRIVERS,
   PROVIDER_DEFAULT_WORDS,
@@ -69,6 +69,9 @@ export async function complete(
   let jobModel = input.model;
   if (!jobModel) {
     const pol = await readPolicy(ctx as unknown as EngineCtx);
+    // a key nobody asked for its models yet is asked once, as a chat and a step do; the Space's own key no member may test
+    const all = row.kind === "api_key" && !row.models?.length ? await load(ctx) : null;
+    const providerId = all?.rows.some((r) => r.ref === row.ref && r.spaceKey !== true) ? all.idByRef.get(row.ref) : undefined;
     const d = await defaultModelFor(
       {
         db: (ctx as unknown as EngineCtx).db as never,
@@ -76,7 +79,7 @@ export async function complete(
         call: (cap, i) => ctx.call(cap as never, i as never),
         policy: pol,
       },
-      { ref: row.ref, driver: row.driver, provider: providerOfDriver(row.driver), kind: row.kind, models: row.models },
+      { ref: row.ref, driver: row.driver, provider: providerOfDriver(row.driver), kind: row.kind, providerId, models: row.models },
     );
     if (d.why === "policy")
       raise(ctx as unknown as EngineCtx, "permission.provider_label", PROVIDER_DEFAULT_WORDS, {

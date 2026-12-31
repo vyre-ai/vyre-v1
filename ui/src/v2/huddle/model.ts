@@ -8,8 +8,8 @@ import type { SurfaceAction, SurfaceData, SurfaceTarget } from "../surface.ts";
 import type { After, Call, FoundCall, HuddleRoom, Ice, Line, Member, PhoneState, Plan, Ring, Transcript, Voices } from "./queries.ts";
 import { callFromHuddle } from "./roster.ts";
 
-export type ViewName = "huddle" | "voices" | "ring" | "plan" | "transcript" | "calls" | "phone";
-const VIEW_NAMES: ViewName[] = ["huddle", "voices", "ring", "plan", "transcript", "calls", "phone"];
+export type ViewName = "huddle" | "voice" | "voices" | "ring" | "plan" | "transcript" | "calls" | "phone";
+const VIEW_NAMES: ViewName[] = ["huddle", "voice", "voices", "ring", "plan", "transcript", "calls", "phone"];
 export const asView = (v: string | undefined): ViewName => (VIEW_NAMES.includes(v as ViewName) ? (v as ViewName) : "huddle");
 
 export interface Host {
@@ -174,10 +174,10 @@ export function createModel(host: Host, init: { view?: string; id?: string; star
     read("huddle.people", (v) => { for (const p of v as { id: string; name: string }[]) if (p.name) s.names.set(p.id, p.name); }),
   ]).finally(() => { reading = null; }));
   const load = async (): Promise<void> => {
-    if (s.view === "huddle") void readNames();
+    if (s.view === "huddle" || s.view === "voice") void readNames();
     try {
       if (s.view === "phone" && !has("oncall")) s.phone = (await host.data.get("phone.get", { id: ["outgoing", "voicemail"].find(has) ?? "incoming" })) as PhoneState;
-      else if (s.view === "phone" || s.view === "huddle") {
+      else if (s.view === "phone" || s.view === "huddle" || s.view === "voice") {
         s.onCall = s.view === "phone";
         if (s.ended) s.after = (await host.data.get("huddle.after", { id: s.view === "phone" ? "phone" : id })) as After;
         else watchCall();
@@ -199,7 +199,7 @@ export function createModel(host: Host, init: { view?: string; id?: string; star
     const st = m.agent ? (on ? "awake" : mira ? "writing" : "listening") : "";
     const sub = m.role === "You" ? (c.muted ? "<small>Muted</small>" : "<small>You</small>") : mira ? '<small class="live">Listening, keeps notes</small>' : m.id === "dana" ? `<small>${c.mode === "phone" ? "On the phone" : "Guest"}</small>` : `<small>${esc(m.agent ? m.role : "Joined")}</small>`;
     const media = m.agent ? `<button class="ph" data-ha="agent" data-k="${esc(m.id)}" aria-label="${esc(m.name)}" title="${esc(m.name)}">${face(m.id, size, st)}</button>` : `<span class="ph">${personFace(m, size)}</span>`;
-    return `<div class="hd-p${on ? " on" : ""}" data-k="${esc(m.id)}" style="--ps:${size}px">${media}<span class="hd-lv"><i></i><i></i><i></i></span><div class="nm">${esc(m.name)}${sub}</div></div>`;
+    return `<div class="hd-p${on ? " on" : ""}" data-k="${esc(m.id)}" style="--ps:${size}px">${media}<div class="nm">${esc(m.name)}${sub}</div></div>`;
   };
   const caps = (c: Call): string => { const shown = s.lines.length ? s.lines.slice(-3) : c.captions; return shown.map((l, j) => { const lv = shown.length - 1 - j; const m = c.cast.find((x) => x.id === l.who); const name = m?.name ?? s.names.get(l.who) ?? whoName(l.who); return `<p class="${lv === 0 ? "now" : "o" + lv}"><b>${esc(name)}:</b> ${esc(l.text)}</p>`; }).join(""); };
   const keeps = (c: Call): string => {
@@ -223,7 +223,7 @@ export function createModel(host: Host, init: { view?: string; id?: string; star
       : ph ? `<div class="hd-zoom"><span>${c.recorded ? 'This call is <button class="pw" data-ha="rec">recorded</button>, and the guest was told.' : 'This call is <button class="pw" data-ha="rec">not recorded</button>.'}</span></div>` : "";
     const plain = !z && !ph && c.project === "Huddle" && c.sub === "Huddle"; // the window already says it
     return `<div class="hd${c.page ? " pt" : ""}"><div class="hd-top">${plain ? "" : ph ? `<button class="t" data-ha="open" data-kind="person" data-k="dana">${esc(c.project)}</button>` : `<button class="t" data-ha="goal">${esc(c.project)}</button>`}${plain || c.sub === c.project ? "" : `<div class="s">${esc(c.sub)}</div>`}${top}</div>
-      <div class="hd-main"><div class="hd-stage"><div class="hd-faces">${c.cast.map((m) => cell(c, m, c.page ? px(c.cast.length) : size)).join("")}</div>${c.page ? pageHtml(c) : ""}<div class="hd-cap" data-cap aria-live="polite">${caps(c)}</div>${z ? '<div class="hd-note">Guests are told an AI is on the call.</div>' : ""}${s.note ? `<div class="hd-note" role="status">${esc(s.note)}</div>` : ""}${s.voiceless ? `<div class="hd-note hd-voice" role="status">Agents can not hear you without a voice key.${s.voiceless.connect ? ' <button class="btn" data-ha="connect">Connect voice</button>' : " An admin can add one in Console, Voice."}</div>` : ""}</div>
+      <div class="hd-main"><div class="hd-stage"><div class="hd-faces"><canvas class="hd-ln" aria-hidden="true"></canvas>${c.cast.map((m) => cell(c, m, c.page ? px(c.cast.length) : size)).join("")}</div>${c.page ? pageHtml(c) : ""}<div class="hd-cap" data-cap aria-live="polite">${caps(c)}</div>${z ? '<div class="hd-note">Guests are told an AI is on the call.</div>' : ""}${s.note ? `<div class="hd-note" role="status">${esc(s.note)}</div>` : ""}${s.voiceless ? `<div class="hd-note hd-voice" role="status">Agents can not hear you without a voice key.${s.voiceless.connect ? ' <button class="btn" data-ha="connect">Connect voice</button>' : " An admin can add one in Console, Voice."}</div>` : ""}</div>
       <aside class="hd-so" data-so>${keeps(c)}</aside></div>
       <div class="hd-bar" role="toolbar" aria-label="Call">
         <button class="hd-b${c.muted ? " on" : ""}" data-ha="mute" aria-pressed="${c.muted}" aria-label="${c.muted ? "Unmute" : "Mute"}" title="${c.muted ? "Unmute" : "Mute"}">${c.muted ? I.micoff : I.mic}</button>
@@ -232,10 +232,28 @@ export function createModel(host: Host, init: { view?: string; id?: string; star
         <button class="hd-b hd-leave" data-ha="leave" aria-label="${ph ? "End call" : "Leave"}" title="${ph ? "End call" : "Leave"}">${I.leave}</button></div></div>`;
   };
 
+  /* ---------- voice: a huddle with one agent, on the same line ---------- */
+  const voiceView = (): string => {
+    const c = s.call;
+    if (!c) return `<div class="hd vo"><div class="hd-top"><div class="s">Getting ready to listen.</div></div></div>`;
+    const agent = c.cast.find((m) => m.agent && m.id === c.speaking) ?? c.cast.find((m) => m.agent);
+    // another person in the room, or no agent yet: it is a huddle, and drawn as one
+    if (!agent || c.cast.some((m) => !m.agent && m.role !== "You")) return callView();
+    const shown = s.lines.length ? s.lines : c.captions;
+    const last = shown[shown.length - 1];
+    const mine = last !== undefined && c.cast.find((m) => m.id === last.who)?.role === "You";
+    return `<div class="hd vo"><div class="hd-main"><div class="hd-stage"><div class="hd-faces"><canvas class="hd-ln" aria-hidden="true"></canvas><div class="hd-p" data-k="${esc(agent.id)}" style="--ps:112px"><span class="ph" role="img" aria-label="${esc(agent.name)}" title="${esc(agent.name)}">${face(agent.id, 112, c.speaking === agent.id ? "awake" : "listening")}</span></div></div>
+      <div class="hd-cap" data-cap aria-live="polite">${last ? `<p class="now${mine ? " mine" : ""}">${esc(last.text)}</p>` : `<p class="mine">${c.muted ? "Muted. Nobody hears you." : "Listening"}</p>`}</div>${s.note ? `<div class="hd-note" role="status">${esc(s.note)}</div>` : ""}${s.voiceless ? `<div class="hd-note hd-voice" role="status">Agents can not hear you without a voice key.${s.voiceless.connect ? ' <button class="btn" data-ha="connect">Connect voice</button>' : " An admin can add one in Console, Voice."}</div>` : ""}</div></div>
+      <div class="hd-bar" role="toolbar" aria-label="Voice">
+        <button class="hd-b${c.muted ? " on" : ""}" data-ha="mute" aria-pressed="${c.muted}" aria-label="${c.muted ? "Unmute" : "Mute"}" title="${c.muted ? "Unmute" : "Mute"}">${c.muted ? I.micoff : I.mic}</button>
+        <button class="hd-w" data-ha="typeinstead">Type instead</button>
+        <button class="hd-w hd-end" data-ha="typeinstead" data-k="end">End</button></div></div>`;
+  };
+
   /* ---------- after ---------- */
   const afterView = (): string => {
     const a = s.after;
-    if (!a) return s.ended ? `<div class="ha"><div class="ha-c"><h2>Huddle ended.</h2><p class="sub">Everything said is in the chat.</p><button class="btn" data-ha="chat">Open the chat</button></div></div>` : "";
+    if (!a || s.view === "voice") return s.ended ? `<div class="ha"><div class="ha-c"><h2>${s.view === "voice" ? "Talk ended." : "Huddle ended."}</h2><p class="sub">Everything said is in the chat.</p>${s.view === "voice" ? '<button class="btn" data-ha="again">Talk again</button> ' : ""}<button class="btn" data-ha="chat">Open the chat</button></div></div>` : "";
     const n = a.changes.filter((c) => c.undone).length, total = a.changes.length;
     const rows = a.changes.map((c) => {
       const ic = a.phone ? I.task : c.id === "goal" ? I.target : c.id === "limits" ? I.limits : I.agent;
@@ -361,6 +379,7 @@ export function createModel(host: Host, init: { view?: string; id?: string; star
     if (s.error) return `<div class="hd"><div class="hd-top"><div class="t">${esc(s.error)}</div></div></div>`;
     switch (s.view) {
       case "voices": return voicesView();
+      case "voice": return s.ended ? afterView() : voiceView();
       case "ring": return ringView();
       case "plan": return planView();
       case "transcript": return trView();
@@ -379,6 +398,9 @@ export function createModel(host: Host, init: { view?: string; id?: string; star
     const k = d["k"] ?? "";
     switch (a) {
       case "chat": open({ kind: "chat", id }); return;
+      // out of voice and back to the chat it started from; what was said is already there
+      case "typeinstead": await press("leave", {}); open({ kind: "chat", id }); return;
+      case "again": s.ended = false; s.after = null; watchCall(); host.onRejoin?.(); break;
       case "rejoin": s.left = false; watchCall(); host.onRejoin?.(); break;
       case "voiceless-join": s.gate = null; s.anyway = true; changed(); host.onRejoin?.(); break;
       case "goal": open({ kind: "goal", id: id }); return;

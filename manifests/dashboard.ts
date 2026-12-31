@@ -13,6 +13,12 @@ const page = t.obj({
   links: t.arr(t.obj({ from: itemName, to: itemName, verb: t.str({ maxLength: 40, examples: ["brings"] }) }), {
     maxItems: 120,
   }),
+  places: t.opt(
+    t.arr(t.obj({ list: t.str({ minLength: 1, maxLength: 80, examples: ["customer"] }), x: percent, y: percent }), {
+      maxItems: 100,
+      description: "Where each thing sits on the map of the business",
+    }),
+  ),
 });
 
 export default defineManifest({

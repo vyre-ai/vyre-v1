@@ -1,5 +1,12 @@
 import Foundation
+#if canImport(Glibc)
 import Glibc
+#else
+import Darwin
+#endif
+
+// outside the class, where kill means the system's own
+private func signalTo(_ pid: Int32, _ what: Int32) { _ = kill(pid, what) }
 @testable import VyreKit
 #if canImport(FoundationNetworking)
   import FoundationNetworking
@@ -67,13 +74,14 @@ final class TestVyre: @unchecked Sendable {
   /// As a power cut: nothing in it gets to say goodbye.
   func kill() {
     guard process?.isRunning == true else { return }
-    Glibc.kill(process.processIdentifier, SIGKILL)
-    process.waitUntilExit()
+    signalTo(process.processIdentifier, SIGKILL)
+    // waitUntilExit can sit for ever on a Mac when another thread started the process
+    while process.isRunning { usleep(10_000) }
   }
 
   /// As a server that hangs: the connections stay open and nothing answers.
-  func freeze() { Glibc.kill(process.processIdentifier, SIGSTOP) }
-  func thaw() { Glibc.kill(process.processIdentifier, SIGCONT) }
+  func freeze() { signalTo(process.processIdentifier, SIGSTOP) }
+  func thaw() { signalTo(process.processIdentifier, SIGCONT) }
 
   /// What the assistant writes next.
   func script(_ answer: [String: Any]) throws { _ = try tell(["do": "script", "answer": answer]) }

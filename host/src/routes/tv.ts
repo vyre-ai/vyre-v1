@@ -17,7 +17,7 @@ export interface TvRouteDeps {
 
 const ROOT = new URL("../../../", import.meta.url);
 /** The page's own two files are in tv-page/ (no app around them); the rest are the app's own TV files, types stripped, so the wall and the app draw a slide the same way. This list is everything a stranger can read here. */
-const FILES = [
+export const FILES = [
   "ui/src/v2/tokens.css",
   "ui/src/v2/tv/tv.css",
   "host/src/routes/tv-page/wall.css",

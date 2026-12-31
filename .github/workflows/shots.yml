@@ -126,6 +126,35 @@ jobs:
           path: shots-evidence/dead-buttons-${{ matrix.space }}
           retention-days: 14
           if-no-files-found: error
+  release-evidence-new-clicks:
+    # The same click-through on the 2.0 screens (--front: the app as a customer gets it). The job above walks the 1.0 addresses. A red one is named in the release line but does not stop it yet (scripts/release/shots-gate.ts).
+    if: (inputs.walks || '') == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        space: [personal, team]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/deps
+      - name: Export the production app (apps/app) for the click-through
+        run: |
+          H="$(node -e 'import("./scripts/lib/registry-hash.mjs").then((m) => console.log(m.registryHash()))')"
+          (cd apps/app && rm -rf dist && CI=1 EXPO_NO_TELEMETRY=1 EXPO_PUBLIC_VYRE_REGISTRY_HASH="$H" npx expo export --platform web --output-dir dist)
+      - name: No dead buttons on the 2.0 screens
+        run: |
+          set -o pipefail
+          npx playwright-core install --with-deps webkit
+          node scripts/click/dead-buttons.mjs --dist apps/app/dist --browser webkit --csp tauri --front --spaces "${{ matrix.space }}" --max-minutes 25 --out "shots-evidence/dead-buttons-new-${{ matrix.space }}" 2>&1 | tee dead-buttons.out
+          grep -q "^done in" dead-buttons.out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dead-buttons-new-${{ matrix.space }}
+          path: shots-evidence/dead-buttons-new-${{ matrix.space }}
+          retention-days: 14
+          if-no-files-found: error
   release-evidence-walks:
     # The browser walks that need the web export and were in no workflow, so every check shard skipped them (5 Nov: 23 files, projects-shell among them). A job of its own beside
     # release-evidence, rather than a longer cap on that job. --no-skip makes a skipped test a failure: a skip is not a pass. Part of the rc.22 cut gate.

@@ -110,3 +110,12 @@ test("300 tasks: a hundred at a time, a field finds one, and the keyboard opens 
   assert.deepEqual(s.errors(), []);
   await s.close();
 });
+
+test("a searched task that is not yours or given by you is shown by itself, not an empty page", async () => {
+  const s = await open({ id: "tsk_other" });
+  await s.waitFor("[data-key=named]");
+  assert.match(await s.text("[data-key=named]"), /Order the new signs[\s\S]*Two for the front door/);
+  assert.equal(await s.count(".tk-row[data-key=tsk_4]"), 1, "your own list is still there");
+  assert.deepEqual(s.errors(), []);
+  await s.close();
+});

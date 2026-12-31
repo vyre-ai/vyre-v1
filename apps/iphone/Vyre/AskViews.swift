@@ -1,32 +1,6 @@
 import SwiftUI
 import VyreKit
 
-/// The question at the top of a chat: what an agent wants, with Deny and Review.
-struct AskPanel: View {
-    let ask: Ask
-    let review: () -> Void
-    let deny: () -> Void
-
-    var body: some View {
-        VStack(spacing: 6) {
-            Text(ask.title).font(.title2.weight(.semibold)).multilineTextAlignment(.center)
-            if !ask.summary.isEmpty {
-                Text(ask.summary).foregroundStyle(Theme.ink2).multilineTextAlignment(.center).lineLimit(4)
-            }
-            HStack(spacing: 8) {
-                Button("Don't allow", action: deny).buttonStyle(AskButton(go: false))
-                Button("Review", action: review).buttonStyle(AskButton(go: true))
-            }
-            .padding(.top, 12)
-        }
-        .foregroundStyle(Theme.ink)
-        .padding(18)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 28))
-        .shadow(color: .black.opacity(0.1), radius: 12, y: 6)
-        .padding(.horizontal, 12).padding(.vertical, 6)
-    }
-}
-
 /// Everything that would happen, read before the yes.
 struct AskSheet: View {
     let asker: String

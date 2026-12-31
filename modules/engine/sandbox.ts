@@ -32,7 +32,7 @@ import type { KeyStores } from "../../sandbox/src/win/lowrun.ts";
 /** What the host knows about the sandbox it runs a CLI engine in. The wall (egress proxy) is started by the host and outlives the turns. */
 export type EngineSandbox =
   | { kind: "bwrap"; wallDir: string; programRead?: readonly string[]; node?: string }
-  | { kind: "seatbelt"; proxyPort: number; programRead?: readonly string[] }
+  | { kind: "seatbelt"; proxyPort: number; programRead?: readonly string[]; fixed?: readonly string[] }
   /** Windows: bwrap and the net wall inside Vyre's WSL2 distribution (sandbox/src/wsl). Paths are Windows paths here and become the VM's (/mnt/c/...) in the wrap. */
   | {
       kind: "wsl";
@@ -318,9 +318,12 @@ export function sandboxWrap(
       if (start.at !== undefined) w.args[w.args.indexOf("--chdir") + 1] = start.at;
       return [w.cmd, ...w.args];
     }
+    // every other kind has returned above; the server and docker ones never wrap a command
+    const seat = s as Extract<EngineSandbox, { kind: "seatbelt" }>;
     const w = seatbeltCommand(spec, roots, argv, {
-      proxyPort: s.proxyPort,
-      ...(s.programRead ? { programRead: s.programRead } : {}),
+      proxyPort: seat.proxyPort,
+      ...(seat.programRead ? { programRead: seat.programRead } : {}),
+      ...(seat.fixed ? { fixed: seat.fixed } : {}),
       ...(o.access ? { access: o.access } : {}),
     });
     // sandbox-exec keeps the caller's environment, so the proxy variables go in front with env(1). The CLI's own state (Claude Code's ~/.claude, Codex's ~/.codex), its temp files and its HOME live in the
@@ -344,10 +347,10 @@ export function sandboxWrap(
       XDG_CONFIG_HOME: path.join(home, ".config"),
       XDG_CACHE_HOME: path.join(home, ".cache"),
     };
-    const net = toolProxyEnv(`http://127.0.0.1:${s.proxyPort}`, {
+    const net = toolProxyEnv(`http://127.0.0.1:${seat.proxyPort}`, {
       node: process.execPath,
       helper,
-      port: s.proxyPort,
+      port: seat.proxyPort,
       ...sshFiles(o.access, path.join(home, ".vyre-known-hosts")),
     });
     // what the engine may touch (engine-access.ts): the package managers pointed at the person's own install locations, the SSH agent, and their bin folders first on PATH

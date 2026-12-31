@@ -18,6 +18,14 @@ async function companyZone(ctx: DashboardCtx): Promise<string> {
   return validZone(zone) ? zone : "UTC";
 }
 
+/** Where things sit on the map names lists, so a person is handed only the places of lists they may open. */
+async function seen(ctx: DashboardCtx, page: Page): Promise<Page> {
+  if (!page.places?.length) return page;
+  const got = (await ctx.call("schema.describe", {})) as { types?: Array<{ key: string }> } | undefined;
+  const open = new Set((got?.types ?? []).map((d) => d.key));
+  return { ...page, places: page.places.filter((p) => open.has(p.list)) };
+}
+
 export async function get(ctx: DashboardCtx) {
   ensure(ctx.db);
   requireMember(ctx);
@@ -25,7 +33,7 @@ export async function get(ctx: DashboardCtx) {
   const draft = person === undefined ? undefined : draftOf(ctx.db, person);
   const page = draft?.page ?? pageOf(ctx.db.all("SELECT page FROM dashboard_shared ORDER BY version DESC LIMIT 1")[0]);
   return {
-    ...(page ? { page } : {}),
+    ...(page ? { page: await seen(ctx, page) } : {}),
     mine: draft !== undefined,
     ...(draft ? { draftAt: draft.at } : {}),
     canPublish: managesSpace(ctx),

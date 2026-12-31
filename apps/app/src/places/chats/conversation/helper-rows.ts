@@ -1,6 +1,8 @@
 // One row per helper (owner, 4 Nov 2026). A helper starts as a line in the chat with a card, and when it ends it reports back with a second message that carries the same helper (the lead wakes on it). The
 // person sees one row, updated in place: the start line's card takes the ending state and one line of what the helper found, and the report is not drawn as a second card or a pasted reply.
 
+import { foundNothing } from "../../../../../../lib/reviewer.ts";
+
 interface Block {
   type: string;
   id?: string;
@@ -71,6 +73,7 @@ export function foldHelperRows<M extends Msg>(messages: readonly M[]): M[] {
         ...(report
           ? {
               found: foundLine(report.body),
+              ...(foundNothing(report.body) ? { allDone: true } : {}),
               ...(report.createdAt !== undefined ? { finishedAt: report.createdAt } : {}),
             }
           : {}),

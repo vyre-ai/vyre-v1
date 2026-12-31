@@ -14160,6 +14160,11 @@ export type DashboardGetOut = {
         to: string;
         verb: string;
       }>;
+    places?: Array<{
+        list: string;
+        x: number;
+        y: number;
+      }>;
   };
   mine: boolean;
   draftAt?: number;
@@ -14184,6 +14189,11 @@ export type DashboardSaveIn = {
         from: string;
         to: string;
         verb: string;
+      }>;
+    places?: Array<{
+        list: string;
+        x: number;
+        y: number;
       }>;
   };
 };
@@ -16617,6 +16627,7 @@ export type EngineTurnAskedByOut = {
     at: number;
   };
   answeredBy?: string;
+  routineBy?: string;
   goalWake?: string;
 };
 export type EngineTurnEnqueueIn = {
@@ -38041,6 +38052,34 @@ export type ProjectsArchiveOut = {
   archived: boolean;
   changed: boolean;
 };
+export type ProjectsBoardBrokeIn = {
+  projectId: string;
+  version: number;
+  why: "error" | "slow" | "big" | "bad";
+};
+export type ProjectsBoardBrokeOut = {
+  told: boolean;
+};
+export type ProjectsBoardGetIn = {
+  projectId: string;
+};
+export type ProjectsBoardGetOut = {
+  how: string;
+  board?: {
+    version: number;
+    program: string;
+    by: string;
+    at: number;
+    broke?: "error" | "slow" | "big" | "bad";
+  };
+};
+export type ProjectsBoardSetIn = {
+  projectId: string;
+  program: string | null;
+};
+export type ProjectsBoardSetOut = {
+  version?: number;
+};
 export type ProjectsCascadeIn = {
   projectId: string;
   taskId: string;
@@ -59391,6 +59430,9 @@ export interface CapMap {
   "previews.thumbnails": { in: PreviewsThumbnailsIn; out: PreviewsThumbnailsOut };
   "projects.apply_cascade": { in: ProjectsApplyCascadeIn; out: ProjectsApplyCascadeOut };
   "projects.archive": { in: ProjectsArchiveIn; out: ProjectsArchiveOut };
+  "projects.board.broke": { in: ProjectsBoardBrokeIn; out: ProjectsBoardBrokeOut };
+  "projects.board.get": { in: ProjectsBoardGetIn; out: ProjectsBoardGetOut };
+  "projects.board.set": { in: ProjectsBoardSetIn; out: ProjectsBoardSetOut };
   "projects.cascade": { in: ProjectsCascadeIn; out: ProjectsCascadeOut };
   "projects.create": { in: ProjectsCreateIn; out: ProjectsCreateOut };
   "projects.crew": { in: ProjectsCrewIn; out: ProjectsCrewOut };
@@ -63010,6 +63052,12 @@ export type ProjectArchivedPayload = {
   projectId: string;
   by: string;
 };
+export type ProjectBoardSetPayload = {
+  projectId: string;
+  version: number;
+  shown: boolean;
+  by: string;
+};
 export type ProjectCascadeAppliedPayload = {
   projectId: string;
   proposalId: string;
@@ -65317,6 +65365,7 @@ export interface EventMap {
   "principal.reactivated": PrincipalReactivatedPayload;
   "principal.suspended": PrincipalSuspendedPayload;
   "project.archived": ProjectArchivedPayload;
+  "project.board_set": ProjectBoardSetPayload;
   "project.cascade_applied": ProjectCascadeAppliedPayload;
   "project.cascade_proposed": ProjectCascadeProposedPayload;
   "project.chat_filed": ProjectChatFiledPayload;

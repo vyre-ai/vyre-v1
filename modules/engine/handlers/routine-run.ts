@@ -42,6 +42,10 @@ const str = (v: unknown): string => (typeof v === "string" ? v : "");
 /** Where the instruction a person wrote starts in the two notes below. */
 const ITS_OWN = "it is the routine's own instruction:\n";
 const FOR_THIS = "answer here, once. Its instruction:\n";
+const TELL_THEM = 'If something is down or broken, or your person has to do something, put it on a line that starts "Needs you:" and they are notified. If all is well, say so in one short line.';
+
+/** Did a routine's answer say its person has to know now? Only at the start of a line, so words it only quotes do not count. */
+export const needsOwner = (answer: string): boolean => /^[\s>#*_-]*needs you[*_]*:/im.test(answer);
 
 /** The instruction in a routine's or a watcher's note, without the message that woke the watcher, which a stranger may have written. "" for any other note. */
 export function instructionIn(note: string): string {
@@ -56,7 +60,7 @@ const NAME = 200;
 
 /** What the agent is told when its routine is due: what to do, and that nobody is waiting in the chat for an answer to a question. */
 export function routineNote(r: { title: string; prompt: string }): string {
-  return `Your routine ${inQuotes(r.title, NAME)} is due now. Do what it says and post the result here. Nobody asked this in the chat; ${ITS_OWN}${r.prompt}`;
+  return `Your routine ${inQuotes(r.title, NAME)} is due now. Do what it says and post the result here. ${TELL_THEM} Nobody asked this in the chat; ${ITS_OWN}${r.prompt}`;
 }
 
 /** What a watcher's agent is told: the new message that woke it, who wrote it, and the routine's instructions for it. It answers in that thread, once. Anybody may have written the message, so every line of it is marked as quoted. */

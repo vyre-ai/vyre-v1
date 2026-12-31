@@ -38,6 +38,7 @@ import { homeResult } from "./home-result.ts";
 import { maySayItsName, referenceLine } from "./continue.ts";
 import type { ChatCtx, MessageRec, ThreadRec } from "../projections.ts";
 import { isReviewLine, REVIEW_TITLE, reviewerBrief, reviewerCalled } from "./reviewer-call.ts";
+import { reviewerModel } from "./reviewer-model.ts";
 import { unarchiveForMention } from "./archive-state.ts";
 import { writersAssistantWhenNobodyLeads } from "./no-lead.ts";
 import { saveScreen } from "./screen.ts";
@@ -599,12 +600,21 @@ export async function post(ctx: ChatCtx, input: PostInput) {
   });
   if (posted.again) return answer(posted.made);
   if (review) {
-    try {
-      await ctx.call!("chat.helper.start", { threadId: thread.id, title: REVIEW_TITLE, instruction: reviewerBrief(ctx, thread, author.id) });
-    } catch (e) {
-      ctx.log.warn("the reviewer could not start", { reason: e instanceof Error ? e.name : "error" });
-      insertMessage(ctx, thread.id, { author: author.id, kind: "system", body: "The reviewer could not start. Write @Reviewer again.", depth: 0 });
-    }
+    const on = await reviewerModel(ctx, thread.id, body);
+    const note = (words: string): unknown => insertMessage(ctx, thread.id, { author: author.id, kind: "system", body: words, depth: 0 });
+    if (on.kind === "refused") note(on.said);
+    else
+      try {
+        await ctx.call!("chat.helper.start", {
+          threadId: thread.id,
+          title: REVIEW_TITLE,
+          instruction: await reviewerBrief(ctx, thread, author.id),
+          ...(on.kind === "use" ? { model: on.model, account: on.account, why: "you asked" } : {}),
+        });
+      } catch (e) {
+        ctx.log.warn("the reviewer could not start", { reason: e instanceof Error ? e.name : "error" });
+        note(on.kind === "use" ? `The reviewer could not start on ${on.name}, and no other model was used.` : "The reviewer could not start. Write @Reviewer again.");
+      }
   }
   // a person's own typed "send it" presses the "Send this to <name>?" card it answers (lane l-agentdm)
   if (

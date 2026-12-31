@@ -1,5 +1,5 @@
 import { keepOn } from "./keep-on.ts";
-import { GO_ON } from "../../lib/work-rule.ts";
+import { GO_ON, NOT_AGAIN } from "../../lib/work-rule.ts";
 import { keepOnDeps } from "./runtime.ts";
 import { answerWhatLackedAI, answerWhatWaited } from "./license-line.ts";
 import { ensureExtra } from "./handlers/extra/schema.ts";
@@ -121,14 +121,6 @@ export const periodic = {
     everyMs: 5_000,
     run: (ctx: EngineCtx): void => {
       closeLostTurns(ctx, lostSeen);
-    },
-  },
-  /** Built before the server listens: run_script and everything else the engine binds are there from the first request. */
-  "engine.ready": {
-    everyMs: 3_600_000,
-    beforeListen: true,
-    run: async (ctx: EngineCtx): Promise<void> => {
-      await ensureRuntime(ctx);
     },
   },
   "engine.runtime": {
@@ -618,7 +610,7 @@ export const consumers = keptWhileStopping({
       const text =
         event.name === "access.granted"
           ? "My access came through. Carry on."
-          : `My access was declined${p.note ? `. The reason given: ${inQuotes(p.note, REASON)}.` : "."} ${GO_ON}`;
+          : `My access was declined${p.note ? `. The reason given: ${inQuotes(p.note, REASON)}.` : "."} ${NOT_AGAIN} ${GO_ON}`;
       try {
         await host.call(
           "chat.post",

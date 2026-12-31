@@ -2,6 +2,7 @@
 // bundled Node starts under the exact Seatbelt profile the bundled sandbox code builds. Usage: vyred bundle-check.ts <Resources/runtime>
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import { stripTypeScriptTypes } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -32,6 +33,61 @@ if (missing.length) {
   console.error(`missing from the bundle: ${missing.join(", ")}`);
   process.exit(1);
 }
+// every package the server's parts declare loads from the bundle: the install keeps only what they reach (stage-runtime.ts dropUnreached)
+const declared = [".", ...fs.readdirSync(path.join(runtime, "modules")).map((m) => `modules/${m}`), "client", "sync"]
+  .map((d) => path.join(runtime, d, "package.json"))
+  .filter((f) => fs.existsSync(f));
+for (const file of declared)
+  for (const name of Object.keys((JSON.parse(fs.readFileSync(file, "utf8")) as { dependencies?: Record<string, string> }).dependencies ?? {})) {
+    if (name.startsWith("@vyre/")) continue;
+    let at = path.dirname(file);
+    while (!fs.existsSync(path.join(at, "node_modules", name)) && at.startsWith(runtime)) at = path.dirname(at);
+    if (!fs.existsSync(path.join(at, "node_modules", name, "package.json"))) {
+      process.stderr.write(`${path.relative(runtime, file)} needs ${name}, which is not in the bundle` + "\n");
+      process.exit(1);
+    }
+  }
+// every program file of the server loads in the bundle: a package or a file the smaller app left behind would otherwise show only when a screen (or the television) first asks for it. Only "not found" fails
+// here; a file that wants a setting or a process of its own may throw anything else.
+const notRun = /-assets\/|\/(warm-cache|compile-cache|slice-import|main|cli|run)\.ts$|\/bin\/|(-|\/)worker\.(ts|mjs)$|shim\.(ts|mjs)$|^manifest\/gen\/scaffold\/|^modules\/mail\/handlers\/extra\/kit\.ts$/;
+const program = (dir: string): string[] =>
+  fs.readdirSync(path.join(runtime, dir), { withFileTypes: true }).flatMap((e) => {
+    const rel = `${dir}/${e.name}`;
+    if (e.name === "node_modules") return [];
+    return e.isDirectory() ? program(rel) : /\.(ts|mjs)$/.test(rel) && !rel.endsWith(".d.ts") && !notRun.test(rel) ? [rel] : [];
+  });
+const files = ["host", "lib", "kernel", "agent", "sandbox", "sync", "client", "modules", "connectors", "manifest", "contracts"].filter((d) => fs.existsSync(path.join(runtime, d))).flatMap(program);
+let loading = "";
+process.on("exit", () => {
+  if (loading) {
+    process.stderr.write(`loading ${loading} ended the check before it finished` + "\n");
+    process.exitCode = 1;
+  }
+});
+const unfound: string[] = [];
+for (const rel of files) {
+  loading = rel;
+  try {
+    await import(pathToFileURL(path.join(runtime, rel)).href);
+  } catch (e) {
+    if (/^(ERR_MODULE_NOT_FOUND|MODULE_NOT_FOUND)$/.test(String((e as { code?: string }).code))) unfound.push(`${rel}: ${(e as Error).message.split("\n")[0]}`);
+  }
+}
+loading = "";
+// the television's page, file by file as host/src/routes/tv.ts serves it
+const { FILES: tv } = (await import(pathToFileURL(path.join(runtime, "host/src/routes/tv.ts")).href)) as { FILES: string[] };
+for (const rel of tv)
+  try {
+    const text = fs.readFileSync(path.join(runtime, rel), "utf8");
+    if (rel.endsWith(".ts")) stripTypeScriptTypes(text);
+  } catch (e) {
+    unfound.push(`TV page ${rel}: ${(e as Error).message.split("\n")[0]}`);
+  }
+if (unfound.length) {
+  process.stderr.write(`the bundle is missing something the server loads:\n${unfound.join("\n")}` + "\n");
+  process.exit(1);
+}
+process.stdout.write(`bundle ok: ${files.length} server files load and the TV page's ${tv.length} files are there` + "\n");
 if (process.platform !== "darwin") {
   console.error(`the bundled Node reports ${process.platform}, not darwin`);
   process.exit(1);
@@ -78,3 +134,4 @@ try {
 } finally {
   fs.rmSync(work, { recursive: true, force: true });
 }
+process.exit(process.exitCode ?? 0);

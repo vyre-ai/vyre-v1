@@ -884,9 +884,10 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
       await goals.again(project);
       return;
     }
+    case "voice":
     case "huddle": {
       const v = state.view;
-      if (v) ctx.onOpen({ kind: "huddle", id: v.thread.id, view: "huddle" });
+      if (v) ctx.onOpen({ kind: "huddle", id: v.thread.id, view: name });
       return;
     }
     case "menu": {

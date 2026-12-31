@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type { ReactElement } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Glyph } from "./parts.tsx";
+import { REVIEW_TITLE } from "../../../../../../lib/reviewer.ts";
 import { helperTag } from "../../../../../../ui/src/blocks/impl-b/logic.ts";
 import type { MessageBlock } from "./model.ts";
 
@@ -35,15 +36,21 @@ export function HelperRow({
   block,
   onOpen,
   waiting,
+  onSendBack,
 }: {
   block: Pick<MessageBlock, "id" | "data" | "state">;
   onOpen: (threadId: string) => void;
   /** the helper waits for a person: what for, from the live crew read ("Needs your OK to open harborquotes.com") */ waiting?:
     | string
     | undefined;
+  /** a finished reviewer that found something: one press hands it back to the agent */
+  onSendBack?: ((agentId: string) => void) | undefined;
 }): ReactElement {
   const r = helperRowOf(block);
   const [now, setNow] = useState(() => Date.now());
+  const [sent, setSent] = useState(false);
+  const data = (block.data ?? {}) as Record<string, unknown>;
+  const sendBack = onSendBack !== undefined && r.status === "done" && r.title === REVIEW_TITLE && data["allDone"] !== true;
   const live = r.status === "running" && r.startedAt !== null;
   useEffect(() => {
     if (!live) return undefined;
@@ -86,6 +93,20 @@ export function HelperRow({
           {r.found}
         </Text>
       ) : null}
+      {sendBack ? (
+        <Pressable
+          accessibilityRole="button"
+          testID={`helper-row-${block.id}-send-back`}
+          disabled={sent}
+          onPress={() => {
+            setSent(true);
+            onSendBack(typeof data["agentId"] === "string" ? data["agentId"] : "");
+          }}
+          style={st.back}
+        >
+          <Text style={st.openText}>{sent ? "Sent back" : "Send it back"}</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -106,6 +127,7 @@ const st = StyleSheet.create({
   ok: { color: "var(--ok)" as string },
   bad: { color: "var(--danger)" as string },
   open: { height: 24, paddingHorizontal: 8, borderRadius: 6, justifyContent: "center" },
+  back: { alignSelf: "flex-start", height: 26, paddingHorizontal: 10, borderRadius: 6, justifyContent: "center", boxShadow: "inset 0 0 0 1px var(--line-2)" } as object,
   openText: { fontSize: 12.5, color: "var(--accent)" as string, fontWeight: "500" },
   found: { fontSize: 13, lineHeight: 19, color: "var(--ink-2)" as string },
 });

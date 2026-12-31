@@ -172,3 +172,19 @@ test("the part of a night event that falls on the next day says midnight", async
   assert.match(times[1]!, /12:00/);
   await s.close();
 });
+
+test("a free time is found for the guests, and pressing one sets the event", async () => {
+  const s = await open();
+  await s.click("[data-act=new]");
+  await s.fill(".cl-pop [name=title]", "Vendor call");
+  await s.fill(".cl-pop [name=people]", "ana@coastline.example, sam@elsewhere.example");
+  await s.click(".cl-pop [data-act=find]");
+  await s.waitFor(".cl-slots");
+  const [asked] = await acts(s, "calendar.find_time");
+  assert.deepEqual((asked!.input as { people: string[] }).people, ["usr_me", "ana@coastline.example", "sam@elsewhere.example"]);
+  assert.match(await s.text(".cl-slots"), /Not checked, their calendar is not here: sam@elsewhere\.example/);
+  await s.click(".cl-slots [data-act=pick]");
+  assert.deepEqual([await value(s, "d0"), await value(s, "t0"), await value(s, "t1"), await value(s, "title")], ["2026-12-18", "10:00", "11:00", "Vendor call"]);
+  assert.equal(await s.count(".cl-slots"), 0);
+  await s.close();
+});

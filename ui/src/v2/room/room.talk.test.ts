@@ -66,9 +66,9 @@ test("with no voice set up there is no microphone", async () => {
   assert.equal(buttons().includes("Talk"), false);
 });
 
-test("the microphone stands beside Send, with the box empty and with words in it", async () => {
+test("the microphone stands beside the voice button while the box is empty, and beside Send once there are words", async () => {
   const { room, buttons } = await boot();
-  assert.deepEqual(buttons().slice(-2), ["Talk", "Send"]);
+  assert.deepEqual(buttons().slice(-2), ["Talk", "Voice mode"]);
   room.input("field", "Hello");
   assert.deepEqual(buttons().slice(-2), ["Talk", "Send"]);
 });

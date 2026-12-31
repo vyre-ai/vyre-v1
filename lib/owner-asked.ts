@@ -34,7 +34,8 @@ export async function ownerAsked(ctx: AskCtx, ownerId: string): Promise<AskedBy 
  * so this only lets the card come; the thing itself is done by ownerAsked, or by their yes on the card.
  */
 export async function ownerAnswered(ctx: AskCtx, ownerId: string): Promise<boolean> {
-  if (ctx.principal.kind !== "agent" || ctx.actingFor === undefined || ctx.actingFor !== ownerId || !ctx.call) return false;
+  if (ctx.principal.kind !== "agent" || ctx.actingFor === undefined || ctx.actingFor !== ownerId || !ctx.call)
+    return false;
   try {
     const r = (await ctx.call("engine.turn.asked_by", {})) as { askedBy?: AskedBy; answeredBy?: string } | null;
     return (r?.askedBy?.person === ownerId && r.askedBy.messageIds.length > 0) || r?.answeredBy === ownerId;
@@ -43,8 +44,32 @@ export async function ownerAnswered(ctx: AskCtx, ownerId: string): Promise<boole
   }
 }
 /** The call was held on a card, and the person this agent works for, who owns the thing, said yes to it. Set by the host only (host/src/invoke.ts). */
-export const ownerReleased = (ctx: AskCtx & { callerCap?: string | undefined; approvedBy?: string | undefined }, ownerId: string): boolean =>
-  ctx.callerCap === "gate.release" && ctx.approvedBy === ownerId && ctx.principal.kind === "agent" && ctx.actingFor === ownerId;
+export const ownerReleased = (
+  ctx: AskCtx & { callerCap?: string | undefined; approvedBy?: string | undefined },
+  ownerId: string,
+): boolean =>
+  ctx.callerCap === "gate.release" &&
+  ctx.approvedBy === ownerId &&
+  ctx.principal.kind === "agent" &&
+  ctx.actingFor === ownerId;
+
+/**
+ * Is what this agent does now this person's own word? They typed the message that started the turn, or said yes to this very call, or it is the turn of a routine that is their word as it stands. What was read on the way (a mail,
+ * a page, another person's or a helper's message) never is.
+ */
+export async function ownWord(
+  ctx: AskCtx & { callerCap?: string | undefined; approvedBy?: string | undefined },
+  person: string,
+): Promise<boolean> {
+  if (ctx.principal.kind !== "agent" || ctx.actingFor !== person || !ctx.call) return false;
+  if (ownerReleased(ctx, person)) return true;
+  try {
+    const r = (await ctx.call("engine.turn.asked_by", {})) as { askedBy?: AskedBy; routineBy?: string } | null;
+    return (r?.askedBy?.person === person && r.askedBy.messageIds.length > 0) || r?.routineBy === person;
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Whose say this call carries: the person pressing, or the person whose own message started the turn their agent is in. A yes on a card is a press too.

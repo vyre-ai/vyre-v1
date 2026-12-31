@@ -9,6 +9,12 @@ public protocol Socket: Sendable {
   /// The next text. Throws when the line is gone.
   func receive() async throws -> String
   func close()
+  /// What the other end said when it closed it: nil when it said nothing.
+  var closedWith: (code: Int, reason: String)? { get }
+}
+
+extension Socket {
+  public var closedWith: (code: Int, reason: String)? { nil }
 }
 
 /// Opens one. The phone's own is not there on Linux, so the tests bring theirs.
@@ -37,5 +43,9 @@ public protocol SocketOpener: Sendable {
       }
     }
     func close() { task.cancel(with: .normalClosure, reason: nil) }
+    var closedWith: (code: Int, reason: String)? {
+      guard task.closeCode != .invalid else { return nil }
+      return (task.closeCode.rawValue, String(decoding: task.closeReason ?? Data(), as: UTF8.self))
+    }
   }
 #endif

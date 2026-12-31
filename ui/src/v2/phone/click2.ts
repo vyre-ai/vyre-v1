@@ -44,8 +44,9 @@ export function makeClickMore(h: Host): (e: MouseEvent) => void {
         case 'krestore':
           void h.ctx().data.act('phone.knowRestore', { id, i: Number(b.dataset['i']) });
           break;
+        case 'voice':
         case 'huddle':
-          h.ctx().onOpen({ kind: 'huddle', id, view: 'huddle' });
+          h.ctx().onOpen({ kind: 'huddle', id, view: b.dataset['a'] === 'voice' ? 'voice' : 'huddle' });
           break;
         case 'agenda':
           u.huddle.agenda = true;

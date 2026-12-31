@@ -66,7 +66,7 @@ const client = {
 const clock = { now: () => Date.now(), later: (ms, fn) => { const t = setTimeout(fn, ms); return () => clearTimeout(t); } };
 const el = document.getElementById("app");
 // the view "huddle" is what a press on Huddle gives; a reload has none and starts nothing (again.test.ts holds that)
-window.__surface = mount(el, { id: thread, view: "huddle", theme: q.get("theme") || "light", data: createLiveProvider(client, maps, clock), onAction: () => {}, onOpen: (t) => { window.__opened = t; }, speechSocket: (u, p) => new window.WebSocket(u, p), now: clock.now, later: clock.later });
+window.__surface = mount(el, { id: thread, view: q.get("view") || "huddle", theme: q.get("theme") || "light", data: createLiveProvider(client, maps, clock), onAction: () => {}, onOpen: (t) => { window.__opened = t; }, speechSocket: (u, p) => new window.WebSocket(u, p), now: clock.now, later: clock.later });
 `;
 
 function elevenlabs() {
@@ -86,7 +86,8 @@ const as = (d: Daemon) => async (who: string, cap: string, input: unknown = {}) 
   return { status: r.status, data: (b.data ?? b) as NonNullable<typeof b.data>, error: b.error };
 };
 
-test("chromium: I talk, the agent answers out loud, I talk over it, and leaving asks for notes", { timeout: 300_000, skip }, async () => {
+for (const view of ["huddle", "voice"] as const) test(`chromium, ${view}: I talk, the agent answers out loud, I talk over it, and leaving asks for notes`, { timeout: 300_000, skip }, async () => {
+  const voice = view === "voice";
   assert.ok(pw !== null && exe !== "", "playwright-core and a full Chromium are installed");
   const el = elevenlabs();
   const asked: string[] = [];
@@ -114,7 +115,7 @@ test("chromium: I talk, the agent answers out loud, I talk over it, and leaving 
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(String(e)));
     await page.route(`${d.url}/__huddle/**`, (r) => r.fulfill({ status: 200, contentType: "text/html", body: PAGE }));
-    await page.goto(`${d.url}/__huddle/page.html?token=${ana.token}&me=${ana.personId}&thread=${thread}`);
+    await page.goto(`${d.url}/__huddle/page.html?token=${ana.token}&me=${ana.personId}&thread=${thread}&view=${view}`);
     type W = { __sockets: number; __hear(kind: string, text: string): void; __audio: { started: number; stopped: number }; __opened?: { kind: string } };
     const body = (): Promise<string> => page.evaluate(() => document.body.innerText.replace(/\s+/g, " "));
     await page.waitForFunction(() => (window as unknown as W).__sockets === 1, null, { timeout: 30_000 }).catch(async (e) => { console.log("DEBUG", await body(), errors, hostLog(d).split("\n").filter((l) => /talk|huddle/.test(l)).slice(-6)); throw e; });
@@ -126,7 +127,8 @@ test("chromium: I talk, the agent answers out loud, I talk over it, and leaving 
     await page.waitForFunction(() => (window as unknown as W).__audio.started > 0, null, { timeout: 10_000 });
     await page.waitForFunction(() => document.body.innerText.includes("Twelve this week"), null, { timeout: 10_000 });
     const shown = await body();
-    assert.match(shown, /Dex/, "the agent is shown by name");
+    if (voice) assert.equal(await page.locator('.hd.vo .ph[aria-label="Dex"]').count(), 1, "the one agent stands there, under its name");
+    else assert.match(shown, /Dex/, "the agent is shown by name");
     assert.doesNotMatch(shown, /agt_|usr_/, "no id is shown to a person");
     await page.evaluate(() => (window as unknown as W).__hear("partial_transcript", "hold on a second"));
     await page.waitForFunction(() => (window as unknown as W).__audio.stopped > 0, null, { timeout: 5_000 });
@@ -135,7 +137,8 @@ test("chromium: I talk, the agent answers out loud, I talk over it, and leaving 
     await page.waitForTimeout(1600);
     assert.doesNotMatch(await body(), /agt_|usr_/, "no id after a refresh");
     await page.waitForTimeout(500);
-    if (SHOTS) {
+    if (SHOTS && voice) await page.screenshot({ path: `${SHOTS}/voice-talking-light.png` });
+    if (SHOTS && !voice) {
       await page.screenshot({ path: `${SHOTS}/huddle-talking-light.png` });
       await page.evaluate(() => (window as unknown as { __surface: { update(x: unknown): void } }).__surface.update({ theme: "dark" }));
       await page.setViewportSize({ width: 420, height: 800 });
@@ -148,11 +151,11 @@ test("chromium: I talk, the agent answers out loud, I talk over it, and leaving 
       await page.setViewportSize({ width: 1440, height: 900 });
     }
 
-    await page.click('[data-ha="leave"]');
+    await page.click(voice ? '[data-k="end"]' : '[data-ha="leave"]');
     await waitFor(async () => (asked.some((b) => /huddle is over/.test(b)) ? true : null), 40_000, () => `asked ${JSON.stringify(asked)}`);
-    await page.waitForFunction(() => document.body.innerText.includes("Huddle ended"), null, { timeout: 10_000 });
+    await page.waitForFunction((v) => document.body.innerText.includes(v ? "Talk ended" : "Huddle ended"), voice, { timeout: 10_000 });
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/huddle-ended-light.png` });
-    await page.click('[data-ha="chat"]');
+    if (!voice) await page.click('[data-ha="chat"]'); // voice goes back to the chat by itself
     assert.equal(await page.evaluate(() => (window as unknown as W).__opened?.kind), "chat");
     assert.deepEqual(errors, []);
   } finally {

@@ -9,12 +9,13 @@ const L_5585f7c65b: Leaf = { "t":["integer"] };
 const L_941f74a340: Leaf = { "t":["object"] };
 const L_99b820d802: Leaf = { "t":["string"],"xl":40 };
 const L_ab95ead38c: Leaf = { "t":["string"],"ml":1,"xl":60 };
+const L_af55f48f7c: Leaf = { "t":["string"],"ml":1,"xl":80 };
 const L_d2db619344: Leaf = { "t":["boolean"] };
 const L_ded8065fe9: Leaf = { "t":["integer"],"mn":0 };
 const L_ede80168e0: Leaf = { "t":["array"] };
 const L_fa469bced9: Leaf = { "t":["number"],"mn":0,"mx":100 };
 
-function d_s_7a1ae3d00f(v: unknown, p: string, e: string[]): void {
+function d_s_cb0a03a0cb(v: unknown, p: string, e: string[]): void {
 {
 const x0 = v;
 const g0 = typeOf(x0);
@@ -83,6 +84,35 @@ if ("verb" in o4) lf(o4["verb"], p + "/links" + '/' + i3 + "/verb", e, L_99b820d
 }
 }
 }
+if ("places" in o0) {
+{
+const x5 = o0["places"];
+const g5 = typeOf(x5);
+const b5: string[] = []; lf(x5, p + "/places", b5, L_ede80168e0); if (b5.length) e.push(...b5);
+if (g5 === "array") {
+if (g5 === 'array') { const a5 = x5 as unknown[];
+if (a5.length > 100) e.push(p + "/places" + ': too many items');
+for (let i5 = 0; i5 < a5.length; i5++) {
+{
+const x6 = a5[i5];
+const g6 = typeOf(x6);
+const b6: string[] = []; lf(x6, p + "/places" + '/' + i5, b6, L_941f74a340); if (b6.length) e.push(...b6);
+if (g6 === "object") {
+if (g6 === 'object') { const o6 = x6 as Record<string, unknown>;
+if (!("list" in o6)) e.push(p + "/places" + '/' + i5 + "/list" + ': required');
+if (!("x" in o6)) e.push(p + "/places" + '/' + i5 + "/x" + ': required');
+if (!("y" in o6)) e.push(p + "/places" + '/' + i5 + "/y" + ': required');
+if ("list" in o6) lf(o6["list"], p + "/places" + '/' + i5 + "/list", e, L_af55f48f7c);
+if ("x" in o6) lf(o6["x"], p + "/places" + '/' + i5 + "/x", e, L_fa469bced9);
+if ("y" in o6) lf(o6["y"], p + "/places" + '/' + i5 + "/y", e, L_fa469bced9);
+}
+}
+}
+}
+}
+}
+}
+}
 }
 }
 }
@@ -132,7 +162,7 @@ if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("mine" in o0)) e.push(p + "/mine" + ': required');
 if (!("canPublish" in o0)) e.push(p + "/canPublish" + ': required');
 if (!("zone" in o0)) e.push(p + "/zone" + ': required');
-if ("page" in o0) d_s_7a1ae3d00f(o0["page"], p + "/page", e);
+if ("page" in o0) d_s_cb0a03a0cb(o0["page"], p + "/page", e);
 if ("mine" in o0) lf(o0["mine"], p + "/mine", e, L_d2db619344);
 if ("draftAt" in o0) lf(o0["draftAt"], p + "/draftAt", e, L_ded8065fe9);
 if ("canPublish" in o0) lf(o0["canPublish"], p + "/canPublish", e, L_d2db619344);
@@ -177,7 +207,7 @@ const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b
 if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("page" in o0)) e.push(p + "/page" + ': required');
-if ("page" in o0) d_s_7a1ae3d00f(o0["page"], p + "/page", e);
+if ("page" in o0) d_s_cb0a03a0cb(o0["page"], p + "/page", e);
 }
 }
 }

@@ -14,7 +14,7 @@ import { stampBuild } from "../../../scripts/release/license-stamp.ts";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const REPO = path.resolve(HERE, "..", "..", "..");
 
-/** Workspaces the device daemon loads, and docs/frozen, whose agent-tools.md the MCP and engine modules read at start (a daemon with the Space role cannot start its gateway without it). Every other workspace keeps only its package.json so `npm ci` can resolve the lockfile. */
+/** Workspaces the device daemon loads, and docs/frozen, whose agent-tools.md the MCP and engine modules read at start (a daemon with the Space role cannot start its gateway without it). Every other workspace keeps only its package.json so `npm ci` can resolve the lockfile, and its dependencies are not installed (installArgs). */
 export const RUNTIME_DIRS = [
   "lib",
   "manifest",
@@ -37,6 +37,19 @@ export const RUNTIME_DIRS = [
 /** Single files outside those directories that staged modules read by a path relative to their own file (new URL("../../perf/budgets.json", import.meta.url)); apps/desktop/tests/stage-runtime.test.ts finds any that are missing here. */
 export const STAGE_FILES = ["perf/budgets.json", "images/agent-computer/seccomp.json"] as const;
 export const ROOT_FILES = ["package.json", "package-lock.json", "tsconfig.base.json", "LICENSE", "NOTICE", "LICENSE-APACHE"] as const;
+/** The television's page: host/src/routes/tv.ts serves these screen files to a TV, so a Mac that is the Space's server must carry them (tv.ts FILES names them; a test keeps the two equal). */
+export const TV_FILES = [
+  "ui/src/v2/tokens.css",
+  "ui/src/v2/tv/tv.css",
+  "ui/src/v2/tv/stage.ts",
+  "ui/src/v2/tv/slides.ts",
+  "ui/src/v2/tv/win.ts",
+  "ui/src/v2/esc.ts",
+  "ui/src/v2/dashboard/model.ts",
+  "ui/src/v2/faces/shapes.ts",
+  "ui/src/v2/faces/draw.ts",
+  "ui/src/v2/faces/faces.css",
+] as const;
 /** Never staged, whatever the directory: tests, screenshots, caches and build output. */
 export const SKIP =
   /(^|\/)(node_modules|\.git|target|dist|coverage|__screens__|tests?|golden|fixtures)(\/|$)|\.test\.(ts|js|mjs|tsx)$|\.heavy\.test\./;
@@ -57,8 +70,70 @@ export function plan(workspaces: string[], exists: (rel: string) => boolean = ()
     copyDirs,
     packageOnly,
     rootFiles: [...ROOT_FILES].filter((f) => exists(f)),
-    files: [...STAGE_FILES].filter((f) => exists(f)),
+    files: [...STAGE_FILES, ...TV_FILES].filter((f) => exists(f)),
   };
+}
+
+/**
+ * The install of the staged tree: the root package's dependencies and those of the workspaces copied whole, nothing else. The other workspaces are the screens (apps/app, ui), built into the web
+ * export before this: installing theirs too put React Native and its compiler, about 190 MB, into every desktop app.
+ */
+export const loadedWorkspaces = (workspaces: string[], copyDirs: string[]): string[] => workspaces.filter((w) => copyDirs.some((d) => w === d || w.startsWith(`${d}/`)));
+export function installArgs(loaded: string[]): string[] {
+  return ["ci", "--omit=dev", "--no-audit", "--no-fund", "--ignore-scripts", "--include-workspace-root", ...loaded.map((w) => `--workspace=${w}`)];
+}
+
+/**
+ * npm installs the peer dependencies of a workspace it was not asked for (React Native, through ui), so what stays is what the copied workspaces can reach: from each one's package.json through
+ * dependencies, optional dependencies and required peers, found as Node finds them. Every other installed package is removed. Returns the removed paths.
+ */
+export function dropUnreached(runtime: string, starts: string[]): string[] {
+  const reached = new Set<string>();
+  const queue = ["", ...starts].map((d) => path.join(fs.realpathSync(runtime), d));
+  const find = (from: string, name: string): string | null => {
+    for (let dir = from; ; dir = path.dirname(dir)) {
+      const at = path.join(dir, "node_modules", name);
+      if (fs.existsSync(path.join(at, "package.json"))) return at;
+      if (dir === path.dirname(dir) || dir === queue[0]) return null;
+    }
+  };
+  for (let i = 0; i < queue.length; i++) {
+    const file = path.join(queue[i]!, "package.json");
+    if (!fs.existsSync(file)) continue;
+    const j = JSON.parse(fs.readFileSync(file, "utf8")) as Record<string, Record<string, unknown> | undefined>;
+    const peers = Object.keys(j["peerDependencies"] ?? {}).filter((n) => !(j["peerDependenciesMeta"]?.[n] as { optional?: boolean } | undefined)?.optional);
+    for (const name of [...Object.keys(j["dependencies"] ?? {}), ...Object.keys(j["optionalDependencies"] ?? {}), ...peers]) {
+      const at = find(queue[i]!, name);
+      if (!at || reached.has(at)) continue;
+      reached.add(at);
+      queue.push(at);
+      // a workspace is a link: what it needs is looked for from where it really is
+      const real = fs.realpathSync(at);
+      if (real !== at) queue.push(real);
+    }
+  }
+  const removed: string[] = [];
+  const sweep = (modules: string): void => {
+    if (!fs.existsSync(modules)) return;
+    for (const name of fs.readdirSync(modules)) {
+      if (name.startsWith(".")) continue;
+      const names = name.startsWith("@") ? fs.readdirSync(path.join(modules, name)).map((n) => `${name}/${n}`) : [name];
+      for (const n of names) {
+        const at = path.join(modules, n);
+        if (reached.has(at)) sweep(path.join(at, "node_modules"));
+        else {
+          fs.rmSync(at, { recursive: true, force: true });
+          removed.push(path.relative(queue[0]!, at));
+        }
+      }
+      if (name.startsWith("@") && fs.readdirSync(path.join(modules, name)).length === 0) fs.rmdirSync(path.join(modules, name));
+    }
+  };
+  for (const d of ["", ...starts]) sweep(path.join(queue[0]!, d, "node_modules"));
+  // .bin holds links to the commands of packages, some now gone
+  const bin = path.join(queue[0]!, "node_modules", ".bin");
+  if (fs.existsSync(bin)) for (const n of fs.readdirSync(bin)) if (!fs.existsSync(path.join(bin, n))) fs.rmSync(path.join(bin, n), { force: true });
+  return removed;
 }
 
 /** The Rust target triple of this machine, as Tauri names external binaries. */
@@ -86,13 +161,6 @@ function copyTree(src: string, dst: string, rel: string): void {
       fs.copyFileSync(from, to);
     }
   }
-}
-
-/** Installed packages the staged server never loads, whose paths are too long for Windows: the installer builder stops past 260 characters. React Native's C++ sources are only for building a phone app. */
-export const UNUSED_PACKAGE_DIRS = ["node_modules/react-native/ReactCommon"] as const;
-
-export function pruneRuntime(runtime: string): void {
-  for (const d of UNUSED_PACKAGE_DIRS) fs.rmSync(path.join(runtime, d), { recursive: true, force: true });
 }
 
 /**
@@ -139,6 +207,19 @@ export function stampLicense(runtime: string, env: Readonly<Record<string, strin
   return true;
 }
 
+/** The program's own files into the staged folder: the root files, the copied workspaces and the single files. */
+export function copyProgram(runtime: string, p: StagePlan): void {
+  for (const f of p.rootFiles) fs.copyFileSync(path.join(REPO, f), path.join(runtime, f));
+  for (const d of p.copyDirs) {
+    fs.mkdirSync(path.join(runtime, d), { recursive: true });
+    copyTree(path.join(REPO, d), path.join(runtime, d), d);
+  }
+  for (const f of p.files) {
+    fs.mkdirSync(path.dirname(path.join(runtime, f)), { recursive: true });
+    fs.copyFileSync(path.join(REPO, f), path.join(runtime, f));
+  }
+}
+
 function main(): void {
   const args = process.argv.slice(2);
   const outIdx = args.indexOf("--out");
@@ -165,26 +246,19 @@ function main(): void {
   const runtime = path.join(out, "runtime");
   fs.rmSync(runtime, { recursive: true, force: true });
   fs.mkdirSync(runtime, { recursive: true });
-  for (const f of p.rootFiles) fs.copyFileSync(path.join(REPO, f), path.join(runtime, f));
-  for (const d of p.copyDirs) {
-    fs.mkdirSync(path.join(runtime, d), { recursive: true });
-    copyTree(path.join(REPO, d), path.join(runtime, d), d);
-  }
-  for (const f of p.files) {
-    fs.mkdirSync(path.dirname(path.join(runtime, f)), { recursive: true });
-    fs.copyFileSync(path.join(REPO, f), path.join(runtime, f));
-  }
+  copyProgram(runtime, p);
   for (const d of p.packageOnly) {
     fs.mkdirSync(path.join(runtime, d), { recursive: true });
     fs.copyFileSync(path.join(REPO, d, "package.json"), path.join(runtime, d, "package.json"));
   }
   if (stampLicense(runtime, process.env)) process.stdout.write("stamped the license key and address into the staged server\n");
-  execFileSync("npm", ["ci", "--omit=dev", "--no-audit", "--no-fund", "--ignore-scripts"], {
+  const loaded = loadedWorkspaces(expanded, p.copyDirs);
+  execFileSync("npm", installArgs(loaded), {
     cwd: runtime,
     stdio: "inherit",
     shell: os.platform() === "win32",
   });
-  pruneRuntime(runtime);
+  dropUnreached(runtime, loaded);
   const shell = JSON.parse(fs.readFileSync(path.join(HERE, "tauri.conf.json"), "utf8")) as { version: string };
   stageChromeExtension(runtime, shell.version);
   if (!stageAppWeb(runtime))

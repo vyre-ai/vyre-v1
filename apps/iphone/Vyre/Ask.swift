@@ -1,65 +1,5 @@
 import Foundation
-
-/// Any answer of the server, read by hand where its shape depends on what was asked.
-indirect enum JSON: Decodable, Sendable {
-    case null, bool(Bool), number(Double), string(String), array([JSON]), object([String: JSON])
-
-    init(from decoder: Decoder) throws {
-        let value = try decoder.singleValueContainer()
-        if value.decodeNil() {
-            self = .null
-        } else if let it = try? value.decode(Bool.self) {
-            self = .bool(it)
-        } else if let it = try? value.decode(Double.self) {
-            self = .number(it)
-        } else if let it = try? value.decode(String.self) {
-            self = .string(it)
-        } else if let it = try? value.decode([JSON].self) {
-            self = .array(it)
-        } else {
-            self = .object(try value.decode([String: JSON].self))
-        }
-    }
-
-    subscript(key: String) -> JSON {
-        if case .object(let fields) = self { return fields[key] ?? .null }
-        return .null
-    }
-
-    var text: String {
-        if case .string(let it) = self { return it }
-        return ""
-    }
-    var list: [JSON] {
-        if case .array(let it) = self { return it }
-        return []
-    }
-    var keys: Set<String> {
-        if case .object(let fields) = self { return Set(fields.keys) }
-        return []
-    }
-    /// Nothing there, or words: anything else in a place for words would not be drawn.
-    var isWords: Bool {
-        switch self {
-        case .null, .string: true
-        default: false
-        }
-    }
-    /// Nothing there: no value, or an empty text, list or set of fields.
-    var isEmpty: Bool {
-        switch self {
-        case .null: true
-        case .string(let it): it.isEmpty
-        case .array(let it): it.isEmpty
-        case .object(let it): it.isEmpty
-        default: false
-        }
-    }
-    var isTrue: Bool {
-        if case .bool(true) = self { return true }
-        return false
-    }
-}
+import VyreKit
 
 /// A yes or no that waits for this person: an agent wants to do something and may not on its own.
 struct Ask: Identifiable, Sendable {
@@ -70,6 +10,8 @@ struct Ask: Identifiable, Sendable {
     /// Says what was read; the server refuses a yes to anything that has changed since.
     let digest: String?
     private let blocks: [JSON]
+    /// What would be run, for the sign on the card.
+    let cap: String
     /// Made by the server's own approval step. An agent can not give its question this mark.
     private let fromServer: Bool
     /// The question has a file, a label, a note, a date or a description, and the phone draws none of them.
@@ -86,6 +28,7 @@ struct Ask: Identifiable, Sendable {
         why = Self.oneLine(task["why"].text)
         digest = task["digest"].text.isEmpty ? nil : task["digest"].text
         blocks = task["blocks"].list
+        cap = task["blocks"].list.first?["data"]["cap"].text ?? ""
         fromServer = task["source"]["kind"].text == "gate"
         carriesMore = ["fileIds", "labels", "fields", "due", "description"].contains { !task[$0].isEmpty }
         linesHide = ["title", "summary", "why"].contains { Self.hides(task[$0].text) || !task[$0].isWords }
@@ -100,6 +43,8 @@ struct Ask: Identifiable, Sendable {
             return Ask(task)
         }
     }
+
+    var isPlan: Bool { blocks.first?["type"].text == "plan" }
 
     struct Fact: Sendable {
         let label: String
@@ -126,7 +71,7 @@ struct Ask: Identifiable, Sendable {
     ]
 
     /// Text from outside as one line: nothing that takes no room or turns text around (UNSEEN in lib/clean-mail.ts), and no run of spaces or line breaks that pushes the rest out of sight.
-    private static func oneLine(_ text: String) -> String {
+    static func oneLine(_ text: String) -> String {
         var clean = String.UnicodeScalarView()
         for scalar in text.unicodeScalars {
             if scalar.properties.isWhitespace || scalar == "\u{2800}" {

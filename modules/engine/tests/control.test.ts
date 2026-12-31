@@ -234,8 +234,8 @@ test("stop with an agent stops that agent only: its running turn and its queued 
   assert.equal(out.stopped, 2, "its running turn and the one queued behind it");
   await engine.idle(THREAD);
   const states = engine.turns(THREAD).map((t) => `${t.agentId}:${t.state}`);
-  // Billing answers without an @mention, so its reply goes to the lead: one more turn.
-  assert.deepEqual(states, ["agt_docs:cancelled", "agt_billing:completed", "agt_intake:completed"]);
+  // Billing was called by name, so its answer is the answer: the lead adds no turn.
+  assert.deepEqual(states, ["agt_docs:cancelled", "agt_billing:completed"]);
   assert.deepEqual(contractErrors("engine.stop", "out", out), []);
   assert.deepEqual(assertEventsConform(h), []);
 });

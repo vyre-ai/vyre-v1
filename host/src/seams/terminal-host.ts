@@ -46,6 +46,8 @@ export interface TerminalHostSeamShape {
   mark?: string;
   runsHere(target: Target): boolean;
   place(a: { space: string; threadId?: string; agentId: string; person: string }): Promise<TurnPlaceShape | null>;
+  /** Is this computer that person's own? An agent works on it only on the word of that person (modules/terminal/device-lock.ts). */
+  ownsDevice(person: string): "yes" | "no" | "unknown" | "server";
   /** The Space's Vault for a #Handle.field in a command (engine-session.ts source): the vault.use check as the agent for the person, then the value. */
   values?: ValuesShape;
   /** Agent workspaces on this machine, when it can run them (modules/terminal/impl.ts WorkspaceConfig). */
@@ -151,6 +153,8 @@ export interface TerminalHostDeps {
   readAs(person: string, cap: string, input: unknown): Promise<unknown>;
   /** The person's computer as this Space knows it (their newest desktop app or daemon), when this daemon is it. */
   computerOf(person: string): string | undefined;
+  /** Whose computer this daemon runs on, when it is a person's; null when that is not certain. */
+  deviceOwner(): string | null;
   /** Defaults: the environment and home folder of this process's user. */
   env?: NodeJS.ProcessEnv;
   home?: string;
@@ -315,8 +319,15 @@ export function createTerminalHostSeam(d: TerminalHostDeps): TerminalHostSeamSha
         }
         const full = { ...env, ...a.env };
         // a command a person said yes to reads no start-up file
-        const [sh, args] = a.clean ? ["/bin/bash", ["--noprofile", "--norc", "-p", "-c", a.command]] as const : shellArgv(full, a.command);
-        const child = spawn(sh, args, { cwd: a.cwd, env: a.clean ? { ...full, HOME: "/nonexistent" } : full, stdio: ["ignore", "pipe", "pipe"], detached: true });
+        const [sh, args] = a.clean
+          ? (["/bin/bash", ["--noprofile", "--norc", "-p", "-c", a.command]] as const)
+          : shellArgv(full, a.command);
+        const child = spawn(sh, args, {
+          cwd: a.cwd,
+          env: a.clean ? { ...full, HOME: "/nonexistent" } : full,
+          stdio: ["ignore", "pipe", "pipe"],
+          detached: true,
+        });
         const stop = (): void => {
           const pid = child.pid;
           if (pid === undefined) return;
@@ -363,6 +374,11 @@ export function createTerminalHostSeam(d: TerminalHostDeps): TerminalHostSeamSha
       return t ? { tmuxPath: t } : {};
     })(),
     runsHere: (t) => t.host === "device" && device,
+    ownsDevice: (person) => {
+      if (!device) return "server";
+      const owner = d.deviceOwner();
+      return owner === null ? "unknown" : owner === person ? "yes" : "no";
+    },
     async place(a) {
       const decided =
         a.threadId === undefined

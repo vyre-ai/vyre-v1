@@ -15,6 +15,8 @@ public final class WebTransport: NSObject, Transport, URLSessionTaskDelegate {
   public init(timeout: TimeInterval = 30) {
     let config = URLSessionConfiguration.ephemeral
     config.timeoutIntervalForRequest = timeout
+    // a server in the own network speaks HTTP/1: a slow search must not hold back the words of a chat
+    config.httpMaximumConnectionsPerHost = 16
     config.requestCachePolicy = .reloadIgnoringLocalCacheData
     config.httpShouldSetCookies = false
     config.urlCache = nil

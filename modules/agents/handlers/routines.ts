@@ -16,7 +16,7 @@ import { DEFAULT_AGENT_HOPS } from "../../../lib/route.ts";
 import { refusalFor, rightToHand } from "../../../lib/routine-right.ts";
 import type { RoutineRight } from "../../../lib/routine-right.ts";
 import { tellMissed, tellPaused, withdrawTold } from "../routine-told.ts";
-import { askAgain, comesBack, followWake, forgetHanded, hasLostAgent, isAway, isWaiting, keepBack, makeItems, noteSaved, passedOn, remember, rightFor, setRunning, standing, stopLost, want, whyNotHold } from "../routine-handed.ts";
+import { askAgain, comesBack, followWake, forgetHanded, hasLostAgent, isAway, isWaiting, keepBack, makeItems, noteSaved, noteWord, passedOn, remember, rightFor, setRunning, standing, stopLost, want, whyNotHold } from "../routine-handed.ts";
 import {
   BUILTIN_SKILLS,
   GUIDE_MD,
@@ -61,7 +61,8 @@ import {
 import type { AgentRec, AgentsCtx, FolderOut, RoutineRec, SuggestionRec } from "../projections.ts";
 import { askFor, closeOpen, firedKey, isPast, movedOn, noteStarted, startedAs } from "../routine-fired.ts";
 import { applyWake, dropOrphanWake, dropWake, mirrorFromWake, wakeNextAt } from "../routine-wake.ts";
-import { isTrustedService } from "../../../lib/trust.ts";
+import { ownerAsked, ownerReleased } from "../../../lib/owner-asked.ts";
+import { isOwnPress, isTrustedService } from "../../../lib/trust.ts";
 
 type Row = Record<string, unknown>;
 const str = (v: unknown): string => (typeof v === "string" ? v : String(v ?? ""));
@@ -253,12 +254,15 @@ export async function routineSave(
   ctx.db.run("DELETE FROM agents_routine_by WHERE routineId = ?", id);
   if (ctx.principal.kind === "agent" && ctx.principal.id !== owner)
     ctx.db.run("INSERT INTO agents_routine_by (routineId, byKind, byId) VALUES (?, 'agent', ?)", id, ctx.principal.id);
+  const rec = routineBy(ctx.db, id) as RoutineRec;
+  const byHand = isOwnPress(ctx) || ownerReleased(ctx, owner);
+  if (byHand || (await ownerAsked(ctx, owner)) !== undefined) noteWord(ctx.db, rec, byHand);
   ctx.emit("agent.routine_changed", agent.id, {
     agentId: agent.id,
     routineId: id,
     op: input.routineId !== undefined ? "updated" : "created",
   });
-  return { routine: routineOut(routineBy(ctx.db, id) as RoutineRec) };
+  return { routine: routineOut(rec) };
 }
 
 export async function routineDelete(ctx: AgentsCtx, input: { agentId: string; routineId: string }) {
@@ -282,6 +286,7 @@ export async function removeRoutine(ctx: AgentsCtx, r: RoutineRec): Promise<void
   forgetHanded(ctx.db, r.id);
   ctx.db.run("DELETE FROM agents_routine_watch WHERE routineId = ?", r.id);
   ctx.db.run("DELETE FROM agents_routine_by WHERE routineId = ?", r.id);
+  ctx.db.run("DELETE FROM agents_routine_word WHERE routineId = ?", r.id);
   ctx.db.run("DELETE FROM agents_routine_home WHERE routineId = ?", r.id);
   ctx.db.run("DELETE FROM agents_routine_last WHERE routineId = ?", r.id);
   ctx.db.run("DELETE FROM agents_meta WHERE key = ?", firedKey(r.id));

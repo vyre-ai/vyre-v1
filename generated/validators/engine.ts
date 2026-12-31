@@ -5623,6 +5623,7 @@ if ("at" in o1) lf(o1["at"], p + "/askedBy" + "/at", e, L_ded8065fe9);
 }
 }
 if ("answeredBy" in o0) lf(o0["answeredBy"], p + "/answeredBy", e, L_7a2209e13f);
+if ("routineBy" in o0) lf(o0["routineBy"], p + "/routineBy", e, L_7a2209e13f);
 if ("goalWake" in o0) lf(o0["goalWake"], p + "/goalWake", e, L_446a505861);
 }
 }

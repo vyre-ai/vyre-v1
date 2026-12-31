@@ -158,6 +158,7 @@ const SCHEMA = [
   "0029_routine_at.sql",
   "0030_routine_home.sql",
   "0031_look_about.sql",
+  "0032_routine_word.sql",
 ]
   .map((f) => readFileSync(new URL(`./migrations/${f}`, import.meta.url), "utf8"))
   .join("\n")
@@ -198,6 +199,7 @@ export function ensure(db: Db): void {
     db.all("SELECT runAt FROM agents_routine WHERE id = ?", "probe");
     db.all("SELECT waiting FROM agents_routine_was WHERE routineId = ?", "probe");
     db.all("SELECT state FROM agents_routine_ask WHERE routineId = ?", "probe");
+    db.all("SELECT person FROM agents_routine_word WHERE routineId = ?", "probe");
     db.all("SELECT state FROM agents_left_behind WHERE agentId = ?", "probe");
     db.all("SELECT chiefAt, chiefMoves FROM agents_agent WHERE id = ?", "probe");
     db.all("SELECT writer_keys_json FROM agents_mcp_connections WHERE id = ?", "probe");

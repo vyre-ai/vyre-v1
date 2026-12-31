@@ -72,3 +72,39 @@
 }
 @media (prefers-reduced-motion:reduce){.v2-dashboard .db-nd,.v2-dashboard .db-nd.dr,.v2-dashboard .db-ln path{transition:none}}
 .v2-dashboard .db-sl+.db-l1{margin-top:18px}
+
+/* Numbers or the map */
+.v2-dashboard .db-tabs{display:flex;justify-content:center;gap:4px;padding:14px 16px 0}
+.v2-dashboard .db-tabs button{padding:6px 16px;border-radius:999px;color:var(--ink2);font-weight:500}
+.v2-dashboard .db-tabs button[aria-selected=true]{background:var(--sel);color:var(--ink);font-weight:600}
+.v2-dashboard .db-tabs~.db-state,.v2-dashboard .db-tabs~.db-page{min-height:calc(100% - 52px)}
+.v2-dashboard .db-tabs~.db-say,.v2-dashboard .db-tabs~.db-map,.v2-dashboard .db-tabs~.db-cap{max-width:1180px;margin-left:auto;margin-right:auto}
+.v2-dashboard .db-tabs+.db-say{padding:18px 28px 0;margin-bottom:8px;text-align:center}
+.v2-dashboard .db-tabs~.db-map{height:max(440px,calc(var(--rows,1) * 150px));flex:none}
+.v2-dashboard .db-th .db-c{font-size:28px}
+.v2-dashboard .db-to{display:none}
+.v2-dashboard .db-about{text-align:left;font-size:16px;border-top:1px solid var(--line2);padding-top:14px}
+.v2-dashboard .db-ah{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px}
+.v2-dashboard .db-ah h2{margin:0;font-size:20px}
+.v2-dashboard .db-ah .db-w2{margin-left:auto}
+.v2-dashboard .db-about dl{margin:10px 0}
+.v2-dashboard .db-row{display:flex;gap:14px;padding:4px 0}
+.v2-dashboard .db-row dt{flex:0 0 130px;color:var(--ink3)}
+.v2-dashboard .db-row dd{margin:0;flex:1;min-width:0;overflow-wrap:anywhere}
+.v2-dashboard .db-teach{display:flex;gap:10px;margin-top:12px}
+.v2-dashboard .db-teach input{flex:1;min-width:0;font:inherit;color:var(--ink);background:var(--raised);border:1px solid var(--line2);border-radius:12px;padding:10px 12px}
+.v2-dashboard .db-teach button{white-space:nowrap}
+@container (max-width:640px){
+  .v2-dashboard .db-tabs+.db-say{padding:16px 16px 0;font-size:24px;line-height:30px}
+  .v2-dashboard .db-tabs~.db-map{height:auto;min-height:0;display:flex;flex-direction:column;gap:8px;padding:8px 16px}
+  .v2-dashboard .db-tabs~.db-map .db-ln{display:none}
+  .v2-dashboard .db-nd.db-th{position:static;transform:none;text-align:left;border:1px solid var(--line2);max-width:none;width:100%;padding:10px 14px;cursor:pointer;touch-action:auto}
+  .v2-dashboard .db-nd.db-th.lo{opacity:1}
+  .v2-dashboard .db-nd.db-th[aria-pressed=true]{background:var(--sel)}
+  .v2-dashboard .db-th .db-c{float:right;font-size:22px}
+  .v2-dashboard .db-to{display:block;font-size:13px;color:var(--ink3)}
+  .v2-dashboard .db-tabs~.db-cap{padding:0 16px 24px}
+  .v2-dashboard .db-teach{flex-direction:column}
+  .v2-dashboard .db-row{flex-direction:column;gap:0}
+  .v2-dashboard .db-row dt{flex:none}
+}

@@ -67,7 +67,10 @@ import Testing
     await session.wake()
     _ = try await first(await session.chat(thread), "sent") { $0.fresh && $0.texts.contains("Not sent yet") }
     let bodies = try vyre.bodies()
-    #expect(Set(bodies).count == bodies.count, "nothing twice")
+    // the agent may answer two of them with the same words; what the person sent stands there once
+    for sent in ["How is the weather?", "Sent without a server", "From my computer", "Not sent yet"] {
+      #expect(bodies.filter { $0 == sent }.count == 1, "once: \(bodies)")
+    }
   }
 
   @Test func aReplyAndASignOnAMessage() async throws {
@@ -108,7 +111,11 @@ import Testing
     phone.line.set(.none)
     await session.wake()
     _ = try await first(await session.lines(), within: 40, "signed out") { if case .signedOut = $0 { true } else { false } }
-    #expect(!FileManager.default.fileExists(atPath: phone.root.appendingPathComponent(session.account.folderName + "/kept").path))
+    // nothing of the server's is left the moment the phone says it is signed out; the empty folder may take a moment more to go
+    let kept = phone.root.appendingPathComponent(session.account.folderName + "/kept").path
+    #expect((FileManager.default.subpaths(atPath: kept) ?? []).isEmpty)
+    for _ in 0..<50 where FileManager.default.fileExists(atPath: kept) { try await Task.sleep(for: .milliseconds(100)) }
+    #expect(!FileManager.default.fileExists(atPath: kept))
     #expect(await session.allUnsent().count == 1)
     // and in again: the message goes out after all
     session = try await phone.signIn(vyre)
@@ -388,7 +395,8 @@ import Testing
     await session.wake()
     _ = try await first(await session.lines(), "live") { $0 == .live }
     vyre.freeze()
-    _ = try await first(await session.lines(), within: 60, "given up") { $0 == .connecting }
+    // a silent line may only be a busy server: it is given up after 80 s, or sooner when a new one answers
+    _ = try await first(await session.lines(), within: 100, "given up") { $0 == .connecting }
     vyre.thaw()
     _ = try await first(await session.lines(), within: 60, "live again") { $0 == .live }
   }

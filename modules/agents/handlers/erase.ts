@@ -401,6 +401,7 @@ export function eraseOwn(ctx: Pick<AgentsCtx, "db">, id: string): void {
     "agents_routine_delegation",
     "agents_routine_was",
     "agents_routine_ask",
+    "agents_routine_word",
   ])
     tryRun(db, `DELETE FROM ${t} WHERE "routineId" IN (SELECT id FROM agents_routine WHERE agentId = ?)`, id);
   eraseWhere(db, id, [

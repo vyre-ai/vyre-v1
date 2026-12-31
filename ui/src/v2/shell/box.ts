@@ -86,6 +86,7 @@ export function showBox(app: App): void {
   const theirs = !!(f && app.live.get(f.key)?.surface?.hasBox?.());
   app.dock.hidden = theirs || (!!roomPane(app.S.stage) && !app.S.stage.wallOver);
   app.sg.classList.toggle("x7-theirbox", theirs);
+  app.attach?.offer();
 }
 
 /** The words change when the window draws something else (a post opened, names arrived), so the box follows what the window draws. */

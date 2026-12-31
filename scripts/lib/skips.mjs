@@ -38,3 +38,17 @@ export function skipFailure(file, out) {
   if (s.n === 0) return null;
   return `${file} skipped ${s.n} test(s), and with --no-skip a skip is a failure:\n${s.lines.join("\n")}\n`;
 }
+
+/** The files known to run no test in an ordinary run, one "file<TAB>where it does run" a line (test/not-run.txt). The list only gets shorter. @param {string} text @returns {Set<string>} */
+export const notRunList = (text) => new Set(text.split("\n").filter((l) => l && !l.startsWith("#")).map((l) => l.split("\t")[0]));
+
+/**
+ * A file none of whose tests ran is not a pass (31 Dec 2026: 93 files counted as passed on Beta 30 with no test run). Null when a test ran, when the file is on the list, or off Linux,
+ * where the files made for another system rightly skip.
+ * @param {string} file @param {string} out @param {Set<string>} listed @returns {string | null}
+ */
+export function neverRan(file, out, listed, platform = process.platform) {
+  const reason = platform === "linux" && !listed.has(file) ? allSkipped(out) : null;
+  if (reason === null) return null;
+  return `${file}: none of its tests ran (${reason}). A file that did not run is not a pass: make it run here, or write it into test/not-run.txt with where it does run.\n`;
+}

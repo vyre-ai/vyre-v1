@@ -10,6 +10,7 @@ import { select as walk } from "./ci-select.mjs";
 import { CODE, TEST, imports, closure } from "./lib/graph.mjs";
 import { shardFiles, toMatrix } from "./shard.ts";
 import { isLoopBound } from "./loop-bound.ts";
+import { blocking } from "./lib/gate.mjs";
 
 export type Selection = { all: boolean; files: string[]; why: string[]; uncovered: string[]; edges: string[] };
 type Input = { changed: string[]; tracked: Set<string>; read: (f: string) => string };
@@ -229,8 +230,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === self) {
         return false; // a deleted file
       }
     };
+    const gated = process.argv.includes("--gate") ? blocking(picked2, (f) => fs.readFileSync(path.join(repo, f), "utf8")) : picked2;
     const files = dropUnaffectedPerf(
-      picked2.filter((f) => !OWN_JOB.test(f) && !loopBoundFile(f)),
+      gated.filter((f) => !OWN_JOB.test(f) && !loopBoundFile(f)),
       changedPaths,
       perf,
       tracked,

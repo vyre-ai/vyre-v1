@@ -7,6 +7,9 @@ export type Handler<C extends keyof CapMap, X extends HandlerCtx = HandlerCtx> =
 export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "projects.apply_cascade": Handler<"projects.apply_cascade", X>;
   "projects.archive": Handler<"projects.archive", X>;
+  "projects.board.broke": Handler<"projects.board.broke", X>;
+  "projects.board.get": Handler<"projects.board.get", X>;
+  "projects.board.set": Handler<"projects.board.set", X>;
   "projects.cascade": Handler<"projects.cascade", X>;
   "projects.create": Handler<"projects.create", X>;
   "projects.crew": Handler<"projects.crew", X>;

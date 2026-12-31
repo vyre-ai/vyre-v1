@@ -49,12 +49,12 @@ function world() {
     )[0] as Record<string, unknown>;
     return [r["state"], r["folded_into"], r["seen_at"], r["picked_at"], r["done_at"]];
   };
-  const askedBy = (): unknown =>
+  const askedBy = async (): Promise<unknown> =>
     (
-      extraHandlers["engine.turn.asked_by"](
+      (await extraHandlers["engine.turn.asked_by"](
         { ...h.ctx, principal: { kind: "agent", id: A }, actingFor: DANA, thread: T, depth: 1 } as EngineCtx,
         {},
-      ) as { askedBy?: { messageIds: string[] } }
+      )) as { askedBy?: { messageIds: string[] } }
     ).askedBy?.messageIds;
   const round = async (id: string): Promise<unknown> => {
     const ctx = {
@@ -103,20 +103,20 @@ test("folded again into a newer one, what was read with it goes along; back in t
   );
 });
 
-test("who asked for the turn: every message that is read in it", () => {
+test("who asked for the turn: every message that is read in it", async () => {
   const w = world();
   const [a, b] = [w.put("m1"), w.put("m2")];
   w.q.fold(T, b, [a]);
   w.q.dequeue(T);
-  assert.deepEqual(w.askedBy(), ["m2", "m1"]);
+  assert.deepEqual(await w.askedBy(), ["m2", "m1"]);
 });
 
-test("a line the person did not type is read in the same turn: the turn is not taken as asked by them", () => {
+test("a line the person did not type is read in the same turn: the turn is not taken as asked by them", async () => {
   const w = world();
   const [a, b] = [w.put("m1", false), w.put("m2")];
   w.q.fold(T, b, [a]);
   w.q.dequeue(T);
-  assert.equal(w.askedBy(), undefined);
+  assert.equal(await w.askedBy(), undefined);
 });
 
 test("on the screen a message read in a newer one's turn is as far as that turn", async () => {

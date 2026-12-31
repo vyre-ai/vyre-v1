@@ -2,6 +2,7 @@
 // cards (question, plan, terminal, changeset, file) sit under the text; an error is one inline row (what, why, next). Hover shows Copy and Edit and the rest; right-click opens the same
 // list; the keyboard reaches both. Every row is memoised on its item, so a streaming message re-renders alone.
 import { helperRowOf, HelperRow } from "./helper-row.tsx";
+import { sendBackWords } from "../../../../../../lib/reviewer.ts";
 import { useCannotHover } from "../../../../../../ui/src/Row/rowhover.ts";
 import { CrewBlock } from "../session/CrewBlock.tsx";
 import { QuestionCard } from "./question-card.tsx";
@@ -1697,6 +1698,7 @@ function Theirs({
               key={b.id}
               block={b}
               onOpen={(id) => actions.openMessage?.(id, "")}
+              {...(actions.reply ? { onSendBack: (agentId: string) => actions.reply!(sendBackWords(agentId ? (actions.nameOf?.(agentId) ?? "") : "")) } : {})}
               {...(w ? { waiting: (w as { step?: string }).step ?? "Needs your OK" } : {})}
             />
           );

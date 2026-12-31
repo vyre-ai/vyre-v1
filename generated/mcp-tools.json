@@ -19308,6 +19308,39 @@
                 },
                 "maxItems": 120,
                 "type": "array"
+              },
+              "places": {
+                "description": "Where each thing sits on the map of the business",
+                "items": {
+                  "properties": {
+                    "list": {
+                      "examples": [
+                        "customer"
+                      ],
+                      "maxLength": 80,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "x": {
+                      "maximum": 100,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "y": {
+                      "maximum": 100,
+                      "minimum": 0,
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "list",
+                    "x",
+                    "y"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 100,
+                "type": "array"
               }
             },
             "required": [
@@ -53594,6 +53627,69 @@
         "type": "object"
       },
       "name": "projects_archive",
+      "planMode": "blocked",
+      "toolset": "records",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "projects.board.get",
+      "deferred": false,
+      "description": "The project's live board. how: what a program is. broke: why it failed",
+      "effects": "read",
+      "inputSchema": {
+        "properties": {
+          "projectId": {
+            "examples": [
+              "prj_a1b2c3"
+            ],
+            "pattern": "^prj_[a-z0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "projectId"
+        ],
+        "type": "object"
+      },
+      "name": "projects_board_get",
+      "planMode": "allowed",
+      "toolset": "records",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "projects.board.set",
+      "deferred": false,
+      "description": "Set the board everybody on the project sees (null: remove). Lead or manager only. Read projects.board.get first: how says what to write",
+      "effects": "write",
+      "inputSchema": {
+        "properties": {
+          "program": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "projectId": {
+            "examples": [
+              "prj_a1b2c3"
+            ],
+            "pattern": "^prj_[a-z0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "projectId",
+          "program"
+        ],
+        "type": "object"
+      },
+      "name": "projects_board_set",
       "planMode": "blocked",
       "toolset": "records",
       "v": 1

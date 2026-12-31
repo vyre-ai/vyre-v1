@@ -221,7 +221,7 @@ function render(el: Dyn, opts: Dyn) {
 }
 
 /* what the new screens have no place for yet is opened on its old page, with the way back there (apps/app/src/v2/front.ts) */
-const OLD_PAGES = `<section class="vs-blk"><h2 class="vs-h">On the old pages</h2>${[["console", "Console", "Keys for everyone, computers and security."], ["calendar", "Calendar", "Find a time for several people, and booking pages."]]
+const OLD_PAGES = `<section class="vs-blk"><h2 class="vs-h">On the old pages</h2>${[["console", "Console", "Keys for everyone, computers and security."], ["calendar", "Calendar", "Booking pages."]]
   .map(([at, name, say]) => `<p class="vs-s"><b class="vs-nm"><a href="/${at}?old" style="color:inherit">${name}</a></b><span class="vs-st">${say}</span><span class="vs-pc"></span></p>`)
   .join("")}</section>`;
 
@@ -262,7 +262,7 @@ function waitOwn() {
 }
 /** Everything the person does is told to the shell (onAction, as in the prototype) and then done through the data door: act('settings.<type>'). */
 function emit(opts: Dyn, a: Dyn) { if (opts.onAction) opts.onAction(a); ctx.data.act('settings.' + a.type, a).catch(failed); }
-const people = makePeople({ ask, act: (a: string, i: unknown) => ctx.data.act(a, i), redraw: () => { if (!gone && cur) render(cur.el, cur.opts); }, menuOpen: (k: string) => S.menu === k, closeMenu: () => { S.menu = null; }, copied: (k: string) => S.copied === k,
+const people = makePeople({ ask, act: (a: string, i: unknown) => ctx.data.act(a, i), redraw: () => { if (!gone && cur) render(cur.el, cur.opts); }, menuOpen: (k: string) => S.menu === k, closeMenu: () => { S.menu = null; }, after: (ms: number, fn: () => void) => clock.after(ms, fn), copied: (k: string) => S.copied === k,
   tell: (a: Dyn) => { if (opts.onAction) opts.onAction(a); }, reload: () => { void roles.load(); void teams.load(); void backups.load(); void spend.load(); void general.load(); void network.load(); void speed.load(); void look.load(); void zip.load(); void computers.load(); void mine.load(); void outside.load(); }, nonce: idem, space: () => SPACE, L: (t: string, cls?: string) => L(t, cls), pw: (...x: Dyn[]) => pw(x[0], x[1], x[2], x[3]), btn: (...x: Dyn[]) => btn(x[0], x[1], x[2], x[3]), inp: (...x: Dyn[]) => inp(x[0], x[1], x[2]), fmtAt, PEOPLE });
 const adding = makeAddAccount({
   call: (cap: string, input: unknown) => ctx.data.act('signin.' + cap, input),
@@ -615,5 +615,5 @@ api = {
     if (!gone) run(applyOverlay(cleanDeep(load ?? emptySettings()), cleanDeep({ me, providers, people, roles, checkpoint, projects, tools, license, space, agents, away, chats })), may);
     if (!gone && api && ctx.id) api.part(ctx.id);
   });
-  return { way: (id) => { if (!id && api) api.closePart(); }, update(c) { ctx = { ...ctx, ...c } as SurfaceCtx; sync(); if (api) { api.update(); if (typeof c.id === 'string') api.part(c.id); } }, say: (t) => !!api && api.say(t), hint: () => (api ? api.hint() : 'Ask or change Settings'), unmount() { gone = true; endAdding(); ac.abort(); el.innerHTML = ''; el.classList.remove('v2', 'v2-settings'); } };
+  return { way: (id) => { if (!id && api) api.closePart(); }, update(c) { ctx = { ...ctx, ...c } as SurfaceCtx; sync(); if (api) { api.update(); if (typeof c.id === 'string') api.part(c.id); /* asked for Team again: the key is the same, so say the page */ if (c.view === 'team' || c.view === 'members') api.part('members'); } }, say: (t) => !!api && api.say(t), hint: () => (api ? api.hint() : 'Ask or change Settings'), unmount() { gone = true; endAdding(); ac.abort(); el.innerHTML = ''; el.classList.remove('v2', 'v2-settings'); } };
 }

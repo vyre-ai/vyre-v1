@@ -3,6 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { handlers, openScreen } from "../impl.ts";
+import { streamSees } from "../handlers/sessions.ts";
 import { bindHost } from "../projections.ts";
 import { codeOf, contractErrors, fakeHost, harness, reset } from "../fixtures/harness.ts";
 import type { Harness } from "../fixtures/harness.ts";
@@ -133,4 +134,16 @@ test("a viewer whose line dropped before anything was printed sees what was prin
   b.stop();
   assert.equal(b.first["t"], "screen");
   assert.match(String(b.first["text"]), /printed while away/);
+});
+
+test("while a view is open its person is asked about again by the rules of the ticket: theirs yes, somebody else's no, an agent they lost no, and never as the host", async () => {
+  const { hn } = setup();
+  const sees = (ctx: Harness["ctx"], terminalId: string): Promise<boolean> => streamSees(ctx, { terminalId }).catch(() => false);
+  const t = (await call(hn, "terminal.open", { host: "agent_computer", agentId: "agt_intake", idempotencyKey: idem() })).terminal;
+  assert.equal(await sees(hn.ctx, t.terminalId), true);
+  assert.equal(await sees(hn.as({ kind: "person", id: "usr_omar" }), t.terminalId), false, "opened by somebody else");
+  assert.equal(await sees(hn.as({ kind: "service", id: "svc_host" }), t.terminalId), false, "the host asks for a person, never for itself");
+  assert.equal(await sees(hn.ctx, "trm_nope"), false);
+  hn.allowOnly((_a, r) => r.type !== "agent");
+  assert.equal(await sees(hn.ctx, t.terminalId), false, "the agent is no longer theirs to use");
 });

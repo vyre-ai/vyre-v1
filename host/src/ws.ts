@@ -344,6 +344,8 @@ interface Conn {
   /** when the socket opened and when the first hello_ok was written to it (a sync socket), in ms of the daemon's clock: logged when it closes */
   openedAt: number;
   helloAt?: number;
+  /** the build the client named in its hello, kept for the close line */
+  appVersion?: string;
   /** why the socket closed, as the peer or this side said it */
   why?: string;
   /** calls on this socket still being answered, and whether its session ended meanwhile (it closes once those answers are out, and nothing else is sent to it) */
@@ -450,6 +452,7 @@ export function createLiveHub(o: LiveOptions): LiveHub {
       device: c.session.device,
       actor: c.session.principal.id,
       result: String(code),
+      app_version: c.appVersion,
       attrs: {
         reason: why,
         openMs: Math.max(0, now() - c.openedAt),
@@ -586,6 +589,11 @@ export function createLiveHub(o: LiveOptions): LiveHub {
     if (f["t"] !== "call" && !stillLive(c)) {
       ended(c);
       return;
+    }
+    // a build number only: whatever else a client puts there stays out of the log
+    if (f["t"] === "hello") {
+      const named = (f["hello"] as { appVersion?: unknown } | undefined)?.appVersion;
+      if (typeof named === "string" && /^[0-9A-Za-z._ ()+-]{1,32}$/.test(named)) c.appVersion = named;
     }
     // a typing frame is the host's own: it never reaches sync's hub, and only a person's own socket may send one
     if (f["t"] === "typing") {

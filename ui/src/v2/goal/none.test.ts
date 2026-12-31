@@ -141,6 +141,7 @@ test("a project with no lead gets the Chief of Staff, and empty words make nothi
   const p = await page({ name: "Website", count: 0 });
   await add(p, "   ");
   assert.equal(p.made.length, 0);
+  assert.match(p.r.html(), /Say what should be done\./, "the press is answered, never silent");
   await add(p, "Ship it");
   assert.equal(p.made[0]!["leadAgentId"], "agt_juno");
 });

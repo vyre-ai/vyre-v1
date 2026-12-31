@@ -112,7 +112,7 @@ export type Actions = {
   /** A new date for a goal that missed its own; and closing it for good. */
   "shell.extend": { in: { id: string; deadline: number }; out: void };
   "shell.close": { in: { id: string }; out: void };
-  "shell.approve": { in: { ask: string; key?: string }; out: void };
+  "shell.approve": { in: { ask: string; key?: string; pick?: string; picks?: string[]; text?: string }; out: void };
   /** Approve a work hand-in (tasks.decide): work tasks only. */
   "shell.decide": { in: { ask: string }; out: void };
   /** Say no to a held act or request (tasks.act). The server asks for a reason with a no. */

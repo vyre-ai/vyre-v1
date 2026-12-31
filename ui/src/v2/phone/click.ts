@@ -350,7 +350,15 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
           break;
         }
         case 'pick':
-          u.ask.pick[id] = Number(b.dataset['i']);
+          const i = Number(b.dataset['i']);
+          if (D.asks?.asks.find((x) => x.id === id)?.multi) {
+            const had = u.ask.many?.[id] ?? [];
+            (u.ask.many ??= {})[id] = had.includes(i) ? had.filter((n) => n !== i) : [...had, i];
+          } else {
+            u.ask.pick[id] = i;
+            // one choice or one's own words, not both
+            if (D.asks?.asks.find((x) => x.id === id)?.words) u.ask.notes[id] = '';
+          }
           render();
           break;
         case 'say':
@@ -428,11 +436,13 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
           const a = D.asks?.asks.find((x) => x.id === id);
           const choice = u.ask.pick[id] ?? Math.max(0, (a?.ch ?? []).findIndex((c) => c[2]));
           const no = choice === a?.no;
-          const pick = a?.keys?.[u.ask.pick[id] ?? -1];
-          if (a?.keys && !pick) break;
+          const rows = a?.multi ? (u.ask.many?.[id] ?? []) : [u.ask.pick[id] ?? -1];
+          const picks = rows.flatMap((i) => a?.keys?.[i] ?? []);
+          const text = a?.words ? (u.ask.notes[id] ?? '').trim() : '';
+          if (a?.keys && !picks.length && !text) break;
           h.ctx().onAction({ type: no ? 'reject' : 'approve', id, choice });
           u.ask.sent = id;
-          answer(h.ctx().data.act(a?.kind === 'work' && !a.only ? 'phone.decide' : 'phone.approve', { id, choice, kind: a?.kind, ...(a?.only ? { key: a.only.key } : {}), ...(pick ? { key: 'answer', pick } : {}), no, ...(no ? { note: u.ask.notes[id] ?? '' } : {}) }), (r) => {
+          answer(h.ctx().data.act(a?.kind === 'work' && !a.only ? 'phone.decide' : 'phone.approve', { id, choice, kind: a?.kind, ...(a?.only ? { key: a.only.key } : {}), ...(a?.keys ? { key: 'answer', picks, text } : {}), no, ...(no ? { note: u.ask.notes[id] ?? '' } : {}) }), (r) => {
             u.ask.done = (r as { done: string }).done;
             u.ask.ev = u.ask.more = u.ask.how = false;
             u.ask.notes[id] = '';

@@ -248,3 +248,14 @@ test("a person's no on this computer does not say it goes ahead on approval", ()
   assert.doesNotMatch(say, /goes ahead/, say);
   assert.ok(say.endsWith(GO_ON), say);
 });
+
+test("an agent is never told to check its own connection or just to try again", () => {
+  for (const code of Object.keys(ERROR_WORDS).filter((c) => /^(provider|timeout|rate_limit|internal)\./.test(c))) {
+    const say = modelError({ code, message: code } as never).say;
+    assert.doesNotMatch(say, /check your connection|Try again\.$|Try again in a|Check back after/i, `${code}: ${say}`);
+  }
+});
+
+test("after a timeout the agent checks whether it happened before it sends again", () => {
+  assert.match(modelError({ code: "timeout.deadline", message: "" } as never).say, /check whether it already happened/);
+});

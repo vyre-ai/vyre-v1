@@ -3,6 +3,7 @@
 // and `connector` (friendly words and following a build). `vyre help` lists them all.
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "./args.ts";
+import { chatInTerminal, isChatCommand } from "./chat.ts";
 import { callCap, NotRunning, notRunningHint, resolveTarget, showError } from "./client.ts";
 import { connectorBooleans, connectorCommand } from "./connector.ts";
 import { EXIT, errLine, line, processIo } from "./io.ts";
@@ -15,6 +16,7 @@ export { EXIT } from "./io.ts";
 export type { CliIo } from "./io.ts";
 
 const HAND: { name: string; summary: string }[] = [
+  { name: "chat [number]", summary: "read and write your chats from the terminal" },
   { name: "server", summary: "start, stop, restart, status or logs of the daemon on this machine" },
   { name: "doctor", summary: "check this server; works with the server down (--offline forces the local check)" },
   { name: "run --env <folder> -- <cmd>", summary: "run a command with a Vault folder in its environment only" },
@@ -58,6 +60,7 @@ export async function main(
     io.out(helpText(program));
     return head === undefined && !pre.flags.has("help") ? EXIT.USAGE : EXIT.OK;
   }
+  if (isChatCommand(pre.positional)) return chatInTerminal(io, pre);
   if (head === "server") return serverCommand(io, args.slice(args.indexOf("server") + 1));
   if (head === "doctor")
     return doctorCommand(io, parseArgs(args.slice(args.indexOf("doctor") + 1), new Set(["json", "offline", "quick"])), {

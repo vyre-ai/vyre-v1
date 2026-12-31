@@ -2,8 +2,9 @@
 // Schema module (lane L3). The host loads these handlers once the manifest status is live (ARCH 12.4).
 // A schema handle works over a RecordStore: types live in the store (rs_types, rt_<type>), full definitions in sc_types. Standalone (tests, the loader entry below) it opens
 // its own kernel store; the host passes the Space's shared store and tx when it builds the handle.
+import { writerOf } from "../../lib/record-writer.ts";
 import { readFileSync, statSync } from "node:fs";
-import { openRecordStore } from "../../kernel/src/store/records.ts";
+import { openRecordStore, recordWriter } from "../../kernel/src/store/records.ts";
 import type { ProjectionHost, Tx } from "../../kernel/src/store/projection.ts";
 import type { Store } from "../../kernel/src/store/types.ts";
 import type { SeamSetters } from "../../host/src/seams/index.ts";
@@ -267,7 +268,10 @@ function adapt(name: keyof SchemaHandlers): (ctx: HostCtx, input: never) => Prom
       ...(ctx.call ? { call: (c: string, i: unknown) => ctx.call!(c, i) } : {}),
       ...(ctx.authorize ? { authorize: (a, r) => ctx.authorize!(a, r) } : {}),
     };
-    return (live(ctx as { db?: unknown }).handlers[name] as (c: SchemaCtx, i: unknown) => Promise<unknown>)(sc, input);
+    const run = (): Promise<unknown> => (live(ctx as { db?: unknown }).handlers[name] as (c: SchemaCtx, i: unknown) => Promise<unknown>)(sc, input);
+    // a value a schema change writes (a field taken out, put back, converted) names who asked for it
+    const w = writerOf(ctx);
+    return w ? recordWriter.run(w, run) : run();
   };
 }
 

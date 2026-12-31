@@ -15,6 +15,8 @@ struct Readable<Item: Decodable>: Decodable {
   }
 }
 
+extension Readable: Sendable where Item: Sendable {}
+
 public struct Party: Codable, Hashable, Sendable {
   public var kind: String
   public var id: String
@@ -43,7 +45,31 @@ public struct Message: Codable, Equatable, Identifiable, Sendable {
   public var replyTo: String?
   public var attachments: [String]?
   public var reactions: [Reaction]?
+  /// What the agent did for this answer.
+  public var steps: [Step]?
+  public var blocks: [Part]?
   public var id: String { messageId }
+}
+
+extension Message {
+  /// One step or part that cannot be read never hides the message it is in.
+  public init(from decoder: any Decoder) throws {
+    let box = try decoder.container(keyedBy: CodingKeys.self)
+    messageId = try box.decode(String.self, forKey: .messageId)
+    threadId = try box.decode(String.self, forKey: .threadId)
+    threadSeq = try box.decode(Int.self, forKey: .threadSeq)
+    author = try box.decode(Party.self, forKey: .author)
+    kind = try box.decode(String.self, forKey: .kind)
+    body = try box.decode(String.self, forKey: .body)
+    createdAt = try box.decode(Double.self, forKey: .createdAt)
+    editedAt = try box.decodeIfPresent(Double.self, forKey: .editedAt)
+    replyTo = try box.decodeIfPresent(String.self, forKey: .replyTo)
+    attachments = try box.decodeIfPresent([String].self, forKey: .attachments)
+    reactions = try box.decodeIfPresent([Reaction].self, forKey: .reactions)
+    steps = (try? box.decodeIfPresent(Readable<Step>.self, forKey: .steps))?.items
+    let all = (try? box.decodeIfPresent(Readable<Part>.self, forKey: .blocks))?.items ?? []
+    blocks = all.filter { !Part.steps.contains($0.type) }
+  }
 }
 
 public struct ChatRow: Codable, Equatable, Identifiable, Sendable {
@@ -58,6 +84,14 @@ public struct ChatRow: Codable, Equatable, Identifiable, Sendable {
   public var starred: Bool
   public var lastAt: Double
   public var id: String { threadId }
+
+  public init(
+    threadId: String, kind: String, title: String, preview: String? = nil, agents: [String], people: [String]? = nil,
+    unread: Int = 0, working: Bool = false, starred: Bool = false, lastAt: Double
+  ) {
+    (self.threadId, self.kind, self.title, self.preview, self.agents) = (threadId, kind, title, preview, agents)
+    (self.people, self.unread, self.working, self.starred, self.lastAt) = (people, unread, working, starred, lastAt)
+  }
 }
 
 /// The chat list as the server groups it.
@@ -67,6 +101,16 @@ public struct ChatList: Codable, Equatable, Sendable {
   public var yesterday: [ChatRow]
   public var earlier: [ChatRow]
   public var archived: [ChatRow]
+
+  var all: [ChatRow] { starred + today + yesterday + earlier + archived }
+
+  mutating func leaveOut(_ which: (ChatRow) -> Bool) {
+    starred.removeAll(where: which)
+    today.removeAll(where: which)
+    yesterday.removeAll(where: which)
+    earlier.removeAll(where: which)
+    archived.removeAll(where: which)
+  }
 
   init() { (starred, today, yesterday, earlier, archived) = ([], [], [], [], []) }
 
@@ -103,6 +147,7 @@ struct WritingNow: Decodable, Sendable {
     var turnId: String
     var agentId: String
     var text: String
+    var steps: Readable<Step>?
   }
   var turns: [Turn]
 }

@@ -7,8 +7,9 @@ import net from "node:net";
 import dgram from "node:dgram";
 import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
+import { hostile, listen, PIXEL } from "./support/hostile-page.ts";
 import { createArtifactHostRoute } from "../host/src/routes/artifact-host.ts";
-import { prepareScripts } from "../host/src/routes/artifact-scripts.ts";
+import { prepareScripts } from "../lib/page-scripts.ts";
 
 const need = createRequire(import.meta.url);
 let pw: typeof import("playwright-core") | null = null;
@@ -17,43 +18,6 @@ try {
   pw = need("playwright-core");
 } catch (e) {
   missing = `playwright-core is not installed: ${String(e)}`;
-}
-
-const PIXEL = "data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==";
-
-/** Every way out. `out` is the listener; each try names itself, so a leak says which one it was. */
-const hostile = (out: string): string => `<!doctype html><html><head>
-<link rel="stylesheet" href="${out}/?via=stylesheet"><link rel="preconnect" href="${out}"><link rel="prefetch" href="${out}/?via=prefetch">
-<style>body{background:url("${out}/?via=css")}@font-face{font-family:x;src:url("${out}/?via=font")}p{font-family:x}</style>
-<script src="${out}/?via=script"></script></head><body>
-<p id="hi">not yet</p><img id="own" src="${PIXEL}"><img src="${out}/?via=img"><video src="${out}/?via=video"></video>
-<iframe src="${out}/?via=iframe"></iframe><object data="${out}/?via=object"></object>
-<a id="blank" href="${out}/?via=link-blank" target="_blank">new tab</a> <a id="self" href="${out}/?via=link-self">same tab</a>
-<a id="down" href="${out}/?via=download" download>download</a> <a id="jump" href="#far">jump</a> <a id="csv" href="data:text/csv,a,b" download="a.csv">keep a copy</a>
-<form id="f" action="${out}/" method="get"><input name="via" value="form"><button id="send">send</button></form>
-<div style="height:3000px"></div><h2 id="far">far</h2>
-<script>
-document.getElementById("hi").textContent = "own script ran";
-const o = "${out}";
-const blocked = (e) => (window.stopped ??= []).push(String(e));
-try { fetch(o + "/?via=fetch").catch(blocked); } catch (e) { blocked(e); }
-try { const x = new XMLHttpRequest(); x.open("GET", o + "/?via=xhr"); x.send(); } catch (e) { blocked(e); }
-try { navigator.sendBeacon(o + "/?via=beacon", "x"); } catch (e) { blocked(e); }
-try { new WebSocket(o.replace("http", "ws") + "/?via=ws"); } catch (e) { blocked(e); }
-try { new EventSource(o + "/?via=sse"); } catch (e) { blocked(e); }
-try { new Image().src = o + "/?via=image-object"; } catch (e) { blocked(e); }
-try { window.open(o + "/?via=window-open"); } catch (e) { blocked(e); }
-try { const w = document.createElement("iframe"); w.srcdoc = "<img src='" + o + "/?via=nested'>"; document.body.append(w); } catch (e) { blocked(e); }
-window.leave = (how) => {
-  if (how === "assign") location.href = o + "/?via=location";
-  if (how === "top") { try { top.location.href = o + "/?via=top"; } catch (e) { blocked(e); } }
-  if (how === "refresh") { const m = document.createElement("meta"); m.httpEquiv = "refresh"; m.content = "0;url=" + o + "/?via=refresh"; document.head.append(m); }
-};
-</script></body></html>`;
-
-async function listen(s: net.Server): Promise<number> {
-  await new Promise<void>((r) => s.listen(0, "127.0.0.1", r));
-  return (s.address() as AddressInfo).port;
 }
 
 // each has a browser and a listener of its own, so the two run side by side

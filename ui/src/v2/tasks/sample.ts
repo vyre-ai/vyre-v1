@@ -38,7 +38,7 @@ export const sample: SampleSet = {
   "session.principals": [{ id: "usr_you", name: "Jordan Lee", kind: "person" }, { id: "agt_mira", name: "Mira", kind: "agent" }, { id: "agt_scout", name: "Scout", kind: "agent" }],
   "tasks.mine": read(true),
   "tasks.given": read(false),
-  "tasks.place": (i) => ((i as { id: string }).id === "tsk_4" ? { text: "For eight people, with a screen.", open: null } : { text: "", open: { kind: "chat", id: "thr_1" } }),
+  "tasks.place": (i) => ((i as { id: string }).id === "tsk_other" ? { title: "Order the new signs", text: "Two for the front door.", open: null } : (i as { id: string }).id === "tsk_4" ? { text: "For eight people, with a screen.", open: null } : { text: "", open: { kind: "chat", id: "thr_1" } }),
   "tasks.asks": asks,
   "tasks.yes": answered("done"),
   "tasks.no": answered("canceled"),

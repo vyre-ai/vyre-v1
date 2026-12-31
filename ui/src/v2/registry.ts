@@ -298,3 +298,9 @@ add("welcome", "The way in", {
   sample: () => import("./welcome/sample.ts"),
   live: () => import("./welcome/live.ts"),
 });
+add("board", "Board", {
+  load: () => import("./board/index.ts"),
+  css: () => import("./board/board.css"),
+  sample: () => import("./board/sample.ts"),
+  live: () => import("./board/live.ts"),
+});

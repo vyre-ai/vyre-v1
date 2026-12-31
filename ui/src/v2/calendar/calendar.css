@@ -97,6 +97,10 @@
 .v2-calendar form .cl-ck input{width:18px;height:18px;margin:0;accent-color:var(--ink)}
 .v2-calendar form input::placeholder{color:var(--ink3)}
 .v2-calendar form .cl-f{margin-top:4px}
+.v2-calendar form .cl-find{align-self:flex-start;margin:0 0 0 74px}
+.v2-calendar form .cl-slots{align-self:stretch;display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0}
+.v2-calendar form .cl-slots .cl-b{max-width:100%;height:auto;white-space:normal;text-align:left}
+.v2-calendar form .cl-slots p{margin:0;font-size:14px}
 .v2-calendar.narrow .cl-h{flex-wrap:wrap;gap:8px;padding:10px 16px}
 .v2-calendar.narrow h1{flex:1 0 100%}
 .v2-calendar.narrow .cl-go{margin:0 auto 0 -8px}

@@ -52,7 +52,13 @@ export function noGoal(el: HTMLElement, first: SurfaceCtx, goal: (el: HTMLElemen
   const onSubmit = (e: Event): void => {
     if (!(e.target as Element).matches?.("[data-newgoal]")) return;
     e.preventDefault();
-    if (adding || !title.trim()) return;
+    if (adding) return;
+    if (!title.trim()) {
+      notice = "Say what should be done.";
+      draw();
+      el.querySelector<HTMLInputElement>("[data-gt]")?.focus();
+      return;
+    }
     adding = true;
     notice = "";
     void ctx.data

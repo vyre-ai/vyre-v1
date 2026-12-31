@@ -27,6 +27,10 @@ export interface TermCtx {
   actingFor?: string | undefined;
   /** The person who said yes to this call, when it ran from their card. */
   approvedBy?: string | undefined;
+  /** The door the call came through ("user", "mcp" ...). */
+  origin?: string | undefined;
+  /** The agent that wrote this automation step, or filled in its values. */
+  byAgent?: string | undefined;
   run?: string | undefined;
   /** The chat the call came from (an agent's tool call names it). */
   thread?: string | undefined;
@@ -211,6 +215,14 @@ export function bindMachinePlace(f: PlaceOf | null): void {
   machinePlace = f;
 }
 export const boundPlace = (): PlaceOf | null => placePort ?? machinePlace;
+
+/** Is the computer this daemon runs on this person's own? For the lock on it (device-lock.ts). "server": it is nobody's own computer. "unknown": it is somebody's, and nobody can say whose. */
+export type OwnsDevice = (person: string) => "yes" | "no" | "unknown" | "server";
+let deviceOwner: OwnsDevice | null = null;
+export function bindDeviceOwner(f: OwnsDevice | null): void {
+  deviceOwner = f;
+}
+export const ownsDevice: OwnsDevice = (person) => deviceOwner?.(person) ?? "server";
 
 /**
  * Whether this host has agent workspaces (a container runtime and the workspace image path): an agent's terminal then goes to its workspace, from wherever its turn runs (owner, 6 Nov). The daemon

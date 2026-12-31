@@ -20,6 +20,10 @@ export interface Made {
   id: string;
   name: string;
   status: string;
+  /** false when somebody else made it */
+  mine?: boolean;
+  /** the person own assistant: named only when no made agent is theirs, never listed */
+  assistant?: boolean;
   face: string;
 }
 
@@ -36,18 +40,22 @@ const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;"
 const doing = (a: Made, noAi: boolean): string => (noAi ? `${a.name} is asleep. It needs an AI account.` : a.status === "working" ? `${a.name} is working.` : a.status === "paused" ? `${a.name} is paused.` : `${a.name} is ready. Tell ${a.name} what to do.`);
 const SHOWN = 3;
 
-export function beginHtml(attr: "data-act" | "data-a", made: readonly Made[] = [], noAi = false, hello?: Hello): string {
+export function beginHtml(attr: "data-act" | "data-a", all: readonly Made[] = [], noAi = false, hello?: Hello): string {
   const press = (k: string, t: string): string => `<button type="button" ${attr}="begin" data-b="${k}">${t}</button>`;
   const agent = press("agent", "Make an agent that\u2026");
   const goal = press("goal", "Set a goal");
   const files = press("files", "Bring in your files");
   /* nothing to ask before there is an AI account to answer, and once they made agents those are named instead */
+  const made = all.filter((a) => !a.assistant);
+  /* a shared agent somebody else made is not theirs: then their own assistant is the one named */
+  const theirs = made.filter((a) => a.mine !== false);
+  const own = theirs.length || !made.length ? theirs : all.filter((a) => a.assistant);
   const met = !made.length && !noAi ? hello : undefined;
   const head = met
     ? `${esc(met.name)} is ready. <span>You said: \u201c${esc(met.said)}\u201d</span>`
-    : !made.length
+    : !own.length
     ? "Tell Vyre what you want done. <span>Your agents do the work, and ask you first when it matters.</span>"
-    : `Now give ${made.length === 1 ? esc(made[0]!.name) : "your agents"} a goal. <span>Say what should be true, and by when. You are asked first when it matters.</span>`;
+    : `Now give ${own.length === 1 ? esc(own[0]!.name) : "your agents"} a goal. <span>Say what should be true, and by when. You are asked first when it matters.</span>`;
   const who = made.slice(0, SHOWN).map((a) => `<button type="button" class="v2-begin-who" ${attr}="begin" data-b="meet" data-id="${esc(a.id)}">${a.face}<span><b>${esc(a.name)}</b><span>${esc(doing(a, noAi))}</span></span></button>`).join("");
   const more = made.length > SHOWN ? press("team", `All ${made.length} agents`) : "";
   const ways = made.length ? goal + agent + files : agent + goal + files;

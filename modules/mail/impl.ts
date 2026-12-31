@@ -20,6 +20,7 @@ import {
   matter,
   syncNow,
 } from "./handlers/index.ts";
+import { maySend } from "./handlers/send.ts";
 import { messageHeld } from "./handlers/purge.ts";
 import { extraHandlers } from "./handlers/extra/index.ts";
 import { ingestWatched, syncWatched } from "./handlers/extra/inbound.ts";
@@ -108,6 +109,10 @@ const consumersAll = {
       typeof event.payload.personId === "string" ? revokeOwned(ctx, event.payload.personId) : 0,
   },
 };
+
+// Nobody is asked for a yes about a send from a mailbox the yes could not send from (host askable.ts)
+const sendCheck: Handler = async (ctx, input) => void (await maySend(ctx as never, input as { mailboxId: string }));
+export const askChecks = { "mail.send": sendCheck, "mail.send_as": sendCheck };
 
 /** Each sending domain is looked at once a day (the job runs hourly and skips what was checked within 23 hours): each sending domain's DNS and mail server are looked at again; two failures in a row stop a domain. */
 export const periodic = {

@@ -19,7 +19,7 @@ public struct Unsent: Codable, Equatable, Identifiable, Sendable {
 
   /// The id the message will have on the server too. The same id is the same message there, so asking again can never post it twice.
   public let id: String
-  public let threadId: String
+  public internal(set) var threadId: String
   public let body: String
   public let replyTo: String?
   public let mentions: [Party]
@@ -33,9 +33,13 @@ public struct Unsent: Codable, Equatable, Identifiable, Sendable {
   var askedAt: Date
   /// It was on its way once, so the server may have it.
   var tried = false
+  /// The person took it back after it was on its way once. It is not shown any more, and stays here until the server surely does not have it.
+  var gone: Bool?
   var trouble: Trouble?
   /// What goes with the words. Nil for a message without files.
   public internal(set) var files: [Attached]?
+  /// Set on the first message of a chat the server does not have yet.
+  public internal(set) var opening: Opening?
 
   /// Tries that failed while the server could be reached, so what is wrong may be this one message.
   struct Trouble: Codable, Equatable, Sendable {
@@ -84,7 +88,7 @@ public actor Outbox {
     Self.sweep(folder)
   }
 
-  public var unsent: [Unsent] { items }
+  public var unsent: [Unsent] { items.filter { $0.gone != true } }
 
   func onChange(_ tell: @escaping @Sendable ([Unsent]) async -> Void) { changed = tell }
 
@@ -92,20 +96,21 @@ public actor Outbox {
   @discardableResult
   public func add(
     _ body: String, to threadId: String, replyTo: String? = nil, mentions: [Party] = [], agentNames: [String] = [],
-    files: [Chosen] = []
+    files: [Chosen] = [], opening: Opening? = nil
   ) async throws -> Unsent {
     if closed { throw CancellationError() }
     var item = Unsent(
       id: "msg_" + Self.random(), threadId: threadId, body: body, replyTo: replyTo, mentions: mentions, writtenAt: now(),
       // words said over a file are about that file, not a yes to something else
       place: nextPlace, isYes: files.isEmpty && isGoAhead(body, names: agentNames), key: Self.random(), askedAt: now())
-    if !files.isEmpty { item.files = files.map { Attached(name: $0.name, mime: $0.mime) } }
+    item.opening = opening
+    if !files.isEmpty { item.files = files.map { Attached(name: $0.name, mime: $0.mime, fileId: $0.fileId) } }
     // the files first: a message that is on the disk has all it needs
-    for (i, file) in files.enumerated() { try SafeFile.write(file.data, to: bytes(item, i)) }
+    for (i, file) in files.enumerated() where file.fileId == nil { try SafeFile.write(file.data, to: bytes(item, i)) }
     try keep(item)
     nextPlace += 1
     items.append(item)
-    await changed(items)
+    await changed(unsent)
     return item
   }
 
@@ -117,22 +122,38 @@ public actor Outbox {
     // the server may remember its "no" under the old number
     item.key = Self.random()
     try update(item)
-    await changed(items)
+    await changed(unsent)
   }
 
-  /// The person takes a message back. False when it was on its way already: the server may have it, so it can not be called back here.
-  @discardableResult
-  public func discard(_ id: String) async throws -> Bool {
-    guard let item = items.first(where: { $0.id == id }) else { return true }
-    if item.state == .waiting && item.tried { return false }
+  /// The person takes a message back. One that was on its way already may be on the server: it is deleted there at the next send.
+  public func discard(_ id: String) async throws {
+    guard var item = items.first(where: { $0.id == id }) else { return }
+    if item.state == .waiting && item.tried {
+      item.gone = true
+      try update(item)
+    } else {
+      try drop(item)
+    }
+    await changed(unsent)
+  }
+
+  private func takeAway(_ item: Unsent, _ server: Server) async throws {
+    do {
+      let _: JSON = try await server.call("chat.delete_message", ["threadId": item.threadId, "messageId": item.id])
+    } catch CallError.refused {
+      // it never got there
+    } catch let error as CallError where error.passes {
+      // it may not stand in the way of the others for ever; if it is there it shows at the next start, and can be deleted then
+      // when the server cannot be asked either, it is the line, and this throws
+      var item = item
+      if try await find(item, server) != nil { guard try givesUp(&item, error) else { throw error } }
+    }
     try drop(item)
-    await changed(items)
-    return true
   }
 
   /// Closes unless something is really unsent. `there` are messages the server is known to have, though the answer to their sending is still out. In one go, so no message can slip in between the look and the closing.
   func closeIfEmpty(there: Set<String>) -> [Unsent] {
-    let left = items.filter { !there.contains($0.id) }
+    let left = unsent.filter { !there.contains($0.id) }
     if left.isEmpty { closed = true }
     return left
   }
@@ -148,28 +169,44 @@ public actor Outbox {
   }
 
   /// Sends what waits, oldest first and one at a time. Called again while it runs, it looks once more when it is through, and both callers get the last answer.
-  public func send(through server: Server, arrived: @escaping @Sendable (Message) async -> Void) async -> Result {
+  public func send(
+    through server: Server, opened: @escaping @Sendable (String, String) async -> Void = { _, _ in },
+    arrived: @escaping @Sendable (Message) async -> Void
+  ) async -> Result {
     if closed { return .done }
     asked += 1
     if let sending { return await sending.value }
-    let task = Task { await self.run(server, arrived) }
+    let task = Task { await self.run(server, opened, arrived) }
     sending = task
     return await task.value
   }
 
-  private func run(_ server: Server, _ arrived: @Sendable (Message) async -> Void) async -> Result {
+  private func run(
+    _ server: Server, _ opened: @Sendable (String, String) async -> Void, _ arrived: @Sendable (Message) async -> Void
+  ) async -> Result {
     defer { sending = nil }
     while true {
       let seen = asked
-      while let next = items.first(where: { $0.state == .waiting }) {
+      while let next = items.first(where: { $0.state == .waiting || $0.gone == true }) {
         if closed { return .done }
         do {
+          if next.gone == true {
+            try await takeAway(next, server)
+            continue
+          }
+          if Opening.isPlace(next.threadId) {
+            if let threadId = try await open(next, server) { await opened(next.threadId, threadId) }
+            await changed(unsent)
+            continue
+          }
           let message = try await deliver(next, server)
           if let message {
+            // taken back while it was on its way
+            if items.first(where: { $0.id == next.id })?.gone == true { continue }
             await arrived(message)
             try drop(next)
           }
-          await changed(items)
+          await changed(unsent)
         } catch let error as CallError {
           if case .signedOut(let refusal) = error { return .signedOut(refusal) }
           return .later
@@ -180,6 +217,42 @@ public actor Outbox {
       if seen == asked { return .done }
     }
   }
+
+  /// Makes the chat this message is the first of, and gives everything written in it its real place. Nil when the message is held now.
+  private func open(_ waiting: Unsent, _ server: Server) async throws -> String? {
+    guard var item = items.first(where: { $0.id == waiting.id }) else { return nil }
+    func stays(_ why: Unsent.Why) throws -> String? {
+      _ = try hold(item, why)
+      return nil
+    }
+    guard var opening = item.opening else { return try stays(.refused(Self.noChat)) }
+    if now().timeIntervalSince(item.askedAt) > Self.goodFor { return try stays(.old) }
+    let threadId: String
+    do {
+      if let there = opening.threadId {
+        threadId = there
+      } else {
+        threadId = try await opening.make(server, key: item.key)
+        opening.threadId = threadId
+        item.opening = opening
+        try update(item)
+      }
+      try await opening.place(threadId, server)
+    } catch CallError.refused(let refusal) {
+      return try stays(.refused(refusal))
+    } catch let error as CallError where error.passes {
+      guard try givesUp(&item, error) else { throw error }
+      return try stays(.refused(Self.stopped(error)))
+    }
+    for var one in items where one.threadId == waiting.threadId {
+      (one.threadId, one.opening, one.trouble) = (threadId, nil, nil)
+      if one.state == .held(.refused(Self.noChat)) { one.state = .waiting }
+      try update(one)
+    }
+    return threadId
+  }
+
+  private static let noChat = Refusal(status: 0, code: "phone.no_chat", message: "This chat could not be started.")
 
   /// The message as the server has it, or nil when it is held now.
   private func deliver(_ waiting: Unsent, _ server: Server) async throws -> Message? {
@@ -271,11 +344,20 @@ public actor Outbox {
 
   // the disk first, then the list: when the disk says no, the list still says what is true
   private func update(_ item: Unsent) throws {
+    var item = item
+    let at = items.firstIndex { $0.id == item.id }
+    // whoever writes this began before it was taken back
+    if let at, items[at].gone == true { item.gone = true }
     try keep(item)
-    if let at = items.firstIndex(where: { $0.id == item.id }) { items[at] = item }
+    if let at { items[at] = item }
   }
 
   private func drop(_ item: Unsent) throws {
+    // the next one written in the same new chat opens it instead
+    if let opening = item.opening, var next = items.first(where: { $0.threadId == item.threadId && $0.id != item.id }) {
+      next.opening = opening
+      try update(next)
+    }
     try SafeFile.remove(file(item))
     for i in (item.files ?? []).indices { try? SafeFile.remove(bytes(item, i)) }
     items.removeAll { $0.id == item.id }

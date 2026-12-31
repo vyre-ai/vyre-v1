@@ -62,7 +62,10 @@ export async function holdsRevise(ctx: GateCtx, input: In): Promise<unknown> {
   const moveBack = await matterMove(ctx, h, next);
   if (!reviseHoldInput(ctx.db, h, next, inputHash, payloadHash)) {
     moveBack();
-    raise(ctx, "validation.precondition_failed", "This is being sent right now.", { reason: "sending" });
+    const now = getHold(ctx, h.id);
+    raise(ctx, "validation.precondition_failed", now.state !== "held" ? `This hold is ${now.state} already.` : now.sendingAt !== undefined ? "This is being sent right now." : "Someone else just changed this. Read it again.", {
+      reason: now.state !== "held" ? "not_held" : now.sendingAt !== undefined ? "sending" : "changed",
+    });
   }
   let stands: Awaited<ReturnType<typeof standsFor>>;
   let saved = false;

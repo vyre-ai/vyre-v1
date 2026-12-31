@@ -40,3 +40,10 @@ export function macDeveloperTools(closed: readonly string[], root = ""): string[
   const licence = path.posix.join(root || "/", "Library/Preferences/com.apple.dt.Xcode.plist");
   return app && fs.existsSync(licence) ? [tools, licence] : [tools];
 }
+
+/** What is a program in a Homebrew prefix or /usr/local. The rest there is what the programs keep: databases in var, settings and passwords in etc. Of etc only what a program needs to start and to trust a server. */
+export const MAC_PROGRAMS: readonly string[] = ["/opt/homebrew", "/usr/local"].flatMap((prefix) =>
+  ["bin", "sbin", "lib", "libexec", "include", "share", "opt", "Cellar", "Caskroom", "Frameworks", "Library", "Homebrew", "etc/openssl@3", "etc/openssl@1.1", "etc/ca-certificates", "etc/gitconfig"].map(
+    (d) => `${prefix}/${d}`,
+  ),
+);

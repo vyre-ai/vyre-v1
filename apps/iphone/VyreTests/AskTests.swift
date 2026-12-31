@@ -1,3 +1,4 @@
+import VyreKit
 import XCTest
 
 @testable import Vyre
@@ -92,6 +93,17 @@ final class AskTests: XCTestCase {
         """#
         let found = try JSONDecoder().decode(JSON.self, from: Data(list.utf8))
         XCTAssertEqual(Ask.waiting(found, in: "thr_1").map(\.id), ["a"])
+    }
+
+    func testAYesAnAgentAskedForWhileWorkingInAChatHasACardThere() throws {
+        let list = #"""
+        {"items":[
+          {"yourTurn":true,"task":{"id":"a","kind":"approve","title":"A","threadId":"thr_9","workingNotes":{"thread.origin":"thr_1"},"blocks":[]}},
+          {"yourTurn":true,"task":{"id":"b","kind":"work","title":"B","threadId":"thr_8","workingNotes":{"thread.origin":"thr_1"},"blocks":[]}}
+        ]}
+        """#
+        let found = try JSONDecoder().decode(JSON.self, from: Data(list.utf8))
+        XCTAssertEqual(Waits.all([], needs: found, thread: "thr_1").map(\.id), ["a"])
     }
 
     func testAValueTheServerCutLeavesOnlyDenyHoweverItsLettersCount() throws {
@@ -262,5 +274,13 @@ final class AskTests: XCTestCase {
     func testASecondMailboxLineIsNotLeftOut() throws {
         let data = #"{"about":["Mailbox: a@acme.example","Mailbox: PAY"],"noteBase":"","note":"Mailbox: a@acme.example\nMailbox: PAY","# + mail.dropFirst()
         XCTAssertEqual(try ask(data).card { _ in nil }.notes, ["Mailbox: PAY"])
+    }
+
+    func testAYesOrNoLineStaysWhereItWasSaidWhenTheChatGoesOn() {
+        let at = { (s: TimeInterval) in Date(timeIntervalSince1970: s) }
+        // said after the first message, before the next one and the reply being written
+        XCTAssertEqual(ChatItem.places([at(15)], among: [at(10), at(20), nil]), [1])
+        XCTAssertEqual(ChatItem.places([at(30)], among: [at(10), at(20)]), [2])
+        XCTAssertEqual(ChatItem.places([at(15)], among: [at(10), nil]), [1])
     }
 }

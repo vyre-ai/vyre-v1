@@ -37,12 +37,13 @@ export interface Answer {
   ok: boolean;
   id: string;
   today: string;
+  place: string;
   canChange: boolean;
   slides: Array<Record<string, unknown> & { id: string; figure?: Record<string, unknown> }>;
 }
 
 export function harness(
-  o: { numbers?: (a: Asked) => Record<string, unknown>; now?: string; zone?: string; keeper?: string; listOfNumber?: Record<string, string> } = {},
+  o: { numbers?: (a: Asked) => Record<string, unknown>; now?: string; zone?: string; keeper?: string; listOfNumber?: Record<string, string>; kind?: string } = {},
 ) {
   const sqlite = new DatabaseSync(":memory:");
   const norm = (a: unknown): unknown => (a === undefined ? null : a);
@@ -78,7 +79,7 @@ export function harness(
       async call(c, i) {
         if (c === "engine.turn.asked_by") return who.asked ? { askedBy: { person: who.asked, messageIds: ["msg_1"], at: 0 } } : {};
         if (c === "threads.get") return { thread: { members: [who.asked, ...(who.alsoReading ?? [])].map((id) => ({ kind: "person", id })) } };
-        if (c === "spaces.get") return { space: { timezone: o.zone ?? "Asia/Bangkok" } };
+        if (c === "spaces.get") return { space: { timezone: o.zone ?? "Asia/Bangkok", name: "Northwind", kind: o.kind ?? "team" } };
         // no number is defined here unless a test names who keeps it, so no list is named
         const list = o.listOfNumber?.[(i as { name?: string }).name ?? ""];
         if (c === "numbers.get" && list) return { number: { meaning: { rule: { kind: "records", type: list } } } };

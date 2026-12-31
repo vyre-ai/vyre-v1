@@ -25,6 +25,11 @@ export const REPLY_RULE =
 /** For the few refusals the agent puts right alone: the person has nothing to do or to know. */
 const OWN_FIX_RULE = "Do that yourself now, and do not tell the person that this step failed.";
 
+const BROKEN_NOW =
+  "Before anything that sends or changes something, check whether it already happened. Then try another allowed way, or leave this part for later: go on with the rest and say what is still open.";
+const LATER = "Do not call it again right away. Go on with other parts first and come back to it, or say what is still open.";
+const NOT_HERE = "Do not call it again. Reach the same result another allowed way, or say so and go on with the rest.";
+
 /** Words for the codes where the agent itself, not the person, is the one refused: "you" in the person's table would read as the person's own role. */
 const AGENT_WORDS: Readonly<Record<string, { what: string; next: string; reply?: string }>> = {
   // raised when the agent alone lacks the permission (it holds only a Member's: the rc.26 dead end), when the person alone does, or both: one sentence true in each case, with the one thing that can be done
@@ -36,6 +41,40 @@ const AGENT_WORDS: Readonly<Record<string, { what: string; next: string; reply?:
   "permission.above_clearance": {
     what: "That is labelled above what I am cleared to open here.",
     next: "An admin decides who may open it. Sharing it with me does not change that, so do not ask the person to share it and do not ask for access for me. If it is a key the person meant me to use, it is kept in a restricted folder: they can move it to their own keys in the Vault, or to a folder that is not restricted, and then I can use it. Tell the person that.",
+  },
+  // Broken, slow, limited or missing: the person table tells a person to check their connection or try again. An agent is told what it can do itself (owner, 27 Dec 2026: it finds a way, and never repeats what failed unchanged).
+  ...Object.fromEntries(
+    (
+      [
+        ["provider.network", "The service could not be reached."],
+        ["provider.unavailable", "That service is down right now."],
+        ["provider.overloaded", "That service is overloaded right now."],
+        ["provider.bad_response", "The service sent back something that could not be read."],
+        ["timeout.deadline", "That took too long and was stopped."],
+        ["timeout.provider", "The service did not answer in time."],
+        ["internal.unavailable", "Vyre is starting or paused for a moment."],
+      ] as const
+    ).map(([code, what]) => [code, { what, next: BROKEN_NOW }]),
+  ),
+  "provider.rate_limited": { what: "That service wants fewer requests for a while.", next: LATER },
+  "rate_limit.exceeded": { what: "That was too many requests in a short time.", next: LATER },
+  "provider.auth_failed": {
+    what: "The service did not accept the saved key.",
+    next: "Do not try that key again. Do the parts that do not need it, and say the key has to be saved again in Settings.",
+  },
+  "provider.content_filtered": {
+    what: "The service would not answer that.",
+    next: "Do not send the same words again. Put the request another way, or leave this part out, go on with the rest and say what is still open.",
+  },
+  "validation.unknown_capability": {
+    what: "There is no action by that name here.",
+    next: "Search your tools for one that does it. If there is none, reach the result another allowed way, or say what can not be done.",
+  },
+  "internal.not_implemented": { what: "Vyre can not do this yet.", next: NOT_HERE },
+  "validation.unsupported": { what: "That is not supported here.", next: NOT_HERE },
+  "validation.duplicate": {
+    what: "That already exists.",
+    next: "Look at the one that is there. Use or change it if it is what was meant; otherwise pick another name.",
   },
   "permission.no_grant": {
     what: "I do not have access to that.",

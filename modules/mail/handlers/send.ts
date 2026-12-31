@@ -582,14 +582,8 @@ function agreeSender(ctx: SendCtx, input: { mailboxId: string; senderId?: string
     bad(ctx, "The sender and the mailbox name different senders. Pass the same id for both.");
 }
 
-async function makePlan(
-  ctx: SendCtx,
-  input: SendIn | PreviewIn | SendAsIn,
-  composed: Composed,
-  requested: Route | undefined,
-  enforce: boolean,
-): Promise<Plan> {
-  agreeSender(ctx, input);
+/** May this caller send from this mailbox: asked by the send itself, and before anybody is asked for a yes about one (askChecks in impl.ts). */
+export async function maySend(ctx: SendCtx, input: { mailboxId: string }): Promise<Row> {
   const box = loadMailbox(ctx, input.mailboxId);
   if (
     ctx.principal.kind === "agent" &&
@@ -598,6 +592,18 @@ async function makePlan(
     refuse(ctx, "Agent sending is off in this Space. An admin can turn it on in Console.");
   // our own retry, run by the host: the send was authorized when the person or Automation made it; the host service holds no grant on any mailbox
   if (!ownRetry(ctx, (input as { idempotencyKey?: string }).idempotencyKey)) authorizeSender(ctx, box);
+  return box;
+}
+
+async function makePlan(
+  ctx: SendCtx,
+  input: SendIn | PreviewIn | SendAsIn,
+  composed: Composed,
+  requested: Route | undefined,
+  enforce: boolean,
+): Promise<Plan> {
+  agreeSender(ctx, input);
+  const box = await maySend(ctx, input);
   if (input.senderId !== undefined && enforce) checkChosenSender(ctx, box);
   const actor = actorOf(ctx.principal.kind, ctx.origin);
   const route = resolveRoute(ctx, box, actor, requested);

@@ -69,6 +69,8 @@ export interface SeatbeltOptions {
   proxyPort: number;
   /** Extra read-only folders for the program being run (the CLI's own install folder). Validated like a mount. */
   programRead?: readonly string[];
+  /** Never written, also inside a folder that is open for writing: the Node that Vyre itself runs with. This opens nothing for reading. */
+  fixed?: readonly string[];
   /** What the engine may touch besides its work folder (engine-access.ts): the person's folders, package locations, configs, the SSH agent, and what stays closed. */
   access?: EngineAccess;
 }
@@ -96,6 +98,7 @@ export function seatbeltProfile(checked: Checked, o: SeatbeltOptions): string {
   const a = o.access;
   const closed = a ? closedPlaces(a) : [];
   const tools = a?.tools ?? [];
+  const fixed = o.fixed ?? [];
   if (a) {
     // later rules win: the folders and package locations open, then what stays closed inside them, then the configs read inside a closed folder (known_hosts), then the turn's own folders below
     if (a.rw.length > 0)
@@ -133,6 +136,11 @@ export function seatbeltProfile(checked: Checked, o: SeatbeltOptions): string {
         `(allow network-outbound (remote unix-socket (subpath ${sbplString(a.sshAuthSock)})))`,
       );
   }
+  if (fixed.length > 0)
+    lines.push(
+      ";; the Node that Vyre runs with: never changed, also where the tools around it are",
+      `(deny file-write* ${fixed.map((p) => `(subpath ${sbplString(p)})`).join(" ")})`,
+    );
   lines.push(";; the person's folders");
   for (const m of checked.mounts)
     lines.push(
@@ -147,7 +155,7 @@ export function seatbeltProfile(checked: Checked, o: SeatbeltOptions): string {
       `(deny file-write* file-link file-clone (subpath ${sbplString(linkFolder(checked.scratch))}))`,
     );
   // The rules go by name. Renamed, swapped or cloned, the folder above a closed one would carry it to a name nobody closed, and the next turn could read it.
-  const held = above([...closed, ...tools, ...(checked.scratch !== undefined ? [linkFolder(checked.scratch)] : [])]);
+  const held = above([...closed, ...tools, ...(checked.scratch !== undefined ? [linkFolder(checked.scratch)] : []), ...fixed]);
   if (held.length > 0)
     lines.push(
       ";; no folder above a closed one, above the tools or above Vyre's check is renamed, removed or cloned",

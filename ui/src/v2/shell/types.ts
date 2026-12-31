@@ -57,6 +57,10 @@ export interface Ask {
   by?: string | undefined;
   /** The agent's own choices: pressing one is the answer. */
   choices?: Array<Answer & { detail?: string | undefined }> | undefined;
+  /** More than one of the choices can be picked. */
+  multi?: boolean | undefined;
+  /** The person's own words are an answer too. */
+  words?: boolean | undefined;
   /** What would go out on a yes, shown as one line that opens. */
   goes?: { line: string; to: string; subject: string; body: string } | undefined;
   /** It must be read whole before a yes: the button opens its chat (where the card is) and approves nothing. */

@@ -2034,3 +2034,20 @@ test("a reply that is private for now shows its words after a reload to the pers
   clearReads(T, LEAD, "usr_dana");
   assert.deepEqual(mid[0], ["", "", "The deal is at 310k."]);
 });
+
+test("a morning check that finds something down names its owner, so they are notified; a quiet one names nobody", async () => {
+  const run = async (said: string) => {
+    const s = setup({ agents: [{ agentId: WATCHER, mode: "listen", watches: "channel" }], script: reply(said) });
+    await s.say("New filing arrived.");
+    return s.chat.find((r) => r.author.id === WATCHER)?.mentions ?? [];
+  };
+  assert.deepEqual(await run("I looked at all five.\n**Needs you:** the mail server is down."), [{ kind: "person", id: "usr_dana" }]);
+  assert.deepEqual(await run("All five are up."), []);
+  assert.deepEqual(await run('The page says "needs you: log in", which is only its title.'), []);
+});
+
+test("only a routine's answer does that: the same words in a normal reply name nobody", async () => {
+  const s = setup({ script: reply("Needs you: sign the form.") });
+  await s.say("What is left?");
+  assert.deepEqual(s.chat.find((r) => r.author.kind === "agent")?.mentions ?? [], []);
+});

@@ -39,6 +39,7 @@ import {
   undo as overviewUndo,
 } from "./overview.ts";
 import { crew, forChannel, set, updateDraft, updateEdit } from "./upkeep.ts";
+import { boardBroke, boardGet, boardSet } from "./board.ts";
 import { teammatesCreate, teammatesList, teammatesRemove } from "./teammates.ts";
 
 export const handlers = {
@@ -47,6 +48,9 @@ export const handlers = {
   "projects.teammates.create": teammatesCreate,
   "projects.teammates.list": teammatesList,
   "projects.teammates.remove": teammatesRemove,
+  "projects.board.broke": boardBroke,
+  "projects.board.get": boardGet,
+  "projects.board.set": boardSet,
   "projects.crew": crew,
   "projects.live_block.query": liveQuery,
   "projects.overview_doc.apply_template": templateApply,

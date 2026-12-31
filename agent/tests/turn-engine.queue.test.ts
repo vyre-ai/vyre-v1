@@ -42,6 +42,8 @@ test("route decisions in the engine match lib route() for the whole table", asyn
   engine.openThread(thread("T"));
   const table: RouteMessage[] = [
     { author: person("dana"), mentions: [] },
+    // before any call by name: an agent that was called answers alone (turn-engine.listen.test.ts)
+    { author: agent("docs"), mentions: [], depth: 0 },
     { author: person("dana"), mentions: [agent("docs")] },
     { author: person("dana"), mentions: [agent("billing"), agent("docs"), agent("billing")] },
     { author: person("dana"), mentions: [person("sam")] },
@@ -49,7 +51,6 @@ test("route decisions in the engine match lib route() for the whole table", asyn
     { author: agent("docs"), mentions: [agent("billing")], depth: 3 },
     { author: agent("docs"), mentions: [agent("billing")], depth: 8 },
     { author: agent("intake"), mentions: [agent("intake")], depth: 0 },
-    { author: agent("docs"), mentions: [], depth: 0 },
   ];
   for (const m of table) {
     const want = route({ agents: agents() }, m);

@@ -15,6 +15,17 @@ export interface Link {
 export interface Page {
   items: Item[];
   links: Link[];
+  /** Where each thing of the map was put. */
+  places?: Array<{ list: string; x: number; y: number }>;
+}
+/** One thing the company keeps, as the numbers engine answers it. */
+export interface Thing {
+  list: string;
+  one: string;
+  many: string;
+  kinds: Array<{ name: string; sentence: string; version: number }>;
+  links: Array<{ to: string; via: string }>;
+  can: Array<"add" | "change" | "remove">;
 }
 export interface PageAnswer {
   page?: Page;
@@ -52,5 +63,7 @@ export interface Who {
 export interface Queries {
   "dashboard.page": { in: Record<string, never>; out: PageAnswer };
   "dashboard.numbers": { in: Record<string, never>; out: NumberInfo[] };
+  "dashboard.things": { in: Record<string, never>; out: Thing[] };
+  "dashboard.count": { in: { type: string }; out: { count: number; partial?: boolean } };
   "dashboard.value": { in: { name: string; from: string; to: string; mine?: boolean }; out: Value };
 }

@@ -59,8 +59,10 @@ export function card(p: Card, clock: () => number = () => 0): string {
 const count = (icon: string, n: number, act: string, label: string, amber: boolean): string =>
   n ? `<button class="hm-c${amber ? ' am' : ''}" data-a="${act}" aria-label="${n} ${E(label)}" title="${n} ${E(label)}">${icon}<b>${n}</b></button>` : '';
 
-export function composer(placeholder: string, draft: string): string {
-  return `<div class="cm v-box${draft ? ' has' : ''}"><div class="cx-words"><textarea class="field" data-in="draft" rows="2" placeholder="${E(placeholder)}" enterkeyhint="send" autocomplete="off" autocapitalize="sentences" aria-label="${E(placeholder)}">${E(draft)}</textarea></div><div class="cx-tools"><button class="cm-p" data-a="plus" aria-label="Add a file" title="Add a file">${I.plus}</button><button class="cm-pic" data-a="photo" aria-label="Take a picture" title="Take a picture">${I.camera}</button><span class="cx-gap"></span><button class="snd" data-a="send" aria-label="Send" title="Send">${I.send}</button></div></div>`;
+/** `voice`: in a chat, while there is nothing to send, the Send button is the voice button. */
+export function composer(placeholder: string, draft: string, voice = false): string {
+  const talk = voice ? '<button class="vm" data-a="voice" aria-label="Voice mode" title="Voice mode"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg></button>' : '';
+  return `<div class="cm v-box${draft ? ' has' : ''}"><div class="cx-words"><textarea class="field" data-in="draft" rows="2" placeholder="${E(placeholder)}" enterkeyhint="send" autocomplete="off" autocapitalize="sentences" aria-label="${E(placeholder)}">${E(draft)}</textarea></div><div class="cx-tools"><button class="cm-p" data-a="plus" aria-label="Add a file" title="Add a file">${I.plus}</button><button class="cm-pic" data-a="photo" aria-label="Take a picture" title="Take a picture">${I.camera}</button><span class="cx-gap"></span>${talk}<button class="snd" data-a="send" aria-label="Send" title="Send">${I.send}</button></div></div>`;
 }
 
 /** While away: what needs the person, what was done meanwhile (each with Undo), what changed. The check marks it read. */
@@ -104,6 +106,7 @@ export function viewHome(h: Home, draft: string, person: string, menu = false, n
       + row('chats', 'Chats')
       + row('forum', 'Forum')
       + row('files', 'Files')
+      + row('dashboard', 'Dashboard')
       + row('mail', 'Mail')
       + row('calendar', 'Calendar')
       + row('tasks', 'Tasks')

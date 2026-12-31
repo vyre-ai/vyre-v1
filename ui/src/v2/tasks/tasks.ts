@@ -32,6 +32,8 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     asks: new Map<string, Ask>(),
     /** the one task a link or a search asked for, until it was found */
     wanted: first.id ?? "",
+    /** a task asked for that is in neither list: shown by itself */
+    named: null as { title: string; text: string } | null,
     me: "",
     names: new Map<string, string>(),
     /** a task that no chat holds, opened in the list: its own words */
@@ -78,6 +80,8 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     return `<p class="tk-q" data-key="none">${none}</p>`;
   };
 
+  const namedHtml = (): string => (S.named ? `<section data-key="named"><h2>The one you opened</h2><ul class="tk-list"><li class="tk-row"><div class="tk-in"><p><b>${esc(S.named.title)}</b></p><p class="tk-more">${esc(S.named.text)}</p></div></li></ul></section>` : "");
+
   const draw = (): void => {
     if (gone) return;
     el.classList.add("v2", "v2-tasks");
@@ -87,7 +91,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     const find = count >= LONG || S.q ? `<input class="tk-find" id="tk-find" type="search" placeholder="Find a task" aria-label="Find a task" autocomplete="off">` : "";
     const t = S.ticked;
     const note = t ? `<p class="tk-note" data-key="note" role="status"><span>${esc(t.state === "done" ? `Finished: ${t.title}` : `Handed in to be checked: ${t.title}`)}</span>${t.state === "done" ? '<button class="tk-w" data-act="undo">Undo</button>' : ""}</p>` : "";
-    patch(el, `<div class="tk"><div class="tk-h"><h1>Tasks</h1><button class="tk-w" data-act="done" aria-pressed="${S.done}">${S.done ? "Show open" : "Show finished"}</button></div>${find}${note}${listHtml()}</div>`); // standard-ok: every value in these strings goes through esc() where it is put in, tested with hostile words
+    patch(el, `<div class="tk"><div class="tk-h"><h1>Tasks</h1><button class="tk-w" data-act="done" aria-pressed="${S.done}">${S.done ? "Show open" : "Show finished"}</button></div>${find}${note}${namedHtml()}${listHtml()}</div>`); // standard-ok: every value in these strings goes through esc() where it is put in, tested with hostile words
   };
 
   /** Read both parts and keep following them. An answer for the other list (open or finished) is dropped. */
@@ -137,10 +141,21 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
       S.shown[part] = Math.max(S.shown[part], S.rows[part]!.length);
       void open(id, false).then(() => el.querySelector(`.tk-row[data-key="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "center" }));
     } else {
-      if (S.done) S.wanted = "";
+      if (S.done) {
+        S.wanted = "";
+        void name(id);
+      }
       S.done = !S.done;
       void load();
     }
+  };
+
+  /** In neither list, so it is someone else's: read it by itself. */
+  const name = async (id: string): Promise<void> => {
+    const p = (await ctx.data.get("tasks.place", { id }).catch(() => null)) as Place | null;
+    if (gone) return;
+    S.named = { title: p?.title || "That task could not be read", text: p?.text || "" };
+    draw();
   };
 
   const again = async (): Promise<void> => {
@@ -250,6 +265,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
       draw();
       if (id) {
         S.wanted = id;
+        S.named = null;
         if (S.rows.mine && S.rows.given) seek();
       }
     },

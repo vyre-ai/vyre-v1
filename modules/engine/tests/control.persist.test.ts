@@ -59,13 +59,13 @@ test("a second host that takes the thread over has the message bodies and finish
   assert.equal(eb.recover(THREAD), false, "a live lease is not taken over");
 
   // Host A dies: no heartbeat. After the lease expires B takes the thread and runs the turn A never finished, then the docs turn.
-  // Docs answers without an @mention, so its reply goes to the lead: a third turn (one hop).
+  // Docs was called by name, so its answer is the answer: the lead adds no third turn.
   a.advance(LEASE_TTL_MS + 1000);
   assert.equal(eb.recover(THREAD), true);
   await eb.idle(THREAD);
   assert.deepEqual(
     eb.turns(THREAD).map((t) => `${t.agentId}:${t.state}`),
-    ["agt_intake:completed", "agt_docs:completed", "agt_intake:completed"],
+    ["agt_intake:completed", "agt_docs:completed"],
   );
   assert.equal(pb.sessions[0]?.inputs[0]?.trigger?.body, LETTER, "the trigger was read from the shared store");
   assert.deepEqual(
@@ -75,7 +75,7 @@ test("a second host that takes the thread over has the message bodies and finish
   assert.equal(pb.sessions[1]?.inputs[0]?.trigger?.body, CHECK);
   assert.deepEqual(
     eb.queue(THREAD).map((q) => q.state),
-    ["done", "done", "done"],
+    ["done", "done"],
   );
 
   // Host A comes back late. Its lease is gone, so it ends its turn as lost and posts nothing.
@@ -90,10 +90,10 @@ test("a second host that takes the thread over has the message bodies and finish
     .rows("SELECT thread_seq FROM engine_messages WHERE thread_id = ? ORDER BY thread_seq", THREAD)
     .map((r) => Number(r["thread_seq"]));
   assert.deepEqual(after, before, "the late host wrote no message");
-  assert.deepEqual(before, [1, 2, 3, 4, 5], "per-thread sequence has no gaps and no repeats across the two hosts");
+  assert.deepEqual(before, [1, 2, 3, 4], "per-thread sequence has no gaps and no repeats across the two hosts");
   assert.equal(
     new Set(b.rows("SELECT id FROM engine_messages").map((r) => String(r["id"]))).size,
-    5,
+    4,
     "ids are unique across hosts",
   );
 });

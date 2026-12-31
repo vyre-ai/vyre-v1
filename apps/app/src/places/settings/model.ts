@@ -144,7 +144,7 @@ export const SECTIONS: Readonly<Record<YouPage, readonly SectionDef[]>> = {
     },
   ],
   appearance: [],
-  ai: [{ title: "Working with agents", keys: ["engine.local_runs", "chat.agent_tabs"] }],
+  ai: [{ title: "Working with agents", keys: ["engine.local_runs", "chat.agent_tabs", "chat.reviewer_rules"] }],
   memory: [],
   notes: [{ title: "From chats", keys: ["notes.offers"] }],
   skills: [],
@@ -562,6 +562,7 @@ export type Control =
   | { kind: "choice"; options: readonly { value: string; label: string }[] }
   | { kind: "number"; min?: number; max?: number; step: number }
   | { kind: "text"; pattern?: string; mono?: boolean }
+  | { kind: "long" }
   | { kind: "hours" }
   | { kind: "zone" }
   | { kind: "list" }
@@ -615,6 +616,7 @@ export function timeIn(at: number, tz: string): string {
 
 export function controlFor(row: SettingRow, schema: Schema | undefined = HINTS[row.key]): Control {
   if (row.key === "profile.timezone") return { kind: "zone" };
+  if (row.key === "chat.reviewer_rules") return { kind: "long" };
   if (row.key.endsWith("working_hours")) return { kind: "hours" };
   if (schema?.enum)
     return { kind: "choice", options: schema.enum.map((v) => ({ value: String(v), label: labelOf(String(v)) })) };
@@ -657,6 +659,7 @@ export const ROW_HELP: Readonly<Record<string, string>> = {
   "notifications.hand_needs_you_to": "While you are away, what needs you goes to this person.",
   "engine.local_runs":
     "Your private chats run here while this computer is on. Off, they run on the Space's computer. One chat can pick its own place in the model menu.",
+  "chat.reviewer_rules": "What @Reviewer checks and how it answers when you call it. It can only read, whatever this says.",
   "chat.agent_tabs": "Lets an agent open or switch a tab beside your chat to show you something.",
   "notes.offers":
     "When something in a chat is worth keeping (a link, an answer, a decision), an agent may offer to save it as a private note. Nothing is saved until you press Save.",

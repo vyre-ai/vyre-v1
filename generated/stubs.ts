@@ -2507,6 +2507,11 @@ export function stubs(ctx: CallCtx) {
     projects: {
       apply_cascade: call("projects.apply_cascade"),
       archive: call("projects.archive"),
+      board: {
+        broke: call("projects.board.broke"),
+        get: call("projects.board.get"),
+        set: call("projects.board.set"),
+      },
       cascade: call("projects.cascade"),
       create: call("projects.create"),
       crew: call("projects.crew"),

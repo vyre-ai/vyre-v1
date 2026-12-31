@@ -10,9 +10,11 @@ public struct Chosen: Sendable {
   public let name: String
   public let mime: String
   public let data: Data
+  /// Set for a file that is in Files already: it only goes along, and nothing is sent there again.
+  public let fileId: String?
 
-  public init(name: String, mime: String, data: Data) {
-    (self.name, self.mime, self.data) = (name, mime, data)
+  public init(name: String, mime: String, data: Data = Data(), fileId: String? = nil) {
+    (self.name, self.mime, self.data, self.fileId) = (name, mime, data, fileId)
   }
 }
 

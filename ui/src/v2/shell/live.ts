@@ -4,6 +4,7 @@ import { uploadActs } from "../upload-maps.ts";
 import { answerOf } from "../view/file-work.ts";
 import type { OldWork } from "./old-work.ts";
 import { homeSayMap } from "../home-say.ts";
+import { answerGiven, takes } from "../room/answers.ts";
 import { called } from "../room/called.ts";
 import { assistantOf, helloOf } from "./assistant.ts";
 import { foldProjects } from "./find-fold.ts";
@@ -176,12 +177,15 @@ export function waitingOf(answer: unknown): { listening: boolean; asks: Ask[] } 
 /** The chat a request is read in: the one that asked, where its card is. Its own thread only when the server names no asking chat. */
 const askedIn = (t: Record<string, unknown>): string => str(t.askThreadId) || str(t.threadId);
 
-/** The person has nothing to say yes to on an agent's question: they pick one of its choices, or answer in its chat. */
-function choicesOf(t: Rec): Ask["choices"] {
-  const q = rec(rec(list(t.blocks)[0]).data);
-  if (str(t.kind) !== "answer" || q.mode !== "single") return undefined;
+/** The person has nothing to say yes to on an agent's question: they pick from its choices or write their own words. A card that does something (sign in, run a command, connect a folder) is done in its chat. */
+function questionOf(t: Rec): Pick<Ask, "choices" | "multi" | "words"> | undefined {
+  const block = rec(list(t.blocks)[0]);
+  const q = rec(block.data);
+  if (str(t.kind) !== "answer" || block.type !== "question" || q.card !== undefined) return undefined;
   const all = list(q.options).map(rec).filter((o) => str(o.key) && str(o.label)).map((o) => ({ key: str(o.key), label: str(o.label), ...(str(o.detail) ? { detail: str(o.detail) } : {}) }));
-  return all.length ? all : undefined;
+  if (all.some((o) => o.key.startsWith("mount:"))) return undefined;
+  const { mode, words } = takes(q);
+  return { ...(all.length ? { choices: all } : {}), ...(mode === "multi" ? { multi: true } : {}), ...(words ? { words: true } : {}) };
 }
 
 /** An agent's post for the Forum, or a new agent it wants to make: read whole, in the chat that asked, before a yes. An invitation too: the chat's card is what shows its link after the yes. */
@@ -234,7 +238,7 @@ function warningAt(t: Rec): Ask["opens"] {
 function askOf(t: Rec): Ask {
   const project = str(t.goalId) || str(rec(t.workingNotes)["goal.id"]) || str(t.projectId);
   const read = { readIn: askedIn(t) ? { threadId: askedIn(t) } : {} };
-  const choices = choicesOf(t);
+  const question = questionOf(t);
   const goes = goesOf(t);
   const base = { id: str(t.id), project, ...(goes ? { goes } : {}), ...(str(t.kind) ? { kind: str(t.kind) } : {}), ...(askedIn(t) ? { chat: askedIn(t) } : {}) };
   const opens = warningAt(t);
@@ -242,7 +246,9 @@ function askOf(t: Rec): Ask {
   if (str(t.kind) === "work") return { ...base, ...workOf(t) };
   if (str(t.kind) === "answer") {
     const no = list(t.actions).map(rec).some((x) => x.key === "dismiss") ? { no: { key: "dismiss", label: "Not now" } } : {};
-    return { ...base, ...saidOf(t), action: "Open", ...read, ...(choices ? { choices } : {}), ...no };
+    /* what can be answered where it stands keeps its chat one press away, on the title */
+    const see = question && read.readIn.threadId ? { see: read.readIn.threadId } : {};
+    return { ...base, ...saidOf(t), action: "Open", ...read, ...question, ...see, ...no };
   }
   // a plan is named by its title, and its steps stand under it, one a line
   if (rec(list(t.blocks)[0]).type === "plan" && str(t.title)) return { ...base, text: str(t.title), ...(str(t.summary) ? { detail: str(t.summary), steps: true } : {}), action: "Approve" };
@@ -454,9 +460,12 @@ export const maps: LiveMaps = {
         const all = list(rec(a).agents).map(rec);
         const rows = all.map((g) => ({ agentId: str(g.agentId), face: str(g.face), name: str(g.name) }));
         knowFaces(rows);
-        /* the Assistant comes with every company; the others are the ones somebody made */
-        const made = all.filter((g) => (g.kind === undefined ? g.role !== "assistant" : g.kind !== "assistant"))
-          .map((g) => ({ id: str(g.agentId), name: str(g.name), status: str(g.status) }));
+        /* the Assistant comes with every company; the others are the ones somebody made. Only its own person sees an Assistant, so its owner is the person looking */
+        const theirs = (g: Record<string, unknown>): boolean => (g.kind === undefined ? g.role === "assistant" : g.kind === "assistant");
+        const own = all.find(theirs);
+        const me = str(own?.ownerId);
+        const made = (own ? [own] : []).concat(all.filter((g) => !theirs(g)))
+          .map((g) => ({ id: str(g.agentId), name: str(g.name), status: str(g.status), ...(theirs(g) ? { assistant: true } : {}), ...(me && str(g.ownerId) !== me ? { mine: false } : {}) }));
         return { count: rows.length, made };
       },
     },
@@ -476,7 +485,7 @@ export const maps: LiveMaps = {
     "shell.start": { cap: "goals.confirm", input: (i) => ({ goalId: str(rec(i).id) }) },
     "shell.extend": { cap: "goals.extend", input: (i) => ({ goalId: str(rec(i).id), deadline: num(rec(i).deadline) }) },
     "shell.close": { cap: "goals.stop", input: (i) => ({ goalId: str(rec(i).id), onlyMissed: true }) },
-    "shell.approve": { cap: "tasks.act", input: (i) => ({ taskId: str(rec(i).ask), action: str(rec(i).key, "approve"), ...(str(rec(i).pick) ? { answer: { keys: [str(rec(i).pick)] } } : {}) }) },
+    "shell.approve": { cap: "tasks.act", input: (i) => ({ taskId: str(rec(i).ask), action: str(rec(i).key, "approve"), ...answerGiven(rec(i)) }) },
     "shell.decide": { cap: "tasks.decide", input: (i) => ({ taskId: str(rec(i).ask), verdict: "approve" }) },
     "shell.reject": { cap: "tasks.act", input: (i) => ({ taskId: str(rec(i).ask), action: str(rec(i).key, "reject"), ...(str(rec(i).note) ? { note: str(rec(i).note) } : {}) }) },
     "shell.decide.reject": { cap: "tasks.decide", input: (i) => ({ taskId: str(rec(i).ask), verdict: "reject", reason: str(rec(i).note) }) },

@@ -8,6 +8,7 @@ import { actorOf, ensure, raise, sqlLeases } from "../../projections.ts";
 import type { EngineCtx } from "../../projections.ts";
 import { ensureExtra } from "./schema.ts";
 import { goalWakeOf } from "../goal-line.ts";
+import { routineRunOf } from "../routine-run.ts";
 import { num, optStr, rows, str } from "./util.ts";
 
 // ---- lease
@@ -106,23 +107,51 @@ const answered = (ctx: EngineCtx, id: string | undefined, person: string): boole
   ).length > 0;
 
 /**
+ * The person whose own word the routine is that started this turn: they set it up or asked for it, and nobody changed it since (modules/agents/routine-handed.ts wordOf). Nobody, when anything else was read into the turn
+ * with it, or when the routine was written in a chat that had read outside words and its owner did not save it by hand.
+ */
+async function routineWord(ctx: EngineCtx, thread: string, qseq: number): Promise<string | undefined> {
+  const runId = routineRunOf(ctx, thread, qseq);
+  if (runId === undefined || rows(ctx, "SELECT 1 AS x FROM engine_thread_queue WHERE thread_id = ? AND folded_into = ? AND state = 'consumed' LIMIT 1", thread, qseq).length > 0) return undefined;
+  const run = rows(ctx, "SELECT t.owner, r.routine_id FROM engine_routine_turns t JOIN engine_routine_runs r ON r.run_id = t.run_id WHERE t.run_id = ?", runId)[0];
+  if (!run || str(run["owner"]) !== ctx.actingFor) return undefined;
+  const routineId = str(run["routine_id"]);
+  try {
+    const { word } = (await ctx.call("host.hook.call.agents.routine_word", { input: { routineId } })) as { word?: "hand" | "asked" };
+    if (word === "asked" && ((await ctx.call("gate.text.outside", { ids: [routineId] })) as { outside: string[] }).outside.length > 0) return undefined;
+    return word === undefined ? undefined : ctx.actingFor;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Was the call made in a turn this person's message started? The tool layer stamps each call with what started its turn. A call of a turn that was stopped can still be on its way when the person's next message runs: it was not
+ * made in that one. A call without the stamp says nothing.
+ */
+const madeIn = (turn: EngineCtx["turn"], person: string): boolean =>
+  turn === undefined || (turn.kind !== "wake" && turn.kind !== "handoff" && (turn.authorId === undefined || turn.authorId === person));
+
+/**
  * Who asked for the turn that is making this call (engine.turn.asked_by): the running turn of the calling agent in the calling chat, read from the queue and the message mirror the turn engine writes.
  * System use only: a module's own nested call, never a call from outside, and the answer never depends on anything the agent sent. `askedBy` is set only when the turn is not a routine and a person's own
  * message started it (kind message or interrupt, authored by that person) or was added while it ran (steering, consumed after it began). An agent's message, a Job line, a wake, a hand-off and a
  * watcher's turn never count. No running turn for this agent in this chat answers "none": nobody asked.
  * `goalWake`: the goal wake-up (`<wakeId>:<attempt>`) the agent had last begun in this chat, "" when none.
+ * `routineBy`: a routine's turn, and that routine is this person's own word as it stands (routineWord below).
  * `answeredBy`: nobody asked, but the turn is a person's own answer (an option they pressed). It is never their order; it only says that a question may be put in front of that person.
  */
-export function turnAskedBy(
+export async function turnAskedBy(
   ctx: EngineCtx,
   _input: Record<string, never>,
-): {
+): Promise<{
   kind: "message" | "interrupt" | "wake" | "handoff" | "none";
   routine: boolean;
   askedBy?: { person: string; messageIds: string[]; at: number };
   answeredBy?: string;
+  routineBy?: string;
   goalWake?: string;
-} {
+}> {
   ensure(ctx.db);
   ensureExtra(ctx.db);
   if ((ctx.depth ?? 0) < 1 || ctx.forwarded === true)
@@ -139,7 +168,11 @@ export function turnAskedBy(
   const goalWake = goalWakeOf(ctx.db, ctx.thread, ctx.principal.id) ?? "";
   const kind = str(run["kind"]) as "message" | "interrupt" | "wake" | "handoff",
     routine = Number(run["routine"]) === 1;
-  if (routine || (kind !== "message" && kind !== "interrupt")) return { kind, routine, goalWake };
+  if (routine) {
+    const by = await routineWord(ctx, ctx.thread, num(run["qseq"]));
+    return { kind, routine, goalWake, ...(by !== undefined ? { routineBy: by } : {}) };
+  }
+  if (kind !== "message" && kind !== "interrupt") return { kind, routine, goalWake };
   // the row that started the turn, then the person's steering messages that were taken into it afterwards
   const together = rows(
     ctx,
@@ -181,7 +214,7 @@ export function turnAskedBy(
   // the message that started the turn must itself be a person's: a turn an agent's message started is not asked for, whoever speaks for whom
   const first = ids[0] ? mine.find((m) => m.id === ids[0]) : undefined;
   // one that the person did not type themselves is read in this turn too: then the turn as a whole is not what they asked for
-  if (!first || person === undefined || str(run["from_principal"]) !== person || together.some((id) => !mine.some((m) => m.id === id))) {
+  if (!first || person === undefined || !madeIn(ctx.turn, person) || str(run["from_principal"]) !== person || together.some((id) => !mine.some((m) => m.id === id))) {
     const by = str(run["from_principal"]);
     return { kind, routine, goalWake, ...([ids[0], ...together].every((id) => answered(ctx, id, by)) ? { answeredBy: by } : {}) };
   }

@@ -22,7 +22,7 @@ public actor Accounts {
     /// The person has a second step: ask for the code and call `confirm`.
     case code(Challenge)
   }
-  public struct Challenge: Sendable {
+  public struct Challenge: Hashable, Sendable {
     let address: ServerAddress
     let id: String
   }
@@ -42,7 +42,7 @@ public actor Accounts {
   let secrets: any Secrets
   let transport: any Transport
   private let sockets: any SocketOpener
-  private let deviceName: String
+  let deviceName: String
   private let appVersion: String
   /// One for each account, however often it is asked for: two of them would share one folder.
   private var sessions: [String: Session] = [:]
@@ -69,6 +69,13 @@ public actor Accounts {
   /// Everyone signed in. Throws when that cannot be read now; the app then waits for the unlock and never shows the sign-in screen for it.
   public func all() throws -> [Account] { try kept().map(\.account) }
 
+  /// The one that opens first the next time.
+  public func front(_ account: Account) throws {
+    let list = try everything()
+    guard let at = list.firstIndex(where: { $0.account.id == account.id && $0.leaving != true }), at > 0 else { return }
+    try keep([list[at]] + list[..<at] + list[(at + 1)...])
+  }
+
   public func signIn(_ address: ServerAddress, username: String, password: String) async throws -> Step {
     let input = ["username": username, "password": password, "deviceName": deviceName, "deviceClass": "phone"]
     return try await finish(address, Server(address: address, transport: transport).call("identity.sign_in", input))
@@ -83,7 +90,7 @@ public actor Accounts {
     return try await finish(challenge.address, server.call("identity.verify_second_factor", input))
   }
 
-  private func finish(_ address: ServerAddress, _ answer: SignInAnswer) async throws -> Step {
+  func finish(_ address: ServerAddress, _ answer: SignInAnswer) async throws -> Step {
     guard let session = answer.session else {
       guard let id = answer.challengeId else { throw CallError.notVyre(status: 200) }
       return .code(Challenge(address: address, id: id))
@@ -236,7 +243,7 @@ public actor Accounts {
   }
 }
 
-private struct SignInAnswer: Decodable {
+struct SignInAnswer: Decodable {
   struct Session: Decodable {
     var token: String
     var sessionId: String

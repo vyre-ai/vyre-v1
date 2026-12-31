@@ -3,12 +3,15 @@
 //                    seconds, for this terminal only) and the number of the last change the viewer has, if it is coming back. The terminal module spends the ticket and answers with numbered changes: {t:"screen"}
 //                    the whole screen, {t:"diff"} a change, {t:"ok"} when the viewer is current (modules/terminal/watch.ts). {t:"ping",seq} is answered {t:"pong",seq}; {t:"resync"} asks for the whole screen.
 //   typing           does not go through here: it is terminal.keys, with its lease, number and key, so a repeat never types twice.
-// A view is pinged and closed when nothing comes back, so one whose other end went away never holds a terminal's watcher; the person's views end when they lose access (endPerson).
+// A view is pinged and closed when nothing comes back, so one whose other end went away never holds a terminal's watcher. The person's views end when they leave (endPerson), and an open
+// view asks every two seconds whether its person may still see the terminal; nothing is shown before the first yes, and no answer is a no.
 import type http from "node:http";
 import type { Duplex } from "node:stream";
 import { acceptPeer as accept } from "../ws.ts";
 import { messageObject } from "../socket-fault.ts";
 import { safeUrl } from "../safe-url.ts";
+import { realClock } from "../../../kernel/src/clock/index.ts";
+import { yesInTime } from "./yes-in-time.ts";
 
 const VIEW_PATH = /^\/terminals\/(trm_[A-Za-z0-9]{3,80})\/ws$/;
 const MAX_VIEWER_MESSAGE = 4 * 1024;
@@ -28,6 +31,12 @@ export interface TerminalStreamDeps {
     since: number | undefined,
     send: (text: string) => void,
   ): Promise<TerminalOpened | null>;
+  /** May this person still see this terminal? Asked when a ticket is spent and every `recheckMs` while the view is open. */
+  maySee(terminalId: string, personId: string): Promise<boolean>;
+  /** Default 2 s. */
+  recheckMs?: number;
+  /** How long the answer may take before it counts as a no (yes-in-time.ts). */
+  answerMs?: number;
   now?: () => number;
   pingMs?: number;
   deadMs?: number;
@@ -108,9 +117,20 @@ export function createTerminalStream(deps: TerminalStreamDeps): TerminalStream {
         peer.ping?.();
       }, PING_MS);
       (alive as { unref?: () => void }).unref?.();
+      const sees = (personId: string): Promise<boolean> => yesInTime(deps.maySee(terminalId, personId), deps.answerMs);
+      let asking = false;
+      const recheck = realClock.setEvery(deps.recheckMs ?? 2_000, () => {
+        if (opened === null || asking) return;
+        asking = true;
+        void sees(entry.personId).then((yes) => {
+          asking = false;
+          if (!yes && open.delete(entry)) entry.end();
+        });
+      });
       peer.onClose(() => {
         clearTimeout(hello);
         clearInterval(alive);
+        recheck.cancel();
         opened?.stop();
         opened = null;
         open.delete(entry);
@@ -133,18 +153,26 @@ export function createTerminalStream(deps: TerminalStreamDeps): TerminalStream {
           return refuse("This view needs a live ticket for this terminal.");
         helloing = true;
         const since = typeof msg.rev === "number" && Number.isInteger(msg.rev) && msg.rev >= 0 ? msg.rev : undefined;
+        // the screen is there as soon as the ticket is spent; it waits here until its person is known to see the terminal still
+        const waiting: string[] = [];
+        let shown = false;
         void deps
-          .open(terminalId, msg.ticket, since, send)
+          .open(terminalId, msg.ticket, since, (text) => (shown ? send(text) : void waiting.push(text)))
           .then(
-            (o) => {
+            async (o) => {
               if (!o) return refuse("This view needs a live ticket for this terminal.");
-              if (!peer.open) {
-                o.stop();
-                return;
-              }
-              opened = o;
               entry.personId = o.personId;
               open.add(entry);
+              const yes = await sees(o.personId);
+              // its socket closes when the view is ended (endPerson, endAll), also while the question was asked
+              if (!yes || !peer.open) {
+                open.delete(entry);
+                o.stop();
+                return refuse("This view needs a live ticket for this terminal.");
+              }
+              opened = o;
+              shown = true;
+              for (const text of waiting) send(text);
             },
             () => refuse("The terminal did not open its view."),
           )

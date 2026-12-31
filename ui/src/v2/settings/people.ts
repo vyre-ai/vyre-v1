@@ -7,6 +7,8 @@ import { esc as E } from "./esc.ts";
 import { ROLE_MEANS, removalLines, removalPlan, type Removal } from "./people-words.ts";
 import { topRole } from "./role-order.ts";
 
+import { makeMemberAccess } from "./member-access.ts";
+
 interface Person { id: string; name: string; status: string; roles: string[]; title?: string }
 interface Role { id: string; name: string }
 interface Invite { id: string; email?: string; role: string; expiresAt: number; createdAt?: number; groups?: string[]; agents?: string[]; projects?: string[]; channels?: string[] }
@@ -101,7 +103,9 @@ export function makePeople(c: Dyn) {
       ? `${one && role ? `${article} ` : ""}${menu(`tmrole-${p.id}`, (one ? rest.join(" ") : role) || "Choose a role", given().map((r) => [r.id, r.name]), one ? p.roles[0]! : "", "tm-role", `data-id="${E(p.id)}"`)}`
       : E(role);
     const remove = !self && can("members.remove") && f.rm !== p.id ? ` ${pw("Remove", "tm-rm", `data-id="${E(p.id)}"`, "q")}` : "";
-    return L(`${word ? `${E(p.name)} is ${word}.` : `${E(p.name)}.`}${title}${remove}`) + (f.rm === p.id ? removing(p) : "");
+    // their devices and a reset code: another person's sign-in is for whoever may manage access
+    const signin = !self && can("access.manage") ? ` ${pw("Sign-in", "tm-acc-open", `data-id="${E(p.id)}"`, "q")}` : "";
+    return L(`${word ? `${E(p.name)} is ${word}.` : `${E(p.name)}.`}${title}${signin}${remove}`) + access.html(p.id) + (f.rm === p.id ? removing(p) : "");
   }
 
   /** The code their join screen shows, so the two of them can compare it. A link without one shows nothing. */
@@ -144,6 +148,8 @@ export function makePeople(c: Dyn) {
       Object.assign(f, { inviting: true, link, linkId: "", sentTo: email, mailed: "" });
       f.mailbox = String((await ask("settings.mailbox"))?.mailboxId ?? "");
     } });
+
+  const access = makeMemberAccess({ ask, act, redraw, L, pw, btn, fmtAt, nonce, copied, after: c.after });
 
   /** The people part of the page. */
   function html(): string {
@@ -226,6 +232,7 @@ export function makePeople(c: Dyn) {
   /** A press on a thing of this page (data-a starts "tm-", given without it). */
   function press(name: string, id: string, v: string): void {
     closeMenu();
+    if (name.startsWith("acc-")) { access.press(name.slice(4), id, person(id)); return; }
     if (name.startsWith("join")) { asking.press(name.slice(4), id, v); return; }
     if (name === "invite" && !(f.inviting && f.link)) Object.assign(f, { inviting: true, link: "", email: "", sentTo: "", mailed: "", note: "", days: 7 }), start.reset();
     else if (name === "invitex") f.inviting = false;

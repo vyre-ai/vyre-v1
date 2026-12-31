@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { openRecordStore, recordWriter } from "../../../kernel/src/store/records.ts";
 import { mintRecordId } from "../../../lib/ids.ts";
-import { writerOf } from "../impl.ts";
+import { writerOf } from "../../../lib/record-writer.ts";
 
 const CONTACT = { name: "contact", label: "Contact", fields: [{ name: "name", kind: "text", required: true }] };
 const TRACE = "0123456789abcdef0123456789abcdef";

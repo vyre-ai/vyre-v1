@@ -275,7 +275,7 @@ export const rescued = { layers: 0, waits: [], again: 0 };
  */
 export async function rescue(w, el, pt) {
   const pg = w.page;
-  if (pt.x != null || pt.gone) return { pt };
+  if (pt.x != null || pt.gone || pt.behind) return { pt };
   if (pt.splash) {
     // the launch frame or the Space's loading skeleton is over the page: wait for its own signal to go, and say how long it took
     const t0 = now();
@@ -323,6 +323,7 @@ export async function click(w, el, ovSel, closer) {
   pt = behind.pt;
   w.clicksSinceLoad++;
   if (pt.gone) return { gone: true };
+  if (pt.behind) return { skipped: "under a full page on the phone", dead: false, cause: "" };
   if (pt.x == null)
     return {
       skipped: pt.kids ? "covered by its own children" : null,
@@ -1016,6 +1017,7 @@ export async function main(argv) {
   watch.unref();
   try {
     for (const kind of kinds) {
+      process.env.VYRE_DEV_LICENSE = "1"; // a company without a license can invite nobody and make no task
       const space = await bootFreshSpace(kind === "team" ? undefined : "personal");
       let web = await edge(dist, space.url);
       try {

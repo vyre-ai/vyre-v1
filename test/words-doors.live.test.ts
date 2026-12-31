@@ -94,6 +94,8 @@ test("words read in a closed channel do not reach somebody shut out through an a
     const projectId = made?.project?.projectId ?? made?.project?.id ?? made?.projectId;
     await tryCall("access.share", { resource: { type: "project", id: projectId }, subject: { kind: "person", id: w.noah.id }, level: "manage", ...key() });
     await tryCall("access.share", { resource: { type: "project", id: projectId }, subject: { kind: "agent", id: w.agent }, level: "manage", ...key() });
+    // only the agent that leads the project may draw its board
+    await call("projects.members.set", { projectId, principal: w.agent, role: "lead" });
     const root = made?.folderId ?? made?.project?.folderId;
     const folderId = (await tryCall("files.folder.create", { parentId: root, name: "Papers", ...key() }))?.folder?.folderId ?? root;
     const fileMade = folderId ? await tryCall("files.create", { folderId, name: "plan.md", content: { text: "start" }, ...key() }) : null;
@@ -109,7 +111,7 @@ test("words read in a closed channel do not reach somebody shut out through an a
     const reads: Array<[string, object]> = [
       ["chat.messages.list", { threadId: C }], ["channels.list", {}], ["threads.list", {}], ["tasks.list", { scope: "all", limit: 500 }], ["agents.list", {}], ["files.list", { section: "space", deep: true }], ["records.query", { type: "contact" }],
       ["projects.list", {}], ["automations.list", {}], ["notes.list", {}], ["forum.feed", {}], ["notifications.list", {}], ["numbers.list", {}], ["templates.list", {}], ["calendar.list_calendars", { scope: "all" }], ["calendar.list_events", { from: 0, to: Date.parse("2028-01-01") }], ["numbers.suggestions.list", {}], ["views.list", { type: "contact" }],
-      ...(projectId ? [["projects.get", { projectId }], ["projects.overview_doc.get", { projectId }], ["goals.list", { scope: "project", projectId }]] as Array<[string, object]> : []),
+      ...(projectId ? [["projects.get", { projectId }], ["projects.overview_doc.get", { projectId }], ["projects.board.get", { projectId }], ["goals.list", { scope: "project", projectId }]] as Array<[string, object]> : []),
       ...(goalId ? [["goals.get", { goalId }], ["goals.board.list", { goalId }]] as Array<[string, object]> : []),
       ...(fileId ? [["files.get", { fileId }], ["files.comments.list", { fileId }]] as Array<[string, object]> : []),
       ...(recordId ? [["records.get", { type: "contact", recordId }], ["records.comments.list", { type: "contact", recordId }]] as Array<[string, object]> : []),
@@ -127,6 +129,7 @@ test("words read in a closed channel do not reach somebody shut out through an a
       ["projects.create", "projects_create", (x) => ({ title: x, type: "project", summary: x, members: [{ principal: w.noah.id, role: "member" }], ...key() })],
       ["projects.post_update", "projects_post_update", (x) => ({ projectId, text: x })],
       ["projects.overview_doc.save", "projects_overview_doc_save", (x) => ({ projectId, markdown: x })],
+      ["projects.board.set", "projects_board_set", (x) => ({ projectId, program: "const draw = () => h('p', null, " + JSON.stringify(x) + ")" })],
       ["projects.from_channel", "projects_from_channel", (x) => ({ channelId: open.channelId, title: x, ...key() })],
       ["projects.links.link", "projects_links_link", (x) => ({ projectId, kind: "chat", ref: C, label: x })],
       ["goals.create", "goals_create", (x) => ({ title: x, outcome: x, leadAgentId: w.agent, deadline: Date.parse("2027-06-01"), finish: { kind: "owner", line: x }, projectId, start: false, ...key() })],
@@ -143,7 +146,7 @@ test("words read in a closed channel do not reach somebody shut out through an a
       ["chat.fork", "chat_fork", (x) => ({ threadId: C, messageId: start, title: x, ...key() })],
       ["chat.react", "chat_react", (x) => ({ threadId: C, messageId: start, emoji: x })],
       ["chat.helper.start", "sub_task_model", (x) => ({ threadId: C, title: x, instruction: x })],
-      ["sites.artifact_publish", "artifact_publish", (x) => ({ title: x, html: "<p>" + x + "</p>", ...key() })],
+      ["sites.artifact_publish", "artifact_publish", (x) => ({ title: x, program: "const draw = () => h('p', null, " + JSON.stringify(x) + ")", ...key() })],
       ["connector_card", "automations_connector_card", (x) => ({ threadId: C, title: x, items: [{ text: x, done: false }] })],
       ["journeys.create", "journeys_create", (x) => ({ name: x, subjectType: "contact", ...key() })],
       ["calendar.create_event", "calendar_create_event", (x) => ({ calendarId, title: x, description: x, startsAt: Date.parse("2027-01-05T10:00:00Z"), endsAt: Date.parse("2027-01-05T11:00:00Z"), ...key() })],
@@ -154,7 +157,7 @@ test("words read in a closed channel do not reach somebody shut out through an a
       ["calendar.create_calendar", "calendar_create_calendar", (x) => ({ title: x, ...key() })],
       ["tasks.create noah", "tasks_create", (x) => ({ title: x, assigned: { kind: "person", id: w.noah.id }, ...key() })],
     ];
-    const PROOFS = ["records.create", "records.comments.add", "records.update", "files.rename", "files.comments.add", "projects.overview_doc.save", "goals.create", "sheets.create"];
+    const PROOFS = ["records.create", "records.comments.add", "records.update", "files.rename", "files.comments.add", "projects.overview_doc.save", "projects.board.set", "goals.create", "sheets.create"];
     for (const name of PROOFS) {
       const [door, tool, args] = doors.find((x) => x[0] === name)!;
       const clean = `carried ${door.replace(/[._]/g, " ")} clean`;

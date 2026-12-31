@@ -903,7 +903,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
     );
     let responders = r.responders;
     // a host that came up mid-round (restart, take-over) has no memory of who was asked together: it is read again from the chat, so a turn that runs again after a restart wakes nobody
-    if (msg.author.kind === "agent" && !askedAll.has(st.thread.id)) rebuildAsked(st, msg);
+    if (msg.author.kind === "agent" && !askedAll.has(st.thread.id) && !calledOne.has(st.thread.id)) rebuildAsked(st, msg);
     // While two or more agents work for this person, a message of theirs that tags nobody steers every one of them (each reads it at its next step); a message that tags an agent goes to that agent.
     if (msg.author.kind === "person" && !interrupt && job === undefined && st.running.size > 1) {
       const tagged = msg.mentions.some((x) => x.kind === "agent");
@@ -928,6 +928,12 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       if (r.reason === "all" || (r.reason === "mention" && responders.length > 1))
         askedAll.set(st.thread.id, new Set(responders));
       else askedAll.delete(st.thread.id);
+      // one agent called by name: the answer is that agent's, the lead does not add its own (ticket 492)
+      // Calls in a row add up, so an agent still writing when the next one is called stays covered.
+      if (r.reason === "mention" && responders.length === 1) calledByName(st.thread.id, responders[0]!);
+      else calledOne.delete(st.thread.id);
+    } else if (calledOne.get(st.thread.id)?.has(msg.author.id) && job === undefined && r.reason !== "mention") {
+      responders = [];
     } else if (askedAll.get(st.thread.id)?.has(msg.author.id) && r.reason !== "mention") {
       askedAll.get(st.thread.id)!.delete(msg.author.id);
       responders = [];
@@ -1029,6 +1035,11 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
 
   /** Per chat, the agents still answering a message a person sent to all of them. */
   const askedAll = new Map<string, Set<string>>();
+  /** Per chat, the agents a person called one at a time since their last other message: what one says wakes nobody unless it @mentions them. */
+  const calledOne = new Map<string, Set<string>>();
+  const calledByName = (threadId: string, agentId: string): void => {
+    calledOne.set(threadId, (calledOne.get(threadId) ?? new Set()).add(agentId));
+  };
 
   /** Rebuild askedAll for a chat from its messages: the newest person's message, routed again, and the agents that have not answered it yet (the one that is answering now still counts). */
   function rebuildAsked(st: ThreadState, now: StoredMessage): void {
@@ -1046,6 +1057,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       { author: pm.author, mentions: pm.mentions, depth: pm.depth, text: pm.body },
       opts.policy,
     );
+    if (r.reason === "mention" && r.responders.length === 1) calledByName(st.thread.id, r.responders[0]!);
     if (!(r.reason === "all" || (r.reason === "mention" && r.responders.length > 1))) return;
     const answered = new Set(
       st.messages

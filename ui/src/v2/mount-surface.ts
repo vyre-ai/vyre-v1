@@ -118,7 +118,11 @@ export function createMountSurface(deps: MountDeps): NonNullable<SurfaceCtx["mou
       },
       files: () => inner?.files?.() ?? null,
       readsFiles: () => inner?.readsFiles?.() ?? false,
-      addFiles: () => inner?.addFiles?.() ?? false,
+      // only a page with a way of its own says it takes files: the app keeps its plus by this
+      get addFiles() {
+        const s = inner;
+        return s?.addFiles && (() => s.addFiles!());
+      },
       hint: () => inner?.hint?.() ?? "",
       hasBox: () => inner?.hasBox?.() ?? false,
       rename: (anchor) => inner?.rename?.(anchor),

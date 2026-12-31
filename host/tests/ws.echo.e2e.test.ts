@@ -507,7 +507,7 @@ test("a socket's close is logged with its reason and the time hello_ok was writt
   const port = await r.hub.listen();
   try {
     const answered = await connect(port, "token=dana&device=dev_answered");
-    answered.send({ t: "hello", cursor: 0 });
+    answered.send({ t: "hello", cursor: 0, hello: { appVersion: "2.0 (1234)" } });
     assert.equal((await answered.next())["t"], "hello_ok");
     answered.close();
     const mute = await connect(port, "token=dana&device=dev_mute");
@@ -518,8 +518,9 @@ test("a socket's close is logged with its reason and the time hello_ok was writt
     const rows = (
       r.sink as unknown as { db: { prepare(sql: string): { all(...a: unknown[]): Record<string, unknown>[] } } }
     ).db
-      .prepare("SELECT device, result, attrs FROM logs WHERE msg = 'live.closed' ORDER BY id")
+      .prepare("SELECT device, result, attrs, app_version FROM logs WHERE msg = 'live.closed' ORDER BY id")
       .all();
+    assert.equal(rows.find((x) => x["device"] === "dev_answered")?.["app_version"], "2.0 (1234)", "the build named in the hello");
     const of = (device: string): { reason: string; openMs: number; helloOkMs?: number; helloOk?: boolean } =>
       JSON.parse(String(rows.find((x) => x["device"] === device)?.["attrs"]));
     const a = of("dev_answered");

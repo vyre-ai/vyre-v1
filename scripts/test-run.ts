@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { leftOut } from "./lib/left-out.mjs";
 import { splitPerf } from "./lib/perf-skip.mjs";
 import { endGroupsOnExit, killGroup, spawnGroup } from "./lib/proc-group.mjs";
-import { allSkipped, greenLine, skipFailure, skippedOf } from "./lib/skips.mjs";
+import { allSkipped, greenLine, neverRan, notRunList, skipFailure, skippedOf } from "./lib/skips.mjs";
 import { capTimesFor, withPatternSlow } from "./lib/slow-list.mjs";
 import { testEnv } from "./lib/test-env.mjs";
 import { ownTmp } from "./lib/own-tmp.mjs";
@@ -172,9 +172,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === self) {
       }
     }),
   );
-  if (arg("--no-skip"))
-    for (const r of results) {
-      const why = r.ok ? skipFailure(r.file, r.out) : null;
+  const notRunFile = path.join(repo, "test/not-run.txt");
+  const listed = notRunList(fs.existsSync(notRunFile) ? fs.readFileSync(notRunFile, "utf8") : "");
+  for (const r of results) {
+      const why = !r.ok ? null : arg("--no-skip") ? skipFailure(r.file, r.out) : neverRan(r.file, r.out, listed);
       if (why === null) continue;
       r.ok = false;
       r.out = why;

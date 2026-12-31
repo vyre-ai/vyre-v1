@@ -5,6 +5,8 @@ import { createElement, useEffect, useRef, useState } from "react";
 import { useSurface } from "./use-surface.ts";
 import { SOCKET_DEAD_MS, SOCKET_PING_MS, STREAM_FAILS_BEFORE_POLL, socketUrl, surfaceLine } from "./BrowserLive.tsx";
 import { snapBottomPad } from "./xterm-frame.ts";
+import { GUESS_MS, typingAhead } from "./predict.ts";
+import type { TypingAhead } from "./predict.ts";
 import { EMPTY_FEED, applyFeed, parseFeed } from "./terminal-feed.ts";
 import type { Feed } from "./terminal-feed.ts";
 import { isFinal } from "./surface.ts";
@@ -19,6 +21,9 @@ export interface StreamOpen {
   ticket: string;
   expiresAt?: number;
 }
+/** Every wait in this view is measured on one clock, which never jumps. */
+const nowMs = (): number => performance.now();
+
 const isStreamOpen = (v: unknown): v is StreamOpen =>
   typeof v === "object" &&
   v !== null &&
@@ -412,6 +417,22 @@ export function TmuxScreen({
     setShot((was) => nextShot(was, r));
     onHiddenRef.current?.(r.hidden);
   };
+  const ahead = useRef<TypingAhead | null>(null);
+  if (ahead.current === null)
+    ahead.current = typingAhead(
+      (l) =>
+        parseLine(l)
+          .map((s) => s.text)
+          .join(""),
+      nowMs,
+    );
+  // drawn again at every key, and once more when a guess nobody confirmed is due to go
+  const [typed, setTyped] = useState(0);
+  useEffect(() => {
+    if (typed === 0) return undefined;
+    const t = setTimeout(() => setTyped(0), GUESS_MS + 100);
+    return () => clearTimeout(t);
+  }, [typed]);
   const latest = useRef({ call, terminalId, show: apply });
   latest.current = { call, terminalId, show: apply };
   const onHiddenRef = useRef(onHidden);
@@ -430,7 +451,7 @@ export function TmuxScreen({
   if (batcher.current === null)
     batcher.current = keyBatcher(async (ks) => {
       // the keys and the screen they made come back in one answer: a key shows in one round trip, no wait for the next poll
-      lastKeyAt.current = Date.now();
+      lastKeyAt.current = nowMs();
       const n = ++asked.current;
       const out = await sendKeys(
         {
@@ -444,6 +465,7 @@ export function TmuxScreen({
         ks,
       );
       onSaidRef.current?.(out.said ?? null);
+      if (!out.sent) ahead.current?.reset();
       if (out.screen && n > drawn.current) {
         drawn.current = n;
         latest.current.show(out.screen);
@@ -462,7 +484,7 @@ export function TmuxScreen({
     let startedAt = 0;
     const pull = async (): Promise<void> => {
       busy = true;
-      startedAt = Date.now();
+      startedAt = nowMs();
       const n = ++asked.current;
       try {
         const r = (await call("terminal.capture", { terminalId, lines: 2000 })) as Capture;
@@ -492,12 +514,12 @@ export function TmuxScreen({
         return;
       }
       // while keys are being pressed the screen is read often (a program that answers a moment later shows at once); at rest, four times a second
-      if (live) timer = setTimeout(() => void pull(), Date.now() - lastKeyAt.current < 2000 ? 70 : SCREEN_POLL_MS);
+      if (live) timer = setTimeout(() => void pull(), nowMs() - lastKeyAt.current < 2000 ? 70 : SCREEN_POLL_MS);
     };
     kick.current = () => {
       if (!live) return;
       // a read still out after 2 seconds does not hold the next one back
-      if (busy && Date.now() - startedAt < 2000) {
+      if (busy && nowMs() - startedAt < 2000) {
         again = true;
         return;
       }
@@ -527,7 +549,7 @@ export function TmuxScreen({
     const ws = new WS(socketUrl(spaceUrl, opened.ws));
     let over = false;
     let confirmed = false;
-    let heard = Date.now();
+    let heard = nowMs();
     const lostIt = (why: string): void => {
       if (over) return;
       over = true;
@@ -538,7 +560,7 @@ export function TmuxScreen({
       surfaceRef.current.lost(why);
     };
     ws.onopen = () => {
-      heard = Date.now();
+      heard = nowMs();
       ws.send(
         JSON.stringify({
           t: "hello",
@@ -548,7 +570,7 @@ export function TmuxScreen({
       );
     };
     ws.onmessage = (e) => {
-      heard = Date.now();
+      heard = nowMs();
       if (typeof e.data !== "string") return;
       const m = parseFeed(e.data);
       if (m === null) return;
@@ -573,7 +595,7 @@ export function TmuxScreen({
     ws.onerror = () => lostIt("the socket failed");
     const beat = setInterval(() => {
       if (over) return;
-      if (Date.now() - heard >= SOCKET_DEAD_MS) {
+      if (nowMs() - heard >= SOCKET_DEAD_MS) {
         lostIt("nothing heard");
         try {
           ws.close();
@@ -642,7 +664,7 @@ export function TmuxScreen({
   const early = useRef<Array<{ k: KeyPress; at: number }>>([]);
   /** Keys kept while the take was in flight go first, in the order they were pressed, before anything pressed since; older than 5 seconds they belong to a take that failed and are dropped. */
   const drainEarly = (): void => {
-    const now = Date.now();
+    const now = nowMs();
     const kept = early.current;
     early.current = [];
     for (const e of kept) if (now - e.at < 5000) batcher.current?.push(e.k);
@@ -653,11 +675,14 @@ export function TmuxScreen({
     // drainEarly reads only refs
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [keys]);
+  if (!keys) ahead.current?.reset();
+  // what is drawn: the server's screen with the letters still on their way (predict.ts)
+  const view = shot === null || ahead.current === null ? shot : ahead.current.show(shot);
   if (Platform.OS !== "web") return null;
   const line = surfaceLine(surface.state);
-  const lines = (shot?.text ?? "").split("\n");
-  const cur = shot?.cursor ?? null;
-  const top = Math.max(0, lines.length - (shot?.rows ?? lines.length));
+  const lines = (view?.text ?? "").split("\n");
+  const cur = view?.cursor ?? null;
+  const top = Math.max(0, lines.length - (view?.rows ?? lines.length));
   const rows = lines.map((l, i) => {
     const here = cur !== null && i === top + cur.y;
     const spans = here ? withCursor(parseLine(l), cur.x) : parseLine(l);
@@ -687,8 +712,10 @@ export function TmuxScreen({
   const press = (k: KeyPress): void => {
     if (keys) {
       drainEarly();
+      ahead.current?.type(k);
       batcher.current?.push(k);
-    } else if (taking?.current === true) early.current.push({ k, at: Date.now() });
+      setTyped((n) => n + 1);
+    } else if (taking?.current === true) early.current.push({ k, at: nowMs() });
   };
   const onKeyDown = (e: KeyboardEvent): void => {
     if (!keys && taking?.current !== true) return;
@@ -752,7 +779,7 @@ export function TmuxScreen({
                   style: xReady ? undefined : { position: "absolute", visibility: "hidden", pointerEvents: "none" },
                 },
                 createElement(xt.XTermView, {
-                  shot: shot ?? NO_SCREEN,
+                  shot: view ?? NO_SCREEN,
                   onReady: () => setXReady(true),
                   onFail: () => {
                     console.error("xterm screen unavailable: the terminal could not start or draw");

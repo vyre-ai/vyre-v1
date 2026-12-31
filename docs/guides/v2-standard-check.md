@@ -1,6 +1,6 @@
 # The standard check (`scripts/v2-standard.mjs`)
 
-A machine reads the part of the code standard a machine can read (`CODE-STANDARD.md`, part 2). It looks only at what your branch added relative to `v2`: added lines and new files from `git diff --unified=0 v2...HEAD`, so old code never fails it. It runs in `scripts/v2-gate.sh` and takes about a second on a large diff.
+A machine reads the part of the code standard a machine can read (`STANDARD.md` at the top of the repo). It looks only at what your branch added relative to `v2`: added lines and new files from `git diff --unified=0 v2...HEAD`, so old code never fails it. It runs in `scripts/v2-gate.sh` and takes about a second on a large diff.
 
 ```
 node scripts/v2-standard.mjs            # against v2
@@ -38,6 +38,10 @@ Only a comment on the same line, with a reason: `// standard-ok: <reason>` (in C
 | `no-fixed-wait` | A test that waits a fixed number of milliseconds outside a loop | Ask again until it is true, or move the test clock. To show that nothing happens, waive it with that reason |
 | `all-line-breaks` | In the engine, hooks, memory, `agent/src` and `lib`: words made one line by replacing only `\n` or `\r` | Use `cutHidden()` from `lib/visible-text.ts` first, or name every line break |
 | `no-bare-number` | A test that says a number is not there by looking for its bare digits. A random id holds them now and then | Look for the whole number: `/\b4100\b/` |
+| `no-old-screen` | A new import from `apps/app/src` outside `v2`, by path or relative | Take the 2.0 screen, or move the shared part to `lib/` |
+| `no-second-helper` | A new export named `esc`, `money`, `why`, `mintId`, or a name `lib/` already exports | Import the one there is |
+| `no-raw-id` | `randomUUID(` outside `lib/ids.ts`, tests and `scripts/` | `mintId(prefix)` or `mintRecordId()` |
+| `no-growing-big-file` | A source file over 1,000 lines that gets more than 30 lines longer in one join | Put the new part in a new file beside it |
 | `commit-message` | A commit since `v2` with a co-author line, a "generated with" line, the robot sign, an AI maker's address, or wording that says it was made, written or reviewed with, by or using an AI or a model. A provider's name alone ("the Anthropic adapter") is product vocabulary and passes | Reword it in plain words (`git commit --amend` on an unpushed commit) |
 
 ## Limits to know

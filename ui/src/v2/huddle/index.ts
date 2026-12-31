@@ -8,6 +8,7 @@ import { asView, createModel } from "./model.ts";
 import { createEars } from "./ears.ts";
 import type { Ears } from "./ears.ts";
 import { createReplies } from "./replies.ts";
+import { createLine } from "./line.ts";
 import { openWebMic } from "../../Composer/talk.ts";
 import type { TalkSession } from "../../Composer/talk.ts";
 
@@ -27,9 +28,11 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
 
   let media: HuddleMedia | null = null;
   let ears: Ears | null = null;
+  let out: ReturnType<typeof createAudioOut> | null = null;
+  let mine = 0; // how loud my own microphone is now
   let replies: ReturnType<typeof createReplies> | null = null;
   let listen: (() => void) | null = null; // opens my microphone to the agents, again after a key is added
-  const quiet = (): void => { listen = null; ears?.stop(); ears = null; replies?.stop(); replies = null; media?.leave(); media = null; };
+  const quiet = (): void => { listen = null; ears?.stop(); ears = null; replies?.stop(); replies = null; out = null; mine = 0; media?.leave(); media = null; };
   const model = createModel(
     { data: ctx.data, onAction: (a) => live.onAction(a), onOpen: (t) => live.onOpen(t), later: (fn, ms) => { live.later(ms, fn); }, onMute: (on) => { media?.setMuted(on); ears?.setMuted(on); }, onLeave: quiet, onRejoin: () => void startLive(false), canConnect: ctx.voiceSetup !== undefined, onSaid: (lines) => replies?.see(lines), changed: () => { if (!dead && booted) render(); } },
     { view: ctx.view, id: ctx.id ?? "calls", start: ctx.start },
@@ -82,17 +85,37 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
   if (typeof ResizeObserver !== "undefined") { ro = new ResizeObserver(() => model.setWidth(root.clientWidth || el.clientWidth)); ro.observe(el); }
 
   booted = true;
+  if (asView(ctx.view) === "voice") live.onAction({ type: "title", title: "Voice" });
   render();
+  const line = createLine(root, {
+    floor: ".hd-faces",
+    grow: 1.22,
+    still: matchMedia("(prefers-reduced-motion: reduce)").matches,
+    // the floor says who speaks; my own microphone says it for me before the server does
+    heard: () => {
+      const c = model.state.call;
+      if (!c) return { who: null, level: 0 };
+      const me = c.cast.find((m) => m.role === "You")?.id ?? null;
+      const who = c.speaking ?? (me && !c.muted && mine > 0.06 ? me : null);
+      const agent = c.cast.some((m) => m.id === who && m.agent);
+      // somebody else's microphone is not measured here: the line moves at a talking level
+      const level = who === me ? mine || 0.6 : agent ? (out?.level() || 0.6) : 0.6;
+      // in voice only the agent stands there: my own voice moves its line, in ink
+      if (who === me && model.state.view === "voice") return { who: c.cast.find((m) => m.agent)?.id ?? null, level, ink: true };
+      return { who, level };
+    },
+  });
   // a real huddle: join it, then open the microphone and the mesh. A sample answers without a room and none of this runs.
   // pressing Huddle opens the window with the view "huddle"; a reload brings it back with none, or the frame's "home"
-  const startLive = async (again = ctx.view !== "huddle"): Promise<void> => {
-    if (!ctx.id || asView(ctx.view) !== "huddle" || (ctx.start ?? []).length > 0 || typeof RTCPeerConnection === "undefined") return;
+  const startLive = async (again = ctx.view !== "huddle" && ctx.view !== "voice"): Promise<void> => {
+    if (!ctx.id || (asView(ctx.view) !== "huddle" && asView(ctx.view) !== "voice") || (ctx.start ?? []).length > 0 || typeof RTCPeerConnection === "undefined") return;
     const room = await model.joinLive(again);
     if (!room || dead) return;
     const sink = document.createElement("div");
     sink.hidden = true;
     el.appendChild(sink); // outside the drawing: a redraw must not take the other people's sound with it
     const audio = createAudioOut(new AudioContext({ sampleRate: 16000 }) as never);
+    out = audio;
     const id = room.huddleId;
     const tell = (a: string, input: unknown): Promise<unknown> => ctx.data.act(a, input).catch((e: unknown) => { const why = (e as { sentence?: unknown }).sentence; if (typeof why === "string") { model.state.note = why; render(); } });
     replies = createReplies({ read: (messageId) => ctx.data.act("huddle.read", { id, messageId }), playing: () => audio.playing(), later: (ms, fn) => live.later(ms, fn) });
@@ -141,7 +164,7 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     ears = createEars({
       needsKey: () => { model.state.voiceless = { connect: live.voiceSetup !== undefined }; render(); },
       session: async () => (await ctx.data.act("huddle.listen", undefined)) as TalkSession & { sessionId?: string },
-      openMic: (on) => openWebMic(on),
+      openMic: (on) => openWebMic((pcm, level) => { mine = level; on(pcm, level); }),
       openSocket: socket,
       online: () => navigator.onLine !== false,
       now: () => ctx.now(),
@@ -168,10 +191,10 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     update(next) {
       live = { ...live, ...next };
       if (next.theme) root.dataset["theme"] = next.theme === "dark" ? "dark" : "light";
-      if (next.view !== undefined) model.setView(next.view);
+      if (next.view !== undefined) { model.setView(next.view); if (next.view === "voice" || next.view === "huddle") live.onAction({ type: "title", title: next.view === "voice" ? "Voice" : "Huddle" }); }
     },
     say: (text) => model.say(text),
     hint: () => model.hint(),
-    unmount() { dead = true; quiet(); ac.abort(); ro?.disconnect(); model.destroy(); el.textContent = ""; },
+    unmount() { dead = true; line.stop(); quiet(); ac.abort(); ro?.disconnect(); model.destroy(); el.textContent = ""; },
   };
 }

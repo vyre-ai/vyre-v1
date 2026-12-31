@@ -7,8 +7,8 @@ import { fileURLToPath } from "node:url";
 import { boot, call, connect, hostLog, makeAgent, seededDir, waitFor } from "./support/live.ts";
 
 const FAKE_CLI = fileURLToPath(new URL("../host/tests/fixtures/fake-cli-driver/fake-cli.mjs", import.meta.url));
-// helpers that outlast the test, however slow the machine is
-const cli = { command: { claude: ["/usr/bin/env", "FAKE_BG_MS=90000,90000,90000", process.execPath, FAKE_CLI, "claude"] }, programRead: [path.dirname(FAKE_CLI)] };
+// helpers that outlast the test, however slow the machine is. Their turn is held 8 s before it ends: without that it can end unseen on a busy machine.
+const cli = { command: { claude: ["/usr/bin/env", "FAKE_BG_MS=90000,90000,90000", "FAKE_BG_HOLD_MS=8000", process.execPath, FAKE_CLI, "claude"] }, programRead: [path.dirname(FAKE_CLI)] };
 
 async function world(name: string, body: (threadId: string) => string) {
   const dir = seededDir();
@@ -44,7 +44,7 @@ async function world(name: string, body: (threadId: string) => string) {
 }
 
 test("an open question, then reads in the same answer: the agent waits for the person", { timeout: 200_000 }, async () => {
-  const w = await world("Asker", (threadId) => `askhold 1500 ${JSON.stringify({ threadId, prompt: "Which price shall I send?", mode: "single", options: [{ key: "a", label: "The low one" }, { key: "b", label: "The high one" }] })}`);
+  const w = await world("Asker", (threadId) => `askhold 8000 ${JSON.stringify({ threadId, prompt: "Which price shall I send?", mode: "single", options: [{ key: "a", label: "The low one" }, { key: "b", label: "The high one" }] })}`);
   try {
     await waitFor(async () => (w.busy() === 0 ? true : null), 80_000, w.why);
     const msgs = (await call(w.d, "chat.messages.list", { threadId: w.threadId })).data.messages as Array<{ blocks?: Array<{ type: string; state?: string }> }>;

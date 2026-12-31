@@ -292,7 +292,7 @@ export default defineManifest({
           rest: t.opt(t.obj({ person: t.str(), threadId: id.thread })),
         },
         out: { holdId, taskId: id.task, runId: t.opt(id.run) },
-        emits: ["gate.requested"],
+        emits: ["gate.requested", "gate.revised"],
         idem: "key",
         audit: "always",
       },

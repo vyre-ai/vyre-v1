@@ -7,7 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { generateKeyPairSync } from "node:crypto";
 import os from "node:os";
-import { ROOT_FILES, RUNTIME_DIRS, REPO, SKIP, STAGE_FILES, plan, stageAppWeb, stampLicense, pruneRuntime } from "../src-tauri/stage-runtime.ts";
+import { ROOT_FILES, RUNTIME_DIRS, REPO, SKIP, STAGE_FILES, plan, stageAppWeb, stampLicense, dropUnreached, installArgs, loadedWorkspaces, TV_FILES, copyProgram } from "../src-tauri/stage-runtime.ts";
 
 const staged = (rel: string): boolean =>
   (RUNTIME_DIRS as readonly string[]).some((d) => rel === d || rel.startsWith(`${d}/`)) ||
@@ -116,15 +116,70 @@ test("the staged server is stamped with Vyre's license key, and a release build 
   assert.match(fs.readFileSync(file, "utf8"), /kind: "release"/);
 });
 
-test("the staged server leaves out the phone-only sources whose paths are too long for the Windows installer", () => {
-  const runtime = fs.mkdtempSync(path.join(os.tmpdir(), "vyre-prune-"));
-  const native = path.join(runtime, "node_modules", "react-native", "ReactCommon", "react");
-  const kept = path.join(runtime, "node_modules", "react-native", "package.json");
-  fs.mkdirSync(native, { recursive: true });
-  fs.writeFileSync(path.join(native, "a.h"), "");
-  fs.writeFileSync(kept, "{}");
-  pruneRuntime(runtime);
-  assert.equal(fs.existsSync(path.dirname(native)), false);
-  assert.equal(fs.existsSync(kept), true);
+test("only the copied workspaces are installed: the screens' packages stay out", () => {
+  const all = ["lib", "host", "modules/files", "relay/client", "relay/server", "ui", "apps/app"];
+  const loaded = loadedWorkspaces(all, ["lib", "host", "modules", "relay/client"]);
+  assert.deepEqual(loaded, ["lib", "host", "modules/files", "relay/client"]);
+  const args = installArgs(loaded);
+  assert.ok(args.includes("--include-workspace-root") && args.includes("--workspace=modules/files"));
+  assert.ok(!args.includes("--workspace=ui"));
+});
+
+test("a package no copied workspace reaches is removed; dependencies, required peers and nested copies stay", () => {
+  const runtime = fs.mkdtempSync(path.join(os.tmpdir(), "vyre-drop-"));
+  const pkg = (rel: string, json: object = {}) => {
+    fs.mkdirSync(path.join(runtime, rel), { recursive: true });
+    fs.writeFileSync(path.join(runtime, rel, "package.json"), JSON.stringify(json));
+  };
+  pkg(".", { dependencies: { a: "1" } });
+  pkg("modules/x", { dependencies: { b: "1" } });
+  pkg("node_modules/a", { dependencies: { c: "1" }, peerDependencies: { p: "1", q: "1" }, peerDependenciesMeta: { q: { optional: true } } });
+  pkg("node_modules/a/node_modules/c");
+  pkg("node_modules/b");
+  pkg("node_modules/p");
+  pkg("node_modules/q");
+  pkg("node_modules/@screen/only");
+  const removed = dropUnreached(runtime, ["modules/x"]);
+  assert.deepEqual(removed.sort(), ["node_modules/@screen/only", "node_modules/q"]);
+  for (const d of ["a", "a/node_modules/c", "b", "p"]) assert.ok(fs.existsSync(path.join(runtime, "node_modules", d)), d);
+  assert.equal(fs.existsSync(path.join(runtime, "node_modules", "@screen")), false);
   fs.rmSync(runtime, { recursive: true, force: true });
+});
+
+test("every file a server file imports is inside the packed app", () => {
+  // two tools of the repository that are copied with their folder and never run from an app
+  const never = new Set(["manifest/gen/scaffold/index.ts", "modules/mail/handlers/extra/kit.ts"]);
+  const runtime = fs.mkdtempSync(path.join(os.tmpdir(), "vyre-packed-"));
+  copyProgram(runtime, plan([], (rel) => fs.existsSync(path.join(REPO, rel))));
+  const missing: string[] = [];
+  // what runs: import and export from (not the type-only ones), a bare import, and import() (not typeof import())
+  const imports = /^\s*(?:import|export)\s+(?!type\s)[^;"'`]*?\bfrom\s*["'](\.[^"']+)["']|^\s*import\s*["'](\.[^"']+)["']|(?<!typeof )\bimport\(\s*["'](\.[^"']+)["']\s*\)(?!\.[A-Z])/gm;
+  const walk = (dir: string): void => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const file = path.join(dir, e.name);
+      if (e.isDirectory()) walk(file);
+      else if (/\.(ts|mjs|js)$/.test(e.name) && !e.name.endsWith(".d.ts")) {
+        const rel = path.relative(runtime, file).split(path.sep).join("/");
+        // a *-assets folder is a browser page's own scripts: its imports are the names the route serves, not files beside it
+        if (never.has(rel) || /-assets\//.test(rel)) continue;
+        const code = fs.readFileSync(file, "utf8").split("\n").filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join("\n");
+        for (const m of code.matchAll(imports)) {
+          const spec = m[1] ?? m[2] ?? m[3]!;
+          if (!fs.existsSync(path.resolve(path.dirname(file), spec))) missing.push(`${rel} -> ${spec}`);
+        }
+      }
+    }
+  };
+  walk(runtime);
+  fs.rmSync(runtime, { recursive: true, force: true });
+  assert.deepEqual(missing, [], "a server file imports something the app does not carry: stage it (stage-runtime.ts)");
+});
+
+// read as text: apps/desktop imports nothing of the server (scripts/boundaries.json)
+const TV_SERVED = [...fs.readFileSync(path.join(REPO, "host/src/routes/tv.ts"), "utf8").match(/const FILES = \[([^\]]*)\]/)![1]!.matchAll(/"([^"]+)"/g)].map((m) => m[1]!);
+test("the television's page is packed whole: what tv.ts serves is in the app", () => {
+  const packed = plan([], (rel) => fs.existsSync(path.join(REPO, rel)));
+  const has = (f: string) => packed.files.includes(f) || packed.copyDirs.some((d) => f.startsWith(`${d}/`));
+  assert.deepEqual(TV_SERVED.filter((f) => !has(f)), []);
+  assert.deepEqual(TV_FILES.filter((f) => !TV_SERVED.includes(f)), [], "a TV file the app carries and no page serves");
 });

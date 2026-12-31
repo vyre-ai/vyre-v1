@@ -1,5 +1,6 @@
 // A question an agent asked in a chat: how its block becomes a card with its choices, and how the card is drawn. A press answers the block itself (chat.answer_block), the same answer Needs you gives.
 import { commandOf, commandView } from "./command.ts";
+import { takes } from "./answers.ts";
 import { folderAsk, folderLine, folderView } from "./folder.ts";
 import type { Message, Question, Signin } from "./queries.ts";
 import { signinView } from "./signin.ts";
@@ -42,7 +43,7 @@ function saidOf(d: Record<string, unknown>): string {
 /** The message a question block adds: waiting, it is a card; decided, it stays as one quiet line with the answer on it. */
 export function questionMessage(block: { id: string; data?: unknown; state?: string }, base: { id: string; day: string; at: string; ts?: number }, by: string): Ask {
   const d = obj(block.data);
-  const mode = str(d["mode"]) === "single" || str(d["mode"]) === "multi" ? (str(d["mode"]) as "single" | "multi") : "free";
+  const { mode, words } = takes(d);
   const open = (block.state ?? "waiting") === "waiting";
   const signin = signinOf(d);
   const said = open ? "" : d["putAway"] === true ? "Put away, not answered." : d["withdrawn"] === true ? "Nobody needs to answer this any more." : saidOf(d);
@@ -50,7 +51,7 @@ export function questionMessage(block: { id: string; data?: unknown; state?: str
   return {
     ...base, k: "ask", id: "q:" + block.id, by, question: str(d["prompt"]), what: "", yes: "", no: "",
     ...(open ? {} : { answered: "yes" as const, yes: said }),
-    q: { block: block.id, mode, options: optionsOf(d), other: mode === "free" || d["allowOther"] === true, ...(signin ? { signin } : {}), ...(command ? { command } : {}) },
+    q: { block: block.id, mode, options: optionsOf(d), other: words, ...(signin ? { signin } : {}), ...(command ? { command } : {}) },
   };
 }
 

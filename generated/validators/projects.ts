@@ -45,6 +45,7 @@ const L_dc1f8123d7: Leaf = { "t":["integer"],"mn":1,"mx":3 };
 const L_ded8065fe9: Leaf = { "t":["integer"],"mn":0 };
 const L_df1680f5fd: Leaf = { "t":["integer"],"mn":1,"mx":500 };
 const L_e9c9fd02b4: Leaf = { "t":["string"], re: new RegExp("^prj_[a-z0-9]+$") };
+const L_eae3f424e8: Leaf = { "t":["string"],"en":["\"error\"","\"slow\"","\"big\"","\"bad\""] };
 const L_ede80168e0: Leaf = { "t":["array"] };
 const L_f1ecce1def: Leaf = { "t":["string"],"ml":1 };
 const L_f25dbcf559: Leaf = { "t":["string"], re: new RegExp("^thr_[a-z0-9]+$") };
@@ -660,6 +661,124 @@ if (!("archived" in o0)) e.push(p + "/archived" + ': required');
 if (!("changed" in o0)) e.push(p + "/changed" + ': required');
 if ("archived" in o0) lf(o0["archived"], p + "/archived", e, L_d2db619344);
 if ("changed" in o0) lf(o0["changed"], p + "/changed", e, L_d2db619344);
+}
+}
+}
+}
+
+function c_projects$board$broke_v1_in(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("projectId" in o0)) e.push(p + "/projectId" + ': required');
+if (!("version" in o0)) e.push(p + "/version" + ': required');
+if (!("why" in o0)) e.push(p + "/why" + ': required');
+if ("projectId" in o0) lf(o0["projectId"], p + "/projectId", e, L_e9c9fd02b4);
+if ("version" in o0) lf(o0["version"], p + "/version", e, L_b358976762);
+if ("why" in o0) lf(o0["why"], p + "/why", e, L_eae3f424e8);
+}
+}
+}
+}
+
+function c_projects$board$broke_v1_out(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("told" in o0)) e.push(p + "/told" + ': required');
+if ("told" in o0) lf(o0["told"], p + "/told", e, L_d2db619344);
+}
+}
+}
+}
+
+function c_projects$board$get_v1_in(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("projectId" in o0)) e.push(p + "/projectId" + ': required');
+if ("projectId" in o0) lf(o0["projectId"], p + "/projectId", e, L_e9c9fd02b4);
+}
+}
+}
+}
+
+function c_projects$board$get_v1_out(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("how" in o0)) e.push(p + "/how" + ': required');
+if ("how" in o0) lf(o0["how"], p + "/how", e, L_446a505861);
+if ("board" in o0) {
+{
+const x1 = o0["board"];
+const g1 = typeOf(x1);
+const b1: string[] = []; lf(x1, p + "/board", b1, L_941f74a340); if (b1.length) e.push(...b1);
+if (g1 === "object") {
+if (g1 === 'object') { const o1 = x1 as Record<string, unknown>;
+if (!("version" in o1)) e.push(p + "/board" + "/version" + ': required');
+if (!("program" in o1)) e.push(p + "/board" + "/program" + ': required');
+if (!("by" in o1)) e.push(p + "/board" + "/by" + ': required');
+if (!("at" in o1)) e.push(p + "/board" + "/at" + ': required');
+if ("version" in o1) lf(o1["version"], p + "/board" + "/version", e, L_b358976762);
+if ("program" in o1) lf(o1["program"], p + "/board" + "/program", e, L_446a505861);
+if ("by" in o1) lf(o1["by"], p + "/board" + "/by", e, L_446a505861);
+if ("at" in o1) lf(o1["at"], p + "/board" + "/at", e, L_ded8065fe9);
+if ("broke" in o1) lf(o1["broke"], p + "/board" + "/broke", e, L_eae3f424e8);
+}
+}
+}
+}
+}
+}
+}
+}
+
+function c_projects$board$set_v1_in(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("projectId" in o0)) e.push(p + "/projectId" + ': required');
+if (!("program" in o0)) e.push(p + "/program" + ': required');
+if ("projectId" in o0) lf(o0["projectId"], p + "/projectId", e, L_e9c9fd02b4);
+if ("program" in o0) {
+{
+const x1 = o0["program"];
+const t1_0: string[] = [];
+lf(x1, p + "/program", t1_0, L_446a505861);
+const t1_1: string[] = [];
+lf(x1, p + "/program", t1_1, L_7b09ceb759);
+if (![t1_0, t1_1].some((x) => x.length === 0)) e.push(p + "/program" + ': matches none of anyOf');
+}
+}
+}
+}
+}
+}
+
+function c_projects$board$set_v1_out(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if ("version" in o0) lf(o0["version"], p + "/version", e, L_b358976762);
 }
 }
 }
@@ -2720,6 +2839,26 @@ if ("text" in o0) lf(o0["text"], p + "/text", e, L_446a505861);
 }
 }
 
+function e_project$board_set_payload(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("projectId" in o0)) e.push(p + "/projectId" + ': required');
+if (!("version" in o0)) e.push(p + "/version" + ': required');
+if (!("shown" in o0)) e.push(p + "/shown" + ': required');
+if (!("by" in o0)) e.push(p + "/by" + ': required');
+if ("projectId" in o0) lf(o0["projectId"], p + "/projectId", e, L_e9c9fd02b4);
+if ("version" in o0) lf(o0["version"], p + "/version", e, L_b358976762);
+if ("shown" in o0) lf(o0["shown"], p + "/shown", e, L_d2db619344);
+if ("by" in o0) lf(o0["by"], p + "/by", e, L_446a505861);
+}
+}
+}
+}
+
 function e_project$cascade_applied_payload(v: unknown, p: string, e: string[]): void {
 {
 const x0 = v;
@@ -3097,6 +3236,9 @@ if ("drafted" in o0) lf(o0["drafted"], p + "/drafted", e, L_d2db619344);
 export const validators: Record<string, { in: Check; out: Check }> = {
   "projects.apply_cascade@1": { in: c_projects$apply_cascade_v1_in, out: c_projects$apply_cascade_v1_out },
   "projects.archive@1": { in: c_projects$archive_v1_in, out: c_projects$archive_v1_out },
+  "projects.board.broke@1": { in: c_projects$board$broke_v1_in, out: c_projects$board$broke_v1_out },
+  "projects.board.get@1": { in: c_projects$board$get_v1_in, out: c_projects$board$get_v1_out },
+  "projects.board.set@1": { in: c_projects$board$set_v1_in, out: c_projects$board$set_v1_out },
   "projects.cascade@1": { in: c_projects$cascade_v1_in, out: c_projects$cascade_v1_out },
   "projects.create@1": { in: c_projects$create_v1_in, out: c_projects$create_v1_out },
   "projects.crew@1": { in: c_projects$crew_v1_in, out: c_projects$crew_v1_out },
@@ -3150,6 +3292,7 @@ export const validators: Record<string, { in: Check; out: Check }> = {
 
 export const eventValidators: Record<string, Check> = {
   "project.archived": d_s_c465d790bd,
+  "project.board_set": e_project$board_set_payload,
   "project.cascade_applied": e_project$cascade_applied_payload,
   "project.cascade_proposed": e_project$cascade_proposed_payload,
   "project.chat_filed": d_s_3f91f8808f,

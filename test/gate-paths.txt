@@ -1,0 +1,15 @@
+^kernel/src/authorize/
+^kernel/conformance/authority-decisions\.json$
+^modules/vault/(handlers/|impl)
+^modules/vault-requests/handlers/
+^modules/access/handlers/
+^modules/gate/handlers/(approve|grants|hold)
+^modules/engine/(switch-on-limit|runnable-account|locked-account|space-key-turns)
+^modules/engine/handlers/accounts
+^modules/terminal/(command-allow|key-allow|device-allow)
+^agent/src/accounts/(fallback|resolve)
+^lib/account-pick
+^host/src/daemon/agent-keys
+^host/src/seams/(egress|terminal-host)
+^host/src/seams/agent-read
+^lib/letter-

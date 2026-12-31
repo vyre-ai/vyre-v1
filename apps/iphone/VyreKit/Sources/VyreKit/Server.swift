@@ -8,6 +8,8 @@ public struct Server: Sendable {
   public let address: ServerAddress
   let token: String?
   let transport: any Transport
+  /// Told after each call whether this Vyre said something, a "no" included.
+  var heard: (@Sendable (Bool) -> Void)?
 
   public init(address: ServerAddress, token: String? = nil, transport: any Transport) {
     self.address = address
@@ -46,6 +48,20 @@ public struct Server: Sendable {
   }
 
   private func post<Out: Decodable>(_ path: String, _ body: Data) async throws -> Out {
+    do {
+      let out: Out = try await exchange(path, body)
+      heard?(true)
+      return out
+    } catch let error as CallError {
+      switch error {
+      case .unreachable, .notVyre: heard?(false)
+      default: heard?(true)
+      }
+      throw error
+    }
+  }
+
+  private func exchange<Out: Decodable>(_ path: String, _ body: Data) async throws -> Out {
     var request = URLRequest(url: address.url.appendingPathComponent(path))
     request.httpMethod = "POST"
     request.httpBody = body

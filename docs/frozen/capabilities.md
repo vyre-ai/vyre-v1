@@ -1322,3 +1322,9 @@ Signed: 27 Nov 2026, lead.
 
 - The input of `engine.turn.record@1`: `info` gains the optional `parkedAt` (when the turn stopped to wait for a person) and `writes` (each timed step: `at`, `tokens`, `ms`). The engine sent both already and the front door took them off, because nothing declared them. Output, level, permission, events and errors are the same.
 - Tests: test/turn-info-declared.test.ts. Snapshot: `docs/frozen/snapshots/engine.json`.
+
+## 31 Dec 2026: a routine of the person's own counts as their word (v2-n10-anywhere)
+
+- `engine.turn.asked_by@1`: the output gains the optional `routineBy`: the person whose own word the routine is that started this turn. They saved it themselves or asked for it in a message of their own, nobody changed it since, it does not wait for a mail or a message, and nothing else is read in the same turn. `askedBy` is as it was: a routine is still nobody's message. A call that is stamped as made in a wake-up, or in a turn somebody else's message started, no longer counts as asked when the person's next message already runs. Input, level, permission, events and errors are the same.
+- Why: a command on a person's own computer runs on their word only (`modules/terminal/device-lock.ts`), and a job they set up for the night is their word while they sleep.
+- Tests: modules/engine/tests/routine-asked.test.ts, modules/agents/tests/routine-word.test.ts, test/terminal.own-word.live.test.ts, test/terminal.agent-word.live.test.ts. Snapshot: `docs/frozen/snapshots/engine.json`. Signed: not yet.

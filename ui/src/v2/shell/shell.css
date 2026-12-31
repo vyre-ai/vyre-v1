@@ -860,6 +860,8 @@
 .v2-shell .sg-tray .x7-picks .btn.q.line::before{content:"";position:absolute;left:13px;top:11px;width:14px;height:14px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--ink3)}
 .v2-shell .sg-tray .x7-picks .btn.q.line[aria-checked="true"]{background:var(--sel)}
 .v2-shell .sg-tray .x7-picks .btn.q.line[aria-checked="true"]::before{box-shadow:inset 0 0 0 4.5px var(--ink)}
+.v2-shell .sg-tray .x7-picks.many .btn.q.line::before{border-radius:4px}
+.v2-shell .sg-tray .x7-own{width:100%;box-sizing:border-box;margin-top:8px;height:40px;padding:0 12px;border:0;border-radius:10px;background:var(--field);color:var(--ink);font:inherit}
 .v2-shell .sg-tray .dcard.n .nacts .btn:disabled{opacity:.45;cursor:default}
 .v2-shell .sg-tray .x7-picks .btn.q.line.line{border-color:transparent;box-shadow:none}
 /* Old work is an outline, a project is solid (next-onboarding, "Your work is here") */
