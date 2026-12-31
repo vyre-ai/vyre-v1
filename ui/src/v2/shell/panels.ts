@@ -1,6 +1,7 @@
 // Markup for the shell's panels: the account menu, the need-you panel, search, and the history list. Pure functions; every value from data goes through esc().
 import { stillReading } from "../still-reading.ts";
 import { clockIn, dayWord, deviceZone } from "../../../../lib/zones.ts";
+import { archiveButton } from "./chat-archive.ts";
 import { missedHtml } from "./missed.ts";
 import type { MissedState } from "./missed.ts";
 import { stoppedSaid } from "./stopped.ts";
@@ -127,13 +128,23 @@ export interface PaletteOpts { only?: boolean | undefined; failed?: boolean | un
 /** Search (Cmd K): ask anyone or go anywhere. Return takes the lit row; a typed sentence can always be asked. */
 export function paletteHtml(o: PaletteOpts): string {
   const pic = (h: Hit): string => (h.agent ? faceHtml(h.agent, 24) : h.person ? personHtml(h.person, 24) : `<span class="pi">${ic(h.icon ?? "proj")}</span>`);
+  const row = (h: Hit, i: number): string => {
+    const lit = i === o.sel;
+    if (h.fold) return `<button class="pal-put${lit ? " on" : ""}" data-act="pal-go" data-i="${i}" aria-expanded="${h.fold.open}">Archived, ${h.fold.n}</button>`;
+    const one = `<button class="pal-r${h.before ? " bef" : ""}${lit ? " on" : ""}" data-act="pal-go" data-i="${i}" role="option" aria-selected="${lit}">${h.before ? "" : pic(h)}<b>${esc(h.title)}</b><span class="dim">${esc(h.sub)}</span>${lit ? "<kbd>Return</kbd>" : ""}</button>`;
+    if (h.put) return `<div class="pal-w put">${one}<button class="pal-back" data-act="chat-back" data-id="${esc(h.id)}">Bring back</button></div>`;
+    return h.arch ? `<div class="pal-w">${one}${archiveButton(h.id, "pal-x")}</div>` : one;
+  };
   const rows = o.hits
-    .map((h, i) => `${h.group && h.group !== o.hits[i - 1]?.group ? `<h5 role="presentation">${h.group}</h5>` : ""}<button class="pal-r${h.before ? " bef" : ""}${i === o.sel ? " on" : ""}" data-act="pal-go" data-i="${i}" role="option" aria-selected="${i === o.sel}">${h.before ? "" : pic(h)}<b>${esc(h.title)}</b><span class="dim">${esc(h.sub)}</span>${i === o.sel ? "<kbd>Return</kbd>" : ""}</button>`)
+    .map((h, i) => `${h.group && h.group !== o.hits[i - 1]?.group ? `<h5 role="presentation">${h.group}</h5>` : ""}${row(h, i)}`)
     .join("");
-  const none = !o.only || o.hits.length ? "" : `<p class="pal-none dim">${o.failed ? "Your chats could not be read. Close this and try again." : o.q.trim() ? "No chat is called that." : "No chats yet."}</p>`;
+  /* the "Archived" line is not a chat: with it alone, the list still says nothing was found */
+  const found = o.hits.some((h) => !h.fold);
+  const onlyPut = !o.q.trim() && o.hits.some((h) => h.fold);
+  const none = !o.only || found || (onlyPut && !o.failed) ? "" : `<p class="pal-none dim">${o.failed ? "Your chats could not be read. Close this and try again." : o.q.trim() ? "No chat is called that." : "No chats yet."}</p>`;
   const lost = o.only && o.oldFailed ? `<p class="pal-none dim">Imported chats could not be read.</p>` : "";
   const ask = o.q.trim() && !o.only ? `<button class="pal-r ask" data-act="pal-ask">${ic("up")}<b>Ask: ${esc(o.q)}</b></button>` : "";
-  return `<div class="scrim" data-act="pal-close" data-testid="pal-veil"></div><div class="pal" role="dialog" aria-label="${o.only ? "Chats" : "Search"}"><label class="pal-f">${ic("search")}<input class="x7-palq" placeholder="${o.only ? "Search chats" : "Ask anyone, or go anywhere"}" value="${esc(o.q)}" autocomplete="off" aria-label="${o.only ? "Search chats" : "Search"}"></label><div class="pal-l" role="listbox">${o.reading ? `<p class="pal-none dim" role="status">${esc(stillReading(o.reading))}</p>` : ""}${rows}${none}${lost}${ask}</div></div>`;
+  return `<div class="scrim" data-act="pal-close" data-testid="pal-veil"></div><div class="pal" role="dialog" aria-label="${o.only ? "Chats" : "Search"}"><label class="pal-f">${ic("search")}<input class="x7-palq" placeholder="${o.only ? "Search chats" : "Ask anyone, or go anywhere"}" value="${esc(o.q)}" autocomplete="off" aria-label="${o.only ? "Search chats" : "Search"}"></label><div class="pal-l" role="listbox">${o.reading ? `<p class="pal-none dim" role="status">${esc(stillReading(o.reading))}</p>` : ""}${none}${rows}${lost}${ask}</div></div>`;
 }
 
 /** The last places looked at, under the back or forward arrow. */

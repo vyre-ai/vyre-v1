@@ -330,7 +330,7 @@ exit 0
     fakeBin(dir, ["apt-get", "dpkg", "install", "systemctl", "curl", "gpg"], {
       "apt-get": `#!/bin/sh\necho "apt-get $*" >>"${dir}/calls.log"\n`,
       dpkg: `#!/bin/sh\nif [ "$1" = -s ]; then case " ${dpkgInstalled} " in *" $2 "*) echo "Status: install ok installed"; exit 0 ;; esac; exit 1; fi\necho amd64\n`,
-      install: `#!/bin/sh\nfor a; do last=$a; done\ncase "$*" in *-d*) mkdir -p "${key}" ;; *) mkdir -p "${key}"; cp "$3" "$last" ;; esac\n`,
+      install: `#!/bin/sh\nfor a; do last=$a; done\ncase " $* " in *" -d "*) mkdir -p "${key}" ;; *) mkdir -p "${key}"; cp "$3" "$last" ;; esac\n`,
       systemctl: "#!/bin/sh\n",
       curl: `#!/bin/sh\nwhile [ $# -gt 0 ]; do [ "$1" = -o ] && { shift; printf '%s\\n' ${keyFileLines.map((l) => `'${l}'`).join(" ")} >"$1"; }; shift; done\n`,
       gpg,

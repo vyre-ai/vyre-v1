@@ -370,6 +370,20 @@ test("Team: a member is sent to an admin by name, the admin connects it from her
     assert.equal(await listed(hers.admin.id), 1, "the admin who was asked finds it");
     assert.equal(await listed("usr_noah"), 0, "somebody who was not asked does not");
 
+    // the admin who was asked is suspended: the owner finds the request, and asking again goes to an admin who can act
+    assert.equal(hers.admin.id, "usr_adam", "the asked admin is not the owner, so another is left");
+    const waiting = async (): Promise<string[]> =>
+      ((await olivia("vault.requests.list", { state: "waiting" })).data.requests as Array<{ id: string }>).map(
+        (r) => r.id,
+      );
+    assert.equal((await olivia("members.suspend", { personId: "usr_adam" })).status, 200);
+    assert.ok((await waiting()).includes(requestId), "the owner finds a request whose admin can not act");
+    const stale = (await mia("vault.connect_card.get", { requestId })).data.card;
+    assert.deepEqual([stale.state, stale.admin.id, stale.admin.askedAt], ["admin", "usr_olivia", undefined]);
+    const again = await mia("vault.connect_card.ask_admin", { requestId });
+    assert.deepEqual([again.data.card.state, again.data.card.admin.id], ["asked", "usr_olivia"], JSON.stringify(again.data));
+    assert.equal(await listed("usr_olivia"), 1, "the second admin has the ask in their list");
+
     // the admin connects it from her own card: a wrong key keeps nothing, the right one connects
     const theirs = (await olivia("vault.connect_card.get", { requestId })).data.card;
     assert.deepEqual([theirs.state, theirs.mayFill], ["ask", true]);

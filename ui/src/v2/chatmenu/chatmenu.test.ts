@@ -73,7 +73,7 @@ test('each action calls the right thing', () => {
 
 test('delete and archive can be undone, and close the chat', () => {
   assert.deepEqual(doneFor('delete', facts()), { words: 'Chat deleted.', closes: true, undo: { act: 'restore', input: { threadId: 'th1' } } });
-  assert.deepEqual(doneFor('archive', facts()), { words: 'Archived. It left your list; an @mention brings it back.', closes: true, undo: { act: 'unarchive', input: { threadId: 'th1' } } });
+  assert.deepEqual(doneFor('archive', facts()), { words: 'Archived. A mention brings it back.', closes: true, undo: { act: 'unarchive', input: { threadId: 'th1' } } });
   assert.equal(doneFor('leave', facts(withSam)).words, 'You left this chat.');
   assert.equal(doneFor('rename', facts()).closes, false);
 });

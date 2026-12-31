@@ -265,6 +265,7 @@ const turnInfoIn = t.obj({
   tools: t.arr(toolTrace),
   switches: t.arr(t.obj({ at: t.ts(), from: t.str(), to: t.str(), why: t.str() })),
   notes: t.opt(t.arr(t.str(), { description: "Plain lines the engine kept for the turn's Details" })),
+  parts: t.opt(t.obj({ seq: t.int(), sizes: t.rec(t.rec(t.int())) }, { description: "Tokens of each part of the context, and of each item in it: sizes only, never words" })),
 });
 const whatHappened = t.obj({
   turn: turnRow,

@@ -4,7 +4,7 @@ import { knownName } from "../faces/shapes.ts";
 /** The talk before the one of now in an agent's one chat: its name, the message it began at, and when it was last spoken in. */
 export interface Before { title: string; messageId: string; at: number }
 
-export interface ChatRow { id: string; title: string; at: number; agents: string[]; people: string[]; projectId?: string; /** The project this is the main chat of. */ mainOf?: string; before?: Before; /** Something in it, or in its replies, is not read yet. */ unread?: boolean }
+export interface ChatRow { id: string; title: string; at: number; agents: string[]; people: string[]; projectId?: string; /** The project this is the main chat of. */ mainOf?: string; before?: Before; /** Something in it, or in its replies, is not read yet. */ unread?: boolean; /** The person put it away: it is listed apart, under "Archived". */ archived?: true; /** A channel is archived for everyone, so its row offers no Archive. */ channel?: true }
 
 /** The name the server gives a chat nobody named. */
 const UNNAMED = "New chat";
@@ -15,8 +15,8 @@ const GROUPS = ["starred", "today", "yesterday", "earlier", "archived"] as const
 export function chatRows(answer: unknown): ChatRow[] {
   const a = (answer ?? {}) as Record<string, unknown>;
   const words = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
-  return GROUPS.flatMap((g) => (Array.isArray(a[g]) ? (a[g] as Record<string, unknown>[]) : []))
-    .map((r): ChatRow => ({ id: String(r["threadId"] ?? ""), title: String(r["title"] || UNNAMED), at: Number(r["lastAt"] ?? 0), agents: words(r["agents"]), people: words(r["people"]), ...(r["projectId"] ? { projectId: String(r["projectId"]) } : {}), ...(r["projectId"] && r["kind"] === "channel" ? { mainOf: String(r["projectId"]) } : {}), ...(r["before"] ? { before: r["before"] as Before } : {}), ...(Number(r["unread"]) > 0 || Number(r["repliesUnread"]) > 0 ? { unread: true } : {}) }))
+  return GROUPS.flatMap((g) => (Array.isArray(a[g]) ? (a[g] as Record<string, unknown>[]) : []).map((r): Record<string, unknown> => ({ ...r, archived: g === "archived" })))
+    .map((r): ChatRow => ({ ...(r["archived"] ? { archived: true } : {}), ...(r["kind"] === "channel" ? { channel: true } : {}), id: String(r["threadId"] ?? ""), title: String(r["title"] || UNNAMED), at: Number(r["lastAt"] ?? 0), agents: words(r["agents"]), people: words(r["people"]), ...(r["projectId"] ? { projectId: String(r["projectId"]) } : {}), ...(r["projectId"] && r["kind"] === "channel" ? { mainOf: String(r["projectId"]) } : {}), ...(r["before"] ? { before: r["before"] as Before } : {}), ...(Number(r["unread"]) > 0 || Number(r["repliesUnread"]) > 0 ? { unread: true } : {}) }))
     .filter((r) => r.id)
     .sort((x, y) => y.at - x.at);
 }
@@ -55,20 +55,21 @@ function withOne(r: ChatRow): With | undefined {
   return id && name ? { id, name } : undefined;
 }
 
-/** Each chat with the name a person knows it by (else who is in it), narrowed to the words typed. */
-export function namedChats(rows: readonly ChatRow[], people: Readonly<Record<string, string>>, q: string): Array<{ id: string; title: string; at: number; mainOf?: string; before?: Before; unread?: boolean; with?: With }> {
+/** Each chat with the name a person knows it by (else who is in it), narrowed to the words typed. The archived ones are left out, or with `archived` they are the only ones. */
+export function namedChats(rows: readonly ChatRow[], people: Readonly<Record<string, string>>, q: string, archived = false): Array<{ id: string; title: string; at: number; mainOf?: string; before?: Before; unread?: boolean; with?: With; channel?: true }> {
   const n = q.trim().toLowerCase();
   return rows
+    .filter((r) => !!r.archived === archived)
     .map((r) => {
       const who = [...r.agents.map((id) => knownName(id)), ...r.people.map((id) => people[id])].filter(Boolean).join(", ");
       const one = withOne(r);
-      return { ...(one ? { with: one } : {}), id: r.id, title: r.title === UNNAMED && who ? who : r.title, at: r.at, ...(r.mainOf ? { mainOf: r.mainOf } : {}), ...(r.before ? { before: r.before } : {}), ...(r.unread ? { unread: true } : {}) };
+      return { ...(one ? { with: one } : {}), id: r.id, title: r.title === UNNAMED && who ? who : r.title, at: r.at, ...(r.mainOf ? { mainOf: r.mainOf } : {}), ...(r.before ? { before: r.before } : {}), ...(r.unread ? { unread: true } : {}), ...(r.channel ? { channel: true as const } : {}) };
     })
     .filter((c) => !n || c.title.toLowerCase().includes(n));
 }
 
 /** One line of "Chats": a chat, or under it the talk before the one of now, which opens at its first message. */
-export interface ChatLine { id: string; title: string; at: number; mainOf?: string; from?: string; unread?: boolean; with?: With }
+export interface ChatLine { id: string; title: string; at: number; mainOf?: string; from?: string; unread?: boolean; with?: With; channel?: true }
 
 /** The lines of "Chats", narrowed to the words typed: each line is found by its own name. */
 export function chatLines(rows: readonly ChatRow[], people: Readonly<Record<string, string>>, q: string): ChatLine[] {

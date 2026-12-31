@@ -23,6 +23,8 @@ export interface MenuUi {
   agents?: string[];
   /** The work screen with this chat's Chrome and terminals, when it has one. */
   chrome?: string;
+  /** After an Undo that went through, on a list: the row comes back. */
+  undone?: () => Promise<void>;
 }
 
 const row = (a: string, d: string, label: string, danger = false): string => `<button class="rw${danger ? ' cm-bad' : ''}" data-a="${a}" ${d}><span class="rw-t"><b>${E(label)}</b></span></button>`;
@@ -178,6 +180,7 @@ export function makeChatMenuClick(h: Host): (e: MouseEvent) => void {
     m.busy = true;
     try {
       await send(m.done.undo);
+      await m.undone?.();
       if (u.menu === m) u.menu = null;
     } catch (e) {
       m.err = words(e);

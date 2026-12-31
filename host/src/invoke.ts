@@ -1605,7 +1605,9 @@ export function createInvoke(deps: InvokeDeps): Invoke {
         });
       }
       // a goal of a project, its chat, plan and folder are changed only by who may change the project, and named to nobody who may not open it
-      const goalShut = d.effect !== "deny" && (c.effects !== "read" || depth === 0) ? (deps.goals?.atDoor({ cap: c.name, input, seed, reads: c.effects === "read" }) ?? null) : null;
+      // does it let somebody in, by the action's own Gate? Only an agent is asked: it goes on in its own goal, but not for that
+      const agentOpens = deps.goals !== undefined && seed.principal.kind === "agent" && c.effects !== "read" && (putsLive(c.name, input) || (accessGate(c) && (deps.gate?.givesAccess === undefined || (await deps.gate.givesAccess(c, input, { ...seed, actingFor: personBehind(seed) })))));
+      const goalShut = d.effect !== "deny" && (c.effects !== "read" || depth === 0) ? (deps.goals?.atDoor({ cap: c.name, input, seed, reads: c.effects === "read", opens: agentOpens }) ?? null) : null;
       if (goalShut !== null) {
         await deps.audit?.(audit("deny", "project_goal"));
         if (goalShut === "hidden") throw fail("validation.not_found", traceId, { message: "That goal does not exist.", details: { cap: c.name } });

@@ -47,24 +47,28 @@ interface State {
   screens: Screen[];
   own: boolean;
   undone: Set<string>;
+  /** The chats put away. */
+  put: Set<string>;
 }
 const states = new WeakMap<SampleHelpers, State>();
 const st = (h: SampleHelpers): State => {
   let s = states.get(h);
   if (!s) {
-    s = { asks: ASKS.map((a) => ({ ...a })), screens: SCREENS.map((x) => ({ name: x.name, items: x.items.slice() })), own: false, undone: new Set() };
+    s = { asks: ASKS.map((a) => ({ ...a })), screens: SCREENS.map((x) => ({ name: x.name, items: x.items.slice() })), own: false, undone: new Set(), put: new Set(["ch_fair", "ch_lease"]) };
     states.set(h, s);
   }
   return s;
 };
 
-/** Three chats, a day apart, so the newest is first: one named by a person, one with a person, one named. */
+/** Three chats, a day apart, so the newest is first: one named by a person, one with a person, one named. And two older ones that start put away. */
 const sampleChats = (): ChatRow[] => {
   const DAY = 86_400_000, now = Date.UTC(2026, 11, 17, 9);
   return [
     { id: "ch_launch", title: "Launch plan", at: now, agents: ["mira"], people: [] },
     { id: "ch_sam", title: "New chat", at: now - DAY, agents: [], people: ["per_s"] },
     { id: "ch_price", title: "Price list", at: now - 2 * DAY, agents: ["otto"], people: [] },
+    { id: "ch_fair", title: "Stand for the autumn fair", at: now - 20 * DAY, agents: ["mira"], people: [] },
+    { id: "ch_lease", title: "Office lease questions", at: now - 34 * DAY, agents: ["otto"], people: [] },
   ];
 };
 
@@ -94,7 +98,9 @@ export const sample: SampleSet = {
     { id: "own", name: "Personal", active: st(h).own },
   ],
   "shell.search": (i) => hits((i as { q?: string } | undefined)?.q ?? ""),
-  "shell.chats": (_i, h) => (st(h).own ? [] : sampleChats()),
+  "shell.chats": (_i, h) => (st(h).own ? [] : sampleChats().map((c): ChatRow => (st(h).put.has(c.id) ? { ...c, archived: true } : c))),
+  "chatmenu.archive": (i, h) => (st(h).put.add((i as { threadId: string }).threadId), { ok: true }),
+  "chatmenu.unarchive": (i, h) => (st(h).put.delete((i as { threadId: string }).threadId), { ok: true }),
   /* the same chats the project's own page lists in the sample */
   "shell.inside": async (i) => {
     const project = String((i as { project: string }).project);

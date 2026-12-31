@@ -1,5 +1,5 @@
 name: heavy
-# The agent Computer lifecycle on real Docker (called by release). A skipped or failed test fails the release.
+# The agent Computer lifecycle, the Linux installer, and the Docker and sandbox live tests (called by release). A skipped or failed test fails the release.
 on:
   workflow_call:
   workflow_dispatch:
@@ -58,3 +58,56 @@ jobs:
           node --test --test-force-exit --test-timeout=1500000 --test-reporter=spec scripts/install/linux/install.test.ts scripts/install/linux/install.round8.heavy.test.ts host/tests/daemon.damaged-cycle.heavy.test.ts 2>&1 | tee install-heavy.out
           grep -E "^ℹ skipped 0$" install-heavy.out
           grep -E "^ℹ fail 0$" install-heavy.out
+  docker-live:
+    # Live tests that need Docker or the real sandbox. They skip themselves everywhere else, and check.yml (which also names them) does not run for 2.0, so without this job they never ran.
+    # Three parts side by side, one file at a time inside a part. --no-skip: a skipped test fails the release. scripts/hidden-skips.test.ts fails when such a test is run by no release job.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: sandbox
+            images: ""
+            files: host/tests/automations.code.live.test.ts host/tests/chat.live.test.ts host/tests/chat-folder-guide.cli.live.test.ts host/tests/goals.asked-by.cli.live.test.ts test/goals.resume.cli.live.test.ts test/memory.recall.live.test.ts test/chat-ecosystem.live.test.ts test/cli-skills-connections.live.test.ts host/tests/onboarding.assistant.live.test.ts
+          - part: workspace
+            images: agent-workspace
+            files: test/terminal.workspace.live.test.ts modules/terminal/tests/workspace.live.test.ts modules/terminal/tests/workspace.heal.live.test.ts host/tests/workspace.node.live.test.ts
+          - part: network
+            images: agent-computer
+            files: host/tests/computers.runner.live.test.ts host/tests/proxy-trust.proxy.test.ts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/deps
+      - name: Disk lock (heavy jobs share the disk, perf jobs run alone on it)
+        run: bash scripts/ci-iolock.sh shared
+      - name: Bubblewrap and tmux, and unprivileged user namespaces for the sandbox
+        run: |
+          missing=""
+          command -v bwrap >/dev/null || missing="$missing bubblewrap"
+          command -v tmux >/dev/null || missing="$missing tmux"
+          if [ -n "$missing" ]; then sudo -n apt-get update -q && sudo -n apt-get install -y -q $missing; fi
+          if [ "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null)" = "1" ]; then sudo -n sysctl -w kernel.apparmor_restrict_unprivileged_userns=0; fi
+      - name: The image these tests start, built for this run
+        if: matrix.images != ''
+        run: docker build -t "vyre/${{ matrix.images }}:rel-${{ github.run_id }}" "images/${{ matrix.images }}"
+      - name: The pinned Caddy image the server ships (proxy-trust.proxy.test.ts)
+        if: matrix.part == 'network'
+        run: |
+          grep -q 'image: caddy:2-alpine@sha256:eb4d35b7452d1ab6171fbdbe8d9275b2301dad6dad92115d91e19fb9b24d510f' images/vyred/compose.server.yml || { echo "the server ships another Caddy than this job pulls"; exit 1; }
+          docker image inspect caddy:2-alpine@sha256:eb4d35b7452d1ab6171fbdbe8d9275b2301dad6dad92115d91e19fb9b24d510f >/dev/null 2>&1 || docker pull -q caddy:2-alpine@sha256:eb4d35b7452d1ab6171fbdbe8d9275b2301dad6dad92115d91e19fb9b24d510f
+      - name: The Docker and sandbox live tests, none skipped (${{ matrix.part }})
+        env:
+          VYRE_HEAVY_DOCKER: "1"
+          VYRE_REQUIRE_DOCKER_TESTS: "1"
+          VYRE_WORKSPACE_TEST_IMAGE: vyre/agent-workspace:rel-${{ github.run_id }}
+          VYRE_AGENT_COMPUTER_IMAGE: vyre/agent-computer:rel-${{ github.run_id }}
+        run: |
+          set -o pipefail
+          for f in ${{ matrix.files }}; do
+            node scripts/test-run.ts --slow --no-cache --no-skip --jobs 1 --files "$f" 2>&1 | tee live.out
+            grep -q "^ok .*$f" live.out
+          done
+      - name: Images left behind
+        if: always() && matrix.images != ''
+        run: docker rmi -f "vyre/${{ matrix.images }}:rel-${{ github.run_id }}" || true

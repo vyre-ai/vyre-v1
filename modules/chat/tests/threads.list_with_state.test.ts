@@ -233,3 +233,26 @@ test("beside a chat, the thread of a job or a reply is listed although no list o
   assert.deepEqual(got.threads.map((r: Loose) => r.title), ["Book flights"]);
   assert.ok(!(await h["threads.list_with_state"]!(hn.ctx, { state: "all" })).threads.some((r: Loose) => r.title === "Book flights"));
 });
+
+test("a thread I archived is left out of the project list, and comes marked when the list asks for it", async () => {
+  const hn = world();
+  thread(hn, { title: "Kept" });
+  const gone = thread(hn, { title: "Put away" });
+  await h["threads.archive"]!(hn.ctx, { threadId: gone.id });
+  assert.deepEqual(Object.keys(await lines(hn)), ["Kept"]);
+  const out = await h["threads.list_with_state"]!(hn.ctx, { projectId: PRJ, withArchived: true });
+  assert.deepEqual(Object.fromEntries(out.threads.map((r: Loose) => [r.title, r.archived === true])), { "Kept": false, "Put away": true });
+});
+
+test("a project thread says how much is new for the asker, so a folded list can keep it in view", async () => {
+  const hn = world();
+  const talk = thread(hn, { title: "Talk", members: [MAYA] });
+  const unread = async () => ((await h["threads.list_with_state"]!(hn.ctx, { projectId: PRJ })).threads as Loose[])[0]!.unread ?? 0;
+  say(hn, talk.id, DANA);
+  assert.equal(await unread(), 0, "my own message is not new to me");
+  say(hn, talk.id, MAYA);
+  say(hn, talk.id, MAYA);
+  assert.equal(await unread(), 2);
+  await h["threads.mark_read"]!(hn.ctx, { threadId: talk.id });
+  assert.equal(await unread(), 0);
+});

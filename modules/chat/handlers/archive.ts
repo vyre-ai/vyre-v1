@@ -63,6 +63,12 @@ export async function unarchive(ctx: ChatCtx, input: { threadId: string }) {
   return { archived: false };
 }
 
+/** Deleting, restoring and leaving are a person's own acts: the person, or an agent a person asked. An agent working on nobody's behalf has no chat of its own to do them to. */
+function forSomeone(ctx: ChatCtx, words: string): void {
+  if (ctx.principal.kind === "person" || (ctx.principal.kind === "agent" && ctx.actingFor)) return;
+  raise(ctx, "permission.no_grant", words);
+}
+
 // ---- delete (soft) and restore ----------------------------------------------------------------------------------------------------------------------
 
 /** The thread and the inline threads under it, as ids. */
@@ -80,9 +86,11 @@ const peopleOf = (ctx: Pick<ChatCtx, "db">, thread: string): string[] =>
 
 export async function deleteChat(ctx: ChatCtx, input: { threadId: string }) {
   ensure(ctx.db);
-  if (ctx.principal.kind !== "person") raise(ctx, "permission.no_grant", "Only a person deletes a chat.");
+  forSomeone(ctx, "A chat is deleted by a person, or by an agent a person asked.");
   const t = ownChat(ctx, load(ctx, input.threadId));
   const person = askerOf(ctx);
+  // an agent can open a chat it sits in; that does not make the chat the asker's
+  if (!isMember(ctx.db, t.id, person)) raise(ctx, "validation.not_found", "You are not in this chat.");
   const others = peopleOf(ctx, t.id).filter((p) => p !== person);
   if (others.length > 0)
     raise(ctx, "validation.precondition_failed", "Other people are in this chat. Leave it instead.", {
@@ -131,7 +139,7 @@ export async function deleteChat(ctx: ChatCtx, input: { threadId: string }) {
 /** Undo a delete: the same person, while the chat has not been purged. Only what the delete hid (the rows stamped with its time) comes back. */
 export async function restoreChat(ctx: ChatCtx, input: { threadId: string }) {
   ensure(ctx.db);
-  if (ctx.principal.kind !== "person") raise(ctx, "permission.no_grant", "Only a person restores a chat.");
+  forSomeone(ctx, "A chat is restored by a person, or by an agent a person asked.");
   ensureArchiveTables(ctx);
   const person = askerOf(ctx);
   const gone = (
@@ -166,7 +174,7 @@ export async function restoreChat(ctx: ChatCtx, input: { threadId: string }) {
 
 export async function leaveChat(ctx: ChatCtx, input: { threadId: string }) {
   ensure(ctx.db);
-  if (ctx.principal.kind !== "person") raise(ctx, "permission.no_grant", "Only a person leaves a chat.");
+  forSomeone(ctx, "A chat is left by a person, or by an agent a person asked.");
   const t = ownChat(ctx, load(ctx, input.threadId));
   const person = askerOf(ctx);
   if (!isMember(ctx.db, t.id, person)) raise(ctx, "validation.not_found", "You are not in this chat.");

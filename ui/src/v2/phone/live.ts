@@ -119,7 +119,7 @@ const askOf = (a: Ask, kind?: string): AskFull => ({
     : {}),
 });
 
-const rowOf = (t: RoomThread): ThreadRow => ({ id: t.id, n: t.name, who: t.faces, ...(t.people ? { people: t.people } : {}), ...(t.lead ? { lead: t.lead } : {}), ...(t.oldChat ? { oldChat: t.oldChat } : {}), line: t.state, at: t.moved, st: t.status === 'done' ? 'done' : t.status === 'needs' ? 'needsYou' : 'active', q: t.question ?? '', asks: [], live: null, only: null });
+const rowOf = (t: RoomThread): ThreadRow => ({ ...(t.unread ? { unread: true as const } : {}), ...(t.main ? { main: true as const } : {}), ...(t.archived ? { archived: true as const } : {}), ...(t.fixed ? { fixed: true as const } : {}), id: t.id, n: t.name, who: t.faces, ...(t.people ? { people: t.people } : {}), ...(t.lead ? { lead: t.lead } : {}), ...(t.oldChat ? { oldChat: t.oldChat } : {}), line: t.state, at: t.moved, st: t.status === 'done' ? 'done' : t.status === 'needs' ? 'needsYou' : 'active', q: t.question ?? '', asks: [], live: null, only: null });
 
 const filesOf = (m: Message): { files?: { name: string; meta: string; id?: string; src?: string }[] } => {
   const files = m.k === 'm' ? (m.blocks ?? []).flatMap((b) => (b.kind === 'file' ? [{ name: b.name, meta: b.meta, ...(b.id ? { id: b.id } : {}), ...(b.src ? { src: b.src } : {}) }] : [])) : [];
@@ -338,7 +338,7 @@ export const maps: LiveMaps = {
     // one agent's threads, and your one chat with it, which is not among them
     'phone.agentThreads': {
       cap: 'threads.list_with_state',
-      input: (i) => ({ agentId: str(rec(i)['agentId']), state: 'all', tzOffsetMin: Number(rec(i)['tzOffsetMin']) || 0, limit: 100 }),
+      input: (i) => ({ agentId: str(rec(i)['agentId']), state: 'all', withArchived: true, tzOffsetMin: Number(rec(i)['tzOffsetMin']) || 0, limit: 100 }),
       out: (raw, i): Threads => {
         const o = raw as CapMap['threads.list_with_state']['out'] & { main?: string };
         const rows = o.threads.map((t) => rowOf(projectThreadOf(t)));

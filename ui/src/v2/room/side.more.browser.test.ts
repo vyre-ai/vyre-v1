@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { closeBrowser, openSurface } from "../harness/browser.ts";
-import { boxOf, near, open, pageWork, reload, sameEase, settled } from "./tests/side-kit.ts";
+import { boxOf, markedWork, near, open, pageWork, reload, sameEase, settled } from "./tests/side-kit.ts";
 
 test.after(closeBrowser);
 
@@ -139,14 +139,16 @@ test("the side opens under 0.3 s in a chat of 2,000 messages", { timeout: 90_000
   await reload(s, "c:replies");
   await s.page.evaluate(`window.__v2.surface.update({ id: "c:list" })`);
   await s.page.waitForFunction(() => document.querySelectorAll(".v2 .msg").length >= 2000, null, { timeout: 30_000 });
-  const { out: ms, workMs } = await pageWork(s, () => s.page.evaluate(
+  const { out: ms, workMs } = await markedWork(s, () => s.page.evaluate(
     () =>
       new Promise<number>((resolve) => {
         const b = document.querySelector<HTMLElement>('.v2 [data-act="work-side"]')!;
         const t0 = performance.now();
+        performance.mark("work-from");
         b.click();
         requestAnimationFrame(() =>
           requestAnimationFrame(() => {
+            performance.mark("work-to");
             const side = document.querySelector<HTMLElement>(".v2 .wr-side");
             resolve(side ? performance.now() - t0 : 1e9);
           }),

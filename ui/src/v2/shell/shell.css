@@ -106,6 +106,21 @@
 .v2-shell .pal-r .pi svg.i:not(:where(.v2-sf *)){width:15px;height:15px}
 .v2-shell .pal-r.ask svg.i:not(:where(.v2-sf *)){width:18px;height:18px;color:var(--ink3)}
 .v2-shell [data-vf-still] .pal:not(:where(.v2-sf *)){animation:none}
+/* Archive on a chat's row, and the "Archived" line at the foot of Chats with "Bring back" on what it holds */
+.v2-shell .pal-w:not(:where(.v2-sf *)){position:relative}
+.v2-shell .pal-w.put>.pal-r:not(:where(.v2-sf *)){padding-right:112px}
+.v2-shell .pal-w:hover>.pal-r:not(:where(.v2-sf *)),.v2-shell .pal-w:focus-within>.pal-r:not(:where(.v2-sf *)){background:var(--sel)}
+/* at rest the row is as it was; the button takes the place of "Return" while it shows */
+.v2-shell .pal-w:not(.put):hover>.pal-r:not(:where(.v2-sf *)),.v2-shell .pal-w:not(.put):focus-within>.pal-r:not(:where(.v2-sf *)){padding-right:52px}
+.v2-shell .pal-w:not(.put):hover kbd:not(:where(.v2-sf *)),.v2-shell .pal-w:not(.put):focus-within kbd:not(:where(.v2-sf *)){display:none}
+.v2-shell .pal-x:not(:where(.v2-sf *)){position:absolute;right:8px;top:6px;width:32px;height:32px;opacity:0}
+.v2-shell .pal-w:hover>.pal-x:not(:where(.v2-sf *)),.v2-shell .pal-x:focus-visible:not(:where(.v2-sf *)){opacity:1}
+.v2-shell .pal-back:not(:where(.v2-sf *)){position:absolute;right:8px;top:7px;height:30px;padding:0 10px;border-radius:8px;font-size:13px;color:var(--ink2)}
+.v2-shell .pal-back:hover:not(:where(.v2-sf *)){background:var(--hover);color:var(--ink)}
+.v2-shell .pal-put:not(:where(.v2-sf *)){display:block;width:100%;height:36px;margin-top:4px;padding:0 12px;border-radius:10px;font-size:13px;color:var(--ink3);text-align:left}
+.v2-shell .pal-put.on:not(:where(.v2-sf *)),.v2-shell .pal-put:hover:not(:where(.v2-sf *)){background:var(--sel);color:var(--ink2)}
+/* the Undo for it must be pressable while Chats is open */
+.v2-shell .sg:has(.pal) .x7-askn,.v2-shell:has(.pal) .x7-askn{z-index:61}
 .v2-shell .wkhost:not(:where(.v2-sf *)){margin-bottom:30px}
 .v2-shell .wkhost.line:not(:where(.v2-sf *)){margin-bottom:26px}
 /* next-b/bz-shell.css */
@@ -924,10 +939,17 @@
 .v2-shell .x7-go b+span{flex:1;min-width:0;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .v2-shell .x7-go em{font-style:normal;color:var(--ink3);font-variant-numeric:tabular-nums}
 .v2-shell .sg:not(.whole) .x7-go{display:none}
+.v2-shell .x7-rw{position:relative;display:flex;flex-direction:column}
+.v2-shell .x7-rw:hover>button[data-act="recent-open"],.v2-shell .x7-rw:focus-within>button[data-act="recent-open"]{background:var(--hover)}
+.v2-shell .x7-go button.x7-rx{position:absolute;right:16px;top:4px;width:32px;height:32px;padding:0;justify-content:center;border-radius:10px;color:var(--ink2);opacity:0}
+.v2-shell .x7-go button.x7-rx:hover{color:var(--ink)}
+.v2-shell .x7-rw:hover>.x7-rx,.v2-shell .x7-go button.x7-rx:focus-visible{opacity:1}
+/* the day gives its place to the button */
+.v2-shell .x7-rw:hover em,.v2-shell .x7-rw:has(.x7-rx:focus-visible) em{visibility:hidden}
 /* the first-run line and the headline start on the tiles' inner edge */
 .v2-shell .x7-wall .x7-first{margin:0 0 20px;padding:0 24px}
 @media (max-width:620px){.v2-shell .x7-wall .x7-first{padding:0 20px}}
-@media (max-height:760px){.v2-shell .x7-go button:nth-child(n+2){display:none}.v2-shell .sg.whole:has(.x7-go button) .sg-floor:has(>.fl-in>.x7-wall){margin-bottom:calc(208px + var(--cut,0px))}.v2-shell .x7-wall .x7-say{margin-bottom:16px}}
+@media (max-height:760px){.v2-shell .x7-go .x7-rw:nth-child(n+2){display:none}.v2-shell .sg.whole:has(.x7-go button) .sg-floor:has(>.fl-in>.x7-wall){margin-bottom:calc(208px + var(--cut,0px))}.v2-shell .x7-wall .x7-say{margin-bottom:16px}}
 @media (max-width:860px){.v2-shell .x7-wall .x7-wgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}}
 @media (max-width:620px){.v2-shell .x7-wall .x7-wgrid{grid-template-columns:minmax(0,1fr)}.v2-shell .x7-wall .x7-say{padding:0 20px;font-size:var(--fs-26);line-height:32px}.v2-shell .x7-go button{padding:0 20px}}
 /* the windows end above the message box, also when it grows to more lines (beta 10) */

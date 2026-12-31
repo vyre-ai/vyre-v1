@@ -216,6 +216,14 @@ jobs:
           cp scripts/install/macos/install.sh dist/install-mac.sh
       - uses: actions/upload-artifact@v4
         with: { name: release-files, path: dist, if-no-files-found: error, retention-days: 7 }
+  tests-may-start:
+    # The server build (`package`) and this job become ready at the same moment, when agent-images ends. The test jobs wait for this one, so they ask for their machines after the server build has asked
+    # for its own, and it does not stand behind some 240 of them (Beta 27: 6 minutes). Never give it an `if`: a skipped job here would skip `suite` and `heavy` on every release.
+    needs: agent-images
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "the server build has asked for its machine"
   select:
     needs: reuse
     if: needs.reuse.outputs.run == ''
@@ -234,7 +242,7 @@ jobs:
           node -e 'const r=JSON.parse(require("fs").readFileSync("select.json","utf8"));const n=r.matrix.include.length;if(n===0){console.error("select: an empty matrix on a tag run is an error");process.exit(1)}console.log("select: "+n+" jobs; "+r.files.length+" files");require("fs").appendFileSync(process.env.GITHUB_OUTPUT,"matrix="+JSON.stringify(r.matrix)+"\n")'
   suite:
     name: ${{ matrix.name }}
-    needs: [guard, select]
+    needs: [guard, select, tests-may-start]
     # The same plan and the same machines as check.yml (GitHub's, one job per shard or heavy file), run by the same action.
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -295,6 +303,7 @@ jobs:
   images:
     uses: ./.github/workflows/images.yml
   heavy:
+    needs: tests-may-start
     uses: ./.github/workflows/heavy.yml
   security:
     uses: ./.github/workflows/security.yml

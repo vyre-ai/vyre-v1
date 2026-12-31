@@ -6126,6 +6126,9 @@
   "threads_close": {
     "threadId": "thr_a1b2c3"
   },
+  "threads_delete": {
+    "threadId": "thr_a1b2c3"
+  },
   "threads_erase": {},
   "threads_follow": {
     "threadId": "thr_a1b2c3",
@@ -6137,6 +6140,9 @@
   "threads_invite_guest": {
     "threadId": "thr_a1b2c3",
     "email": "dana@acme.test"
+  },
+  "threads_leave": {
+    "threadId": "thr_a1b2c3"
   },
   "threads_list": {},
   "threads_make_channel": {
@@ -6181,6 +6187,7 @@
   "threads_reopen": {
     "threadId": "thr_a1b2c3"
   },
+  "threads_restore": {},
   "threads_set_agent_replies": {
     "threadId": "thr_a1b2c3",
     "inThreads": false

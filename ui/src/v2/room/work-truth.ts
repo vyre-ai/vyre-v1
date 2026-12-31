@@ -1,5 +1,6 @@
 // What the log says about the work beside a chat (engine.work.view): the rows, the numbers and the one sentence that says whether it is done.
 // Nothing here reads a live turn or a timer: the same answer draws the same picture after a reload.
+import { contextMapFrom } from "./context-mountain.ts";
 import type { Figures } from "./instruments.ts";
 import type { RowState, WaitsFor, WorkRow } from "./rows.ts";
 
@@ -79,7 +80,8 @@ function figuresFrom(raw: unknown): Figures | undefined {
     const used = n(c["used"]);
     const window = n(c["window"]);
     const trail = nums(a["contextTrail"]);
-    return [{ agentId, ...(speed !== undefined ? { speed } : {}), ...(used !== undefined && window !== undefined ? { context: { used, window, ...(c["approximate"] === true ? { approximate: true } : {}) } } : {}), ...(model ? { model } : {}), ...(firstWordMs !== undefined ? { firstWordMs } : {}), ...(trail ? { contextTrail: trail } : {}) }];
+    const shape = contextMapFrom(a["contextMap"]);
+    return [{ agentId, ...(speed !== undefined ? { speed } : {}), ...(used !== undefined && window !== undefined ? { context: { used, window, ...(c["approximate"] === true ? { approximate: true } : {}) } } : {}), ...(model ? { model } : {}), ...(firstWordMs !== undefined ? { firstWordMs } : {}), ...(trail ? { contextTrail: trail } : {}), ...(shape ? { contextMap: shape } : {}) }];
   });
   const accounts: Figures["accounts"] = (f["accounts"] as unknown[]).flatMap((x) => {
     const a = o(x);

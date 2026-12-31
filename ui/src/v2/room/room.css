@@ -6,6 +6,7 @@
 @import "./rows.css";
 @import "./ring.css";
 @import "./instruments.css";
+@import "./context-mountain.css";
 @import "./beside.css";
 @import "./signin.css";
 @import "./command.css";
@@ -491,3 +492,22 @@
 /* a pressed request dims until it goes */
 :is(.v2-room, [data-askcard]) .askc[data-sent] .prb { animation: rm-sent 3s linear; }
 @keyframes rm-sent { 0%, 90% { opacity: .45; } 100% { opacity: 1; } }
+.v2-room .rm-shb { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; height: 30px; border-radius: 9px; font: inherit; color: inherit; text-align: left; }
+.v2-room .rm-shb svg.i { width: 12px; height: 12px; opacity: 0; transition: transform .2s ease, opacity .2s ease; }
+.v2-room .rm-sh:hover .rm-shb svg.i, .v2-room .rm-shb:focus-visible svg.i { opacity: 1; }
+.v2-room .rm-shb[aria-expanded="false"] svg.i { opacity: 1; transform: rotate(-90deg); }
+.v2-room .rm-sw { position: relative; }
+.v2-room .rm-sw .rm-arch { position: absolute; top: 6px; right: 6px; }
+.v2-room .ib.rm-arch { width: 28px; height: 28px; display: grid; place-items: center; flex: none; border-radius: 8px; color: var(--ink2); opacity: 0; pointer-events: none; }
+.v2-room .rm-sw .ib.rm-arch { background: var(--desk); }
+.v2-room .rm-sw:hover .rm-srow .faces, .v2-room .rm-sw:focus-within .rm-srow .faces { visibility: hidden; }
+.v2-room .rm-sw:hover .rm-arch, .v2-room .rm-sw:focus-within .rm-arch, .v2-room .rm-trow:hover .rm-arch, .v2-room .rm-trow:focus-within .rm-arch, .v2-room .rm-trow.sel .rm-arch { opacity: 1; pointer-events: auto; }
+.v2-room .rm-trow .rm-arch { display: none; }
+.v2-room .rm-trow:hover .rm-arch, .v2-room .rm-trow:focus-within .rm-arch, .v2-room .rm-trow.sel .rm-arch { display: grid; }
+.v2-room .rm-trow:hover:has(.rm-arch) .mv, .v2-room .rm-trow.sel:has(.rm-arch) .mv { display: none; }
+.v2-room .rm-gone { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 34px; padding: 0 4px 0 10px; font-size: 13px; color: var(--ink3); }
+.v2-room .rm-gname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; color: var(--ink2); }
+.v2-room .rm-back { flex: none; min-height: 28px; padding: 0 8px; border-radius: 8px; font-size: 13px; font-weight: 600; color: var(--ink); }
+.v2-room .rm-back:hover, .v2-room .rm-shb:hover { background: var(--hover); }
+.v2-room .rm-archline { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.v2-room .rm-archline .rm-archfold { flex: 1; }

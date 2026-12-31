@@ -19,7 +19,12 @@ const fileInIt = "fil_abcdefghjkmnp9";
 const binned = "fld_abcdefghjkmnq2";
 let helpers: string[] = [];
 let members: string[] = [];
+let memberOf = "prj_x";
+let helperKind = "person";
+const otherGoal = "gol_abcdefghjkmnp8";
+let owner = "usr_bea";
 const rows = (_table: string, sql: string, arg: string): Record<string, unknown>[] => {
+  if (sql.startsWith("SELECT owner")) return arg === goal ? [{ v: owner }] : [];
   if (sql.includes("FROM goals_root")) return arg === written ? [{ v: "prj_x" }] : [];
   if (sql.includes("JOIN projects_project")) return arg === older ? [{ v: "prj_x" }] : [];
   if (sql.includes("FROM files_file")) return arg === fileInIt ? [{ v: written }] : [];
@@ -31,14 +36,16 @@ const rows = (_table: string, sql: string, arg: string): Record<string, unknown>
   if (sql.includes("WHERE folder_id")) return arg === goalFolder ? [{ id: goal }] : [];
   if (sql.includes("FROM tasks_meta")) return arg === subTask ? [{ v: planTask }] : [];
   if (sql.includes("role AS v")) return arg === planTask ? [{ v: "plan" }] : arg === ownCard ? [{ v: "budget" }] : [];
-  if (sql.startsWith("SELECT helpers")) return arg === goal ? [{ v: JSON.stringify(helpers.map((id) => ({ kind: "person", id }))) }] : [];
-  if (sql.includes("FROM projects_member")) return members.includes(arg) ? [{ v: "prj_x" }] : [];
-  if (sql.includes("FROM goals_goal")) return arg === goal ? [{ v: "prj_x" }] : [];
+  if (sql.startsWith("SELECT helpers")) return arg === goal ? [{ v: JSON.stringify(helpers.map((id) => ({ kind: helperKind, id }))) }] : [];
+  if (sql.includes("FROM projects_member")) return members.includes(arg) ? [{ v: memberOf }] : [];
+  if (sql.includes("FROM goals_goal")) return arg === goal || arg === otherGoal ? [{ v: "prj_x" }] : [];
   if (sql.includes("FROM goals_thread")) return arg === goalChat ? [{ v: goal }] : [];
   if (sql.includes("FROM goals_task")) return arg === planTask || arg === ownCard ? [{ v: goal }] : [];
   return [];
 };
-const guard = (levels: readonly string[], sees = true) => createGoalGuard({ over: { rows, above: () => [], projectsOver: () => [] }, may: (_person, level) => levels.includes(level), sees: () => sees });
+const fileInGoal = "fil_abcdefghjkmnq2";
+const above = (r: { id: string }) => (r.id === fileInGoal ? [{ kind: "folder" as const, id: goalFolder }] : []);
+const guard = (levels: readonly string[], sees = true) => createGoalGuard({ over: { rows, above, projectsOver: () => [] }, may: (_person, level) => levels.includes(level), sees: () => sees });
 const person = { principal: { id: "usr_bea", kind: "person" } } as unknown as CtxSeed;
 const forThem = { principal: { id: "agt_juno", kind: "agent" }, actingFor: "usr_bea", thread: `thr_${"f".repeat(32)}` } as unknown as CtxSeed;
 const itsOwn = { ...forThem, thread: goalChat } as CtxSeed;
@@ -135,6 +142,59 @@ test("a helper's post may carry a file that lies in the goal's folder; somebody 
   helpers = [];
   assert.equal(guard(["view"]).check(call), "read_only");
 });
+
+test("the goal's own agent is asked for the person its turn is for: for one who may not change the goal it shares, gives away, renames or removes nothing", () => {
+  const shut: Array<[string, unknown]> = [["files.folder.settings", { folderId: goalFolder }], ["files.share", { fileId: fileInIt }], ["files.agent_access.set", { folderId: goalFolder }], ["files.folder.rename", { folderId: goalFolder }]];
+  for (const resource of [{ type: "folder", id: goalFolder }, { type: "thread", id: goalChat }]) for (const cap of ["access.share", "access.audience_set", "access.make_owner"]) shut.push([cap, { resource }]);
+  for (const [cap, input] of shut) {
+    assert.equal(guard(["view"]).check({ cap, input, seed: itsOwn }), "read_only", `${cap} ${JSON.stringify(input)}`);
+    assert.equal(guard(["view", "manage"]).check({ cap, input, seed: itsOwn }), null, cap);
+  }
+});
+test("a helper is let by for posting only: no other command in that chat, no other goal named with it, not from another project, and only a person", () => {
+  [helpers, members] = [["usr_bea"], ["usr_bea"]];
+  const view = guard(["view"]);
+  const say = (cap: string, input: unknown): string | null => view.check({ cap, input, seed: person });
+  const post = { threadId: goalChat, body: "x" };
+  assert.equal(say("chat.post", post), null);
+  assert.equal(say("threads.rename", post), "read_only");
+  assert.equal(say("chat.post", { ...post, attachments: [otherGoal] }), "read_only");
+  memberOf = "prj_other";
+  assert.equal(say("chat.post", post), "read_only");
+  [memberOf, helperKind] = ["prj_x", "agent"];
+  assert.equal(say("chat.post", post), "read_only");
+  helperKind = "person";
+});
+test("what the goal does for itself counts only when asked from inside a goal call, and only its own agent goes on in its chat", () => {
+  const view = guard(["view"]);
+  const call = { cap: "files.copy", input: { toFolderId: goalFolder } };
+  assert.equal(view.check({ ...call, seed: { ...person, depth: 1, callerCap: "goals.message" } as CtxSeed }), null);
+  assert.equal(view.check({ ...call, seed: { ...person, depth: 0, callerCap: "goals.message" } as CtxSeed }), "read_only");
+  assert.equal(view.check({ cap: "goals.pause", input: { goalId: goal }, seed: { ...person, thread: goalChat } as CtxSeed }), "read_only");
+});
+
+test("the goal's own agent lets nobody in or out for a person who may not change the goal, and renames or removes nothing of it", () => {
+  const inside: Array<[string, unknown]> = [["threads.members.remove", { threadId: goalChat }], ["files.share", { fileId: fileInGoal }], ["files.folder.move", { folderId: goalFolder }], ["files.folder.delete", { folderId: goalFolder }]];
+  for (const [cap, input] of inside) {
+    assert.equal(guard(["view"]).check({ cap, input, seed: itsOwn }), "read_only", cap);
+    assert.equal(guard(["view", "manage"]).check({ cap, input, seed: itsOwn }), null, cap);
+  }
+  const add = { cap: "threads.members.add", input: { threadId: goalChat }, seed: itsOwn };
+  assert.equal(guard(["view"]).check({ ...add, opens: true }), "read_only");
+  assert.equal(guard(["view", "manage"]).check({ ...add, opens: true }), null);
+  assert.equal(guard(["view"]).check(add), null, "a call that lets nobody in is the goal agent's own work");
+});
+
+test("the goal agent working for somebody who does not own the goal is held like that person", () => {
+  [owner, helpers, members] = ["usr_cal", [], []];
+  for (const [cap, input] of calls) {
+    assert.equal(guard(["view"]).check({ cap, input, seed: itsOwn }), "read_only", cap);
+    assert.equal(guard([]).check({ cap, input, seed: itsOwn }), "hidden", cap);
+  }
+  assert.equal(guard([]).shut(goal, itsOwn), true);
+  owner = "usr_bea";
+});
+
 test("a folder the person can not see is left to its handler, which answers as for one that is not there", () => {
   for (const cap of ["access.share", "access.unshare", "access.folder_narrow"]) assert.equal(guard([], false).check({ cap, input: { folderId: goalsFolder }, seed: person }), null, cap);
 });

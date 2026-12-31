@@ -4,19 +4,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { apiToolCatalogWarm } from "../api-tools.ts";
+import { watchHeld } from "../../../testkit/src/cpu-time.ts";
 import "../impl.ts";
 
 test("the idle ticks after the engine module loads leave the tool catalog built, without any one of them holding the loop", async () => {
-  let longest = 0;
-  let last = performance.now();
-  const watch = setInterval(() => {
-    const at = performance.now();
-    longest = Math.max(longest, at - last - 2);
-    last = at;
-  }, 2);
+  // the hold is counted in this thread's own processor time (testkit/src/cpu-time.ts): by the clock, a garbage collection or a busy machine reads as building
+  const watch = watchHeld(2);
   const until = Date.now() + 10_000;
   while (!apiToolCatalogWarm() && Date.now() < until) await new Promise<void>((r) => setTimeout(r, 5));
-  clearInterval(watch);
+  const { cpuMs: longest } = watch.stop();
   assert.equal(apiToolCatalogWarm(), true, "a turn finds the catalog warm");
   assert.ok(longest < 100, `no stretch of building it held the loop for 100 ms (longest ${Math.round(longest)} ms)`);
 });

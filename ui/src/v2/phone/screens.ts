@@ -44,6 +44,7 @@ import type { PauseState } from '../pause.ts';
 import { goalsIn, noteDraft, readDrafts } from '../start.ts';
 import { readStarts, withStarts } from './starts.ts';
 import { viewChatMenu, type MenuUi } from './chatmenu.ts';
+import { listKeys, marked, sheetAt } from './archive.ts';
 import type { Account, AskFull, Asks, Away, CatchUp, Door, FindResult, Home, LicenseLine, Knows, Lock, Mail, Board3, Huddle, Piece, ProjectState, Ring, Settings, Spent, Thread, ThreadRow, Threads, Usage } from './types.ts';
 
 /** A name that cannot be read is left out, but a lost line is no answer: then the whole screen is read again. */
@@ -140,6 +141,10 @@ export interface Ui {
   mail: MailUi;
   settings: SettingsUi;
   doneOpen: boolean;
+  /** The row of a list that is slid open to show Archive. */
+  swiped: string;
+  /** Threads archived or brought back on this screen since its list was read. */
+  marks: Record<string, ThreadRow>;
   lockOpen: boolean;
   /** The list under your picture on Home. */
   /** The nav menu (all sections) is open. */
@@ -190,13 +195,18 @@ export function bodyOf(v: string, D: Data, u: Ui, clock: () => number = () => 0)
   if (v === 'ring') return D.ring ? viewRing(D.ring) : '';
   if (v === 'skills') return D.knows ? viewSkills(D.knows, u.skills) : '';
   if (v === 'running') return D.running ? viewRunning(D.running) : '';
-  if (v === 'find') return D.find ? viewFind(D.find, u.q, D.space) : '';
+  if (v === 'find') return D.find ? viewFind(D.find, u.q, D.space, { swiped: u.swiped, archived: !!u.open[listKeys('chats').arch] }) + viewChatMenu(u.menu, sheetAt(null)) : '';
   if (v === 'mail') return D.mail ? viewMail(D.mail, u.mail) : '';
   if (v === 'settings') return D.settings ? viewSettings(D.settings, u.settings) : '';
   if (v === 'account') return D.home && D.account ? home + viewAccount(D.away?.away && D.away.since ? { ...D.account, awaySince: D.away.since } : D.account) : '';
   if (v === 'ask') return D.asks ? viewAsk(withStarts(D.asks, D.starts)!, u.ask, clock) : '';
   if (v === 'lock') return D.lock ? viewLock(D.lock, u.lockOpen) : '';
-  if (v === 'threads') return D.threads ? viewThreads(D.threads, u.doneOpen, askLine, D.people, u.draft) : '';
+  if (v === 'threads') {
+    if (!D.threads) return '';
+    const keys = listKeys(D.threads.project.id);
+    const list = { ...D.threads, threads: marked(D.threads.threads, u.marks) };
+    return viewThreads(list, u.doneOpen, askLine, D.people, u.draft, { swiped: u.swiped, folded: !!u.open[keys.fold], archived: !!u.open[keys.arch] }) + viewChatMenu(u.menu, sheetAt(D.threads));
+  }
   if (v === 'thread') return D.thread ? viewThread(D.thread, u.open, u.draft, D.people, u.renamable === D.thread.project.id + ':' + D.thread.thread.id, u.shorter?.thread === D.thread.thread.id ? u.shorter : null, u.away, u.chrome, u.follows) + viewChatMenu(u.menu, D.thread.project.id + ':' + D.thread.thread.id, { people: D.people, messages: D.thread.messages }) : '';
   return home;
 }

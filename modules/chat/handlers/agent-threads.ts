@@ -2,7 +2,6 @@
 // A thread is never readable by more people than the chat it stands beside, so a chat that anyone else is or ever was in, person or agent, is not one.
 import { askerOf, ensure, raise, refuseUnseenAgents } from "../projections.ts";
 import type { ChatCtx } from "../projections.ts";
-import { archivedIds } from "./archive-state.ts";
 import { NEVER_OTHERS, theirMain } from "./agent-main.ts";
 
 export interface AgentThreads {
@@ -10,7 +9,6 @@ export interface AgentThreads {
   args: unknown[];
   /** The one chat these stand beside, when the person has one: it is not among them. */
   main: string | null;
-  putAway: Set<string>;
 }
 
 export async function agentThreads(ctx: ChatCtx, agentId: string): Promise<AgentThreads> {
@@ -22,7 +20,6 @@ export async function agentThreads(ctx: ChatCtx, agentId: string): Promise<Agent
   const main = theirMain(ctx, person, agentId);
   return {
     main,
-    putAway: archivedIds(ctx, person),
     // a job split off the chat (a helper, or a job the person asked for there: both unlisted) is its thread too; everything else is a loose chat that is only theirs and the agent's
     where: [
       `((t.listed = 1 AND t.kind = 'chat' AND t.channelId IS NULL AND t.recordId IS NULL AND t.projectId IS NULL AND (t.scopeType IS NULL OR t.scopeType = 'imported_session'))

@@ -1,6 +1,6 @@
 # threads.leave
 
-Leave a chat that has other people in it: I stop being a member, they keep it. A channel is left with channels.leave
+Leave a chat with other people (a channel: channels.leave)
 
 | | |
 |---|---|
@@ -11,13 +11,13 @@ Leave a chat that has other people in it: I stop being a member, they keep it. A
 | Grant level | view |
 | Risk | medium |
 | Resource | thread (/threadId) |
-| Gate | none |
+| Gate | delete when actor.kind == 'agent' |
 | Idempotency | natural |
 | Offline | online |
 | Audit | sensitive |
 | Team Space only | no |
 | HTTP | POST /v1/threads/leave |
-| MCP tool | none |
+| MCP tool | threads_leave (chats, deferred) |
 | CLI | none |
 | Emits | channel.member_removed |
 

@@ -1,9 +1,10 @@
 // Who may not change a project can not change its goals (lead, 30 Dec 2026). The door asks this once for every call that would change something: does it name a goal of a project, its chat or a task of its plan?
 // It looks at every id the call names, so no single handler can forget it. A person, and an agent for that person, need "manage" on the project; who may not even open the project is told it is not there.
 // A helper of the goal who is on its project may post and add files in the goal's chat, nothing else.
-// The goal's own agents at work in the goal's own chats (its timed check-ins) are not held to anybody: nobody else can speak to them there.
+// The goal's own agent at work in the goal's own chat for the goal's owner (its timed check-ins) is not held to the project. A helper can speak to it there too: then it may do what the helper may, and no more.
 import type { CtxSeed } from "../invoke.ts";
 import { isHostService } from "../../../lib/trust.ts";
+import { TAKES_AWAY } from "../gateway/gives-access.ts";
 import { type ProjectAbove, type Ref, refOf } from "./project-above.ts";
 
 /** A person's own marks on a chat and their own way out of it: nothing of the goal changes. */
@@ -35,9 +36,10 @@ export interface GoalGuardDeps {
 }
 export interface GoalGuard {
   /** null when the call may go on */
-  check(a: { cap: string; input: unknown; seed: CtxSeed; reads?: boolean }): "hidden" | "read_only" | null;
+  /** `opens`: the door found that this call lets somebody in or opens something (the action's own Gate) */
+  check(a: { cap: string; input: unknown; seed: CtxSeed; reads?: boolean; opens?: boolean }): "hidden" | "read_only" | null;
   /** `check` as the door asks it: a goal named by its own id is left to the handler, which says of a hidden one what it says of one that is not there. A chat, task, folder or file of a hidden goal is still refused here. */
-  atDoor(a: { cap: string; input: unknown; seed: CtxSeed; reads?: boolean }): "hidden" | "read_only" | null;
+  atDoor(a: { cap: string; input: unknown; seed: CtxSeed; reads?: boolean; opens?: boolean }): "hidden" | "read_only" | null;
   /** is this thing part of a goal of a project the asker may not open? For what lists and search show. */
   shut(id: string, seed: CtxSeed): boolean;
   /** the project a goal is in */
@@ -105,7 +107,10 @@ export function createGoalGuard(d: GoalGuardDeps): GoalGuard {
   const isStep = (taskId: unknown): boolean => typeof taskId === "string" && (one("goals_task", "SELECT role AS v FROM goals_task WHERE task_id = ?", taskId) ?? "plan") === "plan";
 
   /** the goal of the chat its own agent is at work in */
-  const ownGoal = (seed: CtxSeed): string | undefined => (seed.principal.kind === "agent" && seed.thread !== undefined ? goalOfChat(seed.thread) : undefined);
+  const ownGoal = (seed: CtxSeed): string | undefined => {
+    const goalId = seed.principal.kind === "agent" && seed.thread !== undefined ? goalOfChat(seed.thread) : undefined;
+    return goalId !== undefined && one("goals_goal", "SELECT owner AS v FROM goals_goal WHERE id = ?", goalId) === seed.actingFor ? goalId : undefined;
+  };
 
   /** What a post in a chat may carry and still be only a post. */
   const POSTED: ReadonlySet<string> = new Set(["thread", "message", "file"]);
@@ -142,7 +147,7 @@ export function createGoalGuard(d: GoalGuardDeps): GoalGuard {
       const projects = [...goalsOf(r, new Set()).filter((g) => g !== own).map(projectOf), ...goalsFoldersAt(reach(r), own)];
       return projects.some((project) => project !== undefined && !d.may(person, "view", project));
     },
-    check({ cap, input, seed, reads }) {
+    check({ cap, input, seed, reads, opens }) {
       if (isHostService(seed.principal) || cap.startsWith("host.hook.") || OWN_MARKS.has(cap) || OWN_MARKS_IN.some((s) => cap.startsWith(s))) return null;
       // what a goal does for itself (its chat, its tasks, its wake-ups) was asked of the call that started it
       if ((seed.depth ?? 0) > 0 && seed.callerCap?.startsWith("goals.")) return null;
@@ -171,6 +176,8 @@ export function createGoalGuard(d: GoalGuardDeps): GoalGuard {
       const found = [...refs.values()].flatMap((r) => goalsOf(r, seen));
       if (seen.size > MANY) return "read_only";
       const named = (input ?? {}) as { taskId?: unknown; action?: unknown; folderId?: unknown };
+      /** letting somebody in or out, sharing, giving away, renaming or removing: asked of the person also when the goal's own agent does it for them */
+      const gives = opens === true || TAKES_AWAY.has(cap) || GIVES.has(cap) || cap.startsWith("access.");
       // a Goals folder and everything in it belongs to its project, also where no goal lies
       const helped = helpedPost(cap, input, person, refs.values());
       const reached = helped !== undefined ? [...refs.values()] : [...refs.values()].flatMap(reach);
@@ -179,15 +186,14 @@ export function createGoalGuard(d: GoalGuardDeps): GoalGuard {
       if (!reads) {
         const folders = reached.filter((r) => r.kind === "folder").map((r) => r.id);
         found.push(...into.flatMap((id) => goalsOf({ kind: "folder", id }, seen)));
-        const gives = GIVES.has(cap) || cap.startsWith("access.");
         for (const id of [...folders, ...into]) found.push(...(gives || inGoals(id) ? goalsBelow(id) : goalsIn(id)));
       }
       // the files a helper names in its post are its to add
       const at = [...(helped !== undefined ? reached.filter((r) => r.kind !== "file") : reached), ...into.map((id): Ref => ({ kind: "folder", id }))];
-      const around = new Set(goalsFoldersAt(at, own));
+      const around = new Set(goalsFoldersAt(at, gives && !reads ? undefined : own));
       const doing = cap === "tasks.act" && typeof named.action === "string" && DOING.has(named.action) && isStep(named.taskId);
       // each with whether it is the chat a helper is only posting into
-      for (const [project, posting] of [...found.filter((g) => g !== own).map((g) => [projectOf(g), g === helped] as const), ...[...around].map((p) => [p, false] as const)]) {
+      for (const [project, posting] of [...found.filter((g) => gives || g !== own).map((g) => [projectOf(g), g === helped] as const), ...[...around].map((p) => [p, false] as const)]) {
         if (project === undefined) continue;
         if (!d.may(person, "view", project)) return "hidden";
         if (!reads && !doing && !posting && !d.may(person, "manage", project)) return "read_only";

@@ -259,7 +259,7 @@ export function sidePanel(s: RoomState): VNode | null {
   const plan = planOf(read);
   const title = lead ? (s.workAway ? lead.name + ": not known" : saying(lead)) : !s.workAway && going(rows) ? "Still working" : "Work in this chat";
   const front = lead?.agentId ?? read?.top?.agentId ?? s.view?.thread.lead ?? "";
-  const page = s.workPage === "plan" ? plan && planPage(plan, rows) : s.workPage ? instrumentPage(s.workPage, read?.numbers, (id) => firstName(s, id), s.now ?? 0, front) : null;
+  const page = s.workPage === "plan" ? plan && planPage(plan, rows) : s.workPage ? instrumentPage(s.workPage, read?.numbers, (id) => firstName(s, id), s.now ?? 0, front, s.context ?? {}) : null;
   const empty = !away && !end && !list && !lead && !read ? h("p", { cls: "wr-none" }, "Nothing is running in this chat.") : null;
   return h(
     "aside",

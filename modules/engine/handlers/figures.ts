@@ -2,6 +2,7 @@
 // The view of the work beside the chat calls figuresOf. It asks itself whether the caller is in the chat, and gives another person's account nothing but "busy".
 //   now          speed of the last timed step of each running turn, context and limits as engine.usage.get has them, computers as the Machines module shows them to this caller
 //   at a moment  speed and context from the turn records of that moment. Limits and computers were not kept with the chat, so a past moment has none: today's number never stands for an earlier one
+import { contextMapOf, type ContextMap, type ContextPoint } from "../context-map.ts";
 import { windowFor } from "../../../agent/src/transcript/windows.ts";
 import type { Db, EngineCtx } from "../projections.ts";
 import { ensureExtra } from "./extra/schema.ts";
@@ -20,7 +21,7 @@ export interface Limit {
 }
 export interface Figures {
   /** speed is tokens a second; an agent that is not writing has none. */
-  agents: Array<{ agentId: string; speed?: number; context?: { used: number; window: number; approximate?: boolean }; model?: string; firstWordMs?: number; contextTrail?: number[] }>;
+  agents: Array<{ agentId: string; speed?: number; context?: { used: number; window: number; approximate?: boolean }; model?: string; firstWordMs?: number; contextTrail?: number[]; contextMap?: ContextMap }>;
   /** tokens a second of the latest timed steps of this chat, oldest first */
   speeds?: number[];
   accounts: Array<{ name: string; provider: string; agentIds: string[]; session?: Limit; week?: Limit; costMicros?: number }>;
@@ -57,6 +58,7 @@ const TRAIL = 36;
 function history(ctx: EngineCtx, threadId: string, at: number, live: Write[]): { speeds: number[]; agents: Map<string, Omit<Figures["agents"][number], "agentId">> } {
   const turns = rows(ctx, "SELECT turn_id, agent_id, model, started_at, ended_at FROM engine_turns WHERE thread_id = ? AND started_at <= ? ORDER BY started_at, qseq", threadId, at);
   const writes = [...live];
+  const points = new Map<string, ContextPoint[]>();
   const agents = new Map<string, Omit<Figures["agents"][number], "agentId">>();
   for (const t of turns) {
     const i = infoOf(ctx, str(t["turn_id"]));
@@ -67,9 +69,15 @@ function history(ctx: EngineCtx, threadId: string, at: number, live: Write[]): {
     if (i?.firstTokenAt !== undefined && i.firstTokenAt <= at) a.firstWordMs = Math.max(0, i.firstTokenAt - num(t["started_at"]));
     const ended = t["ended_at"] === null || t["ended_at"] === undefined ? undefined : num(t["ended_at"]);
     if (ended !== undefined && ended <= at && i?.contextTokens !== undefined) a.contextTrail = [...(a.contextTrail ?? []), i.contextTokens].slice(-TRAIL);
+    if (ended !== undefined && ended <= at && i?.contextTokens !== undefined && i.parts)
+      points.set(str(t["agent_id"]), [...(points.get(str(t["agent_id"])) ?? []), { parts: i.parts, total: i.contextTokens }]);
     writes.push(...(i?.writes?.filter((w) => w.at <= at) ?? []));
   }
   for (const a of agents.values()) if ((a.contextTrail?.length ?? 0) < 2) delete a.contextTrail;
+  for (const [agentId, list] of points) {
+    const map = contextMapOf(list);
+    if (map) agents.get(agentId)!.contextMap = map;
+  }
   return { speeds: writes.sort((x, y) => x.at - y.at).slice(-TRAIL).map(perSecond), agents };
 }
 

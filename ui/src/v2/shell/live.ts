@@ -11,6 +11,7 @@ import { ASK_FOR_LICENSE } from "../../../../lib/words/license-ask.ts";
 import { knowFaces } from "../faces/shapes.ts";
 import { chromeRowsOf } from "./chrome.ts";
 import { goOnMap } from "../go-on.ts";
+import { chatMenuMaps } from "../chatmenu/live.ts";
 import { chatRows, oldChats } from "./chat-list.ts";
 import type { LiveCall, LiveMaps } from "../provider/types.ts";
 import type { Answer, Ask, CatchUp, Hit, LockItem, Project } from "./types.ts";
@@ -479,6 +480,9 @@ export const maps: LiveMaps = {
     "shell.reject": { cap: "tasks.act", input: (i) => ({ taskId: str(rec(i).ask), action: str(rec(i).key, "reject"), ...(str(rec(i).note) ? { note: str(rec(i).note) } : {}) }) },
     "shell.decide.reject": { cap: "tasks.decide", input: (i) => ({ taskId: str(rec(i).ask), verdict: "reject", reason: str(rec(i).note) }) },
     "shell.signout": { cap: "identity.sign_out", input: () => ({}) },
+    /* Archive on a chat's row: the chat menu's own two calls */
+    "chatmenu.archive": chatMenuMaps.act!["chatmenu.archive"]!,
+    "chatmenu.unarchive": chatMenuMaps.act!["chatmenu.unarchive"]!,
     "shell.away": { cap: "notifications.away.set", input: () => ({}) }, // open-ended Away, no delegate (L58)
     "shell.undo": { cap: "home.undo_item", input: (i) => undoOf(str(rec(i).id)) },
     "shell.lock.act": { cap: "notifications.act", input: (i) => ({ id: str(rec(i).id), action: str(rec(i).action) }) },

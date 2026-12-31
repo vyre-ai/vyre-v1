@@ -33,6 +33,7 @@ import { needView } from "./needs.ts";
 import { absentView } from "./absent.ts";
 import type { Absent } from "./absent.ts";
 import { cameOverView } from "./came-over.ts";
+import { archiveButton, archivedView } from "./thread-archive-view.ts";
 import type { CameOver } from "./came-over.ts";
 import { kidsView, sideView, unaskedView, unledView } from "./side.ts";
 import { goalButtons } from "./start.ts";
@@ -40,6 +41,7 @@ import { composerView } from "./composer.ts";
 import { sideNew, sideOpen, sidePanel, sideRing, underChat } from "./work-side.ts";
 import { offerView } from "./offer.ts";
 import type { Instrument } from "./instruments.ts";
+import type { ContextShown } from "./context-mountain.ts";
 import { SHUT } from "../provider/shut.ts";
 import { emptyView } from "./empty.ts";
 import type { Aside } from "./aside.ts";
@@ -181,6 +183,8 @@ export interface RoomState {
   workAway?: boolean;
   /** the page open in the side: the plan, or one of the instruments */
   workPage?: "plan" | Instrument;
+  /** what is open on the context page */
+  context?: ContextShown;
   /** commands that go on in the background of the open chat */
   running?: Running[];
   /** what each held approval asks, by its task id, read when the card first shows */
@@ -220,6 +224,10 @@ export interface RoomState {
   /** the chats of this project that came over from another tool (came-over.ts) */
   cameOver?: CameOver;
   sideDone: boolean;
+  /** the side column's threads are folded away, its archived ones are shown, and the one just put away may be undone */
+  threadsFolded: boolean;
+  archivedOpen: boolean;
+  justArchived: string;
   /** The agent whose chat this is, or one of its threads: the list stands beside it as in a project. */
   mate?: string | undefined;
 }
@@ -249,6 +257,7 @@ const ICONS: Record<string, string[]> = {
   sound: ["M4 9.500h3.500L12 5.750v12.500L7.500 14.500H4z", "M15.500 9.250a4 4 0 0 1 0 5.500", "M17.750 6.750a7.500 7.500 0 0 1 0 10.500"],
   mic: ["M12 3.750a2.750 2.750 0 0 1 2.750 2.750v5a2.750 2.750 0 0 1-5.500 0v-5A2.750 2.750 0 0 1 12 3.750z", "M6 11.500a6 6 0 0 0 12 0", "M12 17.500v2.750"],
   search: ["M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z", "M20 20l-4-4"],
+  archive: ["M5 4.500h14a1.500 1.500 0 0 1 1.500 1.500v1.500A1.500 1.500 0 0 1 19 9H5a1.500 1.500 0 0 1-1.500-1.500V6A1.500 1.500 0 0 1 5 4.500z", "M5 9v8.500a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9", "M10 13h4"],
   check: ["M5 12l5 5 9-10"], more: ["M6 12h.01", "M12 12h.01", "M18 12h.01"],
 };
 
@@ -344,6 +353,7 @@ function threadRow(s: RoomState, t: Thread): VNode {
     faceStack(s, t.faces, 20),
     h("span", { cls: "tx" }, h("b", null, t.name), h("span", { cls: "st" }, t.status === "needs" && t.question ? t.question : t.state)),
     h("span", { cls: "mv" }, t.moved),
+    t.main || t.fixed ? null : archiveButton(t),
   );
 }
 
@@ -379,6 +389,7 @@ export function menuView(s: RoomState): VNode {
         ? h("button", { cls: "rm-sec fold", act: "done", attrs: { type: "button", "aria-expanded": String(doneOpen) } }, "Done", h("span", { cls: "n" }, String(g.done.length)), icon("down"))
         : null,
       doneOpen ? g.done.map((t) => threadRow(s, t)) : null,
+      archivedView(s, "menu"),
       came,
       none ? h("div", { cls: "rm-none" }, "No thread matches") : null,
     ),

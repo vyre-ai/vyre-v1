@@ -1,8 +1,9 @@
 // The project's own parts of the room: the list at the side, the threads under the message that started them, and who is at work.
 import { FILES_LIMIT, filesSentence } from "../files-open.ts";
-import { groupThreads } from "./model.ts";
+import { groupThreads, type Groups } from "./model.ts";
 import type { Thread } from "./queries.ts";
 import { cameOverView } from "./came-over.ts";
+import { archiveButton, archivedView } from "./thread-archive-view.ts";
 import { canLead } from "./unled.ts";
 import { face, faceStack, icon, iconButton } from "./view.ts";
 import type { RoomState } from "./view.ts";
@@ -14,6 +15,10 @@ export const SIDE_AT = 1000;
 export const SIDE_PX = 268;
 
 function row(s: RoomState, t: Thread): VNode {
+  return h("div", { cls: "rm-sw" }, open(s, t), t.fixed ? null : archiveButton(t));
+}
+
+function open(s: RoomState, t: Thread): VNode {
   const cur = s.head?.thread.id === t.id;
   const asks = t.status === "needs";
   return h(
@@ -39,6 +44,17 @@ function filesLine(s: RoomState): VNode | null {
   );
 }
 
+function openList(s: RoomState, g: Groups): Array<VNode | null> {
+  return [
+    g.needs.map((t) => row(s, t)),
+    g.active.map((t) => row(s, t)),
+    g.needs.length + g.active.length === 0 && !s.opening ? h("div", { cls: "rm-empty" }, "No open threads") : null,
+    g.done.length ? h("button", { cls: "rm-fold", act: "side-done", attrs: { type: "button", id: "rm-side-done", "aria-expanded": String(s.sideDone) } }, "Done", h("span", { cls: "n" }, String(g.done.length))) : null,
+    s.sideDone ? g.done.map((t) => row(s, t)) : null,
+    archivedView(s, "side"),
+  ].flat();
+}
+
 export function sideView(s: RoomState): VNode {
   const g = groupThreads(s.threads, "");
   const main = s.threads.find((t) => t.main);
@@ -48,12 +64,14 @@ export function sideView(s: RoomState): VNode {
     { cls: "rm-side", attrs: { "aria-label": "Threads" } },
     !main && s.opening ? h("button", { cls: "rm-main cur", attrs: { type: "button", disabled: "" } }, "Main chat") : null,
     main ? h("button", { cls: "rm-main" + (cur === main.id ? " cur" : ""), act: "thread", data: { id: main.id }, attrs: { type: "button", id: "rm-side-" + main.id, ...(cur === main.id ? { "aria-current": "true" } : {}) } }, main.name || "Main chat") : null,
-    h("div", { cls: "rm-sh" }, h("span", null, "Threads"), iconButton("thread-new", "New thread", "plus")),
-    g.needs.map((t) => row(s, t)),
-    g.active.map((t) => row(s, t)),
-    g.needs.length + g.active.length === 0 && !s.opening ? h("div", { cls: "rm-empty" }, "No open threads") : null,
-    g.done.length ? h("button", { cls: "rm-fold", act: "side-done", attrs: { type: "button", id: "rm-side-done", "aria-expanded": String(s.sideDone) } }, "Done", h("span", { cls: "n" }, String(g.done.length))) : null,
-    s.sideDone ? g.done.map((t) => row(s, t)) : null,
+    h(
+      "div",
+      { cls: "rm-sh" },
+      h("button", { cls: "rm-shb", act: "side-threads", attrs: { type: "button", id: "rm-side-threads", "aria-expanded": String(!s.threadsFolded) } }, h("span", null, s.threadsFolded ? "Threads, " + (g.needs.length + g.active.length + g.done.length) : "Threads"), icon("down")),
+      iconButton("thread-new", "New thread", "plus"),
+    ),
+    // folded, a thread that needs you or holds something unread still shows
+    s.threadsFolded ? [...g.needs, ...g.active, ...g.done].filter((t) => t.status === "needs" || (t.unread ?? 0) > 0).map((t) => row(s, t)) : openList(s, g),
     cameOverView(s, "side"),
     s.project
       ? h(

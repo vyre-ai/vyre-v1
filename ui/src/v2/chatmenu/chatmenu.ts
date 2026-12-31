@@ -141,7 +141,7 @@ export function doneFor(k: ChatAct, f: ChatFacts, value = ''): Done {
     case 'delete':
       return { words: 'Chat deleted.', closes: true, undo: { act: 'restore', input: thread } };
     case 'archive':
-      return { words: 'Archived. It left your list; an @mention brings it back.', closes: true, undo: { act: 'unarchive', input: thread } };
+      return { words: 'Archived. A mention brings it back.', closes: true, undo: { act: 'unarchive', input: thread } };
     case 'closechannel':
       return { words: 'Archived for everyone.', closes: true, undo: { act: 'unarchiveChannel', input: ch } };
     case 'renameproject':

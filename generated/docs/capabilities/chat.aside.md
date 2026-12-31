@@ -1,6 +1,6 @@
 # chat.aside
 
-Ask a side question (/btw) while an agent works: it runs as a separate short read-only turn on your own account with what this chat knows, in a hidden thread; nothing is written into this chat and the agent working here does not see it
+Ask a side question (/btw) while an agent works: a short read-only turn on your account with what this chat knows; nothing is written here and the working agent does not see it
 
 | | |
 |---|---|

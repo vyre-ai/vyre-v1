@@ -26,6 +26,7 @@ const info: Required<TurnInfo> = {
   tools: [tool],
   switches: [moved],
   notes: ["a line"],
+  parts: { seq: 3, sizes: { own: { all: 100 } } },
 };
 
 test("every detail the engine keeps of a turn is one its record takes", () => {

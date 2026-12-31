@@ -86,7 +86,7 @@ export interface ShellState {
   /** The account menu, the windows menu, a history list, or a window's "More" is open. */
   menu: "me" | "windows" | { hist: { x: number; y: number } } | { more: { key: string; x: number; y: number } } | { add: { x: number; y: number } } | { unread: { rows: Array<{ threadId: string; title: string; unread: number }>; x: number; y: number } } | { nav: { x: number; y: number } } | { folders: { x: number; y: number; up: boolean } } | { path: PathMenu } | null;
   /** Search. `only`: opened from "Chats", so it lists and searches chats alone; `failed`: they could not be read. */
-  pal: { q: string; sel: number; hits: Hit[]; only?: boolean; failed?: boolean; reading?: number; chats: ChatRow[]; old: OldChat[]; oldFailed?: boolean; people: Record<string, string> } | null;
+  pal: { q: string; sel: number; hits: Hit[]; only?: boolean; failed?: boolean; reading?: number; /** The "Archived" part of "Chats" is open. */ archivedOpen?: boolean; chats: ChatRow[]; old: OldChat[]; oldFailed?: boolean; people: Record<string, string> } | null;
   stage: Stage;
 }
 

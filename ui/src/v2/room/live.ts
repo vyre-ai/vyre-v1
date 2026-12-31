@@ -385,20 +385,23 @@ export function projectThreadOf(t: CapMap["threads.list_with_state"]["out"]["thr
     ...(t.lineAt !== undefined ? { movedTs: t.lineAt } : {}),
     ...(lead ? { lead } : {}),
     ...(t.working ? { working: true } : {}),
+    ...(t.archived ? { archived: true } : {}),
+    // the server puts away a chat or an ask of its own, never a thread under a message (modules/chat/handlers/archive.ts)
+    ...(t.parentThreadId || (t.kind !== "chat" && t.kind !== "ask") ? { fixed: true as const } : {}),
     ...(t.parentThreadId && t.parentMessageId ? { from: { thread: t.parentThreadId, message: t.parentMessageId } } : {}),
   };
 }
 
 const projectThreads: LiveMap = {
   cap: "threads.list_with_state",
-  input: (i) => ({ projectId: str(obj(i)["projectId"]), state: "all", tzOffsetMin: Number(obj(i)["tzOffsetMin"]) || 0, limit: 100 }),
+  input: (i) => ({ projectId: str(obj(i)["projectId"]), state: "all", withArchived: true, tzOffsetMin: Number(obj(i)["tzOffsetMin"]) || 0, limit: 100 }),
   out: (raw) => (raw as CapMap["threads.list_with_state"]["out"]).threads.map(projectThreadOf),
 };
 
 /** The chat with one agent and the threads beside it: the server says which chat is the main one, and it is not among the rows. */
 const agentThreads: LiveMap = {
   cap: "threads.list_with_state",
-  input: (i) => ({ agentId: str(obj(i)["agentId"]), state: "all", tzOffsetMin: Number(obj(i)["tzOffsetMin"]) || 0, limit: 100 }),
+  input: (i) => ({ agentId: str(obj(i)["agentId"]), state: "all", withArchived: true, tzOffsetMin: Number(obj(i)["tzOffsetMin"]) || 0, limit: 100 }),
   out: (raw, input) => {
     const { threads, main } = raw as CapMap["threads.list_with_state"]["out"];
     const agent = str(obj(input)["agentId"]);

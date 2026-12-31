@@ -108,7 +108,7 @@ export function textWithLinks(text: string): (VNode | string)[] {
 const SVG = "http://www.w3.org/2000/svg";
 const NAME = /^[a-z][a-z0-9-]*$/i;
 /** Attribute names the room's own code sets on SVG elements. They are literals in view.ts (never from data) and SVG names are case-sensitive, which the shared setAttr would lower-case. */
-const SVG_ATTRS = new Set(["viewBox", "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "d", "points", "width", "height", "aria-hidden"]);
+const SVG_ATTRS = new Set(["viewBox", "preserveAspectRatio", "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "d", "points", "width", "height", "aria-hidden"]);
 
 /** Builds real nodes. Only text nodes carry data; every attribute goes through the shared setAttr (ui/src/v2/esc.ts), which refuses on*, style, srcdoc, srcset and unsafe addresses. */
 export function materialize(doc: Document, n: VNode | string, draw?: (el: HTMLElement, d: Exclude<Draw, Own>) => void): Node {
@@ -121,7 +121,7 @@ export function materialize(doc: Document, n: VNode | string, draw?: (el: HTMLEl
   }
   for (const [k, v] of Object.entries(n.vars ?? {})) {
     // a colour, or a share of a whole for a bar (instruments.ts)
-    const c = /^(100|[1-9]?\d)%$/.test(v) ? v : safeColor(v);
+    const c = /^(100|[1-9]?\d)(\.\d)?%$/.test(v) ? v : safeColor(v);
     if (/^--[a-z][a-z0-9-]*$/.test(k) && c) (el as HTMLElement).style.setProperty(k, c);
   }
   for (const [k, v] of Object.entries(n.data ?? {})) if (NAME.test(k)) el.setAttribute("data-" + k, v);

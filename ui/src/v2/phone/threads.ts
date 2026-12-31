@@ -20,6 +20,7 @@ import { oldChat } from './old.ts';
 import type { AskMessage, CardMessage } from '../room/card.ts';
 import { hintFor } from '../room/box-answer.ts';
 import { I } from './icons.ts';
+import { archivedFoot, backRow, swipeRow } from './archive.ts';
 import type { Worked } from '../room/queries.ts';
 import type { Msg, Thread, ThreadRow, Threads } from './types.ts';
 
@@ -59,8 +60,8 @@ export const person = (k: string, s: number): string => who(k, s);
 const stack = (ks: string[], s: number, p: People): string => `<span class="stk">${ks.map((k) => `<span class="stk-i">${who(k, s, 'awake', p)}</span>`).join('')}</span>`;
 
 /** One row: a name in 600, one grey line, the question in amber only when it needs the person, when it moved at the right. */
-const row2 = (o: { cls?: string; a: string; d?: string; lead?: string; n: string; l?: string; am?: string; r?: string; chev?: boolean; count?: boolean }): string =>
-  `<button class="row2${o.cls ? ' ' + o.cls : ''}" data-a="${o.a}" ${o.d ?? ''}>${o.lead ? `<span class="r2l">${o.lead}</span>` : ''}<span class="r2t"><b>${E(o.n)}</b>${o.l ? `<span>${E(o.l)}</span>` : ''}${o.am ? `<em>${E(o.am)}</em>` : ''}</span>${o.r ? `<span class="r2r">${E(o.r)}</span>` : ''}${o.chev ? I.chev : ''}</button>`;
+const row2 = (o: { cls?: string; a: string; d?: string; lead?: string; n: string; l?: string; am?: string; r?: string; chev?: boolean; count?: boolean; dot?: boolean }): string =>
+  `<button class="row2${o.cls ? ' ' + o.cls : ''}" data-a="${o.a}" ${o.d ?? ''}>${o.lead ? `<span class="r2l">${o.lead}</span>` : ''}<span class="r2t"><b>${E(o.n)}</b>${o.l ? `<span>${E(o.l)}</span>` : ''}${o.am ? `<em>${E(o.am)}</em>` : ''}</span>${o.r ? `<span class="r2r">${E(o.r)}</span>` : ''}${o.dot ? '<i class="fr-new" role="img" aria-label="New"></i>' : ''}${o.chev ? I.chev : ''}</button>`;
 
 /** The bar at the top. The name is a button when there is something to press: a project's name opens its goal, a chat's name renames it. */
 export const top = (title: string, small: string, right: string, press: { goal?: string; renames?: boolean; threads?: string; up?: { thread: string; n: string } } = {}): string => {
@@ -73,17 +74,28 @@ export const top = (title: string, small: string, right: string, press: { goal?:
   return `<div class="at-top"><button class="rbtn vg vg-btn" data-a="back" aria-label="Back" title="Back">${I.back}</button><${tag} class="cap vg vg-cap${agent || act}>${words}</${tag}>${right}</div>`;
 };
 
-export function viewThreads(t: Threads, doneOpen: boolean, asks: (row: ThreadRow) => string, p: People = NOBODY, draft = ''): string {
-  const need = t.threads.filter((x) => x.st === 'needsYou');
-  const act = t.threads.filter((x) => x.st !== 'needsYou' && x.st !== 'done');
-  const done = t.threads.filter((x) => x.st === 'done');
-  const row = (x: ThreadRow): string =>
-    row2({ cls: 'th', a: 'thread', d: `data-id="${E(t.project.id + ':' + x.id)}"`, lead: stack(x.who.filter((k) => k !== 'jordan' && k !== p.me).slice(0, 3), 22, p), n: x.n || (colleagueOf(x.who, x.people, p.me) ? nameOf(colleagueOf(x.who, x.people, p.me), p) : 'Chat'), l: x.line, am: x.st === 'needsYou' ? asks(x) : '', r: x.at });
+/** How the list stands on screen: which row is slid open, and whether it is folded or its archived rows are shown. */
+export interface ListUi { swiped?: string; folded?: boolean; archived?: boolean }
+
+export function viewThreads(t: Threads, doneOpen: boolean, asks: (row: ThreadRow) => string, p: People = NOBODY, draft = '', list: ListUi = {}): string {
+  const open = t.threads.filter((x) => !x.archived);
+  const count = open.filter((x) => x.st !== 'done').length;
+  // folded, a thread that needs the person or has something unread still shows
+  const shown = list.folded ? open.filter((x) => x.st === 'needsYou' || x.unread) : open;
+  const need = shown.filter((x) => x.st === 'needsYou');
+  const act = shown.filter((x) => x.st !== 'needsYou' && (x.st !== 'done' || list.folded));
+  const done = list.folded ? [] : shown.filter((x) => x.st === 'done');
+  const name = (x: ThreadRow): string => x.n || (colleagueOf(x.who, x.people, p.me) ? nameOf(colleagueOf(x.who, x.people, p.me), p) : 'Chat');
+  const bare = (x: ThreadRow, away = false): string =>
+    row2({ cls: 'th', a: 'thread', d: `data-id="${E(t.project.id + ':' + x.id)}"`, lead: stack(x.who.filter((k) => k !== 'jordan' && k !== p.me).slice(0, 3), 22, p), n: name(x), l: x.line, am: !away && x.st === 'needsYou' ? asks(x) : '', r: away ? '' : x.at, dot: !away && !!x.unread });
+  const row = (x: ThreadRow): string => (x.main || x.fixed ? bare(x) : swipeRow(bare(x), x.id, name(x), list.swiped === x.id));
+  const head = open.length ? `<h4 class="th-h"><button data-a="foldthreads" data-key="threads" aria-expanded="${!list.folded}">Threads${list.folded ? `, ${count}` : ''}</button></h4>` : '';
+  const foot = archivedFoot(t.threads.filter((x) => x.archived).map((x) => backRow(bare(x, true), x.id, name(x))), !!list.archived);
   const dn = done.length
     ? `<button class="row2 th dn" data-a="done" aria-expanded="${doneOpen}"><span class="r2t"><b>Done</b></span><span class="r2r">${done.length}</span>${I.chev}</button>${doneOpen ? done.map(row).join('') : ''}`
     : '';
   const goal = t.addGoal && !t.missing ? row2({ cls: 'th', a: 'goal', d: `data-id="${E(t.addGoal)}"`, n: 'Add a goal', chev: true }) : '';
-  return `<div class="sc"><div class="edge"></div><div class="at pg"><div class="tl3">${t.missing ? '<p class="wempty">This project was not found.</p>' : ''}${need.map(row).join('')}${act.map(row).join('')}${dn}${goal}${t.agent && !t.threads.length ? '<p class="wempty">No threads yet.</p>' : ''}${t.more ? `<p class="wempty">Only the newest ${t.agent ? 'threads' : 'chats'} are listed here.</p>` : ''}</div></div>${top(t.project.n, '', t.missing ? '' : `<button class="rbtn vg vg-btn" data-a="newthread" data-id="${E(t.agent ?? t.project.id)}" aria-label="New thread" title="New thread">${I.plus}</button>`, t.missing || !t.goal ? {} : { goal: t.goal })}${t.missing || t.agent ? '' : `<div class="cm-dock">${composer('Message the team', draft)}</div>`}</div>`;
+  return `<div class="sc"><div class="edge"></div><div class="at pg"><div class="tl3">${t.missing ? '<p class="wempty">This project was not found.</p>' : ''}${head}${need.map(row).join('')}${act.map(row).join('')}${dn}${goal}${foot}${t.agent && !t.threads.length ? '<p class="wempty">No threads yet.</p>' : ''}${t.more ? `<p class="wempty">Only the newest ${t.agent ? 'threads' : 'chats'} are listed here.</p>` : ''}</div></div>${top(t.project.n, '', t.missing ? '' : `<button class="rbtn vg vg-btn" data-a="newthread" data-id="${E(t.agent ?? t.project.id)}" aria-label="New thread" title="New thread">${I.plus}</button>`, t.missing || !t.goal ? {} : { goal: t.goal })}${t.missing || t.agent ? '' : `<div class="cm-dock">${composer('Message the team', draft)}</div>`}</div>`;
 }
 
 /** Start of a goal that is still a draft. */

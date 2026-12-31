@@ -93,7 +93,7 @@ test("the card names everybody who opens a task that a shared agent has, and tak
 
 test("a task made before the rule, open to everybody, is closed at the next start", { timeout: 300_000 }, () =>
   world(async (d, _dir, restart) => {
-    const t = await make(d, noah, { assigned: person(noah) });
+    const t = await make(d, noah, { assigned: person(noah), reviewer: person(sana) });
     // as an old Space has it: under the Space itself, with no grant of its own
     const rows = d.db!.all("SELECT id, type, label, owner_id, parent_id FROM access_resources") as { id: string; type: string; parent_id: string | null }[];
     const space = rows.find((r) => r.type === "space" && r.parent_id === null)!.id;
@@ -101,7 +101,7 @@ test("a task made before the rule, open to everybody, is closed at the next star
     await put("resource.created", "resource", t.taskId, { ...rows.find((r) => r.id === t.taskId)!, parent_id: space });
     for (const g of d.db!.all("SELECT * FROM access_grants") as { id: string }[]) if (JSON.stringify(g).includes(t.taskId)) await put("grant.revoked", "grant", g.id, { grantId: g.id });
     const next = await restart();
-    assert.equal(await opens(next, noah, t.taskId), true);
+    for (const who of [noah, sana]) assert.equal(await opens(next, who, t.taskId), true, who);
     for (const who of [mia, tess, owner]) assert.equal(await opens(next, who, t.taskId), false, who);
   }));
 

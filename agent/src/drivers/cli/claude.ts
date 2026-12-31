@@ -310,7 +310,11 @@ export function createClaudeDecoder(tick: () => number = () => realClock.monoton
   }
 
   /** A tool result's test-run summary lines (a string, or a list of text parts). */
-  function tail(content: unknown): string {
+  /** How long the words of a tool's answer are, all of them: what the model reads, not the short end that is shown. */
+const readOf = (content: unknown): number =>
+  typeof content === "string" ? content.length : arr(content).reduce<number>((n, c) => n + str(obj(c)?.["text"]).length, 0);
+
+function tail(content: unknown): string {
     return testLines(
       typeof content === "string"
         ? content
@@ -355,6 +359,7 @@ export function createClaudeDecoder(tick: () => number = () => realClock.monoton
           ok: b["is_error"] !== true,
           ...(mark ? { mark } : {}),
           ...(tail(b["content"]) !== "" ? { output: tail(b["content"]) } : {}),
+          ...(parent === "" && readOf(b["content"]) > 0 ? { chars: readOf(b["content"]) } : {}),
           ...(parent !== "" ? { parent } : {}),
           ...(subagents.has(str(b["tool_use_id"])) && answer(b["content"]) !== ""
             ? { result: answer(b["content"]) }

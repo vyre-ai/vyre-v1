@@ -610,6 +610,7 @@ export function createCliSession(deps: CliSessionDeps, spec: SessionSpec): CliSe
                       ...(item.launched && item.name ? { name: item.name } : {}),
                       ...(item.launched && item.detail ? { title: item.detail } : {}),
                       ...(item.output ? { detail: item.output } : {}),
+                      ...(item.chars ? { chars: item.chars } : {}),
                       ...(item.parent ? { parent: item.parent } : {}),
                       ...(item.result ? { result: item.result } : {}),
                     },

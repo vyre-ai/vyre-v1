@@ -1,6 +1,6 @@
 # threads.delete
 
-Delete a chat only I am in (me and agents): hidden everywhere, running turns stop first, undone with threads.restore until the retention purge removes it. A chat with other people is left, not deleted
+Delete a chat with only me and agents in it (threads.restore undoes it). One with other people is left instead
 
 | | |
 |---|---|
@@ -11,13 +11,13 @@ Delete a chat only I am in (me and agents): hidden everywhere, running turns sto
 | Grant level | view |
 | Risk | medium |
 | Resource | thread (/threadId) |
-| Gate | none |
+| Gate | delete when actor.kind == 'agent' |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |
 | Team Space only | no |
 | HTTP | POST /v1/threads/delete |
-| MCP tool | none |
+| MCP tool | threads_delete (chats, deferred) |
 | CLI | none |
 | Emits | thread.deleted |
 

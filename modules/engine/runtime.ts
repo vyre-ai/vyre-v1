@@ -1,6 +1,7 @@
 // The engine runtime on a booted daemon (P-L2_23): built the first time a handler or the periodic job runs with the module's database, bound so the control handlers reach it, and told
 // to recover the threads a dead host left mid-turn. Everything it needs from outside arrives through `EngineHostSeam` (host/src/seams/engine.ts): a way to call capabilities as a
 // person, and the opener of real sessions. The turn engine itself stays in agent/src/turn-engine and knows nothing about modules.
+import { withContextParts } from "./context-map.ts";
 import { keepOn } from "./keep-on.ts";
 import type { KeepOnDeps } from "./keep-on.ts";
 import { waitChat } from "./handlers/wait-ended.ts";
@@ -1493,7 +1494,7 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
                     withTranscript(
                       withRecall(
                         withFreshTalk(
-                          withAudienceReset(withToolLimits(bridge ? bridge.tap(openSession) : openSession, h.call), {
+                          withAudienceReset(withToolLimits(withContextParts(bridge ? bridge.tap(openSession) : openSession), h.call), {
                             db: ctx.db,
                             call: h.call,
                             now,

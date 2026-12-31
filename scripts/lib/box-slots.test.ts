@@ -56,3 +56,15 @@ test("an empty place somebody left is free, one that is being taken this moment 
   fs.utimesSync(f, before, before);
   assert.equal(await soon(next, 2000), "in");
 });
+
+test("a test file that starts a run of its own does not stand in line behind the run that started it", () => {
+  const dir = box(1);
+  const env: NodeJS.ProcessEnv = { ...process.env, VYRE_TEST_SLOTS: dir };
+  delete env.NODE_TEST_CONTEXT;
+  delete env.NODE_OPTIONS;
+  const repo = path.join(import.meta.dirname, "..", "..");
+  // the marker test starts both runners itself; with one place, the outer run holds it
+  const r = spawnSync(process.execPath, [path.join(repo, "scripts/test-run.mjs"), "--no-cache", "--files", "scripts/test-runners-marker.test.ts"], { cwd: repo, env, encoding: "utf8", timeout: 20_000 });
+  fs.rmSync(dir, { recursive: true, force: true });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+});

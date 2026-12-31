@@ -1,6 +1,6 @@
 # threads.restore
 
-Undo the delete of my chat (the Undo toast), while it has not been purged
+Undo the delete of my chat
 
 | | |
 |---|---|
@@ -17,7 +17,7 @@ Undo the delete of my chat (the Undo toast), while it has not been purged
 | Audit | always |
 | Team Space only | no |
 | HTTP | POST /v1/threads/restore |
-| MCP tool | none |
+| MCP tool | threads_restore (chats, deferred) |
 | CLI | none |
 | Emits | thread.restored |
 
@@ -80,6 +80,7 @@ type Out = {
     closedHow?: "person" | "work_done";
     result?: string;
     foldedInto?: string;
+    archived?: boolean;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
     lineAt?: number;
@@ -146,6 +147,7 @@ type Out = {
           "when": "always"
         }
       ],
+      "archived": true,
       "channelId": "chn_a1b2c3",
       "closedAt": 1760000000000,
       "closedBy": "example",

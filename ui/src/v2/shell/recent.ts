@@ -1,5 +1,6 @@
 // The last three talks above the box on Home: one row each, pressed to go back into it. Typing puts them away.
 import { knownName } from "../faces/shapes.ts";
+import { archiveButton } from "./chat-archive.ts";
 import { namedChats } from "./chat-list.ts";
 import type { ChatRow } from "./chat-list.ts";
 import { dayOf } from "./old-work.ts";
@@ -21,7 +22,7 @@ export function recentHtml(recent: Recent, typed: string, now: number): string {
       const agent = row?.agents[0];
       const person = recent.people[row?.people[0] ?? ""] ?? "";
       const who = agent ? (knownName(agent) ?? "") : "";
-      return `<button data-act="recent-open" data-id="${esc(c.id)}" data-t="${esc(c.title)}"${c.mainOf ? ` data-p="${esc(c.mainOf)}"` : ""}>${agent ? faceHtml({ id: agent, name: who }, 20) : person ? personHtml(personOf(person, person), 20) : "<i></i>"}<b>${esc(c.title)}</b><span>${esc(c.title === who || c.title.split(", ").includes(who) ? "" : who)}</span><em>${esc(dayOf(c.at, now))}</em></button>`;
+      return `<div class="x7-rw"><button data-act="recent-open" data-id="${esc(c.id)}" data-t="${esc(c.title)}"${c.mainOf ? ` data-p="${esc(c.mainOf)}"` : ""}>${agent ? faceHtml({ id: agent, name: who }, 20) : person ? personHtml(personOf(person, person), 20) : "<i></i>"}<b>${esc(c.title)}</b><span>${esc(c.title === who || c.title.split(", ").includes(who) ? "" : who)}</span><em>${esc(dayOf(c.at, now))}</em></button>${c.channel ? "" : archiveButton(c.id, "x7-rx")}</div>`;
     })
     .join("");
 }

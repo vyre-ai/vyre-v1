@@ -872,7 +872,7 @@ test("release: the suite is the only gate that a finished main.yml run can stand
   // select and suite run unless reuse named a run; no other job may have an `if` that can drop a gate
   assert.deepEqual(job("select").needs, ["reuse"]);
   assert.match(job("select").text, /^ {4}if: needs\.reuse\.outputs\.run == ''$/m);
-  assert.deepEqual(job("suite").needs, ["guard", "select"]);
+  assert.deepEqual(job("suite").needs, ["guard", "select", "tests-may-start"]);
   assert.doesNotMatch(job("suite").text, /^ {4}if:/m, "suite is skipped only through select");
   for (const n of [
     "guard",
@@ -1143,4 +1143,17 @@ test("the beta's Mac app is checked before it goes out, and its signing jobs can
     const at = text.search(check);
     assert.ok(at >= 0 && at < upload, `${check} runs before the upload`);
   }
+});
+
+test("the release asks for the server build's machine before the tests ask for theirs", () => {
+  // Beta 27: the suite asked 20 seconds before `package`, so the server build stood 6 minutes behind the test jobs
+  const job = (n: string) => wf("release").jobs.find((j) => j.name === n)!;
+  const wait = job("tests-may-start");
+  assert.deepEqual(wait?.needs, ["agent-images"], "it becomes ready at the same moment as the server build");
+  assert.ok(job("package").needs.every((n) => n === "guard" || n === "agent-images"), "the server build waits for nothing later than that");
+  for (const n of ["suite", "heavy"]) assert.ok(job(n).needs.includes("tests-may-start"), `${n} asks after the server build`);
+  // a reused suite skips `select` and `suite`; a condition or a skipped job here would skip `heavy` too, and nothing could go live
+  assert.doesNotMatch(wait.text, /^ {4}if:/m);
+  assert.doesNotMatch(job("heavy").text, /^ {4}if:/m);
+  assert.ok(!job("heavy").needs.some((n) => n === "select" || n === "reuse"));
 });

@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { loadConfig } from "./config.ts";
 import type { DaemonConfig } from "./config.ts";
 import { endChild } from "./end-child.ts";
+import { endSurely } from "./end-surely.ts";
 import { startDaemon } from "./daemon.ts";
 import { cacheVersion } from "./compile-cache.ts";
 import {
@@ -226,15 +227,15 @@ export async function run(announce: (d: Daemon) => void): Promise<number> {
     guard?.attachLoopMonitor(d);
   } catch (e) {
     // A daemon that could not start ends here, at once and non-zero, with the reason on stderr: the services it had begun (the scheduler, the stores) would otherwise keep the process alive and the
-    // shell that started it would wait out its timeout instead of showing this line. A damaged database is named, with the way back (damaged-db.ts), and exits 3.
+    // shell that started it would wait out its timeout instead of showing this line. A damaged database is named, with the way back (damaged-db.ts), and exits 3. endSurely: it ends even if exiting sticks.
     if (isCorruption(e)) {
       const why = e instanceof Error ? e.message : String(e);
       const name = damagedDatabase(config.dataDir);
       markDamaged(config.dataDir, name, why);
-      process.stderr.write(`${damagedLine(name, why)}\n`, () => process.exit(DAMAGED_EXIT));
+      endSurely(DAMAGED_EXIT, damagedLine(name, why));
       return DAMAGED_EXIT;
     }
-    process.stderr.write(`vyred: ${e instanceof Error ? e.message : String(e)}\n`, () => process.exit(1));
+    endSurely(1, `vyred: ${e instanceof Error ? e.message : String(e)}`);
     return 1;
   }
   announce(d);

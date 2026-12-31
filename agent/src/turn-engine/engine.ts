@@ -5,6 +5,7 @@
 // An interrupt (stop and send) cancels every running turn now and runs the new message first. runTurn catches everything: a failed thread accepts the next message as a fresh turn.
 // A tool call held at the Gate parks the turn (turn.waiting { task }, state waiting); resume() queues the wake that continues it once the task is answered.
 // Messages and waits sit behind MessageStore and WaitStore, so a second host that takes the thread over (recover) replays the same bodies.
+import { addOwnResult, addResult, type ContextParts } from "./context-parts.ts";
 import { createFinish } from "./finish.ts";
 import type { CheckDone } from "./finish.ts";
 import { HELLO, HELLO_NOTE } from "./hello.ts";
@@ -1999,6 +2000,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
         const input = {
           threadId: st.thread.id,
           turnId: turn.id,
+          measured: (parts: ContextParts) => { info.parts = parts; },
           qseq: item.qseq,
           agent,
           trigger,
@@ -2101,6 +2103,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
             const r = results.get(c.id);
             if (!r || r.held) continue;
             session.sendToolResult(c.id, { ok: r.ok, content: r.content });
+            addResult(info.parts, r.content);
             flush("tool_result");
           }
           if (parked !== null) return "parked";
@@ -2181,6 +2184,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
                 break;
               }
               session.sendToolResult(ev.id, { ok: result.ok, content: result.content });
+              addResult(info.parts, result.content);
               flush("tool_result");
               steerBoundary(st, run, turn);
               break;
@@ -2195,6 +2199,8 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
               }
               // an engine that runs its own tools reports them as blocks: the same line is crossed
               noteBlock(info, ev.kind, ev.payload, now());
+              // what a program's own tools answered is read too
+              if (ev.kind === "tool_result") addOwnResult(info.parts, ev.payload);
               queue.touch(st.thread.id, item.qseq);
               if (ev.kind === "tool_call" || ev.kind === "tool_result") {
                 // an engine that runs its own tools: a step is on record when it begins and when it ends, so a turn cut off in between knows which one to look at (journal.ts)

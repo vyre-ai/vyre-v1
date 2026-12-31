@@ -355,6 +355,21 @@ button.bs-g:is(.v2-phone *){border:0;background:none;padding:0}
 .pname:focus-within:is(.v2-phone *){box-shadow:0 0 0 2px var(--line)}
 .pname:is(.v2-phone *) .ic{width:18px;height:18px;color:var(--ink3);flex:none}
 .pn-acts:is(.v2-phone *){margin-top:14px;border-top:1px solid var(--line);padding-top:6px}
+
+/* A list: the slide to Archive, the archived rows at its foot, and the heading that folds the threads. */
+.sw:is(.v2-phone *){position:relative;margin:0 -22px;padding:0 22px;overflow:clip;touch-action:pan-y}
+.sw:is(.v2-phone *)>.row2{transition:transform .18s ease;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.sw-act:is(.v2-phone *){position:absolute;top:1px;bottom:0;right:0;width:96px;background:var(--field);color:var(--ink);font-size:15px;font-weight:600;text-align:center;transform:translateX(100%);transition:transform .18s ease}
+.sw:is(.v2-phone *):is(.open,:has(.sw-act:focus-visible))>.row2{transform:translateX(-96px)}
+.sw:is(.v2-phone *):is(.open,:has(.sw-act:focus-visible))>.sw-act{transform:none}
+.sw-act:is(.v2-phone *):focus-visible{outline-offset:-3px}
+@media (prefers-reduced-motion:reduce){.sw:is(.v2-phone *)>.row2,.sw-act:is(.v2-phone *){transition:none}}
+.sw-foot:is(.v2-phone *){display:block;width:100%;min-height:48px;border-top:1px solid var(--line);text-align:left;font-size:15px;color:var(--ink3)}
+.sw-was:is(.v2-phone *){display:flex;align-items:center;gap:12px;border-top:1px solid var(--line)}
+.sw-was:is(.v2-phone *)>.row2{flex:1;min-width:0;border-top:0}
+.sw-back:is(.v2-phone *){flex:none;min-height:44px;padding:0 4px;font-size:15px;font-weight:600;color:var(--ink)}
+.th-h.th-h:is(.v2-phone *){margin:0}
+.th-h:is(.v2-phone *)>button{display:block;width:100%;min-height:44px;text-align:left;font:inherit;color:inherit;letter-spacing:inherit}
 /* which folder notes the chat follows: one quiet line under the box; what stands over the box moves up with it */
 .v2-phone .cm-follows{margin:0;padding:0 6px;font-size:12px;line-height:1.6;color:var(--ink3);white-space:nowrap;overflow-x:auto;scrollbar-width:none;touch-action:pan-x} .v2-phone .cm-follows button{display:inline-block;width:auto;min-height:0;padding:6px 0;border:0;background:none;font:inherit;color:inherit;white-space:nowrap;vertical-align:baseline}
 .v2-phone .pca.pin:has(+ .cm-dock > .cm-follows){bottom:192px} .v2-phone .at.thr:has(~ .cm-dock > .cm-follows){padding-bottom:240px} .v2-phone .at.thr:has(~ .cm-dock > .cm-follows):has(~ .pca.pin){padding-bottom:286px}

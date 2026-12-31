@@ -115,7 +115,7 @@ test("a person-only hold is released only by the person it was asked of, whateve
   assert.deepEqual(hold.approver, { kind: "person", id: alice.id });
   assert.deepEqual([hold.rule.approvers, hold.rule.onTimeout], ["asker", "drop"]);
   assert.ok(
-    h.callsTo("tasks.working_notes.set").some((c) => (c.input as { key?: string }).key === "gate.person_only"),
+    h.callsTo("tasks.create").some((c) => (c.input as { notes?: Record<string, string> }).notes?.["gate.person_only"] === "1"),
     "the task is marked",
   );
   const token = (by: string, forPerson: string | null = null) =>

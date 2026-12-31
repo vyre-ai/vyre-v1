@@ -88,6 +88,10 @@ type In = {
         why: string;
       }>;
     notes?: Array<string>;
+    parts?: {
+      seq: number;
+      sizes: Record<string, Record<string, number>>;
+    };
   };
 };
 ```
@@ -177,6 +181,10 @@ type Out = {
       ],
       "paid": "example",
       "parkedAt": 1760000000000,
+      "parts": {
+        "seq": 1,
+        "sizes": {}
+      },
       "reasoningTokens": 1,
       "switches": [
         {

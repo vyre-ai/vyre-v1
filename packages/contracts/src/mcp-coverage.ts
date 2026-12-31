@@ -72,6 +72,10 @@ export const MCP_TOOLS: Readonly<Record<string, Toolset>> = {
   "sites.password_set": "sites",
   // opened 25 Dec 2026 ("agents can do anything in Vyre"): each keeps the access check a person's press passes
   "forum.choose": "chats",
+  // opened 31 Dec 2026 (the agent standard, chats): for the person who asked, in that person's own chats; delete and leave wait for their yes (MCP_HELD)
+  "threads.delete": "chats",
+  "threads.leave": "chats",
+  "threads.restore": "chats",
   "notes.label": "memory",
   "watchdog.rules.list": "automations",
 };
@@ -92,6 +96,8 @@ export const MCP_HELD: Readonly<Record<string, string>> = {
   "chat.transcript.purge": "delete",
   "files.versions_purge": "delete",
   "threads.erase": "delete",
+  "threads.delete": "delete",
+  "threads.leave": "delete",
   "inbox.item.erase": "delete",
   "mail.message.erase": "delete",
   "telephony.call.erase": "delete",

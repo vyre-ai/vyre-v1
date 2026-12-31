@@ -600,6 +600,8 @@ export async function park(ctx: GateCtx, input: In): Promise<unknown> {
           [input.note as string | undefined, input.closedWords === true ? closedNote(input.closedFacts) : input.changed === true ? CHANGED_LATER : undefined].filter(Boolean).join("\n"),
         ),
         source: { kind: "gate", id },
+        // made with the card, never after it: Needs you opens the chat the act was asked in, and person_only refuses any reassigning (tasks.assign, delegate, escalate)
+        notes: theirs || input.threadId ? clean({ "gate.person_only": theirs ? "1" : undefined, "gate.asked_in": input.threadId ? String(input.threadId) : undefined }) : undefined,
         expiresAt,
         idempotencyKey: `gate:${id}`,
       }),
@@ -607,10 +609,6 @@ export async function park(ctx: GateCtx, input: In): Promise<unknown> {
     taskId = r.task.id;
     await ctx.call("tasks.working_notes.set", { taskId, key: "decision_id", value: input.decisionId });
     await ctx.call("tasks.working_notes.set", { taskId, key: "payload_hash", value: input.payloadHash });
-    // the task layer reads this to refuse any reassigning of the approval (tasks.assign, delegate, escalate)
-    if (theirs) await ctx.call("tasks.working_notes.set", { taskId, key: "gate.person_only", value: "1" });
-    // Needs you opens the chat the act was asked in, where its card is
-    if (input.threadId) await ctx.call("tasks.working_notes.set", { taskId, key: "gate.asked_in", value: String(input.threadId) });
   } catch (e) {
     ctx.db.run("DELETE FROM gate_holds WHERE id = ?", id);
     throw e;

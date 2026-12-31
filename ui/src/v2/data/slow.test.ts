@@ -27,10 +27,13 @@ const holding = (slow: string): string => `
     } });
   } });
 `;
+// Loading the page again only puts the holding script in. How long it takes is the machine's load, not something these tests are about, so it has a
+// hang guard of its own and not the 4 s the page's presses have.
+const loadAgain = (h: Harness): Promise<unknown> => h.page.reload({ timeout: 30_000 });
 const start = async (at: { view: string; id?: string; phone?: true }, slow: string): Promise<Harness> => {
   const h = await openSurface(import.meta.dirname, { view: at.view, ...(at.id ? { id: at.id } : {}), ...(at.phone ? { size: { width: 390, height: 844 } } : {}) });
   await h.page.addInitScript(holding(slow));
-  await h.page.reload();
+  await loadAgain(h);
   await h.page.waitForFunction(`(window.__hold[${JSON.stringify(slow)}] || []).length > 0`);
   return h;
 };
@@ -88,7 +91,7 @@ test("phone: Back told as the tables view alone, then the same table pressed, op
 test("phone: Back while a table pressed from the list is still read, then the same table opens when pressed again", async () => {
   const h = await openSurface(import.meta.dirname, { view: "tables", size: { width: 390, height: 844 } });
   await h.page.addInitScript(holding("leads"));
-  await h.page.reload();
+  await loadAgain(h);
   await h.ready();
   await go(h, { view: "", id: "leads" });
   await held(h, "leads");
@@ -103,7 +106,7 @@ test("phone: Back while a table pressed from the list is still read, then the sa
 test("computer: two tables pressed one after the other, the second stays when the first answer comes last", async () => {
   const h = await openSurface(import.meta.dirname, { view: "table", id: "customers" });
   await h.page.addInitScript(holding(""));
-  await h.page.reload();
+  await loadAgain(h);
   await h.ready();
   await h.page.evaluate(`window.__slow = "*"`);
   await go(h, { id: "leads" });

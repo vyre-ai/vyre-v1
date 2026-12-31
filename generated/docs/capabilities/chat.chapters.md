@@ -1,6 +1,6 @@
 # chat.chapters
 
-The chapters of a long chat: where each starts (a Fresh context line, a gap of 3 hours, or 80 messages), its title and one line of what it settled. Empty for a chat of 40 messages or fewer. Worked out from the messages on every read
+The chapters of a long chat: start (a Fresh context line, a 3 hour gap, or 80 messages), title and one line of what was settled. Empty for 40 messages or fewer
 
 | | |
 |---|---|

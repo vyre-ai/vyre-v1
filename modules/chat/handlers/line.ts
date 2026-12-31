@@ -1,6 +1,7 @@
 // threads.list_with_state (2.0 threads and data, slice T4): the threads of a project, or of a person's chat with an agent (agent-threads.ts), one line of state each.
 // The words come from lib/thread-line.ts (a pure function). This file only gathers what that function reads: the thread's own rows here, and the engine's turns by a read of its own, one thread at a time.
 // A thread the asker may not read is left out of the list and out of the count. A read that cannot be had leaves the line a little plainer ("Otto is working"); it never fails the list.
+import { archivedIds } from "./archive-state.ts";
 import { owedCards } from "./owed.ts";
 import { threadLine } from "../../../lib/thread-line.ts";
 import type { LineAsk, LineEntries, LineTurn } from "../../../lib/thread-line.ts";
@@ -11,6 +12,8 @@ import { nameOf } from "./notify.ts";
 import { canSpeak } from "./may-read.ts";
 import { agentThreads } from "./agent-threads.ts";
 import { saidOf } from "./thread-said.ts";
+import { followMode } from "./follow.ts";
+import { unreadOf } from "./g24a.ts";
 
 type Row = Record<string, unknown>;
 const DEFAULT_LIMIT = 50;
@@ -28,6 +31,8 @@ export interface ListStateInput {
   withLine?: boolean;
   /** The engine only, with parentThreadId: each row may carry one line of the thread's own words (thread-said.ts). */
   withSaid?: boolean;
+  /** Also the threads the asker archived, each marked: a list with its own "Archived" line. */
+  withArchived?: boolean;
   /** Minutes east of UTC where the asker is, so "yesterday" and "7 PM" are theirs. */
   tzOffsetMin?: number;
   limit?: number;
@@ -208,10 +213,12 @@ export async function listWithState(ctx: ChatCtx, input: ListStateInput) {
       ORDER BY COALESCE((SELECT MAX(m."createdAt") FROM chat_message m WHERE m."thread" = t.id AND m.deleted_at IS NULL), t.createdAt) DESC, t.id DESC LIMIT 5000`,
     ...args,
   ) as Row[];
+  // what the asker put away is off their lists, of a project as of an agent, unless the list asks to show it under "Archived"
+  const putAway = archivedIds(ctx, asker);
   const seen: ThreadRec[] = [];
   for (const r of rows) {
     const t = threadBy(ctx.db, String(r["id"]))!;
-    if (canSpeak(ctx, t) && !own?.putAway.has(t.id)) seen.push(t);
+    if (canSpeak(ctx, t) && (input.withArchived === true || !putAway.has(t.id))) seen.push(t);
   }
   let from = 0;
   if (input.cursor !== undefined) {
@@ -227,6 +234,9 @@ export async function listWithState(ctx: ChatCtx, input: ListStateInput) {
   const main = input.withSaid === true && byEngine(ctx) ? threadBy(ctx.db, own?.main ?? input.parentThreadId ?? "") : null;
   for (const t of page) {
     const row = threadOut(ctx.db, t);
+    if (putAway.has(t.id)) row["archived"] = true;
+    // what is new for the asker: a folded list keeps such a thread in view. Quiet where they muted it, as threads.list counts it
+    row["unread"] = followMode(ctx, t.id, asker) === "mute" ? 0 : unreadOf(ctx, t.id, asker);
     if (t.scopeType === "task" && t.scopeId !== undefined) row["pieceId"] = t.scopeId;
     if (input.withLine !== false) {
       const entries = await chatEntries(ctx, t, name);

@@ -3,11 +3,12 @@ import type { SurfaceCtx } from '../surface.ts';
 import { chatLines, namedChats, type ChatLine, type ChatRow, type OldChat } from '../shell/chat-list.ts';
 import { dayOf } from '../shell/old-work.ts';
 import type { FindResult, Found } from './types.ts';
+import { marked } from './archive.ts';
 
 /** How many chats search shows before anything is typed. */
 const LATEST = 5;
 
-export interface Chats { rows: ChatRow[]; people: Record<string, string>; old?: OldChat[]; oldFailed?: boolean }
+export interface Chats { /** rows archived or brought back on this screen since they were read */ marks?: Record<string, ChatRow>; rows: ChatRow[]; people: Record<string, string>; old?: OldChat[]; oldFailed?: boolean }
 
 export async function readChats(data: SurfaceCtx['data'], only: boolean): Promise<Chats> {
   const rows = data.get('phone.chats', {}) as Promise<ChatRow[] | null>;
@@ -36,15 +37,25 @@ function underAgents(lines: ChatLine[], rows: readonly ChatRow[]): Array<ChatLin
   });
 }
 
+/** A row of the list, and whether it has been put away. */
+type Row = ChatRow & { archived?: true | undefined };
+
 export async function findPage(data: SurfaceCtx['data'], chats: Chats, q: string, only: boolean, now: number): Promise<FindResult> {
-  const flat: ChatLine[] = only ? chatLines(chats.rows, chats.people, q) : namedChats(chats.rows, chats.people, '');
-  const lines = only && !q.trim() ? underAgents(flat, chats.rows) : flat;
-  const items = (n: number): Found[] => lines.slice(0, n).map((c) => ({ t: c.title, r: [c.with && !('under' in c) && c.with.name !== c.title ? c.with.name : '', dayOf(c.at, now)].filter(Boolean).join(' \u00b7 '), ...(c.with && !c.from && !('under' in c) ? { face: c.with.id } : {}), ...('under' in c ? { under: true as const } : {}), ...(c.from ? { before: true } : {}), ...(c.unread ? { unread: true } : {}), open: { kind: 'chat', id: c.id, ...(c.from ? { at: c.from } : {}) } }));
+  const all: Row[] = marked(chats.rows, chats.marks);
+  const rows = all.filter((r) => !r.archived);
+  const flat: ChatLine[] = only ? chatLines(rows, chats.people, q) : namedChats(rows, chats.people, '');
+  const lines = only && !q.trim() ? underAgents(flat, rows) : flat;
+  const found_ = (c: ChatLine & { under?: true }): Found => ({ t: c.title, r: [c.with && !c.under && c.with.name !== c.title ? c.with.name : '', dayOf(c.at, now)].filter(Boolean).join(' \u00b7 '), ...(c.with && !c.from && !c.under ? { face: c.with.id } : {}), ...(c.under ? { under: true as const } : {}), ...(c.from ? { before: true } : {}), ...(c.unread ? { unread: true } : {}), open: { kind: 'chat', id: c.id, ...(c.from ? { at: c.from } : {}) } });
+  /* a project's main chat is always there, and a line about the talk before is not a chat of its own */
+  const keyed = (c: ChatLine): Found => ({ ...found_(c), ...(only && !c.from && !rows.find((r) => r.id === c.id)?.mainOf ? { key: c.id } : {}) });
+  const items = (n: number): Found[] => lines.slice(0, n).map(keyed);
   const group = (n: number): FindResult['groups'] => (items(n).length ? [{ kind: 'Chats', items: items(n) }] : []);
+  const away = all.filter((r) => r.archived).map(({ archived: _, ...r }) => r);
+  const gone = chatLines(away, chats.people, q).filter((c, i, list) => !c.from && list.findIndex((x) => x.id === c.id && !x.from) === i).map((c) => ({ ...found_(c), key: c.id }));
   if (only) {
     const n = q.trim().toLowerCase();
     const moved: Found[] = (chats.old ?? []).filter((c) => c.title.toLowerCase().includes(n)).map((c) => ({ t: c.title, r: dayOf(c.at, now), open: { kind: 'imported', id: c.id } }));
-    return { q, chats: true, groups: [...group(Infinity), ...(moved.length ? [{ kind: 'Imported', items: moved }] : [])], ...(chats.oldFailed ? { note: 'Imported chats could not be read.' } : {}) };
+    return { q, chats: true, groups: [...group(Infinity), ...(moved.length ? [{ kind: 'Imported', items: moved }] : [])], ...(gone.length ? { archived: gone } : {}), ...(chats.oldFailed ? { note: 'Imported chats could not be read.' } : {}) };
   }
   const found = (await data.get('phone.find', { q })) as FindResult;
   return q.trim() ? found : { ...found, groups: [...group(LATEST), ...found.groups] };

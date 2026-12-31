@@ -718,12 +718,14 @@ export async function create(ctx: TasksCtx, asked: In): Promise<unknown> {
       else if (k === LIMIT_NOTE) guardLimitNote(ctx, k);
   if (input.notes && typeof input.notes === "object") {
     // notes the task starts with: a brief, a checklist, a schema. The two reserved keys belong to a held act and are never taken from here.
+    // A held act's chat and person-only mark come with it, so it is never listed without them. Only the Gate says them, never the input of an act a yes released.
+    const gateMarks = t.source?.kind === "gate" && mayMakeGateTask(ctx) && ctx.callerCap !== "gate.release";
     const notes: Record<string, string> = {};
     for (const [k, v] of Object.entries(input.notes as Record<string, unknown>).slice(0, MAX_START_NOTES))
       if (
         !(k in RESERVED_NOTES) &&
         (!isFailureNote(k) || ctx.callerModule === "runs") &&
-        !k.startsWith("gate.") &&
+        (!k.startsWith("gate.") || (gateMarks && (k === ASKED_IN || (k === "gate.person_only" && v === "1")))) &&
         !holdsTheAnswer(kind, k) &&
         k !== ASKED_NOTE &&
         k !== REQUEST_NOTE &&

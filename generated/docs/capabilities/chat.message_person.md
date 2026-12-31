@@ -1,6 +1,6 @@
 # chat.message_person
 
-Message a teammate. An Assistant writes for its person in their direct chat, signed as them (Agent). Any other agent writes as itself in its own chat with them. Cards allowed; waits for away and after hours unless urgent; 3 an hour
+Message a teammate. An Assistant writes for its person in their direct chat, signed as them (Agent); another agent writes as itself. Cards allowed; waits for away and after hours unless urgent; 3 an hour
 
 | | |
 |---|---|

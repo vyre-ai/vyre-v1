@@ -61,7 +61,7 @@ test("the tool list is the capability list: every MCP capability and every agent
 
 test("agent-optout is exactly the automation plumbing and the provider check, and pre-auth capabilities are never tools", () => {
   // the Connector builder grant and status are a person's decision about an agent, so no agent holds them as tools; and
-  // deleting, restoring and leaving a chat, deleting an imported coding session, and signing in to a remote MCP server, are the person's own act, never an agent's;
+  // deleting an imported coding session, and signing in to a remote MCP server, are the person's own act, never an agent's;
   // clipping a page into Notes is Vyre for Chrome's own act; everything else a person does with a note their agent does too, and deleting, sharing and handing over wait for a yes (28 Dec 2026)
   // Redaction for AI is a person's decision about what agents see (l-redact): a file's agent access, its marks list and placing or removing a mark, the review, Preview as agent, the folder's
   // badges, finding what to redact and putting a request aside; an agent asks with files.redact.request and reads the redacted rendition
@@ -159,13 +159,10 @@ test("agent-optout is exactly the automation plumbing and the provider check, an
     "talk.space.disconnect",
     "talk.speak",
     "threads.assign_project",
-    "threads.delete",
     "threads.fold",
-    "threads.leave",
     // a person's one main chat with an agent is opened by that person; threads.main refuses everybody else
     "threads.main",
     "threads.promote",
-    "threads.restore",
     "threads.set_reach",
     "threads.settle_replies",
     "vault.connect_card.ask_admin",

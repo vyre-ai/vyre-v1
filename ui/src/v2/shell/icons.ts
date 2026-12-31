@@ -6,6 +6,7 @@ const huddle = HUDDLE_PATHS.map((d) => `<path fill="currentColor" fill-rule="eve
 export const ICONS: Record<string, string> = {
   huddle,
   addperson: "<circle cx=\"10\" cy=\"8.25\" r=\"3.25\"/><path d=\"M4 19c.6-3.2 3-5 6-5s5.4 1.8 6 5M18.5 5.5v5M16 8h5\"/>",
+  archive: "<rect x=\"3.5\" y=\"4.5\" width=\"17\" height=\"4.5\" rx=\"1.5\"/><path d=\"M5 9v8.5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4\"/>",
   apps: "<rect x=\"4\" y=\"4\" width=\"16\" height=\"16\" rx=\"3\"/><path d=\"M4 9h16M8 6.5h.01M10.5 6.5h.01\"/>",
   appw: "<rect x=\"3.5\" y=\"4.5\" width=\"17\" height=\"15\" rx=\"3\"/><path d=\"M3.5 9h17\"/><circle cx=\"6.5\" cy=\"6.8\" r=\".7\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"9\" cy=\"6.8\" r=\".7\" fill=\"currentColor\" stroke=\"none\"/>",
   back: "<path d=\"M15 5l-7 7 7 7\"/>",

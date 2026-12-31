@@ -1,6 +1,6 @@
 # threads.agent.create
 
-Make an agent for this chat or channel and add it as listening in one step: a name, a one-line brief (use me for) and a model. It belongs to the chat: it is not on the Agents page, and it is removed with the chat or when it is removed from it
+Make a listening agent that belongs to this chat or channel: a name, a one-line brief and a model. Not on the Agents page; removed with the chat or when taken out of it
 
 | | |
 |---|---|
@@ -85,6 +85,7 @@ type Out = {
     closedHow?: "person" | "work_done";
     result?: string;
     foldedInto?: string;
+    archived?: boolean;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
     lineAt?: number;
@@ -161,6 +162,7 @@ type Out = {
           "when": "always"
         }
       ],
+      "archived": true,
       "channelId": "chn_a1b2c3",
       "closedAt": 1760000000000,
       "closedBy": "example",

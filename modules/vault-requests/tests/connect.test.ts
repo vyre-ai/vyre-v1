@@ -151,6 +151,28 @@ for (const service of ["Fathom", "HubSpot"])
     assert.deepEqual(await reads("usr_asker"), ["Walk away at 310k", "Walk away at 310k"], "the person it is for was there");
   });
 
+test("the admin who was asked can not act any more: the card offers to ask again, another admin gets it, and the first ask still closes with it", async () => {
+  const admins = ["usr_admin", "usr_second"];
+  const w = room({ unusable: ["vfd_fin"], admins });
+  const { requestId } = await ask(w, "HubSpot");
+  await handlers["vault.connect_card.ask_admin"](person(w), { requestId, admin: "usr_admin" } as never);
+  admins.splice(admins.indexOf("usr_admin"), 1); // suspended: access no longer counts them as a decider
+
+  const stale = await card(w, requestId!);
+  assert.deepEqual([stale.state, stale.admin?.id, stale.admin?.askedAt], ["admin", "usr_owner", undefined]);
+  // a press that still carries the old name must not go back to them either
+  const again = await handlers["vault.connect_card.ask_admin"](person(w), { requestId, admin: "usr_admin" } as never);
+  assert.deepEqual([again.card.state, again.card.admin?.id], ["asked", "usr_owner"]);
+  assert.deepEqual(w.called("tasks.create").map((c) => (c.input["assigned"] as { id: string }).id), ["usr_admin", "usr_owner"]);
+  await handlers["vault.connect_card.ask_admin"](person(w), { requestId } as never);
+  assert.equal(w.called("tasks.create").length, 2, "asking twice asks once");
+  await assert.rejects(card(w, requestId!, "usr_admin"), "the one who can not act no longer reads it");
+
+  const out = await submit(w, requestId!, [{ key: "token", value: KEY }], "usr_owner");
+  assert.equal(out.result, "connected");
+  assert.deepEqual(w.called("tasks.transition").map((c) => c.input["taskId"]).sort(), ["tsk_1", "tsk_2"]);
+});
+
 test("a service with no connector answers no_connector with the one next step, and draws no card", async () => {
   const w = room();
   const r = await ask(w, "Zendesk");

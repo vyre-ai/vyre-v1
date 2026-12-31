@@ -1,6 +1,6 @@
 # chat.note_offer.make
 
-Offer to save something from this chat as a note: a small card with a preview of the note, Save and Not now. At most once per topic and rarely; says offered false with a reason when the person has it off or it is too soon
+Offer to save something from this chat as a note: a card with a preview, Save and Not now. Rarely, once per topic; answers offered false with why when off or too soon
 
 | | |
 |---|---|

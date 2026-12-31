@@ -16,7 +16,9 @@ test("every chat once, newest first, whichever group the server put it in", () =
 test("a chat nobody named is called by who is in it, and typing finds it by any part of the name", () => {
   knowFaces([{ agentId: "agt_m", name: "Mira" }]);
   const all = namedChats(chatRows(recent), { per_s: "Sam Ortiz" }, "");
-  assert.deepEqual(all.map((c) => c.title), ["New chat", "Mira", "Price list", "Sam Ortiz", "Launch"]);
+  assert.deepEqual(all.map((c) => c.title), ["Mira", "Price list", "Sam Ortiz", "Launch"]);
+  assert.deepEqual(namedChats(chatRows(recent), {}, "", true).map((c) => c.id), ["c5"], "the archived one is kept apart");
+  assert.deepEqual(chatRows(recent).map((r) => !!r.archived), [true, false, false, false, false]);
   assert.deepEqual(namedChats(chatRows(recent), { per_s: "Sam Ortiz" }, " ORT ").map((c) => c.id), ["c4"]);
 });
 

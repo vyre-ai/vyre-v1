@@ -136,6 +136,7 @@ const runNow = (f, key, marker) =>
       ...process.env,
       ...(needsTsx(f) ? { TSX_TSCONFIG_PATH: path.join(REPO, "tsconfig.base.json") } : {}),
       VYRE_TEST_CAP_TIMES: capTimesFor(cap),
+      VYRE_TEST_SLOTS: "off", // this file's turn covers what it starts: a run it starts itself must not stand in line behind it
     });
     const tmp = ownTmp(base);
     const p = spawnGroup(process.execPath, [...(needsTsx(f) ? tsxArgs : []), "--test", `--test-timeout=${cap}`, f], {

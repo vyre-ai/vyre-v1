@@ -85,3 +85,12 @@ test("back from Files the chat was only hidden: a removed note leaves the line",
   r.destroy();
   assert.equal(heard.has("popstate"), false);
 });
+
+test("the open chat pressed again reads its notes again", async () => {
+  const folders: Record<string, Folder> = { ...TWO, sales: { ...TWO["sales"]!, files: [...TWO["sales"]!.files] } };
+  const { room: r } = await room(folders);
+  folders["sales"]!.files = [];
+  r.setCtx({ view: r.state.view!.thread.id });
+  await settle();
+  assert.equal(textOf(q(r, "rm-follows")[0]!), "Follows agents.MD in Clients");
+});

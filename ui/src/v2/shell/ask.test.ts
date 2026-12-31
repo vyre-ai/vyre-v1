@@ -45,7 +45,7 @@ t("pressing the Send button sends the sentence too, and the bar holds no button 
     await h.page.click('.sg-dockbar button[aria-label="Open a folder"]');
     assert.ok((await texts(h, ".x7-folders button")).includes("All folders"), "the folder button opens the folder menu");
     await h.page.keyboard.press("Escape");
-    assert.deepEqual(await h.page.$$eval(".sg-dockbar .x7-go button", (e) => e.filter((b) => !b.textContent?.trim() || !b.getAttribute("data-act")).length), 0, "every recent row above the bar has a name and opens something");
+    assert.deepEqual(await h.page.$$eval(".sg-dockbar .x7-go button:not(.ib)", (e) => e.filter((b) => !b.textContent?.trim() || !b.getAttribute("data-act")).length), 0, "every recent row above the bar has a name and opens something");
     await h.page.fill(".x7-field", "Draft the Friday email");
     await h.page.click('.sg-dockbar button[aria-label="Send"]');
     await h.page.waitForSelector(".sg-pane");

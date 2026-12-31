@@ -1,11 +1,11 @@
 {
-  "version": "2.0.1-beta.28",
+  "version": "2.0.1-beta.29",
   "lines": [
     "This is a beta: an early version, with changes that are still being tested.",
-    "A chat now follows the notes of the folder it is in, and of the folders above it.",
-    "On the phone you also see which folder notes a chat follows.",
-    "Goal folders, their files and comments are only seen by people who may see the project.",
-    "A helper on a project can post and add files in the goal chat, and nothing else.",
-    "Automations: the Run code step works again on a Linux server."
+    "Archive a chat or a thread where it stands, bring it back, and fold the list of threads.",
+    "The Context page shows what fills a chat, part by part, in real numbers.",
+    "The safety copy before an update takes much less time.",
+    "A request to connect a service goes to another admin when the first one can not act.",
+    "An email that waits for your yes always says which chat it was asked in."
   ]
 }

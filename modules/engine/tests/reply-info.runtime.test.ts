@@ -76,6 +76,11 @@ test("a CLI turn's usage, price and steps reach the turn record, and the posted 
       posts.length > 0 &&
       h.rows("SELECT 1 FROM engine_turn_info WHERE reply_message_id IS NOT NULL AND info IS NOT NULL").length > 0,
   );
+  // what the turn was made of was measured where the engine got it, for the Context page
+  const kept = JSON.parse(String((h.rows("SELECT info FROM engine_turn_info WHERE info IS NOT NULL")[0] as { info?: string } | undefined)?.info)) as { parts?: { seq: number; sizes: Record<string, Record<string, number>> } };
+  assert.ok((kept.parts?.seq ?? 0) > 0);
+  assert.ok((kept.parts?.sizes["vyre"]?.["How it works here"] ?? 0) > 100);
+  assert.equal(kept.parts?.sizes["talk"]?.[""], Math.ceil("Read the brief".length / 4));
   const { turn } = await (
     handlers as unknown as Record<string, (c: never, i: never) => Promise<{ turn: Record<string, any> }>>
   )["engine.turn.of_message"]!(h.ctx as never, { threadId: THREAD, messageId: posts[0]! } as never);

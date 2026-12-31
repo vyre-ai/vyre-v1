@@ -53,6 +53,7 @@ import { forGuest, guestMay } from "./guest.ts";
 import type { GuestLevel } from "./guest.ts";
 import { createChatMenu } from "./chatmenu.ts";
 import { createFind } from "./find.ts";
+import { threadArchive } from "./thread-archive.ts";
 import { setSide, sideOpen, unfoldRow } from "./work-side.ts";
 import { takeOffer } from "./offer.ts";
 import type { Instrument } from "./instruments.ts";
@@ -166,6 +167,9 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     project: null,
     side: false,
     sideDone: false,
+    threadsFolded: false,
+    archivedOpen: false,
+    justArchived: "",
   };
   /* a chat drawn before it is read: what was just said to it stands there at once. "c:new" is the chat whose number is not known yet */
   const aim = project.startsWith("c:") ? (project === "c:new" ? "" : project.slice(2)) : null;
@@ -1125,7 +1129,20 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     case "instrument":
       if (data["id"]) state.workPage = data["id"] as Instrument;
       return repaint();
+    case "ctx-part": {
+      const open = new Set(state.context?.open);
+      const id = data["id"] ?? "";
+      if (!open.delete(id)) open.add(id);
+      state.context = { ...state.context, open: [...open] };
+      return repaint();
+    }
+    case "ctx-fold": {
+      const at = Number(data["id"]);
+      state.context = { ...state.context, fold: state.context?.fold === at ? undefined : at };
+      return repaint();
+    }
     case "instrument-back":
+      delete state.context;
       delete state.workPage;
       return repaint();
     case "work-stop":
@@ -1212,6 +1229,11 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
       if (!still()) return repaint();
       return state.threads.some((t) => t.id === thread) ? open(thread) : void ctx.onOpen({ kind: "chat", id: thread });
     }
+    case "side-threads":
+    case "threads-archived":
+    case "thread-archive":
+    case "thread-back":
+      return threadArchive({ state, act: (a, i) => ctx.data.act(a, i), repaint }, name, data["id"] ?? "");
     case "side-done":
       state.sideDone = !state.sideDone;
       return repaint();

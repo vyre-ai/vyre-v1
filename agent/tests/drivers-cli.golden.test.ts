@@ -72,9 +72,9 @@ test("claude: a tool result that holds a test run's summary carries those lines,
     line("lots of output\n▶ dates\n✔ adds (1ms)\n✖ date is Thursday (2ms)\nℹ pass 1\nℹ fail 1\nsecret-token-abc"),
   );
   assert.deepEqual(run, [
-    { type: "tool", phase: "result", id: "t1", ok: true, output: "✖ date is Thursday (2ms)\nℹ pass 1\nℹ fail 1" },
+    { type: "tool", phase: "result", id: "t1", ok: true, output: "✖ date is Thursday (2ms)\nℹ pass 1\nℹ fail 1", chars: 95 },
   ]);
-  assert.deepEqual(d.push(line("just a file listing")), [{ type: "tool", phase: "result", id: "t1", ok: true }]);
+  assert.deepEqual(d.push(line("just a file listing")), [{ type: "tool", phase: "result", id: "t1", ok: true, chars: 19 }]);
 });
 
 test("codex: a command that ran tests carries its command and its summary lines, a plain command carries neither output nor secrets", () => {
@@ -147,7 +147,7 @@ test("claude: a tool call shows as activity once, its result as ok, and the answ
     MCP_OK,
     { type: "thinking", text: "Look at the record types." },
     { type: "tool", phase: "call", id: "toolu_01", name: "mcp__vyre__schema_describe" },
-    { type: "tool", phase: "result", id: "toolu_01", ok: true, mark: "5465b825" },
+    { type: "tool", phase: "result", id: "toolu_01", ok: true, mark: "5465b825", chars: 11 },
     { type: "text", text: "Found the types." },
     usage(80, 19, { cacheReadTokens: 0, cacheWriteTokens: 0, model: "claude-sonnet-5-5", contextTokens: 60 }),
     { type: "end" },
@@ -160,7 +160,7 @@ test("claude: a tool the MCP server refused arrives as a result that is not ok",
     events.filter((e) => e.type === "tool"),
     [
       { type: "tool", phase: "call", id: "toolu_01", name: "mcp__vyre__schema_describe" },
-      { type: "tool", phase: "result", id: "toolu_01", ok: false, mark: "5465b825" },
+      { type: "tool", phase: "result", id: "toolu_01", ok: false, mark: "5465b825", chars: 53 },
     ],
   );
   assert.deepEqual(
@@ -246,7 +246,7 @@ test("grok: the same schema as Claude Code, read by the same decoder", () => {
     decode("grok-tool", adapter.decoder()).filter((e) => e.type === "tool"),
     [
       { type: "tool", phase: "call", id: "toolu_01", name: "mcp__vyre__schema_describe" },
-      { type: "tool", phase: "result", id: "toolu_01", ok: true, mark: "5465b825" },
+      { type: "tool", phase: "result", id: "toolu_01", ok: true, mark: "5465b825", chars: 11 },
     ],
   );
 });

@@ -69,3 +69,9 @@ test("a page has what was measured and no part for what was not", () => {
   assert.ok(!said(instrumentPage("computers", { ...NONE, computers: [{ machineId: "m", name: "Box", cpuPct: 1, memUsedBytes: 1, memBytes: 2 }] }, names, 0)).includes("disk"));
   assert.equal(instrumentPage("context", f, names, 0), null);
 });
+
+test("the Context page never says a figure is an estimate", () => {
+  const page = said(instrumentPage("context", { ...NONE, agents: [{ agentId: "a", context: { used: 90_000, window: 200_000, approximate: true } }] }, names, 0));
+  assert.ok(page.includes("45% full"));
+  assert.ok(!/about/i.test(page), page);
+});

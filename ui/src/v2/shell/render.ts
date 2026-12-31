@@ -158,7 +158,7 @@ export function installRender(app: App): void {
       const tmp = document.createElement("div");
       setHtml(tmp, html);
       setHtml(have.querySelector(".pal-l") as HTMLElement, (tmp.querySelector(".pal-l") as HTMLElement).innerHTML);
-      have.querySelector(".pal-r.on")?.scrollIntoView({ block: "nearest" }); // the arrow keys walk a long list
+      have.querySelector(".pal-l .on")?.scrollIntoView({ block: "nearest" }); // the arrow keys walk a long list
       return;
     }
     sg.querySelectorAll(".scrim, .pal").forEach((n) => n.remove());

@@ -92,6 +92,9 @@ export type HitList = Hit[] & { reading?: number };
 export type Actions = {
   /** The one composer was used with nothing focused to take it. */
   "shell.say": { in: { text: string }; out: { handled: boolean } };
+  /** Put a chat away for yourself, and bring it back (the chat menu's two calls). */
+  "chatmenu.archive": { in: { threadId: string }; out: { ok: boolean } };
+  "chatmenu.unarchive": { in: { threadId: string }; out: { ok: boolean } };
   /** Your one main chat with an agent: found, or made the first time. */
   "shell.chat.main": { in: { agentId: string }; out: { threadId: string } };
   /** Your direct chat with a person. Two people have one, so the same one comes back. */

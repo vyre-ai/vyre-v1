@@ -475,15 +475,15 @@ test(
         ask.reply,
       );
 
-      // the CLI's work folder holds the same guide for the agent, so Claude Code and Codex find it where they start
+      // the agent's map reaches the CLI in its instructions, and Vyre writes no guide into the work folder (Beta 28)
       await mapped(d, helper);
-      const guided = await say(d, helper, "hello", "rc-cli-guide");
-      assert.ok(guided.threadId);
-      // one folder per person, thread and agent (modules/engine/sandbox.ts workFolder, since rc.18): the chat's own folder is shared by its agents, so the guide lives in this agent's
+      const word = AGENT_FACT.split(/\s+/).sort((x, y) => y.length - x.length)[0]!;
+      const guided = await say(d, helper, `syscheck ${word}`, "rc-cli-guide");
+      assert.ok(guided.reply.startsWith(`${word}=yes`), guided.reply);
+      // one folder per person, thread and agent (modules/engine/sandbox.ts workFolder)
       const work = path.join(dir, "work", "usr_olivia", guided.threadId, helper);
-      const inFolder = (name: string): string => fs.readFileSync(path.join(work, name), "utf8");
-      assert.equal(inFolder("CLAUDE.md"), inFolder("AGENTS.md"));
-      assert.ok(inFolder("CLAUDE.md").includes(AGENT_FACT), inFolder("CLAUDE.md"));
+      assert.deepEqual(["CLAUDE.md", "AGENTS.md"].filter((n) => fs.existsSync(path.join(work, n))), []);
+      assert.ok(fs.existsSync(work), work);
 
       // memory tools over MCP: remember a fact, find it with memory_search, see it recalled for the same question, forget it, and see it gone
       const rem = await say(

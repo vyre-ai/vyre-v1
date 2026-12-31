@@ -159,6 +159,22 @@ test("every test file outside *.heavy.test.ts that gates a test on an environmen
   assert.deepEqual(uncovered(files, jobs), []);
 });
 
+// The test above is content with any workflow, and check.yml does not run for 2.0. What the release does not run itself never runs.
+test("every Docker-gated live test is run by a workflow the release calls, or by the walks it waits for", () => {
+  const read = (f: string) => ({ file: f, text: fs.readFileSync(path.join(wfDir, f), "utf8") });
+  const release = read("release.yml");
+  const called = [...release.text.matchAll(/^ {4}uses: \.\/\.github\/workflows\/([a-z-]+\.yml)$/gm)].map((m) => m[1]!);
+  const files = execFileSync("git", ["ls-files", "*.live.test.ts", "*.proxy.test.ts"], { cwd: root, encoding: "utf8" })
+    .split("\n")
+    .filter((p) => p !== "" && fs.existsSync(path.join(root, p)))
+    .map((p) => ({ path: p, source: fs.readFileSync(path.join(root, p), "utf8") }))
+    .filter((f) => flagsOf(f.source).some((x) => x === "VYRE_HEAVY_DOCKER" || x === "VYRE_REQUIRE_DOCKER_TESTS"));
+  assert.ok(files.length > 10, "the Docker-gated files were not found");
+  // shots.yml is not called: the release's shots gate refuses a release whose walks did not pass
+  const jobs = jobsOf([release, read("shots.yml"), ...called.map(read)]);
+  assert.deepEqual(uncovered(files, jobs), []);
+});
+
 test("the exception list holds exactly the one agreed entry, and each entry names a file that still exists and still gates on its flag", () => {
   assert.deepEqual(
     EXCEPTIONS.map((e) => e.file),

@@ -86,6 +86,7 @@ const threadRow = t.obj({
   result: t.opt(t.str()), // what came out of it, for a done thread; gone when it opens again
   foldedInto: t.opt(id.thread),
   // threads.list_with_state only
+  archived: t.opt(t.bool({ description: "With withArchived: you put it away" })),
   line: t.opt(t.str({ maxLength: 60, description: "One line of state, in the asker's words and time" })),
   lineKind: t.opt(t.enm("done", "asked", "stopped", "running", "waiting", "quiet")),
   lineAt: t.opt(t.ts()),
@@ -100,7 +101,7 @@ const threadRow = t.obj({
       description: "Address bar parts for helper chats, each a link back",
     }),
   ),
-  // threads.list only, for the asker: what the Threads page and the line under a message show
+  // threads.list and (unread) threads.list_with_state, for the asker: what the Threads page and the line under a message show
   unread: t.opt(t.int({ minimum: 0, description: "Messages after my read cursor, from someone else" })),
   following: t.opt(t.bool()),
   muted: t.opt(t.bool()), // following: I am in it and its replies reach me; muted: I am in it, its replies are quiet and do not count as new
@@ -669,6 +670,7 @@ export default defineManifest({
           state: t.opt(t.enm("open", "done", "all")),
           withLine: t.opt(t.bool({ description: "false leaves the line out, which is cheaper" })),
           withSaid: t.opt(t.bool({ description: "System: with parentThreadId, a line of each thread's own words where that is safe. Answered to the server's engine only" })),
+          withArchived: t.opt(t.bool({ description: "Also the threads you archived, each with archived: true" })),
           tzOffsetMin: t.opt(t.int({ minimum: -840, maximum: 840, description: "Minutes east of UTC where the asker is" })),
           ...pageIn,
         },
@@ -808,7 +810,7 @@ export default defineManifest({
     }),
     write(
       "threads.delete",
-      "Delete a chat only I am in (me and agents): hidden everywhere, running turns stop first, undone with threads.restore until the retention purge removes it. A chat with other people is left, not deleted",
+      "Delete a chat with only me and agents in it (threads.restore undoes it). One with other people is left instead",
       {
         in: threadT,
         out: { deleted: t.bool() },
@@ -819,11 +821,10 @@ export default defineManifest({
         risk: "medium",
         idem: "natural",
         offline: "online",
-        agent: false,
         errors: ["validation.bad_input", "validation.precondition_failed"],
       },
     ),
-    write("threads.restore", "Undo the delete of my chat (the Undo toast), while it has not been purged", {
+    write("threads.restore", "Undo the delete of my chat", {
       in: threadT,
       out: { thread: threadRow },
       on: ["thread", "/threadId"],
@@ -833,11 +834,10 @@ export default defineManifest({
       risk: "low",
       idem: "natural",
       offline: "online",
-      agent: false,
     }),
     write(
       "threads.leave",
-      "Leave a chat that has other people in it: I stop being a member, they keep it. A channel is left with channels.leave",
+      "Leave a chat with other people (a channel: channels.leave)",
       {
         in: threadT,
         out: { ok: t.bool() },
@@ -848,7 +848,6 @@ export default defineManifest({
         risk: "medium",
         idem: "natural",
         offline: "online",
-        agent: false,
         errors: ["validation.bad_input"],
       },
     ),
@@ -1098,7 +1097,7 @@ export default defineManifest({
     ),
     write(
       "threads.agent.create",
-      "Make an agent for this chat or channel and add it as listening in one step: a name, a one-line brief (use me for) and a model. It belongs to the chat: it is not on the Agents page, and it is removed with the chat or when it is removed from it",
+      "Make a listening agent that belongs to this chat or channel: a name, a one-line brief and a model. Not on the Agents page; removed with the chat or when taken out of it",
       {
         gate: { act: "authority", scope: "agents", when: "gate.by_actor(input)" },
         in: {
@@ -1171,7 +1170,7 @@ export default defineManifest({
     ),
     read(
       "chat.history.page",
-      "Older messages and tool calls of THIS chat before a given message number, at most 100 at a time, oldest first inside the page; the agent reads further back than the window it was given. It refuses any other chat than the one the agent is working in",
+      "Older messages and tool calls of this chat before a message number, up to 100, oldest first, beyond the window given. No other chat",
       {
         in: {
           ...threadT,
@@ -1196,7 +1195,7 @@ export default defineManifest({
     ),
     write(
       "threads.outside_agent.add",
-      'Bring an outside agent into this chat with exactly this chat, its project, files folder and record, each tagged with the chat; it shows as "<person> (Agent)" and removing it ends access at once. You can only give what you hold',
+      'Bring an outside agent into this chat with its chat, project, files folder and record only; shown as "<person> (Agent)"; removing it ends access at once. You can only give what you hold',
       {
         gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
         in: { ...threadT, agentId: id.agent, mode: t.opt(agentSetMode) },
@@ -1260,7 +1259,7 @@ export default defineManifest({
     ),
     write(
       "threads.members.add",
-      "Add a person to a thread. A private chat becomes a group chat: the newcomer reads from now on unless fromStart is true (a goal chat shows its history), and agents stop using the asker's private profile there. The chat's agents become visible to them.",
+      "Add a person to a thread. A private chat becomes a group chat: they read from now on unless fromStart (a goal chat shows its history) and see its agents, which stop using your private profile there.",
       {
         gate: { act: "authority", scope: "access", when: "threads.seats_widen(input)" },
         in: {
@@ -1555,7 +1554,7 @@ export default defineManifest({
     ),
     write(
       "chat.aside",
-      "Ask a side question (/btw) while an agent works: it runs as a separate short read-only turn on your own account with what this chat knows, in a hidden thread; nothing is written into this chat and the agent working here does not see it",
+      "Ask a side question (/btw) while an agent works: a short read-only turn on your account with what this chat knows; nothing is written here and the working agent does not see it",
       {
         in: { ...threadT, question: t.str({ description: "The question, up to 2000 characters" }) },
         out: { asideThreadId: id.thread, messageId: id.message },
@@ -1595,7 +1594,7 @@ export default defineManifest({
     ),
     write(
       "chat.remember",
-      'Remember a message as a fact in the memory of the project this chat belongs to (else your own), sourced to the message; a "Remembered for ..." card in the thread links to the fact. A shared layer keeps its review rule',
+      'Remember a message as a fact in this chat\'s project memory (else your own), sourced to the message and linked from a card in the thread',
       {
         in: {
           ...threadT,
@@ -1705,7 +1704,7 @@ export default defineManifest({
     ),
     read(
       "chat.chapters",
-      "The chapters of a long chat: where each starts (a Fresh context line, a gap of 3 hours, or 80 messages), its title and one line of what it settled. Empty for a chat of 40 messages or fewer. Worked out from the messages on every read",
+      "The chapters of a long chat: start (a Fresh context line, a 3 hour gap, or 80 messages), title and one line of what was settled. Empty for 40 messages or fewer",
       {
         in: threadT,
         out: {
@@ -1981,7 +1980,7 @@ export default defineManifest({
     ),
     write(
       "chat.note_offer.make",
-      "Offer to save something from this chat as a note: a small card with a preview of the note, Save and Not now. At most once per topic and rarely; says offered false with a reason when the person has it off or it is too soon",
+      'Offer to save something from this chat as a note: a card with a preview, Save and Not now. Rarely, once per topic; answers offered false with why when off or too soon',
       {
         in: {
           ...threadT,
@@ -2504,7 +2503,7 @@ export default defineManifest({
     ),
     write(
       "chat.message_person",
-      "Message a teammate. An Assistant writes for its person in their direct chat, signed as them (Agent). Any other agent writes as itself in its own chat with them. Cards allowed; waits for away and after hours unless urgent; 3 an hour",
+      "Message a teammate. An Assistant writes for its person in their direct chat, signed as them (Agent); another agent writes as itself. Cards allowed; waits for away and after hours unless urgent; 3 an hour",
       {
         in: {
           to: t.str({ description: "The handle people_status gives, or the person's name" }),
@@ -2576,7 +2575,7 @@ export default defineManifest({
     ),
     read(
       "chat.history.search",
-      "Word-for-word search over the chat messages and transcript rows (turns, tool calls and results) the asker could open themselves; used by memory for exact quotes. Returns the stored words, author, time and a link that opens the chat at that line",
+      "Word-for-word search of the messages and tool calls the asker can open, for exact quotes, with author, time and a link",
       {
         in: {
           q: t.opt(t.str()),

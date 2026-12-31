@@ -177,6 +177,8 @@ export const HOLD_PHRASES: Readonly<Record<string, string>> = {
   "agents.routine.delegate": "hand a routine to an agent",
   "channels.agent_watch.set": "let an agent watch a channel",
   "channels.archive": "archive a channel you can bring back",
+  "threads.delete": "delete a chat you can bring back",
+  "threads.leave": "take you out of a chat",
   "hooks.set": "set a hook",
   "install.from_link": "install something from a link",
   "skills.mine.remove": "remove a skill of yours",

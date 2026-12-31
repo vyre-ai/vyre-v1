@@ -1,6 +1,6 @@
 # chat.history.search
 
-Word-for-word search over the chat messages and transcript rows (turns, tool calls and results) the asker could open themselves; used by memory for exact quotes. Returns the stored words, author, time and a link that opens the chat at that line
+Word-for-word search of the messages and tool calls the asker can open, for exact quotes, with author, time and a link
 
 | | |
 |---|---|

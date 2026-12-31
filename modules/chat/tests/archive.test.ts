@@ -1,5 +1,6 @@
 // Archive, delete and leave on a person's own chat list. Archive is per person (the others in a group chat keep theirs, a new message stays quiet, an @mention brings it back); delete is for a chat only
-// the asker is in (hidden, undone by restore, removed for good by the retention purge); leave is for a chat with other people. A channel is none of these, and an agent only archives.
+// the asker is in (hidden, undone by restore, removed for good by the retention purge); leave is for a chat with other people. A channel is none of these. An agent does each of them only for the
+// person who asked it, in that person's chats; delete and leave wait for that person's yes at the door (manifest gate).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { handlers } from "../impl.ts";
@@ -144,14 +145,14 @@ test("delete: a chat only I am in is hidden everywhere and restore brings it bac
     assert.deepEqual(eventErrors(e, hn.named(e)[0]!.payload), [], e);
 });
 
-test("delete: a chat with another person is left, not deleted; a person other than the one who deleted cannot restore; an agent cannot delete", async () => {
+test("delete: a chat with another person is left, not deleted; a person other than the one who deleted cannot restore; an agent on nobody's behalf cannot delete", async () => {
   const { hn, dm, solo } = await world();
   await assert.rejects(
     h["threads.delete"]!(hn.ctx, { threadId: dm }),
     (e) => codeOf(e) === "validation.precondition_failed",
   );
   await assert.rejects(
-    h["threads.delete"]!(hn.agent(INTAKE, DANA), { threadId: solo }),
+    h["threads.delete"]!(hn.as({ kind: "agent", id: INTAKE }), { threadId: solo }),
     (e) => codeOf(e) === "permission.no_grant",
   );
   await h["threads.delete"]!(hn.ctx, { threadId: solo });
@@ -160,9 +161,37 @@ test("delete: a chat with another person is left, not deleted; a person other th
     (e) => codeOf(e) === "validation.not_found",
   );
   await assert.rejects(
-    h["threads.restore"]!(hn.agent(INTAKE, DANA), { threadId: solo }),
+    h["threads.restore"]!(hn.as({ kind: "agent", id: INTAKE }), { threadId: solo }),
     (e) => codeOf(e) === "permission.no_grant",
   );
+});
+
+test("an agent asked by a person deletes that person's chat and brings it back; it cannot delete for someone who is not in it", async () => {
+  const { hn, solo } = await world();
+  await assert.rejects(
+    h["threads.delete"]!(hn.agent(INTAKE, MAYA), { threadId: solo }),
+    (e) => codeOf(e) === "validation.not_found",
+  );
+  assert.deepEqual(await h["threads.delete"]!(hn.agent(INTAKE, DANA), { threadId: solo }), { deleted: true });
+  assert.ok(!listed(await recent(hn.ctx)).includes(solo), "gone from the asker's list");
+  assert.deepEqual(hn.named("thread.deleted")[0]!.payload, { person: DANA, threadId: solo });
+  await h["threads.restore"]!(hn.agent(INTAKE, DANA), { threadId: solo });
+  assert.ok(listed(await recent(hn.ctx)).includes(solo), "back");
+});
+
+test("an agent asked by a person leaves a chat for that person, not for someone who is not in it", async () => {
+  const { hn, dm, solo } = await world();
+  await assert.rejects(
+    h["threads.leave"]!(hn.as({ kind: "agent", id: INTAKE }), { threadId: dm }),
+    (e) => codeOf(e) === "permission.no_grant",
+  );
+  await assert.rejects(
+    h["threads.leave"]!(hn.agent(INTAKE, MAYA), { threadId: solo }),
+    (e) => codeOf(e) === "validation.not_found",
+  );
+  assert.deepEqual(await h["threads.leave"]!(hn.agent(INTAKE, DANA), { threadId: dm }), { ok: true });
+  assert.ok(!listed(await recent(hn.ctx)).includes(dm), "the asker left it");
+  assert.ok(listed(await recent(hn.person(MAYA))).includes(dm), "the other person keeps it");
 });
 
 test("delete still deletes when the running turns cannot be stopped, and says so in the log", async () => {
@@ -193,7 +222,8 @@ test("leave: I stop being a member of a chat with other people and they keep it;
   );
   await assert.rejects(
     h["threads.leave"]!(hn.agent(INTAKE, DANA), { threadId: dm }),
-    (e) => codeOf(e) === "permission.no_grant",
+    (e) => codeOf(e) === "validation.not_found",
+    "already left: there is nothing of theirs to leave",
   );
 });
 

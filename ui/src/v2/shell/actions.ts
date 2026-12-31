@@ -28,6 +28,7 @@ import { oldWorkPresses, continueOld } from "./old-work-do.ts";
 import { personOf } from "./util.ts";
 import { NO_AGENT_LINE } from "../../../../lib/agent-kind.ts";
 import { dayOf } from "./old-work.ts";
+import { chatArchive } from "./chat-archive.ts";
 import { chatLines, namedChats, type OldChat } from "./chat-list.ts";
 import { openReportProblem } from "../../States/report-event.ts";
 
@@ -311,7 +312,16 @@ export function installActions(app: App): Actions {
     namedChats(S.pal?.chats ?? [], S.pal?.people ?? {}, q).map((c): Hit => ({ kind: "place", id: c.id, title: c.title, sub: chatSub(c), ...(c.with ? { agent: c.with } : {}), icon: "room", open: { kind: "chat", id: c.id, mainOf: c.mainOf } }));
   /** Every line of "Chats": the chats, and under an agent's chat the talk before the one of now. */
   const lineHits = (q: string): Hit[] =>
-    chatLines(S.pal?.chats ?? [], S.pal?.people ?? {}, q).map((c): Hit => ({ kind: "place", id: c.id, title: c.title, sub: chatSub(c), ...(c.with ? { agent: c.with } : {}), icon: "room", ...(c.from ? { before: true } : {}), open: { kind: "chat", id: c.id, mainOf: c.mainOf, at: c.from } }));
+    chatLines(S.pal?.chats ?? [], S.pal?.people ?? {}, q).map((c): Hit => ({ kind: "place", id: c.id, title: c.title, sub: chatSub(c), ...(c.with ? { agent: c.with } : {}), icon: "room", ...(c.from ? { before: true } : c.channel ? {} : { arch: true }), open: { kind: "chat", id: c.id, mainOf: c.mainOf, at: c.from } }));
+  /** The foot of "Chats": the "Archived" line, and the archived chats once it is open. Typing looks among them only then. */
+  const putHits = (q: string): Hit[] => {
+    const n = S.pal?.chats.filter((c) => c.archived).length ?? 0;
+    if (!n) return [];
+    const open = S.pal?.archivedOpen === true;
+    const line: Hit = { kind: "place", id: "archived", title: "Archived", sub: "", fold: { n, open } };
+    const rows = open ? namedChats(S.pal?.chats ?? [], S.pal?.people ?? {}, q, true) : [];
+    return [line, ...rows.map((c): Hit => ({ kind: "place", id: c.id, title: c.title, sub: chatSub(c), ...(c.with ? { agent: c.with } : {}), icon: "room", put: true, open: { kind: "chat", id: c.id, mainOf: c.mainOf } }))];
+  };
   const movedRows = (list: readonly OldChat[]): Hit[] =>
     list.map((c): Hit => ({
       kind: "place",
@@ -354,7 +364,7 @@ export function installActions(app: App): Actions {
   /** Search through the product when it can, else over the projects and the places the shell knows. */
   const searchHits = async (q: string): Promise<Hit[]> => {
     palReading = 0;
-    if (S.pal?.only) return [...lineHits(q), ...oldHits(q)];
+    if (S.pal?.only) return [...lineHits(q), ...oldHits(q), ...putHits(q)];
     const latest = q.trim() ? [] : chatHits("").slice(0, LATEST);
     /* a search of the moved chats that fails hides those rows only; only a Personal space has any */
     const [gotRaw, moved] = await Promise.all([app.get("shell.search", { q }), q.trim() ? app.get("shell.search_old", { q }).catch(() => null) : null]);
@@ -436,7 +446,9 @@ export function installActions(app: App): Actions {
     }
     if (still()) app.go({ kind: "chat", id, title: h.title, ...(h.open?.at ? { at: h.open.at, ...(h.open.find ? { find: h.open.find } : {}) } : {}) });
   };
+  const archive = chatArchive(app, () => palQuery(S.pal?.q ?? "", true));
   const palPick = (h: Hit): void => {
+    if (h.fold) return archive.fold();
     S.pal = null;
     if (h.moved) void openImported(h);
     else if (h.open) app.go(h.open);
@@ -487,6 +499,7 @@ export function installActions(app: App): Actions {
   };
 
   const table: Record<string, (b: HTMLElement) => void> = {
+    ...archive.table,
     ...missedPresses(app),
     ...oldWorkPresses(app),
     /* the first-run checklist: a step opens where it is done; "Hide this" dismisses it for good */

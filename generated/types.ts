@@ -9282,6 +9282,7 @@ export type ChatAsksOfOut = {
       closedHow?: "person" | "work_done";
       result?: string;
       foldedInto?: string;
+      archived?: boolean;
       line?: string;
       lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
       lineAt?: number;
@@ -9517,6 +9518,7 @@ export type ChatForkOut = {
     closedHow?: "person" | "work_done";
     result?: string;
     foldedInto?: string;
+    archived?: boolean;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
     lineAt?: number;
@@ -9596,6 +9598,7 @@ export type ChatHandoffOut = {
     closedHow?: "person" | "work_done";
     result?: string;
     foldedInto?: string;
+    archived?: boolean;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
     lineAt?: number;
@@ -9732,6 +9735,7 @@ export type ChatHelperStartOut = {
     closedHow?: "person" | "work_done";
     result?: string;
     foldedInto?: string;
+    archived?: boolean;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
     lineAt?: number;
@@ -10157,6 +10161,7 @@ export type ChatOpenAsChatOut = {
     closedHow?: "person" | "work_done";
     result?: string;
     foldedInto?: string;
+    archived?: boolean;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
     lineAt?: number;
@@ -10861,6 +10866,7 @@ export type ChatStartOut = {
     closedHow?: "person" | "work_done";
     result?: string;
     foldedInto?: string;
+    archived?: boolean;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
     lineAt?: number;
@@ -10945,6 +10951,7 @@ export type ChatThreadOut = {
     closedHow?: "person" | "work_done";
     result?: string;
     foldedInto?: string;
+    archived?: boolean;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
     lineAt?: number;
@@ -16882,6 +16889,10 @@ export type EngineTurnRecordIn = {
         why: string;
       }>;
     notes?: Array<string>;
+    parts?: {
+      seq: number;
+      sizes: Record<string, Record<string, number>>;
+    };
   };
 };
 export type EngineTurnRecordOut = {
@@ -53195,6 +53206,7 @@ export type ThreadsAddAgentOut = {
     closedHow?: "person" | "work_done";
     result?: string;
     foldedInto?: string;
+    archived?: boolean;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
     lineAt?: number;
@@ -53276,6 +53288,7 @@ export type ThreadsAgentConfigureOut = {
     closedHow?: "person" | "work_done";
     result?: string;
     foldedInto?: string;
+    archived?: boolean;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
     lineAt?: number;
@@ -53356,6 +53369,7 @@ export type ThreadsAgentCreateOut = {
     closedHow?: "person" | "work_done";
     result?: string;
     foldedInto?: string;
+    archived?: boolean;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
     lineAt?: number;
@@ -53439,6 +53453,7 @@ export type ThreadsAgentSettingsSetOut = {
     closedHow?: "person" | "work_done";
     result?: string;
     foldedInto?: string;
+    archived?: boolean;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
     lineAt?: number;
@@ -53558,6 +53573,7 @@ export type ThreadsCloseOut = {
     closedHow?: "person" | "work_done";
     result?: string;
     foldedInto?: string;
+    archived?: boolean;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
     lineAt?: number;
@@ -53637,6 +53653,7 @@ export type ThreadsContinueFromOut = {
     closedHow?: "person" | "work_done";
     result?: string;
     foldedInto?: string;
+    archived?: boolean;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
     lineAt?: number;
@@ -53743,6 +53760,7 @@ export type ThreadsGetOut = {
     closedHow?: "person" | "work_done";
     result?: string;
     foldedInto?: string;
+    archived?: boolean;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
     lineAt?: number;
@@ -53855,6 +53873,7 @@ export type ThreadsListOut = {
       closedHow?: "person" | "work_done";
       result?: string;
       foldedInto?: string;
+      archived?: boolean;
       line?: string;
       lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
       lineAt?: number;
@@ -53888,6 +53907,7 @@ export type ThreadsListWithStateIn = {
   state?: "open" | "done" | "all";
   withLine?: boolean;
   withSaid?: boolean;
+  withArchived?: boolean;
   tzOffsetMin?: number;
   cursor?: string;
   limit?: number;
@@ -53940,6 +53960,7 @@ export type ThreadsListWithStateOut = {
       closedHow?: "person" | "work_done";
       result?: string;
       foldedInto?: string;
+      archived?: boolean;
       line?: string;
       lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
       lineAt?: number;
@@ -54019,6 +54040,7 @@ export type ThreadsMainOut = {
     closedHow?: "person" | "work_done";
     result?: string;
     foldedInto?: string;
+    archived?: boolean;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
     lineAt?: number;
@@ -54158,6 +54180,7 @@ export type ThreadsMembersAddOut = {
     closedHow?: "person" | "work_done";
     result?: string;
     foldedInto?: string;
+    archived?: boolean;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
     lineAt?: number;
@@ -54235,6 +54258,7 @@ export type ThreadsMembersRemoveOut = {
     closedHow?: "person" | "work_done";
     result?: string;
     foldedInto?: string;
+    archived?: boolean;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
     lineAt?: number;
@@ -54311,6 +54335,7 @@ export type ThreadsMoveOut = {
     closedHow?: "person" | "work_done";
     result?: string;
     foldedInto?: string;
+    archived?: boolean;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
     lineAt?: number;
@@ -54395,6 +54420,7 @@ export type ThreadsOutsideAgentAddOut = {
     closedHow?: "person" | "work_done";
     result?: string;
     foldedInto?: string;
+    archived?: boolean;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
     lineAt?: number;
@@ -54476,6 +54502,7 @@ export type ThreadsOutsideAgentRemoveOut = {
     closedHow?: "person" | "work_done";
     result?: string;
     foldedInto?: string;
+    archived?: boolean;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
     lineAt?: number;
@@ -54583,6 +54610,7 @@ export type ThreadsRemoveAgentOut = {
     closedHow?: "person" | "work_done";
     result?: string;
     foldedInto?: string;
+    archived?: boolean;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
     lineAt?: number;
@@ -54658,6 +54686,7 @@ export type ThreadsReopenOut = {
     closedHow?: "person" | "work_done";
     result?: string;
     foldedInto?: string;
+    archived?: boolean;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
     lineAt?: number;
@@ -54733,6 +54762,7 @@ export type ThreadsRestoreOut = {
     closedHow?: "person" | "work_done";
     result?: string;
     foldedInto?: string;
+    archived?: boolean;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
     lineAt?: number;
@@ -54809,6 +54839,7 @@ export type ThreadsSetAgentRepliesOut = {
     closedHow?: "person" | "work_done";
     result?: string;
     foldedInto?: string;
+    archived?: boolean;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
     lineAt?: number;
@@ -54885,6 +54916,7 @@ export type ThreadsSetFolderOut = {
     closedHow?: "person" | "work_done";
     result?: string;
     foldedInto?: string;
+    archived?: boolean;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
     lineAt?: number;
@@ -54961,6 +54993,7 @@ export type ThreadsSetModeOut = {
     closedHow?: "person" | "work_done";
     result?: string;
     foldedInto?: string;
+    archived?: boolean;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
     lineAt?: number;
@@ -55037,6 +55070,7 @@ export type ThreadsSetPlanModeOut = {
     closedHow?: "person" | "work_done";
     result?: string;
     foldedInto?: string;
+    archived?: boolean;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
     lineAt?: number;
@@ -55115,6 +55149,7 @@ export type ThreadsSetReachOut = {
     closedHow?: "person" | "work_done";
     result?: string;
     foldedInto?: string;
+    archived?: boolean;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
     lineAt?: number;
@@ -55227,6 +55262,7 @@ export type ThreadsStartOut = {
     closedHow?: "person" | "work_done";
     result?: string;
     foldedInto?: string;
+    archived?: boolean;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
     lineAt?: number;
@@ -55309,6 +55345,7 @@ export type ThreadsUpdateOut = {
     closedHow?: "person" | "work_done";
     result?: string;
     foldedInto?: string;
+    archived?: boolean;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
     lineAt?: number;

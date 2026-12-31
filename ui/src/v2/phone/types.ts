@@ -90,6 +90,14 @@ export interface Home {
 
 /** One thread of a project, as a row. */
 export interface ThreadRow {
+  /** put away by this person: it is listed under "Archived" at the foot of the list */
+  archived?: true | undefined;
+  /** it has messages this person has not read */
+  unread?: true;
+  /** a thread under a message: it goes with its chat, so its row has no Archive */
+  fixed?: true | undefined;
+  /** the project's main chat, which is not archived from a row */
+  main?: true;
   id: string;
   n: string;
   /** Who is in it: agents and people. */
@@ -338,6 +346,8 @@ export interface Mail {
 
 /** One thing found by Find anything, and where it opens. */
 export interface Found {
+  /** The chat's id, on a row of the Chats screen that may be archived or brought back. */
+  key?: string;
   /** A chat with something not read. */
   unread?: boolean;
   t: string;
@@ -352,6 +362,8 @@ export interface Found {
   face?: string;
 }
 export interface FindResult {
+  /** The Chats screen's archived chats, listed at its foot. */
+  archived?: Found[];
   q: string;
   /** Opened from "Chats": chats alone. */
   chats?: boolean;

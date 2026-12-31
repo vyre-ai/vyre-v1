@@ -1130,19 +1130,57 @@ is_sqlite() { [ "$(head -c 15 "$1" 2>/dev/null)" = "SQLite format 3" ]; }
 # sqlite_snapshot SRC DST: one consistent copy of a database, checked with integrity_check (space_db: through the server's own kernel when the database is live and Docker runs in a VM).
 sqlite_snapshot() { space_db snapshot "$1" "$2"; }
 
+# upgrade_copies SPACE: the names of the copies of the databases a new data format made (host/src/daemon/upgrade-backup.ts), one a line. A backup leaves exactly these folders out: they are
+# an older state of data it holds already, and they can be as big as the data. A restore carries them across (carry_upgrade_copies), since the server itself removes them when their time is up.
+upgrade_copies() {
+  ls "$1/backups" 2>/dev/null | grep -E '^pre-upgrade-format-[0-9]+-to-[0-9]+-[0-9-]+$' | while IFS= read -r _uc; do if [ -d "$1/backups/$_uc" ]; then printf '%s\n' "$_uc"; fi; done
+}
+
+# carry_upgrade_copies FROM TO: moves the upgrade copies of the Space folder FROM into the Space folder TO. One TO holds already stays. Returns 1 when one could not be moved.
+carry_upgrade_copies() {
+  for _cc in $(upgrade_copies "$1"); do
+    [ ! -e "$2/backups/$_cc" ] || continue
+    if [ ! -d "$2/backups" ]; then
+      mkdir -p -m 700 "$2/backups" || return 1
+      [ "$(spacedb_os)" = Darwin ] || chown 1000:1000 "$2/backups" 2>/dev/null || true
+    fi
+    mv "$1/backups/$_cc" "$2/backups/$_cc" || return 1
+  done
+}
+
+# backup_size_mb: what a backup has to hold, in MB: the Space's and Caddy's folders without the upgrade copies.
+backup_size_mb() {
+  _bm=$(du -sm "$DATA_DIR/space" "$DATA_DIR/caddy" 2>/dev/null | awk '{ n += $1 } END { print n + 0 }')
+  for _bc in $(upgrade_copies "$DATA_DIR/space"); do
+    _bc=$(du -sm "$DATA_DIR/space/backups/$_bc" 2>/dev/null | awk '{ print $1 + 0 }')
+    _bm=$((_bm - ${_bc:-0}))
+  done
+  [ "$_bm" -gt 0 ] || _bm=0
+  printf '%s\n' "$_bm"
+}
+
+# pack: gzip on all the processors (pigz, which Docker's packages bring) when it is there, else gzip. The same file format either way. Lowest of the two priorities, so a running server comes first.
+pack() { if command -v pigz >/dev/null 2>&1; then nice -n 10 pigz -c; else gzip -c; fi; }
+
 # stage_copy SRC_ROOT DST_ROOT: every file under SRC_ROOT into DST_ROOT; SQLite databases by snapshot, the rest by copy. Returns 1 when a database would not copy cleanly, 3 when this
 # computer has no safe way to read the live databases (space_db), after saying so.
 stage_copy() {
   mkdir -p "$2"
   # Rewind's points (the Space's checkpoints/ folder) are derived data, copies of work folders that are in the archive already: they would double it, so the Space's own copy leaves them out. After an update is rolled back from the archive the points are simply gone.
   excl=""
-  [ "$1" != "${DATA_DIR:-/nonexistent}/space" ] || excl="--exclude=./checkpoints"
+  copies=""
+  if [ "$1" = "${DATA_DIR:-/nonexistent}/space" ]; then
+    excl="--exclude=./checkpoints"
+    copies=$(upgrade_copies "$1")
+    for c in $copies; do excl="$excl --exclude=./backups/$c"; done
+  fi
   # Files other than databases and their journals. tar exits 1 for a file that changed or vanished while it was read; the copy still holds the rest. Databases are left out here: a plain
   # copy of a live one is torn, and each is taken below as a snapshot (a file with a database's name that is not SQLite is copied there as it is).
   tar -C "$1" -cf - $excl --exclude='*.db' --exclude='*.sqlite' --exclude='*.sqlite3' --exclude='*.db-wal' --exclude='*.db-shm' --exclude='*.db-journal' --exclude='*.sqlite-wal' --exclude='*.sqlite-shm' --exclude='*.sqlite3-wal' --exclude='*.sqlite3-shm' . 2>/dev/null | tar -C "$2" -xf - 2>/dev/null || true
   list=$2.dblist
   find "$1" -type f \( -name '*.db' -o -name '*.sqlite' -o -name '*.sqlite3' \) >"$list" 2>/dev/null || true
   while IFS= read -r f; do
+    for c in $copies; do case "$f" in "$1/backups/$c/"*) continue 2 ;; esac; done
     dst=$2/${f#"$1"/}
     mkdir -p "$(dirname "$dst")"
     if ! is_sqlite "$f"; then cp -p "$f" "$dst" 2>/dev/null || true; continue; fi
@@ -1312,6 +1350,7 @@ function walk(dir, rel) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
     const p = path.join(dir, e.name), name = `${rel}/${e.name}`;
     if (rel === top && e.name === "checkpoints") continue;
+    if (rel === `${top}/backups` && e.isDirectory() && /^pre-upgrade-format-\d+-to-\d+-[0-9-]+$/.test(e.name)) continue;
     if (e.isDirectory()) { let st; try { st = fs.statSync(p); } catch (x) { continue; } head(name + "/", "5", 0, st); walk(p, name); continue; }
     if (!e.isFile() || skip(e.name)) continue;
     let fd; try { fd = fs.openSync(p, "r"); } catch (x) { continue; }
@@ -1344,7 +1383,7 @@ backup_stream() {
   _bsc=$DATA_DIR; _bsm=
   if [ ! -d "$DATA_DIR/caddy" ]; then _bsm=$(mktemp -d "$BACKUP_DIR/.caddy.XXXXXX") || return 1; mkdir -p "$_bsm/caddy"; _bsc=$_bsm; fi
   _bsr="$2.rc"; rm -f "$_bsr"
-  { spacedb_node "$BACKUP_STREAM_JS" /data space 2>"$2" && _bsx=0 || _bsx=$?; printf '%s\n' "$_bsx" >"$_bsr"; tar -C "$_bsc" -cf - caddy 2>/dev/null || true; } | gzip -c >"$1" || { rm -f "$_bsr"; [ -z "$_bsm" ] || rm -rf "$_bsm"; return 1; }
+  { spacedb_node "$BACKUP_STREAM_JS" /data space 2>"$2" && _bsx=0 || _bsx=$?; printf '%s\n' "$_bsx" >"$_bsr"; tar -C "$_bsc" -cf - caddy 2>/dev/null || true; } | pack >"$1" || { rm -f "$_bsr"; [ -z "$_bsm" ] || rm -rf "$_bsm"; return 1; }
   [ -z "$_bsm" ] || rm -rf "$_bsm"
   _bsx=$(cat "$_bsr" 2>/dev/null || printf 1); rm -f "$_bsr"
   [ "$_bsx" = 0 ] && return 0
@@ -1356,7 +1395,7 @@ backup_stream() {
 data_size_mb() {
   _dsf="$DIR/state/data-size-mb"
   if [ -s "$_dsf" ] && [ -n "$(find "$_dsf" -mmin -360 2>/dev/null)" ]; then cat "$_dsf"; return 0; fi
-  _dsn=$(du -sm "$DATA_DIR/space" "$DATA_DIR/caddy" 2>/dev/null | awk '{ n += $1 } END { print n + 0 }')
+  _dsn=$(backup_size_mb)
   mkdir -p "$DIR/state" 2>/dev/null && printf '%s\n' "$_dsn" >"$_dsf" 2>/dev/null || true
   printf '%s\n' "$_dsn"
 }
@@ -1375,7 +1414,7 @@ backup_data() {
   # a name no backup has yet: two backups in the same second get -2, -3 (before, the second silently replaced the first)
   stamp=$(date -u +%Y%m%dT%H%M%SZ); out="$BACKUP_DIR/vyre-$1-$stamp.tar.gz"; bn=1
   while [ -e "$out" ] || [ -e "$out.part" ]; do bn=$((bn + 1)); out="$BACKUP_DIR/vyre-$1-$stamp-$bn.tar.gz"; done
-  need_mb=$(du -sm "$DATA_DIR/space" "$DATA_DIR/caddy" 2>/dev/null | awk '{ n += $1 } END { print n + 0 }')
+  need_mb=$(backup_size_mb)
   mkdir -p "$DIR/state" 2>/dev/null && printf '%s\n' "$need_mb" >"$DIR/state/data-size-mb" 2>/dev/null || true
   trim_colima
   # Streamed (no staged copy): the room is the archive alone, at most the size of the data. The staged way (no Docker to read the databases in) needs the data twice.
@@ -1587,13 +1626,16 @@ cmd_restore() {
   dc up -d --remove-orphans >/dev/null 2>&1 || restore_undo "$ts" "the server did not start on the restored data"
   wait_healthy || restore_undo "$ts" "the server did not pass its health check on the restored data"
   resume_strays
+  # the backup put back holds no upgrade copy: the ones that were here move over before the replaced data goes. Only now, after the server came up: restore_undo never meets them.
+  carried=1; carry_upgrade_copies "$DATA_DIR/space.replaced-$ts" "$DATA_DIR/space" || carried=0
   if [ "$DAMAGED" = 1 ]; then
     mv "$DATA_DIR/space.replaced-$ts" "$DATA_DIR/space.damaged-$ts"
     rm -rf "$DATA_DIR/caddy.replaced-$ts" "$RSTAGE"; RSTAGE=""
     say "Restored from $file. The damaged data it replaced is kept in $DATA_DIR/space.damaged-$ts; delete it once the Space works."
     return 0
   fi
-  rm -rf "$DATA_DIR/space.replaced-$ts" "$DATA_DIR/caddy.replaced-$ts" "$RSTAGE"; RSTAGE=""
+  if [ "$carried" = 1 ]; then rm -rf "$DATA_DIR/space.replaced-$ts"; else say "  The copy from before an upgrade could not be moved over. The data that was replaced is kept in $DATA_DIR/space.replaced-$ts."; fi
+  rm -rf "$DATA_DIR/caddy.replaced-$ts" "$RSTAGE"; RSTAGE=""
   if [ "$HAD_SPACE" = 1 ]; then say "Restored from $file. The data it replaced is in $BACKUP_FILE."; else say "Restored from $file. There was no Space here before."; fi
 }
 

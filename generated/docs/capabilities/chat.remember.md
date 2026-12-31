@@ -1,6 +1,6 @@
 # chat.remember
 
-Remember a message as a fact in the memory of the project this chat belongs to (else your own), sourced to the message; a "Remembered for ..." card in the thread links to the fact. A shared layer keeps its review rule
+Remember a message as a fact in this chat's project memory (else your own), sourced to the message and linked from a card in the thread
 
 | | |
 |---|---|

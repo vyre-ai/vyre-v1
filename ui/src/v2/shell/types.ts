@@ -110,6 +110,12 @@ export interface Hit {
   moved?: true | undefined;
   /** The talk before the one of now, a small line under its chat. */
   before?: true | undefined;
+  /** A chat whose row offers Archive. */
+  arch?: true | undefined;
+  /** An archived chat, shown under the open "Archived" line with "Bring back". */
+  put?: true | undefined;
+  /** The "Archived" line itself, with how many it holds; `open` once pressed. */
+  fold?: { n: number; open: boolean } | undefined;
   agent?: Agent | undefined;
   person?: Person | undefined;
   icon?: string | undefined;

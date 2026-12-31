@@ -1,9 +1,10 @@
 // What an outside app did, in plain words (lane r42-mcp, 19 Nov 2026): "Added a task", "Read 3 files". Built from the capability name alone, so a title, a field or a value never leaves a record: this is what Connected
 // apps and the activity list show. Pure: no clock, no I/O.
-type Kind = "add" | "read" | "change" | "remove" | "send" | "export" | "restore";
+type Kind = "add" | "read" | "change" | "remove" | "send" | "export" | "restore" | "leave";
 const KIND: ReadonlyArray<readonly [RegExp, Kind]> = [
   [/(^|[._])(delete|remove|trash|purge|purge_trashed|erase|cancel|withdraw|archive|revoke|clear)($|[._])/, "remove"],
   [/(^|[._])(restore)($|[._])/, "restore"],
+  [/(^|[._])(leave)($|[._])/, "leave"],
   [/(^|[._])(export|export_start|download)($|[._])/, "export"],
   [/(^|[._])(send|remind|reply|forward|launch|invite|share|publish|deploy)($|[._])/, "send"],
   [/(^|[._])(create|add|put|make|post|save|upload|start|new|append|import|capture|request)($|[._])/, "add"],
@@ -62,6 +63,7 @@ const PAST: Record<Kind, string> = {
   send: "Sent",
   export: "Exported",
   restore: "Restored",
+  leave: "Left",
 };
 const WANTS: Record<Kind, string> = {
   add: "add",
@@ -71,6 +73,7 @@ const WANTS: Record<Kind, string> = {
   send: "send",
   export: "export",
   restore: "restore",
+  leave: "leave",
 };
 
 // Names whose last word says nothing to the patterns above. Listed one by one, so no other capability changes its words.

@@ -1521,7 +1521,7 @@
     {
       "deferred": false,
       "name": "chat_aside",
-      "summary": "Ask a side question (/btw) while an agent works: it runs as a separate short read-only turn on your own account with what this chat knows, in a hidden thread; nothing is written into this chat and the agent working here does not see it",
+      "summary": "Ask a side question (/btw) while an agent works: a short read-only turn on your account with what this chat knows; nothing is written here and the working agent does not see it",
       "toolset": "chats"
     },
     {
@@ -1557,7 +1557,7 @@
     {
       "deferred": false,
       "name": "chat_chapters",
-      "summary": "The chapters of a long chat: where each starts (a Fresh context line, a gap of 3 hours, or 80 messages), its title and one line of what it settled. Empty for a chat of 40 messages or fewer. Worked out from the messages on every read",
+      "summary": "The chapters of a long chat: start (a Fresh context line, a 3 hour gap, or 80 messages), title and one line of what was settled. Empty for 40 messages or fewer",
       "toolset": "chats"
     },
     {
@@ -1623,13 +1623,13 @@
     {
       "deferred": false,
       "name": "chat_history_page",
-      "summary": "Older messages and tool calls of THIS chat before a given message number, at most 100 at a time, oldest first inside the page; the agent reads further back than the window it was given. It refuses any other chat than the one the agent is working in",
+      "summary": "Older messages and tool calls of this chat before a message number, up to 100, oldest first, beyond the window given. No other chat",
       "toolset": "chats"
     },
     {
       "deferred": true,
       "name": "chat_history_search",
-      "summary": "Word-for-word search over the chat messages and transcript rows (turns, tool calls and results) the asker could open themselves; used by memory for exact quotes. Returns the stored words, author, time and a link that opens the chat at that line",
+      "summary": "Word-for-word search of the messages and tool calls the asker can open, for exact quotes, with author, time and a link",
       "toolset": "chats"
     },
     {
@@ -1719,7 +1719,7 @@
     {
       "deferred": false,
       "name": "chat_remember",
-      "summary": "Remember a message as a fact in the memory of the project this chat belongs to (else your own), sourced to the message; a \"Remembered for ...\" card in the thread links to the fact. A shared layer keeps its review rule",
+      "summary": "Remember a message as a fact in this chat's project memory (else your own), sourced to the message and linked from a card in the thread",
       "toolset": "chats"
     },
     {
@@ -6537,7 +6537,7 @@
     {
       "deferred": true,
       "name": "message_person",
-      "summary": "Message a teammate. An Assistant writes for its person in their direct chat, signed as them (Agent). Any other agent writes as itself in its own chat with them. Cards allowed; waits for away and after hours unless urgent; 3 an hour",
+      "summary": "Message a teammate. An Assistant writes for its person in their direct chat, signed as them (Agent); another agent writes as itself. Cards allowed; waits for away and after hours unless urgent; 3 an hour",
       "toolset": "chats"
     },
     {
@@ -7461,7 +7461,7 @@
     {
       "deferred": false,
       "name": "offer_note",
-      "summary": "Offer to save something from this chat as a note: a small card with a preview of the note, Save and Not now. At most once per topic and rarely; says offered false with a reason when the person has it off or it is too soon",
+      "summary": "Offer to save something from this chat as a note: a card with a preview, Save and Not now. Rarely, once per topic; answers offered false with why when off or too soon",
       "toolset": "chats"
     },
     {
@@ -10587,7 +10587,7 @@
     {
       "deferred": false,
       "name": "threads_agent_create",
-      "summary": "Make an agent for this chat or channel and add it as listening in one step: a name, a one-line brief (use me for) and a model. It belongs to the chat: it is not on the Agents page, and it is removed with the chat or when it is removed from it",
+      "summary": "Make a listening agent that belongs to this chat or channel: a name, a one-line brief and a model. Not on the Agents page; removed with the chat or when taken out of it",
       "toolset": "chats"
     },
     {
@@ -10606,6 +10606,12 @@
       "deferred": false,
       "name": "threads_close",
       "summary": "Mark a thread done",
+      "toolset": "chats"
+    },
+    {
+      "deferred": true,
+      "name": "threads_delete",
+      "summary": "Delete a chat with only me and agents in it (threads.restore undoes it). One with other people is left instead",
       "toolset": "chats"
     },
     {
@@ -10630,6 +10636,12 @@
       "deferred": false,
       "name": "threads_invite_guest",
       "summary": "Invite someone by email as a guest of this channel chat only: no files folder, no records, no other chats. level view reads, reply also writes. Only the channel owner or a manager invites; a private chat becomes a channel first",
+      "toolset": "chats"
+    },
+    {
+      "deferred": true,
+      "name": "threads_leave",
+      "summary": "Leave a chat with other people (a channel: channels.leave)",
       "toolset": "chats"
     },
     {
@@ -10659,7 +10671,7 @@
     {
       "deferred": false,
       "name": "threads_members_add",
-      "summary": "Add a person to a thread. A private chat becomes a group chat: the newcomer reads from now on unless fromStart is true (a goal chat shows its history), and agents stop using the asker's private profile there. The chat's agents become visible to them.",
+      "summary": "Add a person to a thread. A private chat becomes a group chat: they read from now on unless fromStart (a goal chat shows its history) and see its agents, which stop using your private profile there.",
       "toolset": "chats"
     },
     {
@@ -10677,7 +10689,7 @@
     {
       "deferred": false,
       "name": "threads_outside_agent_add",
-      "summary": "Bring an outside agent into this chat with exactly this chat, its project, files folder and record, each tagged with the chat; it shows as \"<person> (Agent)\" and removing it ends access at once. You can only give what you hold",
+      "summary": "Bring an outside agent into this chat with its chat, project, files folder and record only; shown as \"<person> (Agent)\"; removing it ends access at once. You can only give what you hold",
       "toolset": "chats"
     },
     {
@@ -10702,6 +10714,12 @@
       "deferred": false,
       "name": "threads_reopen",
       "summary": "Reopen a closed thread",
+      "toolset": "chats"
+    },
+    {
+      "deferred": true,
+      "name": "threads_restore",
+      "summary": "Undo the delete of my chat",
       "toolset": "chats"
     },
     {

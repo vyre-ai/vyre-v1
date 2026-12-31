@@ -7,6 +7,7 @@ import { longHold, longHoldChat } from "./sample-holds.ts";
 import { headFor } from "./model.ts";
 import type { Block, Composer, AccessNeed, KeyNeed, Message, Person, RawHold, RoomHead, Running, Thread, ThreadView } from "./queries.ts";
 import type { SurfaceCtx } from "../surface.ts";
+import { contextWork, isContextChat } from "./sample-context.ts";
 import { WEB, WEB_THREADS, webHead, webRead, webViews } from "./sample-web.ts";
 import { CALLS } from "./threads-data.ts";
 import type { RawThread } from "./threads-data.ts";
@@ -177,6 +178,11 @@ export function createSampleData(): SampleData {
       const at = { day: "Today", at: "now" };
       v = vs[th.id] = { thread: th, messages: [{ k: "m", id: "access-1", ...at, by: "mira", text: "I can file these once I may change that folder." }, { k: "ask", id: "access:arq_1", ...at, by: "mira", question: "Asked for access", what: "", yes: "Allow", no: "Deny", task: "arq_1", access: true }] };
     }
+    if (!v && isContextChat(String(id))) {
+      const th: Thread = { id: String(id), name: String(id) === "th_ctx" ? "Price for 40 seats" : "Outbound calls, week 12", status: "active", state: "", faces: ["mira"], moved: "now" };
+      threads.push(th);
+      v = vs[th.id] = { thread: th, messages: [{ k: "m", id: "ctx-1", day: "Today", at: "now", by: "mira", text: "I have the price list and the pricing page. Shall I write the answer?" }] };
+    }
     const long = v ? null : (longHoldChat(String(id)) ?? connectChat(String(id)));
     if (long) {
       threads.push(long.thread);
@@ -192,7 +198,7 @@ export function createSampleData(): SampleData {
   function read(q: string, input: unknown): unknown {
     const i = asObj(input);
     const alone = String(i["project"] ?? "");
-    if (alone.startsWith("c:th_new") || alone === "c:th_key" || alone === "c:th_access" || alone === "c:th_connect" || alone.startsWith("c:th_hold_")) view(alone.slice(2));
+    if (alone.startsWith("c:th_new") || alone === "c:th_key" || alone === "c:th_access" || alone === "c:th_connect" || isContextChat(alone) || alone.startsWith("c:th_hold_")) view(alone.slice(2));
     const isWeb = alone === WEB || i["id"] === WEB || i["projectId"] === WEB || i["channelId"] === "chn_web" || i["folderId"] === "fld_web";
     if (isWeb && q === "room.project.threads") return copy(web);
     const project = isWeb ? webRead(q) : undefined;
@@ -231,8 +237,9 @@ export function createSampleData(): SampleData {
       case "room.running":
         return running;
       case "room.live":
-      case "room.work":
         return null;
+      case "room.work":
+        return contextWork(String(i["thread"] ?? i["threadId"] ?? i["id"] ?? ""));
       case "room.crew":
         return null;
       // no voice is set up in the sample company
@@ -439,6 +446,13 @@ export function createSampleData(): SampleData {
             }
             case "room.compact":
               return { ok: true };
+            case "chatmenu.archive":
+            case "chatmenu.unarchive": {
+              const th = threads.find((t) => t.id === String(i["threadId"])) ?? web.find((t) => t.id === String(i["threadId"]));
+              if (th) th.archived = a === "chatmenu.archive";
+              notify();
+              return { ok: true };
+            }
             case "chatmenu.rename": {
               const id = String(i["threadId"]), name = String(i["title"]);
               const th = threads.find((t) => t.id === id);
@@ -505,7 +519,7 @@ export function createSampleData(): SampleData {
 }
 
 const QUERY_NAMES = ["room.waits", "room.running", "room.crew", "room.work", "room.forward_to", "chatmenu.chat", "room.goal", "room.record", "room.channel", "room.team", "room.old_chats", "room.filecount", "room.goalcount", "room.goalstates", "room.files_open", "room.project.threads", "room.hold", "room.need.key", "room.need.connect", "room.connect.told", "room.need.access", "room.hold.key", "room.hold.bind", "room.hold.text", "room.live", "room.pause", "room.head", "room.threads", "room.thread", "room.old_full", "room.brief", "room.brain", "room.wrote", "room.ai.models", "room.ai.used", "room.full", "room.folder_notes", "room.composer", "room.people", "room.last", "room.skills"];
-const ACTION_NAMES = ["room.message.heart", "room.message.edit", "room.message.delete", "room.message.pin", "room.message.unpin", "room.message.task", "room.message.forward", "room.lead", "room.key.give", "room.key.no", "room.connect.give", "room.connect.ask", "room.connect.again", "room.access.give", "room.access.no", "room.brain.set", "room.compact", "room.old_chat.continue", "room.project.propose", "room.project.make", "room.send", "room.home.say", "room.talk.session", "room.talk.end", "room.read_aloud", "room.aside.ask", "room.aside.keep", "room.aside.close", "room.now", "room.background", "room.running.stop", "room.unqueue", "room.unsay", "room.stop", "room.warm", "room.crew.stop", "room.answer", "room.thread.new", "room.thread.fork", "room.thread.continue", "room.seen", "room.viewing", "room.retry", "room.run_on_server", "room.untrash", "room.run_here", "room.pause", "room.resume", "room.goal.start", "chatmenu.rename"];
+const ACTION_NAMES = ["chatmenu.archive", "chatmenu.unarchive", "room.message.heart", "room.message.edit", "room.message.delete", "room.message.pin", "room.message.unpin", "room.message.task", "room.message.forward", "room.lead", "room.key.give", "room.key.no", "room.connect.give", "room.connect.ask", "room.connect.again", "room.access.give", "room.access.no", "room.brain.set", "room.compact", "room.old_chat.continue", "room.project.propose", "room.project.make", "room.send", "room.home.say", "room.talk.session", "room.talk.end", "room.read_aloud", "room.aside.ask", "room.aside.keep", "room.aside.close", "room.now", "room.background", "room.running.stop", "room.unqueue", "room.unsay", "room.stop", "room.warm", "room.crew.stop", "room.answer", "room.thread.new", "room.thread.fork", "room.thread.continue", "room.seen", "room.viewing", "room.retry", "room.run_on_server", "room.untrash", "room.run_here", "room.pause", "room.resume", "room.goal.start", "chatmenu.rename"];
 
 /** The same answers as a SampleSet, for the shared harness and provider (ui/src/v2/provider). One state per page load. */
 export const sample: Record<string, (input: unknown) => Promise<unknown>> = (() => {

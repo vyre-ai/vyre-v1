@@ -1,6 +1,6 @@
 # chat.history.page
 
-Older messages and tool calls of THIS chat before a given message number, at most 100 at a time, oldest first inside the page; the agent reads further back than the window it was given. It refuses any other chat than the one the agent is working in
+Older messages and tool calls of this chat before a message number, up to 100, oldest first, beyond the window given. No other chat
 
 | | |
 |---|---|

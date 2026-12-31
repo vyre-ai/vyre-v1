@@ -12,21 +12,29 @@ test.after(closeBrowser);
 const KNOWN_FAILING = new Set<string>([]);
 
 test("every surface mounts with no maps and no throw", async () => {
-  const failures: string[] = [];
-  for (const s of discover()) {
-    try {
-      const o = await openSurface(s.name, { data: "nomaps", view: "" });
-      // the surface's own first draw, then its watched reads (all null) and a turn of the clock
-      await o.advance(1000);
-      const errs = o.errors();
-      const drew = (await o.text()).trim().length > 0 || (await o.count("*")) > 1;
-      await o.close();
-      if (errs.length) failures.push(`${s.name}: ${errs[0]}`);
-      else if (!drew) failures.push(`${s.name}: drew nothing`);
-    } catch (e) {
-      failures.push(`${s.name}: ${e instanceof Error ? e.message : String(e)}`);
+  // A few surfaces at a time, each in its own browser context: one after another the file runs past the watchdog on a busy machine.
+  const surfaces = discover();
+  const found: (string | null)[] = surfaces.map(() => null);
+  let next = 0;
+  const mountNext = async (): Promise<void> => {
+    for (let i = next++; i < surfaces.length; i = next++) {
+      const s = surfaces[i]!;
+      try {
+        const o = await openSurface(s.name, { data: "nomaps", view: "" });
+        // the surface's own first draw, then its watched reads (all null) and a turn of the clock
+        await o.advance(1000);
+        const errs = o.errors();
+        const drew = (await o.text()).trim().length > 0 || (await o.count("*")) > 1;
+        await o.close();
+        if (errs.length) found[i] = `${s.name}: ${errs[0]}`;
+        else if (!drew) found[i] = `${s.name}: drew nothing`;
+      } catch (e) {
+        found[i] = `${s.name}: ${e instanceof Error ? e.message : String(e)}`;
+      }
     }
-  }
+  };
+  await Promise.all(Array.from({ length: 4 }, mountNext));
+  const failures = found.filter((f): f is string => f !== null); // in the order of the surfaces
   const newOnes = failures.filter((f) => !KNOWN_FAILING.has(f.split(":")[0]!));
   assert.deepEqual(newOnes, [], "a surface that throws or draws nothing when the product has no answer yet");
   const failing = new Set(failures.map((f) => f.split(":")[0]!));

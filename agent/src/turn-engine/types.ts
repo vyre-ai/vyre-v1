@@ -1,5 +1,6 @@
 // Turn engine rows and ports (ARCH 6.1, 6.2, 6.5). Held in memory here behind store interfaces; module engine persists the same columns.
 // The session types mirror ARCH 6.6 (agent/src/driver.ts is lead-owned and not on main yet); when it lands, adapt `OpenSession` to it in one place.
+import type { ContextParts } from "./context-parts.ts";
 import type { RouteMention, RouteReason } from "../../../lib/route.ts";
 import type { AccountKind, ResolveReason } from "../accounts/types.ts";
 import type { TurnContext } from "./context.ts";
@@ -202,6 +203,8 @@ export interface TurnInfo {
   contextTokens?: number;
   /** The window of the model the turn ran on, when the engine reported it. */
   contextWindow?: number;
+  /** What that size was made of, as measured when the turn was handed to the engine (context-parts.ts). */
+  parts?: ContextParts;
   /** The provider's own dollar figure, summed over the turn's calls, when every call reported one. */
   costUsd?: number;
   /** Each timed step of the turn, oldest first: what a speed is read from, at any moment. */
@@ -416,6 +419,8 @@ export interface TurnInput {
   recall?: readonly RecallLine[];
   /** The ordered turn context (identity, where, skills, what the agent can do here, screen, time ...), built by the engine module as the asker; drivers render it (agent/src/turn-engine/context.ts). */
   context?: TurnContext;
+  /** Told what each part of the context takes, once everything that changes the input has run. */
+  measured?: (parts: ContextParts) => void;
   /**
    * Compact the engine's own context instead of answering (engine.compact): an engine with a compact of its own runs it, keeping what `keep` names, and reports a `compacted` block
    * ({ before?, after? } in tokens, as the engine said them). One without it answers engine.compact_unsupported; one with nothing to compact yet, engine.nothing_to_compact.

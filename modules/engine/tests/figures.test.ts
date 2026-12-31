@@ -137,3 +137,36 @@ test("the processor of a computer over the last hour and its disk come with it, 
   assert.equal(out.computers[0]?.diskPct, 75);
   assert.deepEqual(out.computers[0]?.cpuTrail, [10, 30]);
 });
+
+test("the context of each agent comes part by part, adding up to what the provider counted, with the fold where a summary took over", async () => {
+  const { h, ctx, me } = setup();
+  const parts = (seq: number, sizes: object) => ({ seq, sizes });
+  turn(h, { asker: me, from: NOW - 9000, to: NOW - 8000, info: info({ contextTokens: 20_000, parts: parts(3, { vyre: { "Who the agent is": 3000 }, talk: { "": 4000 }, results: { "": 5000 } }) }) });
+  turn(h, { asker: me, from: NOW - 7000, to: NOW - 6000, info: info({ contextTokens: 12_000, parts: parts(9, { vyre: { "Who the agent is": 3000 }, summary: { "": 1000 }, talk: { "": 500 } }) }) });
+  const map = (await figuresOf(ctx, { threadId: T })).agents.find((a) => a.agentId === A)?.contextMap;
+  assert.deepEqual(map?.messages, [3, 9]);
+  assert.deepEqual(map?.parts.map((p) => [p.id, p.series]), [["own", [8000, 7500]], ["vyre", [3000, 3000]], ["summary", [0, 1000]], ["talk", [4000, 500]], ["results", [5000, 0]]]);
+  assert.deepEqual(map?.parts.find((p) => p.id === "vyre")?.items, [{ name: "Who the agent is", tokens: 3000 }]);
+  assert.deepEqual(map?.folds, [{ at: 1, words: "At message 9 Vyre folded the older messages: 9k became a 1k summary. You can still read them above." }]);
+  assert.equal(map?.total, 12_000 + 8500);
+});
+
+test("what tools answered in an earlier reply stays under files and results, until the session cannot hold it any more", async () => {
+  const { h, ctx, me } = setup();
+  const reply = (from: number, total: number, sizes: object) =>
+    turn(h, { asker: me, from: NOW - from, to: NOW - from + 500, info: info({ contextTokens: total, parts: { seq: 10_000 - from, sizes } }) });
+  reply(9000, 30_000, { results: { "": 5000 } });
+  reply(7000, 31_000, { talk: { "": 500 } });
+  reply(5000, 32_000, { results: { "": 1000 } });
+  // the program started afresh: far less is in use than the earlier answers alone would take
+  reply(3000, 20_000, { talk: { "": 600 } });
+  const map = (await figuresOf(ctx, { threadId: T })).agents.find((a) => a.agentId === A)?.contextMap;
+  assert.deepEqual(map?.parts.find((p) => p.id === "results")?.series, [5000, 5000, 6000, 0]);
+});
+
+test("parts that would add to more than the provider counted are shrunk to fit it", async () => {
+  const { h, ctx, me } = setup();
+  for (const from of [9000, 7000]) turn(h, { asker: me, from: NOW - from, to: NOW - from + 500, info: info({ contextTokens: 1000, parts: { seq: from, sizes: { talk: { "": 1500 }, vyre: { "How it works here": 500 } } } }) });
+  const map = (await figuresOf(ctx, { threadId: T })).agents.find((a) => a.agentId === A)?.contextMap;
+  assert.deepEqual(map?.parts.map((p) => [p.id, p.series[0]]), [["vyre", 250], ["talk", 750]]);
+});

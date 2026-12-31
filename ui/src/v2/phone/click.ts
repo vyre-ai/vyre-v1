@@ -16,6 +16,7 @@ import type { MailUi } from './mail.ts';
 import type { SkillsUi } from './skills.ts';
 import { makeClickMore } from './click2.ts';
 import { makeChatMenuClick } from './chatmenu.ts';
+import { archiveRow, listKeys } from './archive.ts';
 import { keepNames, nameOf } from './threads.ts';
 import { openReportProblem } from "../../States/report-event.ts";
 
@@ -266,6 +267,21 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
               u.note = (e as { sentence?: string }).sentence ?? (e instanceof Error ? e.message : String(e));
               render();
             });
+          break;
+        }
+        case 'rowarch':
+        case 'rowback':
+          void archiveRow(h, id, b.dataset['a'] === 'rowback');
+          break;
+        case 'chatgo':
+          h.ctx().onOpen({ kind: 'chat', id });
+          break;
+        case 'foldthreads':
+        case 'archlist': {
+          const keys = listKeys(view() === 'find' ? 'chats' : (D.threads?.project.id ?? ''));
+          const k = b.dataset['a'] === 'foldthreads' ? keys.fold : keys.arch;
+          u.open[k] = !u.open[k];
+          render();
           break;
         }
         case 'done':

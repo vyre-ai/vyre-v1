@@ -10,7 +10,7 @@ import { TELL } from "../../../lib/connect-tell.ts";
 import type { ConnectStatus as Status } from "../../../lib/connect-tell.ts";
 import { keptUsable, madeByService } from "../kept.ts";
 import type { FolderRef } from "../kept.ts";
-import { TABLE, asRow, nid, raise, requestById, strOf } from "../projections.ts";
+import { TABLE, asRow, idsOf, nid, raise, requestById, strOf } from "../projections.ts";
 import type { RequestRow, VaultReqCtx } from "../projections.ts";
 import { CLAUDE_ACCOUNT, aiAccount, isAiAccount, keepAiToken } from "./connect-ai.ts";
 import { reasonIn, reasonsOf } from "./reason.ts";
@@ -220,8 +220,10 @@ export async function cardOf(ctx: VaultReqCtx, requestId: string) {
     const mayConnect = svc.scope === "person" || (!!me && admins.includes(me)) || admin;
     mayFill = (askerView && mayConnect) || admin;
     if (!mayConnect) {
-      state = phase === "asked" ? "asked" : "admin";
-      adminId = row.admin_id ?? admins.find((a) => a !== me) ?? admins[0];
+      // asked, and the one asked can still act; if they can not (suspended, removed, no longer an admin) the card offers the ask again, to another one
+      const standing = phase === "asked" && !!row.admin_id && admins.includes(row.admin_id);
+      state = standing ? "asked" : "admin";
+      adminId = standing ? row.admin_id! : (admins.find((a) => a !== me) ?? admins[0]);
     } else if (phase === "wrong" || phase === "limited") state = "wrong";
     else if (phase === "offline") state = "offline";
     else {
@@ -261,7 +263,9 @@ export async function cardOf(ctx: VaultReqCtx, requestId: string) {
     fields: svc.fields,
     ...(row.requester_kind === "agent" ? { agentId: row.requester_id } : {}),
     mayFill,
-    ...(adminId ? { admin: { id: adminId, ...(row.admin_asked_at ? { askedAt: row.admin_asked_at } : {}) } } : {}),
+    ...(adminId
+      ? { admin: { id: adminId, ...(adminId === row.admin_id && row.admin_asked_at ? { askedAt: row.admin_asked_at } : {}) } }
+      : {}),
     ...(have ? { have } : {}),
     ...(keptIn ? { keptIn } : {}),
     ...(row.tested ? { tested: row.tested } : {}),
@@ -822,9 +826,9 @@ export async function connectAskAdmin(ctx: VaultReqCtx, input: { requestId: stri
   if (!row.service || !asRequester || !me)
     raise(trace, "permission.no_grant", "Only the person this was asked for can ask an admin.");
   if (row.state !== "waiting") raise(trace, "validation.precondition_failed", "This card is closed.");
-  if (row.phase === "asked") return { card: await cardOf(ctx, row.id) };
-  const svc = (await serviceOf(ctx, row.service))!;
   const admins = (await adminsOf(ctx)).filter((a) => a !== me);
+  if (row.phase === "asked" && row.admin_id && admins.includes(row.admin_id)) return { card: await cardOf(ctx, row.id) };
+  const svc = (await serviceOf(ctx, row.service))!;
   const pick = input.admin && admins.includes(input.admin) ? input.admin : admins[0];
   if (!pick) raise(trace, "validation.precondition_failed", "Nobody can connect this service here.");
   const block = blockOf(row, ctx, row.thread_id ?? "");
@@ -850,7 +854,8 @@ export async function connectAskAdmin(ctx: VaultReqCtx, input: { requestId: stri
     pick,
     ctx.now(),
     JSON.stringify([...new Set([pick, ...admins])]),
-    JSON.stringify([taskId]),
+    // the ask of someone who can no longer act stays on the list, so it closes with this one
+    JSON.stringify([...new Set([...idsOf(row.task_ids_json), taskId])]),
     JSON.stringify({ ...reasonsOf(row), [pick]: block.data.reason }),
     row.id,
   );

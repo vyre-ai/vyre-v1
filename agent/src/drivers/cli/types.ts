@@ -140,6 +140,7 @@ export type CliEvent =
       parent?: string;
       /** What a subagent returned to the engine that started it (its call's result), redacted and cut: the words of the answer, for the crew row. Only for the call that starts a subagent. */ result?: string;
       /** The end of what the tool printed, short: a test run says how many passed in its last lines. */ output?: string;
+      /** How long the whole answer is, where the program gives it. */ chars?: number;
       /**
        * The result only says the work STARTED (a helper or shell job launched in the background: "Async agent launched successfully."): the call is not finished, its own end comes later as a `task` event.
        * The text of such a result is never passed on. `name` is the tool, `detail` what it touches, when the decoder knew.

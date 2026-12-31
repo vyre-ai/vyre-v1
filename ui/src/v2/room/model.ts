@@ -92,7 +92,7 @@ export function matches(t: Thread, q: string): boolean {
 }
 
 export function groupThreads(threads: Thread[], filter: string): Groups {
-  const f = threads.filter((t) => !t.main && matches(t, filter));
+  const f = threads.filter((t) => !t.main && !t.archived && matches(t, filter));
   return {
     needs: f.filter((t) => t.status === "needs"),
     active: f.filter((t) => t.status === "active"),

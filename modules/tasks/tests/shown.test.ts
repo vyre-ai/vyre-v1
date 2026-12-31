@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { harness, codeOf, reasonOf } from "../fixtures/db.ts";
 import type { Harness } from "../fixtures/db.ts";
 import { alice, newTask, owner } from "../fixtures/seed.ts";
+import { findTask } from "../projections.ts";
 
 const svc = { id: "svc_host", kind: "service" as const };
 const asAlice = { id: alice.id, device: "dev_1" };
@@ -130,6 +131,25 @@ test("the chat a held act was asked in is named only to someone who may open it,
     throw new Error("not yours");
   });
   assert.equal((await h.call("tasks.get", { taskId: id }, asAlice)).task.askThreadId, undefined);
+});
+
+test("a held act names its chat and its person-only mark as it is made, and only the Gate can say either at the making", async () => {
+  const h = harness();
+  h.callee("threads.get", () => ({ result: {} }));
+  const notes = { "gate.asked_in": "thr_1", "gate.person_only": "1" };
+  const make = async (who: object, over: object) =>
+    (await h.call("tasks.create", newTask({ kind: "approve", title: "Send the email?", assigned: alice, approver: alice, blocks: card("The fee is 90."), notes, ...over }), who as typeof svc)).task.id as string;
+  const held = await make({ ...svc, callerCap: "gate.park" }, { source: { kind: "gate", id: "hld_1" } });
+  assert.equal((await h.call("tasks.get", { taskId: held }, asAlice)).task.askThreadId, "thr_1");
+  assert.equal(findTask(h.db, held)!.workingNotes["gate.person_only"], "1");
+  // not on a task that is no held act, and not from the input of an act a yes released
+  for (const [who, over] of [
+    [svc, {}],
+    [{ ...svc, callerCap: "gate.release" }, { source: { kind: "gate", id: "hld_2" } }],
+  ] as const) {
+    const other = findTask(h.db, await make(who, over))!;
+    assert.deepEqual([other.workingNotes["gate.asked_in"], other.workingNotes["gate.person_only"]], [undefined, undefined]);
+  }
 });
 
 test("Needs you of one chat lists only what was asked there, and nothing to someone who may not open that chat", async () => {

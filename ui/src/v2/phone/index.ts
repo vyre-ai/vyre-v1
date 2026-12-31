@@ -14,6 +14,7 @@ import type { Surface, SurfaceCtx } from '../surface.ts';
 import { esc } from '../esc.ts';
 import { picksAWord } from '../keys.ts';
 import { askRename } from './chatmenu.ts';
+import { listenForSlides } from './archive.ts';
 import { phoneChrome } from './chrome.ts';
 import type { ShellCtx } from '../shell/types.ts';
 import { makeClick } from './click.ts';
@@ -51,7 +52,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   let alive = true;
   let off: () => void = () => undefined;
   const D = emptyData();
-  const u: Ui = { ask: { id: '', pick: {}, ev: false, more: false, how: false, say: false, notes: {}, done: '' }, mail: { channel: 'mail', open: '', aopen: '', more: false, live: {}, out: {}, filter: '' }, settings: { part: '', sub: '', choice: '' }, doneOpen: false, lockOpen: false, meOpen: false, navOpen: false, menu: null, draft: ctx0.draft ?? '', note: '', oops: '', open: {}, straightDone: false, q: '', skills: { tab: 'all', item: '' }, huddle: { agenda: false }, door: { id: '', note: '' }, project: { tab: 'overview', piece: '', kind: 'decision', text: '' } };
+  const u: Ui = { ask: { id: '', pick: {}, ev: false, more: false, how: false, say: false, notes: {}, done: '' }, mail: { channel: 'mail', open: '', aopen: '', more: false, live: {}, out: {}, filter: '' }, settings: { part: '', sub: '', choice: '' }, swiped: '', marks: {}, doneOpen: false, lockOpen: false, meOpen: false, navOpen: false, menu: null, draft: ctx0.draft ?? '', note: '', oops: '', open: {}, straightDone: false, q: '', skills: { tab: 'all', item: '' }, huddle: { agenda: false }, door: { id: '', note: '' }, project: { tab: 'overview', piece: '', kind: 'decision', text: '' } };
   const undoCancel: Record<string, () => void> = {};
   const view = (): string => (VIEWS.includes(ctx.view) ? ctx.view : 'home');
   const tokens = (): string[] => (ctx.start ?? []).map(String);
@@ -439,6 +440,8 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   });
   const offAt = atList(el, (t) => (t as HTMLElement).dataset['in'] === 'draft', atNames(ctx.data), skills);
   const said = () => ({ ctx: () => ctx, view, still: staying(), failed: (_words: string, why: string): void => { u.note = why; render(); } });
+  // before the presses are heard: a slide across a row is not a press on it
+  listenForSlides(el, () => u.swiped, (id) => { u.swiped = id; }, ac.signal);
   el.addEventListener('click', () => { u.oops = ''; el.querySelector('.oops')?.remove(); }, { signal: ac.signal, capture: true });
   el.addEventListener('click', makeClick({ el, ctx: () => watched(ctx, (why) => { u.oops = why; render(); }), D, u, undoCancel, render, view, reloadAsks, send, files: attached, hit: (to) => void openHit(said(), to), newChat: (project) => void openNewChat(said(), project), staying, off: () => off(), setOff: (fn) => (off = fn) }), { signal: ac.signal });
   const win = el.ownerDocument.defaultView;
@@ -561,6 +564,8 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
         drafts.set(before, u.draft);
         cameBack.delete(before);
         u.draft = drafts.get(place()) ?? '';
+        u.swiped = '';
+        u.marks = {};
         u.note = cameBack.get(place()) ?? '';
         cameBack.delete(place());
         off();

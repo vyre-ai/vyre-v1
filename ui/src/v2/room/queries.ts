@@ -55,6 +55,10 @@ export interface Thread {
   closedTs?: number;
   /** how many messages the person has not read in it; the room draws "Since you were here" before the first of them */
   unread?: number;
+  /** put away: it is off the lists, under "Archived", until brought back */
+  archived?: boolean;
+  /** a thread under a message: it goes with its chat and cannot be put away on its own */
+  fixed?: true;
   /** the project's main chat: always there, listed first */
   main?: boolean;
   /** who leads it */

@@ -1,6 +1,6 @@
 # threads.members.add
 
-Add a person to a thread. A private chat becomes a group chat: the newcomer reads from now on unless fromStart is true (a goal chat shows its history), and agents stop using the asker's private profile there. The chat's agents become visible to them.
+Add a person to a thread. A private chat becomes a group chat: they read from now on unless fromStart (a goal chat shows its history) and see its agents, which stop using your private profile there.
 
 | | |
 |---|---|
@@ -83,6 +83,7 @@ type Out = {
     closedHow?: "person" | "work_done";
     result?: string;
     foldedInto?: string;
+    archived?: boolean;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
     lineAt?: number;
@@ -154,6 +155,7 @@ type Out = {
           "when": "always"
         }
       ],
+      "archived": true,
       "channelId": "chn_a1b2c3",
       "closedAt": 1760000000000,
       "closedBy": "example",

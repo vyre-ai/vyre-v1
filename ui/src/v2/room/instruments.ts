@@ -1,13 +1,14 @@
 // The four instruments beside a chat (speed, context, accounts, computers) and the page of each. Plain data in, a tree out.
 // Every number here was measured (modules/engine/handlers/figures.ts). One that was not has no tile, no row and no words in its place.
 import { money } from "../money.ts";
+import { contextCard, type ContextMap, type ContextShown } from "./context-mountain.ts";
 import { resetWhen } from "./ai-menu.ts";
 import { h, type Child, type VNode } from "./vnode.ts";
 
 interface Limit { pct: number; resetsAt?: number }
 /** What core's view hands over as `numbers`. */
 export interface Figures {
-  agents: Array<{ agentId: string; speed?: number; context?: { used: number; window: number; approximate?: boolean }; model?: string; firstWordMs?: number; contextTrail?: number[] }>;
+  agents: Array<{ agentId: string; speed?: number; context?: { used: number; window: number; approximate?: boolean }; model?: string; firstWordMs?: number; contextTrail?: number[]; contextMap?: ContextMap }>;
   speeds?: number[];
   accounts: Array<{ name: string; provider: string; agentIds: string[]; session?: Limit; week?: Limit; costMicros?: number }>;
   othersBusy: string[];
@@ -105,13 +106,14 @@ function speedPage(f: Figures, front: string, nameOf: Names): Child[] | null {
   ];
 }
 
-function contextPage(f: Figures, _front: string, nameOf: Names): Child[] | null {
+function contextPage(f: Figures, _front: string, nameOf: Names, _now: number, shown: ContextShown): Child[] | null {
   const cards = f.agents.flatMap((a) => {
     const c = a.context;
     if (!c) return [];
+    if (a.contextMap && a.contextMap.messages.length > 1) return [contextCard(nameOf(a.agentId), a.contextMap, shown)];
     const pct = share(c.used, c.window);
     const graph = course(a.contextTrail, 52, c.window);
-    return [card(nameOf(a.agentId), h("p", null, `${c.approximate ? "About " : ""}${pct}% full, ${thousands(c.used)} of ${thousands(c.window)} tokens`), bar(pct, pct >= FULL), graph ? h("p", { cls: "in-under" }, "Over time") : null, graph)];
+    return [card(nameOf(a.agentId), h("p", null, `${pct}% full, ${thousands(c.used)} of ${thousands(c.window)} tokens`), bar(pct, pct >= FULL), graph ? h("p", { cls: "in-under" }, "Over time") : null, graph)];
   });
   return cards.length ? cards : null;
 }
@@ -134,11 +136,11 @@ function computersPage(f: Figures): Child[] | null {
   return cards.length ? cards : null;
 }
 
-const PAGES: Record<Instrument, (f: Figures, front: string, nameOf: Names, now: number) => Child[] | null> = { speed: speedPage, context: contextPage, accounts: accountsPage, computers: computersPage };
+const PAGES: Record<Instrument, (f: Figures, front: string, nameOf: Names, now: number, shown: ContextShown) => Child[] | null> = { speed: speedPage, context: contextPage, accounts: accountsPage, computers: computersPage };
 
 /** One instrument's page, under the side's own header; "instrument-back" leads back. Nothing when there is no longer anything to show. */
-export function instrumentPage(which: Instrument, f: Figures | undefined, nameOf: Names, now: number, front = ""): VNode | null {
-  const body = f ? PAGES[which](f, front, nameOf, now) : null;
+export function instrumentPage(which: Instrument, f: Figures | undefined, nameOf: Names, now: number, front = "", shown: ContextShown = {}): VNode | null {
+  const body = f ? PAGES[which](f, front, nameOf, now, shown) : null;
   if (!body) return null;
   return h("div", { cls: "in-page", data: { key: "in-page:" + which } }, h("header", { cls: "in-head" }, h("button", { cls: "in-back", act: "instrument-back", attrs: { type: "button", "aria-label": "Back" } }, "\u2039"), h("h2", null, NAMES[which])), body);
 }

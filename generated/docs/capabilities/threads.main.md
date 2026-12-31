@@ -81,6 +81,7 @@ type Out = {
     closedHow?: "person" | "work_done";
     result?: string;
     foldedInto?: string;
+    archived?: boolean;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
     lineAt?: number;
@@ -150,6 +151,7 @@ type Out = {
           "when": "always"
         }
       ],
+      "archived": true,
       "channelId": "chn_a1b2c3",
       "closedAt": 1760000000000,
       "closedBy": "example",

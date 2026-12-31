@@ -64,12 +64,17 @@ export const settled = (s: Awaited<ReturnType<typeof openSurface>>) =>
 
 interface Cdp {
   send(method: string, params?: object): Promise<{ metrics: Array<{ name: string; value: number }> }>;
+  on(event: string, fn: (e: { value: Array<{ name: string; tts?: number }> }) => void): void;
+  once(event: string, fn: () => void): void;
 }
+const session = (s: Awaited<ReturnType<typeof openSurface>>): Promise<Cdp> => {
+  const page = s.page as unknown as { context(): { newCDPSession(p: unknown): Promise<Cdp> } };
+  return page.context().newCDPSession(page);
+};
 
 /** The time the page itself worked while `run` ran, in ms. A busy machine stretches the clock, not this: the same idea as testkit/src/cpu-time.ts, for the browser. */
 export const pageWork = async <T>(s: Awaited<ReturnType<typeof openSurface>>, run: () => Promise<T>): Promise<{ out: T; workMs: number }> => {
-  const page = s.page as unknown as { context(): { newCDPSession(p: unknown): Promise<Cdp> } };
-  const cdp = await page.context().newCDPSession(page);
+  const cdp = await session(s);
   await cdp.send("Performance.enable", { timeDomain: "threadTicks" });
   const worked = async (): Promise<number> => {
     const m = (await cdp.send("Performance.getMetrics")).metrics.find((x) => x.name === "TaskDuration");
@@ -79,4 +84,26 @@ export const pageWork = async <T>(s: Awaited<ReturnType<typeof openSurface>>, ru
   const from = await worked();
   const out = await run();
   return { out, workMs: (await worked()) - from };
+};
+
+/**
+ * The same, for the stretch `run` marks in the page itself: performance.mark("work-from") and performance.mark("work-to"). Where things on the page
+ * keep moving, every frame is work, and `pageWork` also counts the frames drawn while the test's own messages are on their way; this does not.
+ */
+export const markedWork = async <T>(s: Awaited<ReturnType<typeof openSurface>>, run: () => Promise<T>): Promise<{ out: T; workMs: number }> => {
+  const cdp = await session(s);
+  const seen: Array<{ name: string; tts?: number }> = [];
+  cdp.on("Tracing.dataCollected", (e) => seen.push(...e.value));
+  await cdp.send("Tracing.start", { categories: "blink.user_timing", transferMode: "ReportEvents" });
+  const out = await run();
+  const done = new Promise<void>((r) => cdp.once("Tracing.tracingComplete", r));
+  await cdp.send("Tracing.end");
+  await done;
+  // tts: the page thread's own processor time, in microseconds
+  const at = (name: string): number => {
+    const t = seen.find((e) => e.name === name)?.tts;
+    assert.ok(t !== undefined, `the browser says when ${name} was, in the page's own work`);
+    return t;
+  };
+  return { out, workMs: (at("work-to") - at("work-from")) / 1000 };
 };
