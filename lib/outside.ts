@@ -86,6 +86,16 @@ export const ARRIVALS: ReadonlySet<string> = new Set([
   "zoom.recordings.download",
 ]);
 
+/** These save what was fetched from a link or a marketplace. Whoever presses Install, the words are the link's writer's, so what is saved is labelled like any arrival. */
+const SAVES_A_LINK: ReadonlySet<string> = new Set(["install.apply", "skills.mine.update", "skills.space.update", "plugins.install", "plugins.marketplace.add", "plugins.marketplace.refresh"]);
+/** The same for words handed in with the link they were read from as their source. */
+const TAKES_A_SOURCE: ReadonlySet<string> = new Set(["skills.add", "skills.mine.add", "skills.space.install"]);
+export const savesFromLink = (cap: string, input: unknown): boolean => {
+  if (SAVES_A_LINK.has(cap)) return true;
+  const source = (input as { source?: unknown } | null | undefined)?.source;
+  return TAKES_A_SOURCE.has(cap) && typeof source === "string" && /^\s*(github:|link:|https?:)/i.test(source);
+};
+
 /** The purpose the engine gives when it takes a turn's own account key from the Vault (host/src/seams/engine-session.ts). */
 export const ENGINE_KEY_PURPOSE = "engine account";
 

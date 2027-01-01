@@ -33,6 +33,7 @@ type In = {
   passes: boolean;
   clean: boolean;
   line: string;
+  general?: boolean;
   lock?: boolean;
 };
 ```
@@ -62,6 +63,7 @@ type Out = {
     "agentId": "agt_a1b2c3",
     "capability": "example",
     "clean": true,
+    "general": true,
     "line": "example",
     "lock": true,
     "passes": true,

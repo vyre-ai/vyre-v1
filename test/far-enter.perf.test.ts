@@ -123,19 +123,25 @@ test("far away: Enter on Home opens the chat at once and asks little", async (t)
         const w = window as Any;
         w.__left = [];
         w.__first = 0;
+        w.__watch = (w.__watch ?? 0) + 1;
+        const mine = w.__watch;
         let on = false;
+        let gone = 0;
         let went = 0;
-        w.__watch?.disconnect();
-        w.__watch = new MutationObserver(() => {
+        // looked at once for each picture the browser draws: what is taken down and put back between two pictures was never off the screen
+        const look = (): void => {
+          if (w.__watch !== mine) return;
           const now = Array.from(document.querySelectorAll("body *")).some((e) => e.childElementCount === 0 && e.textContent!.trim() === text && !["INPUT", "TEXTAREA", "SCRIPT"].includes(e.tagName) && e.getClientRects().length > 0);
-          // one frame between two screens is not seen; longer than that is a blink
           if (on && !now) went = performance.now();
-          if (now && !on && went && performance.now() - went > 50) w.__left.push(Math.round(went - w.__t0));
-          if (now) went = 0;
+          if (!now && went) gone++;
+          // one picture between two screens is not seen; more than that is a blink
+          if (now && gone > 1) w.__left.push(Math.round(went - w.__t0));
+          if (now) [gone, went] = [0, 0];
           if (now && !w.__first) w.__first = performance.now() - w.__t0;
           on = now;
-        });
-        w.__watch.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
+          requestAnimationFrame(look);
+        };
+        requestAnimationFrame(look);
       }, words);
       await box.press("Enter");
       const [at, answered] = await Promise.all([seen(words).catch((e: unknown) => { console.log("FAR-WAIT words"); throw e; }), seen("", before).catch((e: unknown) => { console.log(`FAR-WAIT answer after ${before}`); throw e; })]).catch(async (e: unknown) => {

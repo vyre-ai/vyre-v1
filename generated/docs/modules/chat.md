@@ -67,7 +67,7 @@ Requires: engine, hooks, mcp, members.
 - [chat.note_offer.make](../capabilities/chat.note_offer.make.md): Offer to save something from this chat as a note: a card with a preview, Save and Not now. Rarely, once per topic; answers offered false with why when off or too soon
 - [chat.noted](../capabilities/chat.noted.md): The quiet line memory leaves in a place other people share when it remembers something: "Noted: decision, go with Harbor" with Undo. One link-card line; Undo is memory.undo on the fact
 - [chat.open_as_chat](../capabilities/chat.open_as_chat.md): Open an Ask pane as a normal chat so it appears in Recent
-- [chat.open_tab](../capabilities/chat.open_tab.md): Open beside the chat; chat 'main' leaves a thread. why: offer only. opened false: not open
+- [chat.open_tab](../capabilities/chat.open_tab.md): Open beside the chat; chat 'main' leaves a thread. why: offer only. not_confirmed: may be open
 - [chat.own_thread](../capabilities/chat.own_thread.md): The engine only: before the agent's first real act for words typed on Home, open the job's own thread, or say that it stays in the main chat
 - [chat.pace_of](../capabilities/chat.pace_of.md): How a teammate answers, for their profile: usual reply time over the last 30 days, and for one chat how they hear about it. Reads only chats you are in with them
 - [chat.people_status](../capabilities/chat.people_status.md): Your teammates as you see them: online, away or offline and when last seen, their local time and working hours, and when a message to them would go. Only people in this Space, never anything private

@@ -189,6 +189,8 @@ export async function startHeldWaits(
     const w: Wake = { threadId: c.threadId, agentId, personId: c.personId };
     const answer = await may(chat, w);
     if (answer === "paused") continue;
+    const waited = (ctx.db.all("SELECT run_id FROM engine_wait_held WHERE agent_id = ? AND thread_id = ? AND person = ?", agentId, c.threadId, c.personId) as Array<{ run_id: string }>).some((r) => !isPost(r.run_id));
+    if (answer === "no" && waited) await chat.tellShutOut?.(c.threadId, c.personId);
     const usable = answer === "start" && (await chat.usable(agentId, c.personId));
     together(ctx, () => {
       const at = [agentId, w.threadId, w.personId] as const;

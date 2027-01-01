@@ -936,7 +936,8 @@ export async function onPrepareDone(ctx: MeetCtx, event: { payload?: unknown }):
   if (!c || c.taskId !== text(p["taskId"]) || c.state !== "preparing") return;
   const task = obj(obj(await ctx.call("tasks.get", { taskId: c.taskId })).task);
   const outputs = parseJson<Json>(text(obj(task["workingNotes"])["outputs"]), {});
-  if (typeof outputs["summary"] !== "string") {
+  // an agent's package comes in through meetings.closeout.propose, where what it read is checked; outputs on a task it finished are not
+  if (obj(p["movedBy"])["kind"] === "agent" || typeof outputs["summary"] !== "string") {
     // done without a package: say so in the tab rather than preparing for ever
     saveClose(ctx, { ...c, state: stateOf(itemsOf(ctx, c.recordId)), updatedAt: ctx.now() });
     return;

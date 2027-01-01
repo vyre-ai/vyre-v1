@@ -12,6 +12,8 @@ import { isHostService, isTrustedService } from "../../../lib/trust.ts";
 import { addStepTargets } from "./grants.ts";
 import { linkedHold } from "./linked.ts";
 import { standsFor } from "../stands.ts";
+import { goneName } from "./hold-gone.ts";
+import { goneId } from "../../../lib/gone-words.ts";
 import { pinFiles } from "../../../lib/pinned-files.ts";
 import type { Pin } from "../../../lib/pinned-files.ts";
 import { pinWords } from "../../../lib/pinned-words.ts";
@@ -223,6 +225,21 @@ const UNCHECKED = "Vyre can not check whether this changed, so nothing was sent.
 const TABLE_CHANGED = "The table changed after this was asked, so nothing was done. This question is closed. It can be asked again for the table as it is now.";
 const BEFORE_UPDATE = "This was asked before an update, so nothing was sent yet. Read it again, then allow it.";
 
+const UNREAD_NAME = "Vyre could not read what this deletes just now, so nothing was deleted. Try again in a moment, or say no.";
+const renamed = (now: string): string => `It is called \u201c${now}\u201d now, not what this card says, so nothing was deleted. This question is closed. It can be asked again.`;
+
+/** A held delete says the name of the thing (hold-gone.ts). The yes is for the name that was read, so it is looked up again, as the person who pressed, before anything goes. */
+async function sameName(ctx: GateCtx, h: Hold, by: string): Promise<void> {
+  if (!goneId(h.capName, (h.input ?? {}) as Record<string, unknown>)) return;
+  const got = (await ctx.call?.("tasks.get", { taskId: h.taskId })) as { task?: { blocks?: Array<{ data?: { gone?: unknown } }> } } | null | undefined;
+  const said = got?.task?.blocks?.map((b) => b.data?.gone).find((g) => typeof g === "string");
+  if (said === undefined) return;
+  const now = await goneName(ctx, h.capName, h.input, [{ kind: "person", id: by }]);
+  if (now === said) return;
+  if (now === undefined) raise(ctx, "validation.precondition_failed", UNREAD_NAME, { reason: "unchecked" });
+  await closeAsked(ctx, h, renamed(now), "validation.precondition_failed");
+}
+
 /** The question can never go as it was shown: the ordinary drop, so the task closes and whoever asked is told, as for any no. */
 async function closeAsked(ctx: GateCtx, h: Hold, why: string, code: "validation.precondition_failed" | "permission.no_grant"): Promise<never> {
   ctx.db.run("UPDATE gate_holds SET sending_at = NULL, error = ? WHERE id = ? AND state = 'held'", why, h.id); // the drop refuses a hold that is on its way out
@@ -393,6 +410,7 @@ export async function release(ctx: GateCtx, input: In): Promise<unknown> {
   // read once the hold is taken, right before it goes: the less time between the look and the send, the less can change between them
   let read: { files: Pin[]; words: Words[] };
   try {
+    await sameName(ctx, h, claims.by);
     read = await sameAsRead(ctx, h);
   } catch (e) {
     ctx.db.run("UPDATE gate_holds SET sending_at = NULL WHERE id = ?", h.id);

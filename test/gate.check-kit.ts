@@ -15,7 +15,7 @@ export const gate = { id: alice.id, kind: "person" as const, origin: "gate", dep
 export const agent = () => ({ principal: { kind: "agent", id: "agt_0123456789abcdef0123456789abcdef" }, actingFor: alice.id, thread: "thr_0123456789abcdef0123456789abcdef", chatMode: "auto" }) as never;
 export const CHAT = "thr_0123456789abcdef0123456789abcdef";
 
-export async function world(o: { admin?: boolean; silent?: boolean; answers?: string[]; rule?: { hold: boolean; adminRule?: boolean }; account?: boolean; outside?: boolean; hides?: boolean | "unread"; words?: { id: string; body: string }[] } = {}) {
+export async function world(o: { admin?: boolean; silent?: boolean; answers?: string[]; rule?: { hold: boolean; adminRule?: boolean }; account?: boolean; outside?: boolean; hides?: boolean | "unread"; words?: { id: string; body: string }[]; files?: Record<string, Buffer> } = {}) {
   const h = inChatHarness({ authorize: () => o.admin === true });
   const said: { messageId: string; threadSeq: number; createdAt: number; author: { kind: string; id: string }; kind: string; body: string; job?: true; pressed?: true }[] = [];
   const asked: { system: string; prompt: string; model?: string }[] = [];
@@ -53,7 +53,7 @@ export async function world(o: { admin?: boolean; silent?: boolean; answers?: st
     await h.call("gate.grants.ask", { threadId: CHAT, messageId: m.messageId, asked: askedIn(body) }, alice);
   };
   const press = (body: string): void => void (put("text", "person", body).pressed = true);
-  const looker = createLooker({ check: async (i) => (checks.push(i), o.silent ? Promise.reject(new Error("no answer")) : h.call("gate.check", i, gate)) }, (id) => [id], () => o.outside !== false);
+  const looker = createLooker({ check: async (i) => (checks.push(i), o.silent ? Promise.reject(new Error("no answer")) : h.call("gate.check", i, gate)), file: async (_person, fileId) => o.files?.[fileId] ?? null }, (id) => [id], () => o.outside !== false);
   const hook = createCheckedGateHook({
     call: async (cap, input) => (cap === "gate.effective_rule" ? (o.rule ?? { hold: true, adminRule: false }) : h.call(cap, input, gate)),
     unseal: () => new Uint8Array(),

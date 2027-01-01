@@ -33,6 +33,8 @@ export function pluginRuntime(): PluginRuntime | null {
   runtime = createPluginRuntime({
     call: h.call,
     plan: sandboxPlan,
+    // imported when asked: runtime.ts imports this file
+    rule: async () => (await import("./runtime.ts")).spaceRule(h.call),
     dataDir,
     ...(session ? { source: session.source, reportMiss: session.reportMiss } : {}),
     ...(h.mcpFetch ? { fetch: h.mcpFetch as FetchPort } : {}),

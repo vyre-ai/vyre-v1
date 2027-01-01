@@ -54,6 +54,8 @@ export interface TerminalHostSeamShape {
   remote?(deviceId: string, person: string): { run: ShellRun; home: string } | null;
   putBytes?(url: string, bytes: Uint8Array): Promise<void>;
   /** Did the person say yes to this very step, in work that words from outside may have had a hand in (daemon/check-hook.ts)? */
+  /** The computer a terminal is on, by its id: for the line a person says yes under. */
+  hostOf?(terminalId: string): "agent_computer" | "device" | undefined;
   look?(step: { thread: string; agentId: string; person: string; cap: string; input: unknown; own?: boolean }): Promise<"go" | "stop" | "ask">;
   /** The Space's Vault for a #Handle.field in a command (engine-session.ts source): the vault.use check as the agent for the person, then the value. */
   values?: ValuesShape;
@@ -184,6 +186,7 @@ export interface TerminalHostDeps {
   /** Bytes into an upload slot of this Space, for a file brought from a person's computer. */
   putBytes?(url: string, bytes: Uint8Array): Promise<void>;
   look?: TerminalHostSeamShape["look"];
+  hostOf?: TerminalHostSeamShape["hostOf"];
   /** Defaults: the environment and home folder of this process's user. */
   env?: NodeJS.ProcessEnv;
   home?: string;
@@ -407,6 +410,7 @@ export function createTerminalHostSeam(d: TerminalHostDeps): TerminalHostSeamSha
     })(),
     runsHere: (t) => t.host === "device" && device,
     ...(d.look ? { look: d.look } : {}),
+    ...(d.hostOf ? { hostOf: d.hostOf } : {}),
     ...(d.links && !device
       ? {
           remote: (deviceId: string, person: string) => {

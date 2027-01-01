@@ -6,7 +6,7 @@ import { REDRAWN } from "../shown.ts";
 import { projectOfChat, type ChatScope } from "../../../lib/chat-project.ts";
 import { together } from "../../../lib/together.ts";
 import { NOT_BEHIND, QUESTION_WAITS, clearsItsCard, hiddenBehind, waitsForAnother } from "../../../lib/whose-list.ts";
-import { isHostOwnService, isOwnPress, isSystemCall, isTrustedService } from "../../../lib/trust.ts";
+import { isHostOwnService, isOwnPress, isPersonPress, isSystemCall, isTrustedService } from "../../../lib/trust.ts";
 import {
   actionableSlot,
   actionableByMe,
@@ -1290,6 +1290,7 @@ function guardAwayNote(ctx: TasksCtx, key: string): void {
 
 /** Puts a task away until then, or brings it back. False when it was so already. A person does that to a shared task for themselves only. */
 export function putAway(ctx: TasksCtx, t: Task, until: number | null): boolean {
+  guardProgramAway(ctx, t, until);
   const slot = actionableSlot(t.state);
   if (ctx.principal.kind === "person" && slot && isShared(t[slot])) {
     const person = ctx.actingFor ?? ctx.principal.id;
@@ -1306,6 +1307,22 @@ export function putAway(ctx: TasksCtx, t: Task, until: number | null): boolean {
   if (until === null) delete t.snoozedUntil;
   else t.snoozedUntil = until;
   return true;
+}
+
+const PROGRAM_AWAY = 7 * 86_400_000;
+
+/**
+ * A tool that runs as its person (an outside AI app, a terminal sign-in) puts a question off for a week at most, and never pushes one already put off further: else it could hide the question
+ * from the person for good. Their own press in Vyre has no limit.
+ */
+function guardProgramAway(ctx: TasksCtx, t: Task, until: number | null): void {
+  if (until === null || ctx.principal.kind !== "person" || isPersonPress(ctx)) return;
+  if (t.kind === "work" && t.state !== "in_review" && t.state !== "awaiting_approval") return;
+  const now = ctx.now();
+  const person = ctx.actingFor ?? ctx.principal.id;
+  const already = Math.max(t.snoozedUntil ?? 0, awayUntil(t, person) ?? 0);
+  if (until > now + PROGRAM_AWAY || (already > now && until > already))
+    raise(ctx, "validation.precondition_failed", "A connected tool can put this off for a week at most, once. To wait longer, do it in Vyre.", { reason: "program_away" });
 }
 
 /** An agent does not put away what waits for a person: it would look as if the person had. */

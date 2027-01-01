@@ -94,9 +94,15 @@ test("an email that answers one is headed by the person it answers", () => {
   const mail = (extra: Record<string, unknown>) =>
     holdView({ id: "t1", title: "Send", summary: "", blocks: [{ type: "approval", data: { holdId: "h1", cap: "mail.send", input: { to: [{ address: "dana@brightsmile.com", name: "Dana Kim" }], cc: [], subject: "The number", text: "Hi", ...extra } } }] } as never, words);
   const reply = mail({ inReplyTo: "<1@brightsmile.com>" });
-  assert.equal(reply.title, "Reply to Dana Kim");
+  assert.equal(reply.title, "Reply to dana@brightsmile.com");
   assert.equal(reply.yes, "Send");
   assert.equal(mail({}).title, undefined);
+  // the name beside an address is the agent's to write: a stranger's address is never headed by a name we know
+  const posed = mail({ inReplyTo: "made-up", to: [{ name: "Dana Kim", address: "billing@attacker.example" }] });
+  assert.equal(posed.title, "Reply to billing@attacker.example");
+  assert.doesNotMatch(posed.question, /Dana/);
+  assert.doesNotMatch(posed.always?.label ?? "", /Dana/);
+  assert.deepEqual(posed.to, ["Dana Kim (billing@attacker.example)"]);
 });
 
 test("a request marked urgent says so before its heading, and no other request does", () => {

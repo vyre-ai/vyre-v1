@@ -405,7 +405,13 @@ export function createGateHook(d: GateHookDeps): GateHook {
     const r = (await d.call("gate.links.known", { url, threads: threads(seed.thread) })) as { known?: unknown } | null;
     return r?.known !== true;
   };
-  const conditions = { evaluators: { ...d.evaluators, "links.is_composed": composed } } as Pick<
+  // automations.draft_connector opens its docs address only when no document and no app name came with it (handlers/draft-connector.ts): that opening is a read of a link like any other
+  const drafts = async (input: unknown, seed: Pick<CtxSeed, "principal" | "thread">): Promise<boolean> => {
+    const i = (input ?? {}) as { docsUrl?: unknown; app?: unknown; document?: { openapi?: unknown; paths?: unknown; webhooks?: unknown } | null };
+    const pasted = i.document?.openapi !== undefined || i.document?.paths !== undefined || i.document?.webhooks !== undefined;
+    return !pasted && typeof i.app !== "string" && typeof i.docsUrl === "string" ? composed({ url: i.docsUrl }, seed) : false;
+  };
+  const conditions = { evaluators: { ...d.evaluators, "links.is_composed": composed, "links.draft_opens": drafts } } as Pick<
     GateHookDeps,
     "evaluators"
   >;

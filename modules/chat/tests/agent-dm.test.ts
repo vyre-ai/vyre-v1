@@ -501,6 +501,8 @@ test("a plain yes in Dana's own words presses the Send this to Maya card: noted 
     insertMessage(h2.ctx, origin, { author, kind, body, blocks });
   said("The card is above.");
   assert.deepEqual(await approveInChat(h2.ctx, origin, "yes"), ["tsk_held"], "nothing asked since");
+  insertMessage(h2.ctx, origin, { author: "system", kind: "system", body: "Maya joined.", blocks: [] });
+  assert.deepEqual(await approveInChat(h2.ctx, origin, "yes"), ["tsk_held"], "a line of Vyre's that asks nothing");
 
   // anything asked since, or someone else writing: only the button answers the card. Each is tried on its own.
   const newer: Array<[string, () => Array<{ id: string }>]> = [
@@ -514,6 +516,11 @@ test("a plain yes in Dana's own words presses the Send this to Maya card: noted 
       () => [said("", INTAKE, "agent", [{ type: "question", v: 1, id: "blk_q", state: "waiting", data: {} }])],
     ],
     ["someone else wrote", () => [said("Here is the invoice.", MAYA, "text")]],
+    ["an invitation to say yes", () => [said("Reply yes and I will start.")]],
+    [
+      "a step the quiet check stopped: that yes is for the step",
+      () => [insertMessage(h2.ctx, origin, { author: "system", kind: "system", body: 'I did not go ahead with this: send the invoice. Say "yes" right here if you want it.', blocks: [] })],
+    ],
   ];
   for (const [what, write] of newer) {
     const wrote = write();

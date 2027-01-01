@@ -1,6 +1,7 @@
 // An agent reads one public API docs page, read only: https, a public host, a GET with no key and no cookies. It returns the page as plain text (or one line per operation for an OpenAPI document),
 // the links on the same host, and nothing else. The text is data, not instructions; the skill tells the agent so. A private, loopback or metadata address is refused by the shared fetcher.
 import { lookup } from "node:dns/promises";
+import { spaceNet } from "../../../lib/space-reach.ts";
 import { logLink } from "../../../lib/grants.ts";
 import { docsView } from "../docs-text.ts";
 import { documentNetwork } from "../document-network.ts";
@@ -17,7 +18,7 @@ async function lookupHost(host: string): Promise<string[]> {
 
 export async function readDocs(ctx: AutoCtx, input: In): Promise<unknown> {
   const url = typeof input.url === "string" ? input.url : "";
-  const net = documentNetwork() ?? { fetch: globalThis.fetch, lookup: lookupHost };
+  const net = await spaceNet(ctx, documentNetwork() ?? { fetch: globalThis.fetch, lookup: lookupHost });
   const fetched = await fetchPublicDocument(url, net);
   // the query string is where a link carries data, so a log line never has it
   ctx.log?.info("link read", { link: logLink(url), ok: fetched.ok });

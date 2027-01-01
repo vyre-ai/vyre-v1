@@ -2314,10 +2314,10 @@ export default defineManifest({
     }),
     write(
       "chat.open_tab",
-      "Open beside the chat; chat 'main' leaves a thread. why: offer only. opened false: not open",
+      "Open beside the chat; chat 'main' leaves a thread. why: offer only. not_confirmed: may be open",
       {
         in: { ...threadT, targetType: t.str({ examples: ["file"] }), targetId: t.str(), title: t.opt(t.str()), why: t.opt(t.str()) },
-        out: { opened: t.bool(), reason: t.opt(t.enm("disabled_by_person", "no_device", "not_on_screen", "unknown_kind")) },
+        out: { opened: t.bool(), reason: t.opt(t.enm("disabled_by_person", "no_device", "not_on_screen", "not_confirmed", "unknown_kind")) },
         on: ["thread", "/threadId"],
         level: "use",
         emits: ["tab.opened", "message.received", "thread.unarchived"],
@@ -2336,7 +2336,7 @@ export default defineManifest({
           onScreen: t.bool(),
           beside: t.arr(t.obj({ targetType: t.str(), targetId: t.str(), title: t.opt(t.str()), yours: t.bool() })),
           closed: t.opt(t.bool()),
-          reason: t.opt(t.enm("not_on_screen", "not_there", "not_yours")),
+          reason: t.opt(t.enm("not_on_screen", "not_confirmed", "not_there", "not_yours")),
         },
         on: ["thread", "/threadId"],
         level: "use",

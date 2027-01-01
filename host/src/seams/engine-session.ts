@@ -127,6 +127,8 @@ export interface EngineSessionHostDeps {
   rehand?(person: string): Promise<boolean>;
   /** The daemon sets it: the paid runs kept before a restart are taken back at start (host/src/seams/engine.ts). Absent (tests): at the first sweep. */
   restoreWatched?: boolean;
+  /** Called once with what must end when the server stops, before its databases close. */
+  atStop?(end: () => void): void;
   /** For tests. */
   sleep?(ms: number): Promise<void>;
   /** The addresses a host name answers with (tests replace it). Default: the system's lookup. */
@@ -234,9 +236,15 @@ export function createEngineSessionHost(d: EngineSessionHostDeps): EngineSession
   // the Vault looks hourly for a key that ends within 24 hours and tells its owner (once per item per day); the daemon starts the round, which then arms itself
   if (d.restoreWatched === true) {
     // A first look 20 s after start, so a boot adds no job of its own to the queue, then every 30 s while the Vault is not up yet, a few times. The timers never hold the process open.
+    // A server that stopped in between has closed its databases: the look is left to the next start.
+    let over = false;
+    d.atStop?.(() => {
+      over = true;
+    });
     const start = (left: number): void => {
       realClock
         .setTimer(left === 6 ? 20_000 : 30_000, () => {
+          if (over) return;
           void d
             .invoke(
               "vault.key_expiry.sweep",
@@ -247,7 +255,7 @@ export function createEngineSessionHost(d: EngineSessionHostDeps): EngineSession
               if (r.status !== "ok") throw new Error("not yet");
             })
             .catch(() => {
-              if (left > 0) start(left - 1);
+              if (left > 0 && !over) start(left - 1);
             });
         })
         .unref?.();

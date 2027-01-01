@@ -12,6 +12,7 @@ import { ownerLine } from "./stands-owner.ts";
 import { emptiedBy, tablesAsTheyStand } from "./stands-tables.ts";
 import { wordsGoing } from "./stands-words.ts";
 import { moving } from "./stands-moves.ts";
+import { putWords } from "./stands-put.ts";
 import { sha } from "./projections.ts";
 import type { GateCtx, Hold } from "./projections.ts";
 import type { Emptied } from "../../lib/table-words.ts";
@@ -245,6 +246,11 @@ export async function standsFor(by: GateCtx, capName: string, input: unknown, wh
     // only what goes: one more value that fits does not close the question
     if (counted && Object.keys(counted).length > 0) facts.push(["emptied", Object.entries(counted).map(([k, n]) => [k, n.lost])]);
     if (counted) empties = counted;
+  }
+  if (capName === "terminal.file.put" && !unread) {
+    const says = await putWords(ctx, text(all["fileId"]));
+    if (says === null) unread = true;
+    else about.push(says);
   }
   const going = await wordsGoing(by, capName, input, who);
   if (going === null) unread = true;

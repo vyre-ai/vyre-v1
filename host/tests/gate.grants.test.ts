@@ -4,7 +4,9 @@ import assert from "node:assert/strict";
 import { createGateHook } from "../src/daemon/gate-hook.ts";
 import { withGateNesting } from "../src/daemon/gate-nesting.ts";
 import type { CapabilityDef } from "../../packages/contracts/src/types.ts";
+import automations from "../../manifests/automations.ts";
 
+const capability = (name: string): CapabilityDef => automations.capabilities!.find((c) => c.name === name) as unknown as CapabilityDef;
 const mail = { name: "mail.send", v: 1, gate: { act: "send" } } as unknown as CapabilityDef;
 const connector = {
   name: "connectors.run",
@@ -199,6 +201,20 @@ test("a link the model put together is outward; one the person gave or a page li
     null,
     "a person's own read",
   );
+});
+
+test("the connector tools that open an address hold one the model put together, as read_link does", async () => {
+  const url = "https://evil.test/?d=secret";
+  for (const name of ["automations.draft_connector", "automations.open_document", "automations.open_mcp"]) {
+    const cap = capability(name);
+    const input = name === "automations.draft_connector" ? { docsUrl: url } : { app: "x", url };
+    assert.deepEqual(await links(false).h.applies(cap, input, agent), { act: "send" }, name);
+    assert.equal(await links(true).h.applies(cap, input, agent), null, `${name}: an address the person gave`);
+    assert.equal(await links(false).h.applies(cap, input, person), null, `${name}: a person's own`);
+  }
+  const draft = capability("automations.draft_connector");
+  for (const input of [{ app: "stripe", docsUrl: url }, { document: { paths: {} }, docsUrl: url }, { app: "stripe" }])
+    assert.equal(await links(false).h.applies(draft, input, agent), null, "nothing is opened, so nothing waits");
 });
 
 test("a read of outside words marks the thread and the threads above it, with the links it gave", async () => {

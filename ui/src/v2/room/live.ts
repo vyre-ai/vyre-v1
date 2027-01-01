@@ -61,6 +61,7 @@ import { skillsMap } from "../skill-list.ts";
 import { SHUT_VIEW } from "../provider/shut.ts";
 import { sharedAsk } from "../shared-ask.ts";
 import { folderNotesMap } from "./folder-notes.ts";
+import { STOPPED_LEAD } from "../../../../lib/stopped-lead.ts";
 
 type Row = CapMap["chat.messages.list"]["out"]["messages"][number];
 type ThreadRow = CapMap["threads.list"]["out"]["threads"][number];
@@ -103,7 +104,7 @@ export function messageOf(r: Row): Message {
   if (kept) return { k: "m", ...base, by: r.author.id, text: `Side question: ${str(kept["title"])}\n\n${str(kept["body"])}` };
   // system and quiet lines become Notes. What they used and what allowed them is not on the message (GAPS.md), and is said so rather than invented.
   const none = "Not recorded on this line yet";
-  return { k: "note", ...base, ...(isFreshLine(r.kind, r.body) ? { fresh: true as const } : {}), ...(r.author.kind === "agent" ? { by: r.author.id } : {}), text: r.body, facts: { why: none, used: none, allowedBy: none, checked: none } };
+  return { k: "note", ...base, ...(r.kind === "system" && r.body.startsWith(STOPPED_LEAD) ? { whole: true as const } : {}), ...(isFreshLine(r.kind, r.body) ? { fresh: true as const } : {}), ...(r.author.kind === "agent" ? { by: r.author.id } : {}), text: r.body, facts: { why: none, used: none, allowedBy: none, checked: none } };
 }
 
 const failedData = (r: Row): Record<string, unknown> | undefined => (r.blocks ?? []).map((b) => (b.type === "turn_status" ? obj(b.data) : {})).find((d) => d["state"] === "failed");

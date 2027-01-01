@@ -74,3 +74,7 @@ test("a guest's words skip the question only where the test with a guest tries i
   }
   for (const name of ["threads.poke", "chat.noted"]) assert.equal(GUEST_ANSWERED.has(name), false, `${name} carried a guest's words away without a question`);
 });
+
+test("a meeting's summary and close-out are asked about after closed reading", () => {
+  for (const n of ["meetings.set_summary", "meetings.closeout.propose", "meetings.closeout.edit"]) assert.ok(CHECKED.has(n), n);
+});

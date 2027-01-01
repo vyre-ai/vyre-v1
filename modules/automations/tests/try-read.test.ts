@@ -199,8 +199,19 @@ test("the read is made for the person who asked, so a key in their own folder ca
     return { status: 200 };
   });
   await tryConnectorRead(
-    { ...ctx, principal: { kind: "agent", id: "agt_x" }, actingFor: "usr_dana" } as AutoCtx,
+    { ...ctx, principal: { kind: "agent", id: "agt_x" }, actingFor: "usr_dana", call: async () => ({ row: { value: null } }) } as unknown as AutoCtx,
     readInput(),
   );
   assert.deepEqual(askers, ["usr_dana"]);
+});
+
+test("an agent's try read keeps to the Space's internet limit", async () => {
+  let calls = 0;
+  setConnectorReadSender(async () => (calls++, { status: 204 }));
+  const agent = (value: unknown) => ({ principal: { kind: "agent", id: "x" }, call: async () => ({ row: { value } }) }) as unknown as AutoCtx;
+  const out = await tryConnectorRead(agent({ mode: "providers" }), readInput());
+  assert.match(String(out.reason), /This Space limits the internet for AI/);
+  assert.equal(calls, 0);
+  assert.equal((await tryConnectorRead(agent({ mode: "list", hosts: ["api.stripe.com"] }), readInput())).level, "tested");
+  assert.equal(calls, 1);
 });

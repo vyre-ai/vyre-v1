@@ -83,3 +83,32 @@ test("someone who may not set labels cannot add a company key at all: nothing is
   assert.equal(h.rows(`SELECT * FROM vault_meta`).length, 0);
   h.cleanup();
 });
+
+test("a Personal Space has no locked folders: its person's sign-in app stays where it was put, and is not refused", async () => {
+  const h = harness();
+  h.actAs("person", ADMIN);
+  const apps = String(
+    ((await v.foldersCreate(h.ctx, { name: "Apps", scope: "shared", idempotencyKey: idem() })) as { folder: Json })
+      .folder.id,
+  );
+  const call = h.ctx.call.bind(h.ctx);
+  h.ctx.call = async (cap, input) => {
+    if (cap === "spaces.get") return { space: { kind: "personal" } };
+    if (cap === "access.labels.set") throw new Error("permission.needs_team");
+    return call(cap, input);
+  };
+  for (const name of ["Google_Sign_In", "Microsoft_Sign_In"]) {
+    const put = (
+      (await v.itemPut(h.ctx, {
+        folderId: apps,
+        name,
+        kind: "other",
+        fields: [{ key: "client_secret", value: "fake-secret", secret: true }], // secret-scan: fake
+        idempotencyKey: idem(),
+      })) as { item: Json }
+    ).item;
+    assert.equal(put.folderId, apps, name);
+  }
+  assert.equal(h.rows(`SELECT * FROM vault_folder WHERE "name" = ?`, COMPANY_FOLDER).length, 0);
+  h.cleanup();
+});

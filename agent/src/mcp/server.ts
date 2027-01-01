@@ -42,7 +42,7 @@ import {
 } from "./jsonrpc.ts";
 import type { Id, Request, Response } from "./jsonrpc.ts";
 import { outsideAllows, outsideDoor, setupCovers, setupRefusal } from "./outside.ts";
-import { shortResult } from "../tools/short-result.ts";
+import { keptOwner, shortResult } from "../tools/short-result.ts";
 import { turnSaidOf } from "../tools/turn-start.ts";
 import { searchTools } from "../tools/access.ts";
 import { HostError } from "../../../host/src/routes/errors.ts";
@@ -459,6 +459,8 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
     structured0?: unknown,
     /** The tool, when one of our own engines reads this: its model gets the shorter copy (tools/short-result.ts). An outside client's code may parse the text, so only the far larger cap applies to it. */
     engineTool?: string,
+    /** Who may read the middle of a cut result later (tools/short-result.ts keptOwner). */
+    owner?: string,
   ): Record<string, unknown> => {
     // an error reaches the model as a code and a plain sentence: no trace and no internal id (tools/model-error.ts)
     const value = isError && typeof value0 === "object" ? safeContent(value0) : value0;
@@ -466,7 +468,7 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
     const structured = isError && structured0 !== undefined ? withMachineCode(safeContent(structured0)) : structured0;
     const full = typeof value === "string" ? value : JSON.stringify(value);
     let text = full;
-    if (engineTool !== undefined) text = shortResult(engineTool, full);
+    if (engineTool !== undefined) text = shortResult(engineTool, full, owner);
     else if (full.length > MAX_RESULT_CHARS)
       text = `${full.slice(0, MAX_RESULT_CHARS)}\n[cut: ${full.length - MAX_RESULT_CHARS} more characters]`;
     const cut = text !== full;
@@ -493,7 +495,7 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
     engineTool: string | undefined,
   ): Promise<Record<string, unknown>> => {
     const split = splitPictures(content);
-    if (split.pictures.length === 0) return textResult(split.value, false, split.value, engineTool);
+    if (split.pictures.length === 0) return textResult(split.value, false, split.value, engineTool, keptOwner(s.ctx.thread.threadId, s.ctx.agentId, s.ctx.asker));
     const images: Array<{ type: "image"; data: string; mimeType: string }> = [];
     let missed = false;
     for (const id of split.pictures) {
@@ -519,7 +521,7 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
         images.push({ type: "image", data: bytes, mimeType: mime });
       else missed = true;
     }
-    const base = textResult(split.value, false, split.value, engineTool);
+    const base = textResult(split.value, false, split.value, engineTool, keptOwner(s.ctx.thread.threadId, s.ctx.agentId, s.ctx.asker));
     const parts = base["content"] as Array<Record<string, unknown>>;
     const first = parts[0];
     const firstText = first?.["text"];

@@ -61,3 +61,27 @@ test("a run is kept through vault.watch_run as the system, and a start takes the
   setSweep(null);
   clearPending();
 });
+
+test("the look for keys that run out starts 20 s after the start, and not at all once the server stopped", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+  const looks = (stopped: boolean): number => {
+    let n = 0;
+    const invoke = async (cap: string) => {
+      if (cap === "vault.key_expiry.sweep") n++;
+      return { status: "ok", output: { ok: true, runs: [] } };
+    };
+    let end: (() => void) | undefined;
+    createEngineSessionHost({
+      invoke,
+      vault: { secret: async () => "" },
+      space: "spc_1",
+      restoreWatched: true,
+      atStop: (f: () => void) => (end = f),
+    } as never);
+    if (stopped) end!();
+    t.mock.timers.tick(20_000);
+    return n;
+  };
+  assert.equal(looks(false), 1);
+  assert.equal(looks(true), 0, "its databases are closed by then");
+});

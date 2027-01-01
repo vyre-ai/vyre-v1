@@ -9332,7 +9332,7 @@ export type ChatBesideOut = {
       yours: boolean;
     }>;
   closed?: boolean;
-  reason?: "not_on_screen" | "not_there" | "not_yours";
+  reason?: "not_on_screen" | "not_confirmed" | "not_there" | "not_yours";
 };
 export type ChatBoardLineIn = {
   threadId: string;
@@ -10256,7 +10256,7 @@ export type ChatOpenTabIn = {
 };
 export type ChatOpenTabOut = {
   opened: boolean;
-  reason?: "disabled_by_person" | "no_device" | "not_on_screen" | "unknown_kind";
+  reason?: "disabled_by_person" | "no_device" | "not_on_screen" | "not_confirmed" | "unknown_kind";
 };
 export type ChatOwnThreadIn = {
   threadId: string;
@@ -20681,6 +20681,7 @@ export type GateCheckIn = {
   passes: boolean;
   clean: boolean;
   line: string;
+  general?: boolean;
   lock?: boolean;
 };
 export type GateCheckOut = {

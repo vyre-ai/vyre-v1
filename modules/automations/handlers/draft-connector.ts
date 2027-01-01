@@ -1,6 +1,7 @@
 // A document already in memory becomes a draft. A named app loads one allowlisted official document.
 // A docs URL is fetched only when neither of those is present. The page is data, not a prompt.
 // Its text is not returned. No row is written and nothing is promoted.
+import { spaceNet } from "../../../lib/space-reach.ts";
 import { lookup } from "node:dns/promises";
 import { documentNetwork } from "../document-network.ts";
 import { draftKnown } from "../docs.ts";
@@ -79,7 +80,7 @@ export async function draftConnector(ctx: AutoCtx, input: In): Promise<unknown> 
     stored = loaded.docsUrl;
   } else if (!pasted(input.document) && typeof input.app !== "string" && docsUrl !== undefined) {
     const installed = documentNetwork();
-    const fetched = await fetchPublicDocument(docsUrl, installed ?? { fetch: globalThis.fetch, lookup: lookupHost });
+    const fetched = await fetchPublicDocument(docsUrl, await spaceNet(ctx, installed ?? { fetch: globalThis.fetch, lookup: lookupHost }));
     if (!fetched.ok) raise(ctx, "validation.bad_input", fetched.reason);
     const page = pageDocument(fetched.text);
     if (!page) return emptyDraft(docsUrl);

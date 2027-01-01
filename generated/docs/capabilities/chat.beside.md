@@ -42,7 +42,7 @@ type Out = {
       yours: boolean;
     }>;
   closed?: boolean;
-  reason?: "not_on_screen" | "not_there" | "not_yours";
+  reason?: "not_on_screen" | "not_confirmed" | "not_there" | "not_yours";
 };
 ```
 

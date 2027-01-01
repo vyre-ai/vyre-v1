@@ -12,6 +12,7 @@ import { modelName } from "../../../lib/model-names.ts";
 import { briefJob, tierOf } from "../../../lib/model-tiers.ts";
 import { questionBody } from "../../../lib/helper-result.ts";
 import { HELPER_ASKED } from "../../../lib/job-card.ts";
+import { countOpened } from "./agent-opens.ts";
 import { noteBeside } from "./beside.ts";
 import { lastJoin, readFloor } from "./floor.ts";
 import { pageCards } from "./page-cards.ts";
@@ -1827,6 +1828,7 @@ export async function handoff(
   const { place, seats, narrowed } = handedTo(ctx, source);
   const others = seats.filter((who) => who !== asker);
   const make = (people: readonly string[]): ThreadRec => {
+    const opened = countOpened(ctx, asker, "validation.precondition_failed");
     const title = note.replace(/\s+/g, " ").slice(0, 60);
     // a side thread hangs off a line of its own, so two of them under one request do not hide each other. The line is for reading: it wakes nobody
     let under = at;
@@ -1846,6 +1848,7 @@ export async function handoff(
     if (asker.startsWith("usr_")) addMember(ctx, t.id, asker, "owner");
     for (const who of people) addMember(ctx, t.id, who);
     addAgent(ctx, t.id, { agentId: toAgentId, mode: "lead", addedBy: asker });
+    opened(t.id);
     emitStarted(ctx, t);
     return t;
   };

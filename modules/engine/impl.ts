@@ -305,7 +305,7 @@ export const consumers = keptWhileStopping({
       const woken = await resumeAgent(ctx, engine, id, open);
       const host = engineHost();
       if (!engine || !host) return woken;
-      return [...woken, ...(await startHeldWaits(ctx, engine, waitChat(host, open), id))];
+      return [...woken, ...(await startHeldWaits(ctx, engine, { ...waitChat(host, open), tellShutOut: tellShutOut(host) }, id))];
     },
   },
   /** A chat was erased for good: the engine's own copy of its words, its queue, waits and per-chat state go with it (F77: an erase left these behind). */

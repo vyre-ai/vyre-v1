@@ -185,6 +185,8 @@ export interface EngineNodes {
 }
 
 export interface EngineHostDeps {
+  /** Called with what must end when the server stops, before its databases close. */
+  atStop?: (end: () => void) => void;
   /** The Space's budget door for model steps; handed to the session opener's ports. */
   stepBudget?: EngineSessionHost["stepBudget"];
   space: string;
@@ -354,6 +356,7 @@ export function createEngineHost(d: EngineHostDeps): EngineHostSeam {
         vault: d.vault,
         space: d.space,
         restoreWatched: true,
+        ...(d.atStop ? { atStop: d.atStop } : {}),
         ...(d.log ? { log: d.log } : {}),
         ...(d.saveSignin ? { saveSignin: d.saveSignin } : {}),
         ...(d.stepBudget ? { stepBudget: d.stepBudget } : {}),

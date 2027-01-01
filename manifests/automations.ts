@@ -1127,13 +1127,13 @@ export default defineManifest({
     }),
     read(
       "automations.draft_connector",
-      "Draft actions from an OpenAPI document already in memory, or from the official OpenAPI directory for a named app. A docs URL the person supplies is stored and is not fetched. Nothing is promoted.",
+      "Draft actions from an OpenAPI document already in memory, or from the official OpenAPI directory for a named app. A docs URL alone (no document, no app) is opened; one you put together waits for an OK. Nothing is promoted.",
       {
         in: {
           document: t.opt(openApiDocument),
-          docsUrl: t.opt(t.str({ description: "Stored on the draft only. Not fetched and not a server." })),
+          docsUrl: t.opt(t.str({ description: "Opened only when no document and no app came with it. Not a server." })),
           app: t.opt(
-            t.str({ description: "Selects one official document from the directory. A web address is not opened." }),
+            t.str({ description: "Selects one official document from the directory. Not a web address." }),
           ),
           intent: t.opt(t.str({ description: "Keeps matching paths from that document. It is not a URL." })),
         },
@@ -1144,6 +1144,8 @@ export default defineManifest({
           refused: t.arr(t.obj({ path: t.str(), reason: t.str() })),
           setup: connectorSetup,
         },
+        gate: { act: "send", when: "links.draft_opens(input)" },
+        errors: ["permission.needs_approval"],
         tool: "automations",
       },
     ),
@@ -1446,6 +1448,8 @@ export default defineManifest({
       {
         in: { url: t.str() },
         out: { ok: t.bool(), finalUrl: t.opt(t.str()), reason: t.opt(t.str()) },
+        gate: { act: "send", when: "links.is_composed(input.url)" },
+        errors: ["permission.needs_approval"],
         tool: "automations",
         agent: { planMode: "blocked" },
       },
@@ -1663,6 +1667,8 @@ export default defineManifest({
           reason: t.opt(t.str()),
           actions: t.opt(t.arr(t.obj({ key: t.str(), title: t.str(), level: t.enm("draft", "tested") }))),
         },
+        gate: { act: "send", when: "links.is_composed(input.url)" },
+        errors: ["permission.needs_approval"],
         tool: "automations",
         agent: { planMode: "blocked" },
       },

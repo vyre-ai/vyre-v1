@@ -1275,6 +1275,7 @@ const lastReady = new WeakSet<object>();
 export function ensureLast(db: Db): void {
   if (lastReady.has(db)) return;
   db.run('CREATE TABLE IF NOT EXISTS "chat_thread_last" ("thread" TEXT PRIMARY KEY, "at" INTEGER NOT NULL)');
+  db.run('CREATE TABLE IF NOT EXISTS "chat_agent_opened" ("thread" TEXT PRIMARY KEY, person TEXT NOT NULL, at INTEGER NOT NULL)');
   db.run(
     "INSERT OR IGNORE INTO chat_thread_last (thread, at) SELECT thread, MAX(createdAt) FROM chat_message WHERE deleted_at IS NULL GROUP BY thread",
   );

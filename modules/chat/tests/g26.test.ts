@@ -174,7 +174,9 @@ test("chat.open_tab says opened only when the person has that chat on screen; ot
   assert.equal((await open("file")).opened, false, "another person's screen is not theirs");
   noteViewing(DANA, t, hn.ctx.now());
   setOpenWait(1);
-  assert.deepEqual(await open("file"), { opened: false, reason: "not_on_screen" }, "a screen that never says it opened it did not open it");
+  const silent = await open("file");
+  assert.deepEqual(silent, { opened: false, reason: "not_confirmed" }, "on screen, but no answer in time: not the same as no screen");
+  assert.deepEqual(contractErrors("chat.open_tab", "out", silent), []);
   setOpenWait();
   const asked = open("file");
   await new Promise((r) => setImmediate(r));
@@ -247,7 +249,7 @@ test("chat.beside: the person\x27s own chat says all that is beside it, a shared
   assert.equal(hn.named("tab.opened").length, 0, "putting away is not an opening");
 
   setOpenWait(5);
-  assert.deepEqual([(await look(mine, "fil_agent")).closed, (await look(mine, "fil_agent")).reason], [false, "not_on_screen"], "a screen that says nothing closed nothing");
+  assert.deepEqual([(await look(mine, "fil_agent")).closed, (await look(mine, "fil_agent")).reason], [false, "not_confirmed"], "a screen that says nothing closed nothing");
   setOpenWait();
 
   const shared = await chatWith(hn, MAYA);

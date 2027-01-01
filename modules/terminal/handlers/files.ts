@@ -2,6 +2,8 @@
 // terminal rules: bringing a file is judged as `cat <path>`, putting one there as `tee <path>`.
 import { posix } from "node:path";
 import { DIRECT_BYTES, UPLOAD_BYTES } from "../../../lib/file-limits.ts";
+import { asPinned, isPinned } from "../../../lib/pinned-files.ts";
+import { stillJudged } from "../../../lib/judged-file.ts";
 import { mintId } from "../../../lib/ids.ts";
 import { FileRefused, placeOnComputer, readFromComputer, writeToComputer, type Machine } from "../device-files.ts";
 import { needDevice } from "../device-lock.ts";
@@ -99,6 +101,11 @@ export async function filePut(ctx: TermCtx, a: { fileId: string; path: string; c
   const read = (await ctx.call!("files.read", { fileId: a.fileId, as: "base64" })) as { base64?: string; truncated: boolean };
   if (read.base64 === undefined || read.truncated) raise(ctx, "validation.precondition_failed", "That file is too big to send to the computer.");
   const bytes = Buffer.from(read.base64, "base64");
+  if (isPinned(a.fileId)) {
+    const now = (await ctx.call!("files.get", { fileId: a.fileId })) as { file: { version: number; name: string } };
+    if (!asPinned(a.fileId, now.file.version, now.file.name)) raise(ctx, "validation.precondition_failed", "That file changed after you allowed it, so it was not put there. Ask for it again.");
+  }
+  if (!stillJudged(a, bytes)) raise(ctx, "validation.precondition_failed", "That file changed while it was being checked, so it was not put there. Try it again.");
   const path = await onComputer(ctx, (signal) => writeToComputer(m, a.path, bytes, signal));
   return { path, size: bytes.byteLength };
 }

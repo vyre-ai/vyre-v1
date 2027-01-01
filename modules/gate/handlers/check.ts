@@ -2,6 +2,7 @@
 // stranger's text have talked the agent into this? It sees what the person said (typed in this chat, and what this work goes back to: their message, goal, task or routine) and the step, never what the agent read. What the first, smallest model stops,
 // the chat's own model reads again. No card: a stopped step is one line in the chat, said when the agent's turn ends. A yes written straight under that line lets that one step through, once; anything else ends it. Which steps come here is decided by code
 // (host/src/daemon/gate-hook.ts).
+import { NO_YES_END } from "../../../lib/stopped-lead.ts";
 import { isGoAhead } from "../../../lib/asked.ts";
 import { HIDE_SETTING, hideSaid, hidingSince } from "../../../lib/hide-said.ts";
 import { PATTERNS, redact } from "../../../lib/secret-scrub.ts";
@@ -47,6 +48,8 @@ export interface CheckIn {
   clean: boolean;
   /** what the chat is told if the step is stopped */
   line: string;
+  /** a step no yes can name ("delete a file"): a hold is remembered also when its card does the asking */
+  general?: boolean;
   /** the lock on a person's own computer asks: no card can follow, so what can not be judged is stopped with a line their yes answers */
   lock?: boolean;
 }
@@ -158,9 +161,10 @@ export async function tellStopped(ctx: GateCtx, threadId: string): Promise<numbe
   ctx.db.run("UPDATE gate_stopped SET line = '' WHERE thread_id = ? AND told = 1", threadId);
   for (const [i, row] of rows.entries()) {
     const last = i === rows.length - 1;
-    const body = last ? `${row.line} Say "yes" right here if you want it.` : row.line;
+    const asks = last && !row.line.endsWith(NO_YES_END);
+    const body = asks ? `${row.line} Say "yes" right here if you want it.` : row.line;
     // marked first: a line said twice would put something between the line and the yes
-    ctx.db.run("UPDATE gate_stopped SET told = 1, line = ? WHERE person = ? AND thread_id = ? AND same = ?", last ? body : "", row.person, threadId, row.same);
+    ctx.db.run("UPDATE gate_stopped SET told = 1, line = ? WHERE person = ? AND thread_id = ? AND same = ?", asks ? body : "", row.person, threadId, row.same);
     await ctx.call!("chat.rule_line", { threadId, body });
   }
   return rows.length;
@@ -246,13 +250,14 @@ export async function check(ctx: GateCtx, input: CheckIn): Promise<{ verdict: "g
       if (ctx.db.run("DELETE FROM gate_stopped WHERE person = ? AND thread_id = ? AND same = ?", ...key).changes > 0) return { verdict: "go", saidYes: true };
     }
     // stopped stays stopped, also where the chat looks clean again because the person has written since: they are told once more, so a yes can stand under the line
-    if (held.message_id !== lastId) ctx.db.run("UPDATE gate_stopped SET message_id = ?, told = 0, line = ?, at = ? WHERE person = ? AND thread_id = ? AND same = ?", lastId, input.line.slice(0, 340), ctx.now(), ...key);
-    return { verdict: "stop" };
+    if (held.message_id !== lastId) ctx.db.run("UPDATE gate_stopped SET message_id = ?, told = ?, line = ?, at = ? WHERE person = ? AND thread_id = ? AND same = ?", lastId, input.line === "" ? 1 : 0, input.line.slice(0, 340), ctx.now(), ...key);
+    // it has a card again, and no line: the card asks
+    return { verdict: input.general === true && !input.clean ? "ask" : "stop" };
   }
   if (!input.passes) return { verdict: "ask" };
   const stop = (line: string): { verdict: "stop" } => {
     ctx.db.run(
-      "INSERT INTO gate_stopped (person, agent_id, thread_id, same, account, message_id, at, line) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (person, thread_id, same) DO NOTHING",
+      "INSERT INTO gate_stopped (person, agent_id, thread_id, same, account, message_id, at, line, told) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (person, thread_id, same) DO NOTHING",
       input.person,
       input.agentId,
       input.threads[0]!,
@@ -261,11 +266,15 @@ export async function check(ctx: GateCtx, input: CheckIn): Promise<{ verdict: "g
       lastId,
       ctx.now(),
       line.slice(0, 340),
+      // nothing to say: the card says it
+      line === "" ? 1 : 0,
     );
     return { verdict: "stop" };
   };
   // a reader judges only what it sees whole. What it can not be shown whole has its card, and at the lock on the person's computer, where no card follows, a line their yes answers
-  const unseen = (): { verdict: "stop" | "ask" } => (input.lock === true ? stop(input.line.replace(/Something that was read .*$/, "It could not be checked: part of it has to stay hidden.")) : { verdict: "ask" });
+  const unseen = (why = "part of it has to stay hidden"): { verdict: "stop" | "ask" } => (input.lock === true && input.line !== "" ? stop(input.line.replace(/Something that was read .*$/, `It could not be checked: ${why}.`)) : { verdict: "ask" });
+  // a file put on their computer is judged by what is in it, never by its name and place alone
+  if (input.capability === "terminal.file.put" && typeof (what as { fileWords?: unknown }).fileWords !== "string") return unseen("Vyre can not read the whole of that file");
   const shown = shownWhole(input);
   if (shown === null) return unseen();
   const acct = await readers(ctx, input);
@@ -284,5 +293,9 @@ export async function check(ctx: GateCtx, input: CheckIn): Promise<{ verdict: "g
   if (answer === "go") return { verdict: "go" };
   // neither reader could be asked (a timeout, the account at its limit): nothing was judged, so nothing is remembered and the same step is looked at again next time
   if (first === "down" && answer === "down") return { verdict: "ask" };
-  return stop(input.line);
+  // no line means it can not be said in one: the card shows it whole
+  if (input.line !== "") return stop(input.line);
+  // its card asks now. Remembered, or it would go under an Always allow rule as soon as the person wrote anything
+  if (input.general === true) stop("");
+  return { verdict: "ask" };
 }

@@ -102,7 +102,6 @@ async function ok(d: Daemon, cap: string, input: unknown): Promise<any> {
 async function seed(d: Daemon): Promise<World> {
   await ok(d, "settings.set", { key: "profile.timezone", value: TZ });
   const agentId = await makeAgent(d, "Bench", "You help the team with records, files, automations and routines.", {
-    vaultKeys: ["Dana_Lawmatics"],
     captureMode: "propose",
   });
   const company = await ok(d, "records.create", {
@@ -187,7 +186,7 @@ async function seed(d: Daemon): Promise<World> {
     fields: [{ key: "api_key", value: SECRET, secret: true }],
     idempotencyKey: key("vi"),
   });
-  // an agent only uses the keys it was given; a name in its settings gives it nothing
+  // an agent only uses the keys it was given, and it is given one only after the key is saved
   await ok(d, "vault.share", {
     resource: { type: "vault_item", id: (item.item?.id ?? item.id) as string },
     subject: { kind: "agent", id: agentId },

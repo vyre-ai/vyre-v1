@@ -11,7 +11,7 @@ Read a public MCP server address and draft one action per tool name. The documen
 | Grant level | view |
 | Risk | low |
 | Resource | space |
-| Gate | none |
+| Gate | send when links.is_composed(input.url) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |
@@ -48,6 +48,7 @@ type Out = {
 
 - internal.unexpected
 - permission.above_clearance
+- permission.needs_approval
 - permission.no_grant
 - validation.bad_input
 

@@ -1,3 +1,5 @@
+import { bindRunsOn } from "../../lib/runs-on.ts";
+import { whereItRuns } from "./handlers/run-target.ts";
 import path from "node:path";
 import { readPage } from "./page-files.ts";
 import { EdgeUnavailable } from "./edge.ts";
@@ -6,7 +8,7 @@ import type { ShellRun } from "../../lib/shell-run.ts";
 import { browserDoorTicket } from "../../lib/browser-door-port.ts";
 import { eraseCmdLogsOfAgent, eraseCmdLogsOfPerson, expireCmdLogs } from "./cmdlog.ts";
 import { tryAll, tryRun } from "../../lib/erase-agent.ts";
-import { ensure as ensureTerminalTables, forgetAgentSecrets, sessionBy } from "./projections.ts";
+import { ensure as ensureTerminalTables, forgetAgentSecrets, sessionBy, workspacesFor } from "./projections.ts";
 type Row = Record<string, unknown>;
 // terminal module entry (lane L2). The host loads the generated stubs while host/modules.json says `status: 'stub'` and this file once it says `live` (ruling 25).
 // Also here: the tmux adapter every host shares. An agent computer, the Space server and a person's computer each run `tmux` their own way (agentd, a local process, the device daemon), so
@@ -1423,6 +1425,8 @@ export interface TerminalHostSeam {
   ownsDevice?: OwnsDevice;
   /** Looks at one step there first, when words from outside may have had a hand in the work. Omitted: such a step does not run. */
   look?: LookAt;
+  /** The computer a terminal is on, by its id: for the line a person says yes under. */
+  hostOf?(terminalId: string): "agent_computer" | "device" | undefined;
   /** The Space's Vault, for a #Handle.field in a command: the vault.use check as the agent for the person, then the value (host/src/seams/engine-session.ts). Omitted: a handle stays text. */
   values?: ValueSource;
   /** Agent workspaces on this machine (the Space server): where Docker is and which image, and the Files and project folders to mount. Omitted: this host has none. */
@@ -1727,6 +1731,11 @@ export function setTerminalHost(seam: TerminalHostSeam | null): void {
   bindMachinePlace(seam?.place ?? null);
   bindDeviceOwner(seam?.ownsDevice ?? null);
   bindLook(seam?.look ?? null);
+  // a named terminal decides (sessionForRun); with none, the run's own choice is asked
+  bindRunsOn(seam === null ? null : async (input, who) => {
+    if (input["terminalId"] !== undefined) return seam.hostOf?.(String(input["terminalId"]));
+    return whereItRuns(who, input, who.person, typeof input["agentId"] === "string" ? input["agentId"] : who.agentId);
+  });
   bindMachineValues(seam?.values ?? null);
   // agent commands go to a workspace when there is a machine for this agent's one right now; with none (no runtime, no server) they go where the turn runs, as before
   bindWorkspaces(fleet ? (agentId) => fleet.available(agentId) : false);

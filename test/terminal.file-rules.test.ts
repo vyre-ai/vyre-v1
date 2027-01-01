@@ -7,6 +7,8 @@ import { bindDeviceOwner, bindHost, bindPlace } from "../modules/terminal/projec
 import type { TermCtx } from "../modules/terminal/projections.ts";
 import { asked, codeOf, fakeHost, harness, reset } from "../modules/terminal/fixtures/harness.ts";
 import { handlers as files } from "../modules/files/impl.ts";
+import { noteJudged } from "../lib/judged-file.ts";
+import { pinFiles } from "../lib/pinned-files.ts";
 import { open } from "../modules/files/tests/kit.ts";
 import manifest from "../manifests/terminal.ts";
 import { createGateHook } from "../host/src/daemon/gate-hook.ts";
@@ -42,6 +44,7 @@ async function setup(rules: { ask?: string[]; deny?: string[] }) {
     if (cap === "files.tree") return files["files.tree"](filesCtx, {});
     if (cap === "files.create") return files["files.create"](filesCtx, input as never);
     if (cap === "files.read") return files["files.read"](filesCtx, input as never);
+    if (cap === "files.get") return files["files.get"](filesCtx, input as never);
     if (cap === "terminal.file.allow") {
       asks.push(input);
       throw Object.assign(new Error("held"), { error: { code: "permission.needs_approval" } });
@@ -95,4 +98,35 @@ test("the yes for a move is asked of an agent every time: no rule, earlier grant
     assert.deepEqual(await hook.applies(cap as never, input, { ...agent, ...(chatMode ? { chatMode } : {}) }), { act: "approve" }, chatMode ?? "no chat");
   assert.equal(await hook.allowed!(cap as never, input, agent), false);
   assert.deepEqual(asked, [], "the rules were not asked");
+});
+
+test("a file that is not what the check read is not written on the computer", async () => {
+  const { agent, own, filesCtx, ran } = await setup({});
+  const fileId = (await files["files.create"](filesCtx, { folderId: await own(), name: "notes.txt", content: { text: "newer words" } } as never)).file.fileId;
+  const input = { fileId, path: "~/notes.txt" };
+  noteJudged(input, Buffer.from("the words that were read"));
+  await assert.rejects(async () => h["terminal.file.put"]!(agent, input), /changed while it was being checked/);
+  assert.equal(ran.some((c) => /base64 (-d|--decode)|\btee\b/.test(c)), false, ran.join("\n"));
+  noteJudged(input, Buffer.from("newer words"));
+  await h["terminal.file.put"]!(agent, input);
+});
+
+test("a file changed after the yes is not written on the computer", async () => {
+  const { agent, own, filesCtx, ran } = await setup({});
+  const fileId = (await files["files.create"](filesCtx, { folderId: await own(), name: "notes.txt", content: { text: "what the person allowed" } } as never)).file.fileId;
+  const { version, name } = (await files["files.get"](filesCtx, { fileId })).file;
+  const writes = () => ran.some((c) => /base64 (-d|--decode)|\btee\b/.test(c));
+  const stale = pinFiles([{ fileId, version: version - 1, name }]);
+  try {
+    await assert.rejects(async () => h["terminal.file.put"]!(agent, { fileId, path: "~/notes.txt" }), /changed after you allowed it/);
+    assert.equal(writes(), false, ran.join("\n"));
+  } finally {
+    stale();
+  }
+  const same = pinFiles([{ fileId, version, name }]);
+  try {
+    await h["terminal.file.put"]!(agent, { fileId, path: "~/notes.txt" });
+  } finally {
+    same();
+  }
 });

@@ -4,6 +4,11 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { CHECKED } from "../../../lib/checked-words.ts";
 import { onlyDeletes } from "../../../lib/command-asks.ts";
 import { holdShort } from "../../../lib/hold-words.ts";
+import { judgedMark, noteJudged } from "../../../lib/judged-file.ts";
+import { OUTWARD_CAPS } from "../../../lib/outward.ts";
+import { commandLine, sentLine } from "../../../lib/sent-line.ts";
+import { NO_YES_END, STOPPED_LEAD } from "../../../lib/stopped-lead.ts";
+import { runsOn } from "../../../lib/runs-on.ts";
 import { redact } from "../../../lib/secret-scrub.ts";
 import { fail } from "../routes/errors.ts";
 import type { GateHook } from "../invoke.ts";
@@ -11,13 +16,36 @@ import { approvesAHold, asksEveryTime, createGateHook, isCodeScope, type GateHoo
 
 export interface CheckDeps {
   /** gate.check. Anything but go or stop keeps the card. */
-  check(step: { threads: string[]; person: string; agentId: string; capability: string; step: string; passes: boolean; clean: boolean; line: string }): Promise<{ verdict: "go" | "stop" | "ask"; saidYes?: boolean }>;
+  check(step: { threads: string[]; person: string; agentId: string; capability: string; step: string; passes: boolean; clean: boolean; line: string; general?: boolean }): Promise<{ verdict: "go" | "stop" | "ask"; saidYes?: boolean }>;
+  /** The Space the step is in, for asking which computer a command runs on. */
+  space?: string;
+  /** The bytes of a file about to be put on the person's computer. Null when it can not be read whole. */
+  file?(person: string, fileId: string): Promise<Buffer | null>;
 }
 
 /** Acts that keep their card after outside words whatever a model says: money, a signature, giving access or changing what stands. */
 const KEEPS_CARD: ReadonlySet<string> = new Set(["pay", "spend_raise", "signature_send", "authority"]);
 const COMMANDS: ReadonlySet<string> = new Set(["terminal.run", "terminal.job.start"]);
 type Verdict = "go" | "stop" | "ask";
+/** The longest line the chat keeps whole, with room for what is added under it (gate.check keeps 340 of it, chat.rule_line takes 400). */
+const LINE = 340;
+/** The longest a file's words may be and still be shown whole beside the rest of the step (gate.check takes 8000). */
+const FILE_WORDS = 7000;
+/** A file as the check is shown it: a mark of this very content, so a yes is for it alone, and its words when they can be shown whole. A file that is not plain text, or too long, is not judged by its place alone. */
+async function fileShown(c: CheckDeps, s: Step, shown: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const bytes = (await c.file?.(s.person, String(shown["fileId"])).catch(() => null)) ?? null;
+  if (!bytes) return shown;
+  noteJudged(s.input as object, bytes);
+  const marked = { ...shown, contentMark: await judgedMark(bytes) };
+  let words: string;
+  try {
+    words = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return marked;
+  }
+  const whole = { ...marked, fileWords: words };
+  return words.includes("\0") || JSON.stringify(whole).length > FILE_WORDS ? marked : whole;
+}
 /** A step as the check is shown it: without what is only the server's. The account stays in: a yes for one of the person's accounts is not a yes for another. */
 const shownOf = (input: unknown): Record<string, unknown> => {
   const { idempotencyKey: _k, ...shown } = (input ?? {}) as Record<string, unknown>;
@@ -59,12 +87,28 @@ export function createLooker(c: CheckDeps, threads: (id: string) => string[], ou
   const readGo = new WeakMap<object, string>();
   const whose = (s: Step): string => JSON.stringify([s.thread, s.agentId, s.person, s.cap]);
   const look = async (s: Step, how: { passes: boolean; clean: boolean; lock?: boolean }): Promise<{ verdict: Verdict; saidYes?: boolean }> => {
-    const shown = shownOf(s.input);
-    const host = s.cap.startsWith("terminal.") ? shown["host"] : undefined;
+    const named = shownOf(s.input);
+    const shown = s.cap === "terminal.file.put" ? await fileShown(c, s, named) : named;
+    // a file is only ever moved to or from the person's own computer
+    const host = s.cap.startsWith("terminal.file.") || how.lock === true ? "device" : s.cap.startsWith("terminal.") ? (await runsOn(shown, { agentId: s.agentId, person: s.person, thread: s.thread, space: c.space ?? "" })) : undefined;
     const where = host === "agent_computer" ? " (on the agent's computer)" : host === "device" ? " (on your computer)" : "";
-    const line = `I did not go ahead with this: ${redact(holdShort(s.cap, shown)).text.slice(0, 200)}${where}. Something that was read may have asked for it, and you did not.`;
+    // a yes under the line does the step, so the line says all of it: a send everything it carries, a command the whole of it and where, a file its path and computer. Nothing else may be released by a yes: general words ("delete a file") do not say which. Nor may terminal.command.allow, the agent's own shell: it runs where the turn runs, which is not known here, so no computer can be named
+    const typed = s.cap.startsWith("terminal.") && !s.cap.startsWith("terminal.file.") && s.cap !== "terminal.key.allow" && s.cap !== "terminal.command.allow";
+    const plain = (): string | null => {
+      const words = holdShort(s.cap, named);
+      return redact(words).text === words ? `${words}${where}` : null;
+    };
+    const file = s.cap.startsWith("terminal.file.") || s.cap === "terminal.key.allow";
+    const said = OUTWARD_CAPS.includes(s.cap) ? sentLine(s.cap, shown) : typed ? commandLine(s.cap, named, host) : file ? plain() : null;
+    const whole = said === null ? "" : `${STOPPED_LEAD}${said}. Something that was read may have asked for it, and you did not.`;
+    // at the lock no card follows, so a command that can not be shown is still said, with nothing a yes could stand for
+    const unshown = how.lock === true && typed ? `${STOPPED_LEAD}run a command on your computer. It can not be shown here whole, so a yes can not stand for it. ${NO_YES_END}` : "";
+    // a step with no line a yes could stand for keeps its card. With no card to come (an Always allow rule let it by) it is still stopped, and said without a yes
+    const general = !OUTWARD_CAPS.includes(s.cap) && !typed && !file;
+    const noYes = general && how.clean ? `${STOPPED_LEAD}${holdShort(s.cap, {})}${s.cap === "terminal.command.allow" ? "" : where}. Something that was read may have asked for it, and you did not. ${NO_YES_END}` : "";
+    const line = general ? noYes : whole === "" || whole.length > LINE ? unshown : whole;
     return c
-      .check({ threads: threads(s.thread), person: s.person, agentId: s.agentId, capability: s.cap, step: JSON.stringify(shown), ...how, line })
+      .check({ threads: threads(s.thread), person: s.person, agentId: s.agentId, capability: s.cap, step: JSON.stringify(shown), ...how, line, general })
       // no answer keeps what stood: the Gate's card or nothing, and the lock stays shut
       .catch(() => ({ verdict: "ask" as const }));
   };

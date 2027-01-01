@@ -4,7 +4,7 @@ import { speaker } from "../../turn-engine/context.ts";
 import { attachedFiles } from "../../turn-engine/attached.ts";
 import type { StoredMessage, TurnInput } from "../../turn-engine/types.ts";
 import { neutralise } from "./prefix.ts";
-import { answeredCall } from "../../tools/short-result.ts";
+import { answeredCall, foldedList } from "../../tools/short-result.ts";
 import type { ApiTool, Msg, SystemBlock } from "./types.ts";
 
 /**
@@ -269,7 +269,7 @@ export async function compact(
   const ask = !force && last?.role === "user" ? `\n\nThe newest message, not answered yet:\n${cap(last.text, 4_000)}` : "";
   const head: Msg = {
     role: "user",
-    text: `${SUMMARY_HEAD} ${dropped.length} messages):\n${SUMMARY_NOTE}\n${kept === "" ? "" : `The person asked to keep this through every compaction: ${kept}\n`}${summary}${ask}`,
+    text: `${SUMMARY_HEAD} ${dropped.length} messages):\n${SUMMARY_NOTE}\n${kept === "" ? "" : `The person asked to keep this through every compaction: ${kept}\n`}${summary}${foldedList(dropped)}${ask}`,
   };
   return { messages: [head], dropped: dropped.length };
 }

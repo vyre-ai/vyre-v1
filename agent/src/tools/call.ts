@@ -12,6 +12,7 @@ import { WAITS_FOR_YES } from "../../../lib/asked-elsewhere.ts";
 import { PROBE_MESSAGE, probeIn } from "../../../lib/probe.ts";
 import type { CapName, ErrorCode, NextStep, VyreError } from "../../../packages/contracts/src/types.ts";
 import { limited, shapeOutput } from "./compact.ts";
+import { KEPT, keptOwner, keptSlice } from "./short-result.ts";
 import { idsIn, noteDid, turnSeedOf, turnStartOf } from "./turn-start.ts";
 import { RepeatReads, repeatLine } from "./repeat-read.ts";
 import { createFaultReport } from "./fault-report.ts";
@@ -307,6 +308,14 @@ export function createToolSession(deps: CallDeps): ToolSession {
     const level = askLevel(deps, ctx.asker, ctx.thread);
     const why = refusalFor(deps, ctx, t, level);
     if (why !== null) return refused(why, ctx, t, traceId);
+    // the middle of a result this agent was already given, cut for length: read from memory, nothing is run or asked of the server again (short-result.ts)
+    const fileId = (input as { fileId?: unknown } | null)?.fileId;
+    if (t.cap === "files.read" && typeof fileId === "string" && fileId.startsWith(KEPT)) {
+      const { offset, length } = input as { offset?: unknown; length?: unknown };
+      const part = keptSlice(keptOwner(ctx.thread.threadId, ctx.agentId, ctx.asker), fileId, offset, length);
+      if (part === null) return fail("validation.not_found", traceId, { message: "That result is no longer kept. Run the call that made it again, asking for less.", details: { tool: t.name } });
+      return { kind: "result", traceId, result: { ok: true, content: { data: part } } };
+    }
     if (!reachesScope(t, ctx.thread, input)) return refused("ask_scope", ctx, t, traceId);
 
     // a tool is never called to see if it works, and never with placeholder content: refused before anything runs, so no card, hold, task or message reaches the chat

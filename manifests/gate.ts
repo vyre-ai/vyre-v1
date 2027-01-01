@@ -472,7 +472,7 @@ export default defineManifest({
       idem: "none",
     }),
     write("gate.check", "System: an agent read outside words and takes a serious step. A small model on their AI account looks whether a stranger's text could have talked it into it. Only the server may call it", {
-      in: { threads: t.arr(id.thread, { minItems: 1 }), person: id.user, agentId: id.agent, capability: t.str(), step: t.str(), passes: t.bool(), clean: t.bool(), line: t.str(), lock: t.opt(t.bool()) },
+      in: { threads: t.arr(id.thread, { minItems: 1 }), person: id.user, agentId: id.agent, capability: t.str(), step: t.str(), passes: t.bool(), clean: t.bool(), line: t.str(), general: t.opt(t.bool()), lock: t.opt(t.bool()) },
       out: { verdict: t.enm("go", "stop", "ask"), saidYes: t.opt(t.bool()) },
       perm: null,
       level: "view",

@@ -51,7 +51,7 @@ const BY_MODULE: Record<string, string> = {
   mail: "address.add address.move configure connect delivery.retry domain.add draft ingest mailbox.create mailbox.set_sync_state mailbox.update route.set send send_as smtp.set smtp.verify status_update template.for_document.set template.save unsubscribe",
   mailgun: "domains.create domains.delete domains.verify receive_inbound receive_webhook routes.create send_email",
   mcp: "oauth.replayed script.run session.mint setup.note",
-  meetings: "attach_recording closeout.edit closeout.propose ingest prep.save set_summary",
+  meetings: "attach_recording ingest prep.save",
   members: "accept join_link.request remove sign_in_github.set sso.set suspend",
   memory: "capture corrections.record erase graph_export index_graph key.set layout.save profile.add profile.suggest promote promotion.reject propose_fact recall.record",
   mounts: "account_pause add database_add database_change doc_insert_text doc_replace_text local_report nudge sheet_append sheet_write update",

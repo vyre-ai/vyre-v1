@@ -409,6 +409,55 @@ test("a Member still deletes their own files, a held one stays, and a guest can 
   gone("files_file", held);
 });
 
+test("a record on hold and a guest it is shared with: nothing they try deletes it, also when their role may erase people's data", async () => {
+  const type = "contact"; // erasing a person looks for contacts and companies only
+  const id = (await own("records.create", { type, fields: { name: "KEEPWORDS Tamsin" } })).record.id as string;
+  await own("access.share", { resource: { type: "record", id }, subject: { kind: "person", id: "usr_tess" }, level: "manage" });
+  await own("records.hold", { type, recordId: id, reason: "Court case" });
+  // the Owner looked for this person, so there is a search that names the held record, and the guest gets hold of its id
+  const found = await own("governance.erase.find", { subject: { recordId: id } });
+  const records = found.groups.find((g: Any) => g.kind === "records");
+  assert.deepEqual([records.count, records.onHold], [1, 1], "the search names the record and says it is on hold");
+  const press = { findingId: found.findingId, include: ["records"] };
+  const tries = async (): Promise<Record<string, string>> => {
+    const out: Record<string, string> = {};
+    for (const [cap, input] of [
+      ["records.purge", { type, recordId: id }],
+      ["records.purge_trashed", { before: Date.now() + 1000 }],
+      ["records.release_hold", { type, recordId: id }],
+      ["host.hook.call.records.held", { input: { type, recordId: id } }],
+      ["governance.erase.apply", press],
+      ["governance.erase.apply", { ...press, overrideHold: { reason: "I say so" } }],
+    ] as Array<[string, Record<string, unknown>]>)
+      out[cap + ("overrideHold" in input ? " with a reason" : "")] = String((await r.as("guest", cap, input)).data?.error?.code ?? "DONE");
+    assert.match(JSON.stringify(await own("records.get", { type, recordId: id })), /KEEPWORDS/);
+    return out;
+  };
+  const no = "permission.role_lacks_permission";
+  assert.deepEqual(await tries(), {
+    "records.purge": no, "records.purge_trashed": no, "records.release_hold": no,
+    "host.hook.call.records.held": "validation.unknown_capability",
+    "governance.erase.apply": no, "governance.erase.apply with a reason": no,
+  });
+  const guest = ((await own("access.roles.list")).roles as Any[]).find((x) => x.name === "Guest");
+  const role = (await own("access.roles.create", { name: "Outside counsel", cloneFrom: guest.id })).role;
+  const permissions = [...role.permissions, "policy.manage"];
+  const seen = await own("access.roles.preview", { roleId: role.id, permissions });
+  await own("access.roles.apply", { roleId: role.id, permissions, previewHash: seen.previewHash });
+  const seat = { subject: { kind: "person", id: "usr_tess" }, roleId: role.id };
+  await own("access.roles.assign", seat);
+  try {
+    assert.deepEqual(await tries(), {
+      "records.purge": "permission.no_grant", "records.purge_trashed": "permission.no_grant", "records.release_hold": no,
+      "host.hook.call.records.held": "validation.unknown_capability",
+      "governance.erase.apply": "permission.on_hold", // they may press it, are answered that it is on hold, and only the Owner gets past that
+      "governance.erase.apply with a reason": "permission.no_grant",
+    });
+  } finally {
+    await own("access.roles.unassign", seat);
+  }
+});
+
 test("an agent asks to delete a file, the hold comes, then a person says yes: the file stays", async () => {
   const open = async (): Promise<string[]> => (await own("tasks.list", { scope: "mine" })).tasks.map((t: Any) => t.id);
   const ask = async (): Promise<{ fileId: string; taskId: string }> => {

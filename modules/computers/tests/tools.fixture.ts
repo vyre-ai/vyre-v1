@@ -133,7 +133,12 @@ export async function world(o: { asleep?: boolean; answers?: Record<string, Answ
   /** The agent that owns the computer, calling a tool without naming it. One harness for the whole test, so its emitted events and the capabilities it called are in one place. */
   let owner: Harness | null = null;
   const agent = (): Harness => {
-    owner ??= asPerson(h, { kind: "agent", id: INTAKE });
+    if (!owner) {
+      owner = asPerson(h, { kind: "agent", id: INTAKE });
+      // the Space has no internet limit; an agent reading the web asks for that setting first
+      const call = owner.ctx.call.bind(owner.ctx) as (...a: unknown[]) => Promise<unknown>;
+      owner.ctx.call = (async (cap: string, ...rest: unknown[]) => (cap === "settings.get" ? { row: { value: null } } : call(cap, ...rest))) as typeof owner.ctx.call;
+    }
     d.rebind();
     return owner;
   };

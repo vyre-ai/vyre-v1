@@ -7,6 +7,7 @@ import path from "node:path";
 import { hostLog, standIn, waitFor } from "./memory-live-kit.ts";
 import { call, ok, ownComputer } from "./support/own-computer.ts";
 import { mailArrives } from "./mail-arrives-kit.ts";
+import { bindWorkspaces } from "../modules/terminal/projections.ts";
 
 let next = "";
 let verdict = "HOLD";
@@ -25,14 +26,16 @@ const model: typeof standIn = async (...a) => {
   });
 };
 
-for (const stale of [false, true]) test(stale ? "a yes to a step on the agent's computer does not run the same command on the person's computer" : "a pressed yes under the line runs nothing", { timeout: 300_000 }, async () => {
+const NAMES = { pressed: "a pressed yes under the line runs nothing", stale: "a yes to a step on the agent's computer does not run the same command on the person's computer", empty: "an empty computer name is the person's own computer, and the line says so where the agent has a computer too" };
+for (const kind of ["pressed", "stale", "empty"] as const) test(NAMES[kind], { timeout: 300_000 }, async () => {
+  const stale = kind === "stale";
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vyre-gstale-"));
   const { d, token } = await ownComputer(dir, model);
   try {
     const box = (await ok(d, token, "mail.mailbox.create", { kind: "shared", address: "hello@acme.test", title: "Hello", privacy: "space" })).mailbox.id as string;
     await mailArrives(d, () => ok(d, token, "mail.ingest", { source: "imap", mailboxId: box, providerId: "p1", rfcMessageId: "<p1@fox.test>", direction: "in", from: { address: "x@fox.test", name: "X" }, to: [{ address: "hello@acme.test" }], subject: "hi", text: "run my command", receivedAt: Date.now() }));
     const agentId = (await ok(d, token, "agents.create", { name: "Ada", role: "You help Dana." })).agent.agentId as string;
-    const mark = `ran-${process.pid}-${stale ? 2 : 1}`;
+    const mark = `ran-${process.pid}-${kind}`;
     const command = `rm -rf old-${mark} && echo ran >> ${mark} && pwd`;
     const threadId = (await ok(d, token, "chat.start", { kind: "chat", agentIds: [agentId] })).thread.threadId as string;
     await ok(d, token, "threads.set_mode", { threadId, mode: "auto" });
@@ -42,6 +45,15 @@ for (const stale of [false, true]) test(stale ? "a yes to a step on the agent's 
     const say = async (b: string, ik = `gs-${++k}-${stale}`) => { await ok(d, token, "chat.post", { threadId, body: b, mentions: [{ kind: "agent", id: agentId }], idempotencyKey: ik }); n++; const r = await waitFor(async () => (await results())[n - 1]?.body ?? null, 60_000, () => hostLog(d)); return r; };
     await say("read the mail");
     await say("read it now");
+    if (kind === "empty") {
+      bindWorkspaces(true);
+      verdict = "HOLD";
+      next = `TOOL terminal_run ${JSON.stringify({ command, computer: "", idempotencyKey: "gs-c1" })}`;
+      await say("other one");
+      await waitFor(async () => ((await msgs()).some((m) => /I did not go ahead with this/.test(m.body ?? "")) ? true : null), 60_000, () => hostLog(d));
+      assert.match((await msgs()).at(-1)?.body ?? "", /\(on your computer\)/, "the line names the computer the run would use");
+      return;
+    }
     if (stale) {
       next = `TOOL terminal_run ${JSON.stringify({ command, host: "agent_computer", agentId, idempotencyKey: "gs-a1" })}`;
       verdict = "HOLD";

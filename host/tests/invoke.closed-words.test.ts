@@ -133,3 +133,42 @@ test("Allow on a card that warned is a yes to the words, and says which agent wr
 test("Allow on a card that did not warn is no yes to the words", async () => {
   assert.deepEqual(await allowed(false), [undefined, undefined]);
 });
+
+test("a kept yes is asked again once somebody new is in the chat", async () => {
+  const s = new AccessSnapshot();
+  s.putPrincipal({ id: "usr_dana", kind: "person", status: "active", name: "Dana" });
+  s.putPrincipal({ id: "agt_code", kind: "agent", status: "active", name: "Code" });
+  s.putResource({ id: "spc_1", type: "space", parent_id: null, label: 0, owner_id: "usr_dana", holds: 0 });
+  for (const id of ["usr_dana", "agt_code"]) s.putGrant({ id: `gnt_${id}`, subject_kind: "actor", subject_id: id, resource_type: "space", resource_id: "spc_1", level: "manage" });
+  let people = "usr_dana";
+  const agent: CtxSeed = { space: "spc_1", principal: { kind: "agent", id: "agt_code" }, actingFor: "usr_dana", thread: "thr_1" };
+  const input = { threadId: "thr_1", body: "the figures" };
+  const post = { ...cap("chat.post"), input: { type: "object", properties: { threadId: { type: "string" }, body: { type: "string" } } } } as CapabilityDef;
+  const invoke = createInvoke({
+    caps: indexCapabilities([cap("gate.release"), post]),
+    validateInput: () => [],
+    authorize: (req) => authorize(s, req),
+    handler: (n: string) => async (ctx) => {
+      if (n === "gate.release") await ctx.call("chat.post" as never, input as never, { approvalToken: "apv", onBehalfOf: "usr_dana" });
+      return {};
+    },
+    commit: async (b) => b.events.map((e, i) => ({ ...e, seq: i + 1 })),
+    publish: () => {},
+    now: () => 1_000,
+    chatPeople: () => people,
+    carriedReads: () => ["doc:1"],
+    carriedWordsShut: async (_s, why) => (why.seen?.includes("doc:1") ? "open" : "ask"),
+    gate: {
+      required: async () => null,
+      verify: () => true,
+      park: async () => ({ taskId: "tsk_1" }),
+      resume: async () => ({ ...agent, closedWords: true }),
+    } as unknown as NonNullable<InvokeDeps["gate"]>,
+  });
+  const call = async (): Promise<string> => (await invoke("chat.post" as never, input as never, agent)).status;
+  assert.equal(await call(), "held");
+  await invoke("gate.release" as never, {}, { space: "spc_1", principal: { kind: "person", id: "usr_dana" } });
+  assert.notEqual(await call(), "held", "the yes is kept");
+  people = "usr_dana,usr_noah";
+  assert.equal(await call(), "held", "Noah joined after the yes");
+});

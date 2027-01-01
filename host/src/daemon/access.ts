@@ -121,6 +121,20 @@ export const isAccessEvent = (type: string): boolean => MODULE_EVENTS.has(type);
 export const touchesAccess = (type: string): boolean =>
   MODULE_EVENTS.has(type) || type === "access.changed" || type === "policy.changed" || type.startsWith("grant.");
 
+/**
+ * May anyone see less after these events? Only a thing that is new to the snapshot (`has` says no) can take nothing away: a registration of one already there can move or relabel it.
+ * No events at all is a handler that wrote access rows itself, so that counts too.
+ */
+export function narrowsAccess(events: readonly { type: string; payload: unknown }[], has: (id: string) => boolean): boolean {
+  return (
+    events.length === 0 ||
+    events.some((e) => {
+      const id = e.type === "resource.created" ? body<{ id?: unknown }>(e).id : undefined;
+      return typeof id !== "string" || has(id);
+    })
+  );
+}
+
 /** An event as the access module takes it: the payload decoded. */
 export function toAccessEvent(e: { seq: number; type: string; payload: unknown }): {
   seq: number;

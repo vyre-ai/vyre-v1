@@ -2,6 +2,7 @@
 // The request goes through the shared public fetcher (scheme, credentials, host and every redirect are checked, the socket is bound to the checked addresses; at most 1 MB and 30 seconds).
 // The key is a Vault handle. The host fills it for this one call through vault.fill, so the Vault's own access check decides who may use it. The value is put in one request header, then dropped;
 // it is not in the input, the output or the error, and a response that echoes it is scrubbed before the step sees it.
+import { spaceNet } from "../../../lib/space-reach.ts";
 import { lookup } from "node:dns/promises";
 import { secretForms } from "../../../lib/redact.ts";
 import { documentNetwork } from "../document-network.ts";
@@ -191,7 +192,7 @@ async function request(
       ),
     );
   }
-  const deps: FetchDeps = documentNetwork() ?? { fetch: globalThis.fetch, lookup: lookupHost };
+  const deps: FetchDeps = await spaceNet(ctx, documentNetwork() ?? { fetch: globalThis.fetch, lookup: lookupHost });
   // the key's own header, whatever it is called, and any header that holds a Vault value stay on the origin the person wrote: a redirect elsewhere goes without them
   const result = await requestPublic(
     {

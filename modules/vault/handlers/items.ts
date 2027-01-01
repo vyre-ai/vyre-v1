@@ -581,6 +581,12 @@ export function uniqueHandle(ctx: Pick<VaultCtx, "db">, name: string, except?: s
 /** The folder company keys live in (lib/company-keys.ts holds the list of the server's folder names). */
 export { COMPANY_FOLDER };
 
+/** Only a Space that says it is Personal is one: when it cannot be asked, the key is locked away as in a team. */
+async function personalSpace(ctx: VaultCtx): Promise<boolean> {
+  const got = (await ctx.call("spaces.get", {}).catch(() => null)) as { space?: { kind?: unknown } } | null;
+  return got?.space?.kind === "personal";
+}
+
 /** The Restricted shared folder for company keys: the one there is, else made now (through the host, so it is a resource at once), labelled Restricted before anything goes in. Labelling needs an owner or admin. */
 async function companyFolder(ctx: VaultCtx, idem: string): Promise<string> {
   const have = rowsOf(ctx.db.all(`SELECT * FROM vault_folder WHERE "name" = ?`, COMPANY_FOLDER)).find(
@@ -675,11 +681,11 @@ export async function itemPut(
     bad(ctx, "The rotation reminder is a whole number of days.");
   // a company key (Google delegation, the Microsoft app, a sign-in app's secret) and the sign-in apps are filed in the Restricted "Company connections" folder whoever puts it and whichever shared folder they named, so a
   // member with Edit on that folder can never reveal a key that reads every mailbox (vault audit, Broken 8)
+  // A Personal Space has one person and no way to lock a folder (labels are a Team feature), so a sign-in app stays in the folder that was named: nobody else is there to change it.
   const asked = liveFolder(ctx, input.folderId);
-  const folder =
-    str(asked, "scope") === "shared" && isFiledLocked(handleOf(name))
-      ? liveFolder(ctx, await companyFolder(ctx, input.idempotencyKey))
-      : asked;
+  const handle = handleOf(name);
+  const lock = str(asked, "scope") === "shared" && isFiledLocked(handle) && (isCompanyKey(handle) || !(await personalSpace(ctx)));
+  const folder = lock ? liveFolder(ctx, await companyFolder(ctx, input.idempotencyKey)) : asked;
   const scope = str(folder, "scope") === "mine" ? "mine" : "shared";
   // Mine is "you and the agents working for you": an agent acting for the folder's owner may put a key in it (and use it in that person's turns), never in anyone else's Mine
   const forOwner =

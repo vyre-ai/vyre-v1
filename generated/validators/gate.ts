@@ -585,6 +585,7 @@ if ("step" in o0) lf(o0["step"], p + "/step", e, L_446a505861);
 if ("passes" in o0) lf(o0["passes"], p + "/passes", e, L_d2db619344);
 if ("clean" in o0) lf(o0["clean"], p + "/clean", e, L_d2db619344);
 if ("line" in o0) lf(o0["line"], p + "/line", e, L_446a505861);
+if ("general" in o0) lf(o0["general"], p + "/general", e, L_d2db619344);
 if ("lock" in o0) lf(o0["lock"], p + "/lock", e, L_d2db619344);
 }
 }

@@ -74,12 +74,12 @@ test("a held approval shows as a card with what it asks, Allow runs tasks.act, a
   const t = textOf(room.tree());
   assert.match(t, /Send Dana the price for 40 seats/, "the person's sentence");
   const card = q(room, "askc")[0] as VNode;
-  assert.match(textOf(card), /Let Assistant email Dana Kim\?/);
+  assert.match(textOf(card), /Let Assistant email dana\.kim@tidewater\.example\?/);
   for (const part of [/To.*Dana Kim/, /SubjectPrice for 40 seats/, /\$29 a seat a month/]) assert.match(textOf(card), part, "what is sent and to whom, before Allow");
   const kids = (findAll(card, (v) => hasCls(v, "hold"))[0] as VNode) ? card.children : [];
   assert.ok(kids.length > 0);
   assert.match(textOf(card), /It goes out from your address, once\./);
-  assert.deepEqual(findAll(card, (v) => v.tag === "button" && v.attrs?.["hidden"] === undefined).map(textOf), ["Email", "No", "Always allow Assistant to email Dana Kim"], "the rule is offered in the card menu, no wider button");
+  assert.deepEqual(findAll(card, (v) => v.tag === "button" && v.attrs?.["hidden"] === undefined).map(textOf), ["Email", "No", "Always allow Assistant to email dana.kim@tidewater.example"], "the rule is offered in the card menu, no wider button");
   const allow = findAll(card, (v) => v.act === "answer")[0] as VNode;
   await room.act("answer", allow.data as Record<string, string>);
   await settle();
@@ -152,7 +152,7 @@ test("the held send shows who gets it and what it says before Allow, in the samp
   await settle();
   const card = q(room, "askc")[0] as VNode;
   const t = textOf(card);
-  assert.match(t, /Let Mira email Dana Kim\?/);
+  assert.match(t, /Let Mira email dana\.kim@tidewater\.example\?/);
   assert.match(t, /Todana\.kim@tidewater\.example|ToDana Kim/);
   assert.match(t, /SubjectRe: price for 40 seats/);
   assert.match(t, /\$29 a seat a month/);

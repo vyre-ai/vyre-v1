@@ -7,6 +7,7 @@
 //   chat.answer_block / chat.approve_plan   answers to the blocks that park a turn; the engine reads block.answered and queues the wake
 import { carryFolderBy, keepFolderBy } from "./folder-by.ts";
 import { plainSeat } from "./plain-seat.ts";
+import { countOpened } from "./agent-opens.ts";
 import {
   MAX_NAME,
   addAgent,
@@ -336,6 +337,9 @@ export async function start(ctx: ChatCtx, raw: StartInput, cap: "chat.start" | "
   const made = together(ctx, () => {
     const already = once.made();
     if (already) return { before: already.threadId };
+    // The chat every task gets is not one an agent chose to open: Tasks or the engine makes it, one per task, and a task must never be left without its place
+    const forTask = input.scopeType === "task" && (ctx.callerModule === "tasks" || ctx.callerModule === "engine");
+    const opened = forTask ? () => {} : countOpened(ctx, asker, "validation.bad_input");
     let parent = source === undefined ? undefined : { threadId: source.thread.id, messageId: source.message.id };
     if (main) {
       const line = insertMessage(ctx, main.id, {
@@ -365,6 +369,7 @@ export async function start(ctx: ChatCtx, raw: StartInput, cap: "chat.start" | "
       // an agent that starts a chat from its own chat is no freer in the new one
       levelFrom: ctx.principal.kind === "agent" ? ctx.thread : undefined,
     });
+    opened(t.id);
     keepFolderBy(ctx, t.id, input.folderId);
     if (asker.startsWith("usr_")) addMember(ctx, t.id, asker, "owner");
     if (personId !== undefined) addMember(ctx, t.id, personId);

@@ -203,6 +203,10 @@
 .v2-room .note { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 0 12px; border-radius: 12px; font-size: 14px; text-align: left; color: var(--ink2); box-shadow: inset 0 0 0 1px var(--line); }
 .v2-room .note:hover { background: var(--hover); color: var(--ink); }
 .v2-room .note .nt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* a line a "yes" answers is never cut: every word of what it would send is on screen */
+.v2-room .note.whole { align-items: flex-start; padding: 8px 12px; line-height: 20px; }
+.v2-room .note.whole .nt { white-space: pre-wrap; overflow: visible; overflow-wrap: anywhere; }
+.v2-room .note.whole > svg.i { margin-top: 4px; }
 .v2-room .note > svg.i { width: 12px; height: 12px; color: var(--ink3); transition: transform .2s ease; }
 .v2-room .note.on > svg.i { transform: rotate(180deg); }
 .v2-room .fact { margin: -6px 0 18px 44px; }

@@ -2,6 +2,7 @@
 //   chat.fork    a new private chat that holds a copy of one chat up to a message, with the same agents and a line that links back
 //   chat.search  the words and the meaning of messages across every chat and channel the asker is in, each hit naming its message
 // Both read only what the asker may read. A sealed chat is not the server's to read: fork refuses it, search leaves it out and says how many.
+import { countOpened } from "./agent-opens.ts";
 import { carryFolderBy } from "./folder-by.ts";
 import { NAMED } from "./fresh-context.ts";
 import { chatsOnceNamed } from "./former-name.ts";
@@ -129,6 +130,7 @@ export async function fork(ctx: ChatCtx, input: { threadId: string; messageId?: 
     .reverse();
 
   const srcTitle = titleOf(ctx, src);
+  const opened = countOpened(ctx, asker, "validation.bad_input");
   const t = insertThread(ctx, {
     kind: "chat",
     title: (named || `Fork of ${srcTitle}`).slice(0, 120),
@@ -141,6 +143,7 @@ export async function fork(ctx: ChatCtx, input: { threadId: string; messageId?: 
     ...(src.folderId !== undefined ? { folderId: src.folderId } : {}),
     ...(src.recordId !== undefined ? { recordId: src.recordId } : {}),
   });
+  opened(t.id);
   addMember(ctx, t.id, asker, "owner");
   carryFolderBy(ctx, src.id, t.id);
   startsWith(src.id, t.id);

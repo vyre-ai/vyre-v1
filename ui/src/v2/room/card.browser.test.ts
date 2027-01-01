@@ -128,8 +128,8 @@ test("on the phone a request says the whole name of the agent that asks", async 
   const { outputFiles } = await build({ stdin: { contents: named, resolveDir: import.meta.dirname, loader: "js" }, bundle: true, write: false, format: "iife" });
   await s.page.evaluate(outputFiles[0]!.text);
   await s.waitFor("[data-askcard] .askc .askwords");
-  await s.page.waitForFunction(() => /Dana Kim/.test(document.querySelector("[data-askcard] .askc b")?.textContent ?? ""));
-  assert.equal(await s.text("[data-askcard] .askc b"), "Let Ivan’s Assistant email Dana Kim?");
+  await s.page.waitForFunction(() => /dana@fox/.test(document.querySelector("[data-askcard] .askc b")?.textContent ?? ""));
+  assert.equal(await s.text("[data-askcard] .askc b"), "Let Ivan’s Assistant email dana@fox.test?");
   assert.deepEqual(s.errors(), []);
   await s.close();
 });

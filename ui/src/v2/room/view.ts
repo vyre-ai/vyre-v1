@@ -516,7 +516,7 @@ export function msgView(s: RoomState, m: Message, lastMineId: string | null, cho
       return h(
         "div",
         { cls: "notew" },
-        h("button", { cls: "note" + (open ? " on" : ""), act: "note", data: { id: m.id }, attrs: { type: "button", "aria-expanded": String(open) } }, m.by ? face(s, m.by, 16) : icon("check"), h("span", { cls: "nt" }, m.text), icon("down")),
+        h("button", { cls: "note" + (m.whole ? " whole" : "") + (open ? " on" : ""), act: "note", data: { id: m.id }, attrs: { type: "button", "aria-expanded": String(open) } }, m.by ? face(s, m.by, 16) : icon(m.whole ? "hold" : "check"), h("span", { cls: "nt" }, m.text), icon("down")),
         open
           ? h("dl", { cls: "noteb" }, h("dt", null, "Why"), h("dd", null, m.facts.why), h("dt", null, "Used"), h("dd", null, m.facts.used), h("dt", null, "Allowed by"), h("dd", null, m.facts.allowedBy), h("dt", null, "Checked"), h("dd", null, m.facts.checked))
           : null,

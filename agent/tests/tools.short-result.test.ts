@@ -1,8 +1,9 @@
+import { forgetKept } from "../../lib/kept-results.ts";
 // What a model reads of a long tool result: the start and the end, with plain words saying it was cut and how to get the rest.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { shortResult, TOOL_RESULT_CHARS, WHOLE_RESULT_CHARS } from "../src/tools/short-result.ts";
-import { threadMessages } from "../src/drivers/api/messages.ts";
+import { foldedList, keepForLater, keptOwner, keptSlice, shortResult, TOOL_RESULT_CHARS, WHOLE_RESULT_CHARS } from "../src/tools/short-result.ts";
+import { compact, threadMessages } from "../src/drivers/api/messages.ts";
 import { GO_ON } from "../../lib/work-rule.ts";
 import { turnInput } from "../src/drivers/api/testing.ts";
 import { loadGenerated } from "../src/tools/harness.ts";
@@ -71,4 +72,42 @@ test("of the browser and screen tools only four are listed; the rest are found w
       .sort(),
     ["chrome_act", "chrome_snapshot", "screen_click", "screen_screenshot"],
   );
+});
+
+test("the middle of a cut result is read by the one who was given it, and by nobody else", () => {
+  const text = `START${"a".repeat(60_000)}MIDDLE${"b".repeat(60_000)}END`;
+  const owner = keptOwner("thr_1", "agt_1", "usr_1");
+  const out = shortResult("terminal_run", text, owner);
+  const [, id, from] = /fileId "(kept:[A-Za-z0-9]+)", offset (\d+)/.exec(out)!;
+  assert.equal(Number(from), 20_000);
+  assert.equal(keptSlice(owner, id!, 60_005, 6)?.text, "MIDDLE");
+  assert.equal(keptSlice(owner, id!, Number(from), 1_000_000)?.text.length, 20_000, "one read stays under the cut");
+  for (const other of [keptOwner("thr_2", "agt_1", "usr_1"), keptOwner("thr_1", "agt_2", "usr_1"), keptOwner("thr_1", "agt_1", "usr_2")])
+    assert.equal(keptSlice(other, id!, 0, 10), null);
+});
+
+test("what was kept is forgotten when access may have become smaller", () => {
+  const owner = keptOwner("thr_9", "agt_9", "usr_9");
+  const id = /fileId "(kept:[A-Za-z0-9]+)"/.exec(shortResult("terminal_run", "y".repeat(60_000), owner))![1]!;
+  forgetKept();
+  assert.equal(keptSlice(owner, id, 0, 10), null);
+});
+
+test("a tidy-up lists the long results it folded away, and the agent reads one back without running the call", async () => {
+  forgetKept();
+  const owner = keptOwner("t1", "a1", "sam");
+  const rows = `ROWS ${"r".repeat(6_000)}`;
+  const cut = shortResult("records_query", long(200_000), owner);
+  for (const content of [rows, cut, "short"]) keepForLater(owner, content);
+  const tool = (name: string, content: string) => ({ role: "tool" as const, callId: name, name, content, ok: true });
+  const out = await compact(0, [{ role: "user", text: "count them" }, tool("rows", rows), tool("big", cut), tool("tiny", "short")], 100_000, async () => "counted", undefined, true);
+  const head = (out.messages[0] as { text: string }).text;
+  const ids = [...head.matchAll(/- (\w+): files_read with fileId "(kept:\w+)"/g)];
+  assert.deepEqual(ids.map((m) => m[1]), ["rows", "big"]);
+  assert.equal(keptSlice(owner, ids[0]![2]!, 0, 5)?.text, "ROWS ");
+  assert.equal(keptSlice(owner, ids[1]![2]!, 0, 5)?.text, "START");
+  assert.equal(keptSlice(keptOwner("t1", "a1", "kim"), ids[0]![2]!, 0, 5), null, "another person\x27s turn cannot open it");
+  forgetKept();
+  assert.equal(keptSlice(owner, ids[0]![2]!, 0, 5), null, "gone once anyone may see less");
+  assert.equal(foldedList([{ role: "user" }]), "");
 });

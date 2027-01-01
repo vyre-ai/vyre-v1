@@ -26,7 +26,7 @@ Requires: agents, chat, connectors, contacts-link, documents, esign, files, form
 - [automations.draft.discard](../capabilities/automations.draft.discard.md): Throw the draft away; the live version stays
 - [automations.draft.propose](../capabilities/automations.draft.propose.md): An Assistant puts steps on the page as a proposal for a person to accept: nothing is saved as the definition, made live or turned on. With no automationId an empty Automation that is off is made first
 - [automations.draft.save](../capabilities/automations.draft.save.md): Save the edit as a draft as the person goes; an Off Automation saves at once, an On one keeps it apart until Make live
-- [automations.draft_connector](../capabilities/automations.draft_connector.md): Draft actions from an OpenAPI document already in memory, or from the official OpenAPI directory for a named app. A docs URL the person supplies is stored and is not fetched. Nothing is promoted.
+- [automations.draft_connector](../capabilities/automations.draft_connector.md): Draft actions from an OpenAPI document already in memory, or from the official OpenAPI directory for a named app. A docs URL alone (no document, no app) is opened; one you put together waits for an OK. Nothing is promoted.
 - [automations.fire](../capabilities/automations.fire.md): Start a run from a matched trigger event, checking self-trigger origin and the chain depth limit of 8 (called by the trigger consumer)
 - [automations.followers.add](../capabilities/automations.followers.add.md): Follow an Automation to get its updates
 - [automations.followers.remove](../capabilities/automations.followers.remove.md): Stop following an Automation

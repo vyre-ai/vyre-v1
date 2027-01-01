@@ -153,7 +153,9 @@ function readHold(raw: RawHold, w: HoldWords): HoldView {
       : (planned(ow.schedule, true) ?? scheduleLine(ow.schedule, { yours: w.yours, theirs: null }));
     const data = raw.blocks[0]?.data as { holdId?: unknown } | undefined;
     const mail = ow.channel === "email" && !raw.closed ? heldMail(String(data?.holdId ?? ""), held.input) : null;
-    const verb = verbOfChannel(ow, name);
+    // the heading, the question and "Always allow" say where it really goes: the name beside an address is whatever the agent wrote
+    const real = (r: Recipient): string => (r.id ? w.nameOf(r.id) : undefined) ?? r.address ?? name(r);
+    const verb = verbOfChannel(ow, ow.channel === "email" || ow.channel === "text" ? real : name);
     // one agent, one receiver, one kind of act: nothing wider. Never for money, an invite or a plan for later
     const only = !ow.event && ow.to.length === 1 && ow.to[0]!.kind !== "thread" ? (ow.to[0]!.id ?? ow.to[0]!.address ?? "").toLowerCase() : "";
     const always = only && held.act !== "pay" && !held.later && w.agent !== "You" ? { label: `Always allow ${w.agent} to ${verb}`, rule: { act: held.act, target: only, ...(senderOf(held.input) ? { sender: senderOf(held.input) } : {}), recipient: true as const } } : null;

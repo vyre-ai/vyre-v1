@@ -110,3 +110,18 @@ export async function targetForRun(
     );
   return device();
 }
+
+/** The same choice, for the line a person says "yes" under: asked of the run's own code, so the two can not differ. Undefined where the run would refuse, and then no yes is offered. */
+export async function whereItRuns(
+  at: { space: string; thread: string },
+  a: { host?: "agent_computer" | "device"; computer?: string },
+  person: string,
+  agentId: string,
+): Promise<HostKind | undefined> {
+  const ctx = { space: at.space, thread: at.thread, trace: "", log: { info() {}, warn() {}, error() {}, debug() {} } } as unknown as TermCtx;
+  try {
+    return (await targetForRun(ctx, a, person, agentId)).host;
+  } catch {
+    return undefined;
+  }
+}

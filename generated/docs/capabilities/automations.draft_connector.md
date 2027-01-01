@@ -1,6 +1,6 @@
 # automations.draft_connector
 
-Draft actions from an OpenAPI document already in memory, or from the official OpenAPI directory for a named app. A docs URL the person supplies is stored and is not fetched. Nothing is promoted.
+Draft actions from an OpenAPI document already in memory, or from the official OpenAPI directory for a named app. A docs URL alone (no document, no app) is opened; one you put together waits for an OK. Nothing is promoted.
 
 | | |
 |---|---|
@@ -11,7 +11,7 @@ Draft actions from an OpenAPI document already in memory, or from the official O
 | Grant level | view |
 | Risk | low |
 | Resource | space |
-| Gate | none |
+| Gate | send when links.draft_opens(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |
@@ -130,6 +130,7 @@ type Out = {
 
 - internal.unexpected
 - permission.above_clearance
+- permission.needs_approval
 - permission.no_grant
 - validation.bad_input
 

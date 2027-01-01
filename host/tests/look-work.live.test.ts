@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { bootCore } from "../../fixtures/seed/core/index.ts";
+import { dayIn } from "../../lib/chief-night.ts";
 import { fakePlatform } from "../src/platform/index.ts";
 import { loadConfig } from "../src/daemon/config.ts";
 import { startDaemon } from "../src/daemon/daemon.ts";
@@ -96,7 +97,8 @@ test("two people in a company Space each hear only of their own, and not twice",
     assert.ok(file);
     const db = new DatabaseSync(file);
     db.exec("UPDATE agents_idea SET day = '2000-01-01'");
-    const changed = db.prepare("UPDATE agents_look SET ranDay = '2000-01-01'").run().changes;
+    // toldDay is today: the Chief of Staff's own pass at start then leaves them alone, so the run below is the one that looks, at any hour
+    const changed = db.prepare("UPDATE agents_look SET ranDay = '2000-01-01', toldDay = ?").run(dayIn(Date.now(), "Asia/Bangkok")).changes;
     db.close();
     assert.equal(changed, 2);
     d = await server(dir);

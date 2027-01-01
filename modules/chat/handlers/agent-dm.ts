@@ -1102,21 +1102,23 @@ function cardsIn(db: Db, threadId: string, from: number, before: number): Card[]
   );
 }
 
-// a question mark, or the usual ways of asking without one; a wrong hit only means the button is needed
-const ASKS = /[?？؟]|\b(?:tell me|let me know|shall i|should i|do you want|would you like|say the word|confirm)\b/i;
+// a question mark, or the usual ways of asking without one, or an invitation to say yes; a wrong hit only means the button is needed
+const ASKS = /[?？؟]|\b(?:yes|reply|respond|answer|tell me|let me know|shall i|should i|do you want|would you like|say the word|confirm)\b/i;
 
 /** Is the card no longer the last thing asked? The agent has since asked anything, in words or with a card of its own, or someone else has written. Then only the button answers it. */
 function movedOn(db: Db, threadId: string, card: Card, before: number, person: string): boolean {
   const since = db.all(
-    "SELECT author, body, blocks FROM chat_message WHERE thread = ? AND deleted_at IS NULL AND kind IN ('text', 'agent') AND author <> ? AND threadSeq > ? AND threadSeq < ?",
+    "SELECT author, kind, body, blocks FROM chat_message WHERE thread = ? AND deleted_at IS NULL AND kind IN ('text', 'agent', 'system') AND author <> ? AND threadSeq > ? AND threadSeq < ?",
     threadId,
     person,
     card.at,
     before,
   ) as Row[];
-  return since.some(
-    (r) =>
-      r["author"] !== card.author ||
+  return since.some((r) =>
+    // Vyre's own lines count only when they ask: a step the quiet check stopped ends 'Say "yes" right here', and that yes is for the step
+    r["kind"] === "system"
+      ? ASKS.test(String(r["body"]))
+      : r["author"] !== card.author ||
       ASKS.test(String(r["body"])) ||
       json<Block[]>(r["blocks"], []).some((b) => b.type === "question" || b.type === "plan"),
   );

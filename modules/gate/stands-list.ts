@@ -96,6 +96,7 @@ export const LOCKED: Record<string, string> = {
   "telephony.number.set_recording": "numberId=number",
   "telephony.number.set_route": "numberId=number",
   "telephony.send_sms": "contactId=record mediaFileIds=file numberId=number senderId=sender",
+  "terminal.file.put": "fileId=file",
   "vault.export_env": "folderId=secrets itemIds=secret",
   "views.publish": "viewId=view",
   "views.share_external": "viewId=view",
@@ -111,7 +112,7 @@ export const LOCKED: Record<string, string> = {
 
 /** Everything that goes out is written in the request itself, which is fixed from the moment it is held. */
 export const ALL_IN_THE_REQUEST: string =
-  "automations.code_reach automations.http_read automations.http_send automations.read_docs automations.read_link backup.export_start backup.run chat.message_person " +
+  "automations.code_reach automations.draft_connector automations.open_document automations.open_mcp automations.http_read automations.http_send automations.read_docs automations.read_link backup.export_start backup.run chat.message_person " +
   "computers.chrome.read computers.chrome.send computers.chrome.send_delete computers.chrome.send_pay connections.create connectors.push documenso.create " +
   "docusign.create dropbox_sign.create dropbox.files.create_folder dropbox.files.delete engine.crew.push github.issue.close github.issue.comment " +
   "github.pull_request.close github.pull_request.comment google.docs.create_document google.gmail.trash_message google.sheets.create_spreadsheet " +

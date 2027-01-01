@@ -1,5 +1,6 @@
 // One public MCP document becomes drafted actions.
 // The document text stays inside this call. It is not returned. A description is not an action, and a URL inside the document is not opened.
+import { spaceNet } from "../../../lib/space-reach.ts";
 import { lookup } from "node:dns/promises";
 import { documentNetwork } from "../document-network.ts";
 import { mcpActionsFromUrl } from "../mcp-source.ts";
@@ -17,9 +18,9 @@ export async function openMcpWith(app: string, url: string, deps: FetchDeps): Pr
   return { ok: true, actions: result.actions };
 }
 
-export async function openMcp(_ctx: AutoCtx, input: { app?: unknown; url?: unknown }): Promise<unknown> {
+export async function openMcp(ctx: AutoCtx, input: { app?: unknown; url?: unknown }): Promise<unknown> {
   const app = typeof input.app === "string" ? input.app : "";
   const url = typeof input.url === "string" ? input.url : "";
   const installed = documentNetwork();
-  return openMcpWith(app, url, installed ?? { fetch: globalThis.fetch, lookup: lookupHost });
+  return openMcpWith(app, url, await spaceNet(ctx, installed ?? { fetch: globalThis.fetch, lookup: lookupHost }));
 }

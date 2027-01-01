@@ -771,7 +771,7 @@
     {
       "deferred": false,
       "name": "automations_draft_connector",
-      "summary": "Draft actions from an OpenAPI document already in memory, or from the official OpenAPI directory for a named app. A docs URL the person supplies is stored and is not fetched. Nothing is promoted.",
+      "summary": "Draft actions from an OpenAPI document already in memory, or from the official OpenAPI directory for a named app. A docs URL alone (no document, no app) is opened; one you put together waits for an OK. Nothing is promoted.",
       "toolset": "automations"
     },
     {
@@ -7479,7 +7479,7 @@
     {
       "deferred": false,
       "name": "open_tab",
-      "summary": "Open beside the chat; chat 'main' leaves a thread. why: offer only. opened false: not open",
+      "summary": "Open beside the chat; chat 'main' leaves a thread. why: offer only. not_confirmed: may be open",
       "toolset": "chats"
     },
     {

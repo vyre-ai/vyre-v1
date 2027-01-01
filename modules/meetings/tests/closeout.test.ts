@@ -606,9 +606,8 @@ test("an Assistant that submits its task with the package as outputs still hands
     },
   }));
   h.actAs("service", "svc_host");
-  await m.onPrepareDone(h.ctx, {
-    payload: { taskId: started.taskId, kind: "work", recordId: id, source: { kind: "meeting", id } },
-  });
+  const done = { taskId: started.taskId, kind: "work", recordId: id, source: { kind: "meeting", id } };
+  await m.onPrepareDone(h.ctx, { payload: { ...done, movedBy: { kind: "person", id: MAYA } } });
   h.actAs("person", MAYA);
   assert.equal(out(await m.closeoutGet(h.ctx, { meetingId: id })).state, "ready");
 
@@ -623,4 +622,39 @@ test("an Assistant that submits its task with the package as outputs still hands
     ["approved", [{ type: "approval", id: "tsk_held0001", title: "Waiting for approval" }]],
   );
   assert.equal(h.calls("mail.send").length, 1, "one send, and the Gate held it");
+});
+
+test("a package an agent left on the task it finished is not put on the meeting", async () => {
+  const h = world();
+  const id = await meeting(h);
+  const started = out(await m.closeoutPrepare(h.ctx, { meetingId: id }));
+  const made = h.calls("tasks.create").at(-1)?.input as Json;
+  h.script("tasks.get", () => ({
+    task: {
+      id: started.taskId,
+      kind: "work",
+      title: made.title,
+      state: "done",
+      assigned: made.assigned,
+      actions: [],
+      blocked: false,
+      blocks: [],
+      createdAt: NOW,
+      createdBy: MAYA,
+      dependsOn: [],
+      fileIds: [],
+      followers: [],
+      reviewLoops: 0,
+      updatedAt: NOW,
+      recordId: id,
+      source: { kind: "meeting", id },
+      workingNotes: { outputs: JSON.stringify(ANSWER), summary: "Done" },
+    },
+  }));
+  h.actAs("service", "svc_host");
+  const done = { taskId: started.taskId, kind: "work", recordId: id, source: { kind: "meeting", id } };
+  await m.onPrepareDone(h.ctx, { payload: { ...done, movedBy: { kind: "agent", id: ASSISTANT } } });
+  h.actAs("person", MAYA);
+  const got = out(await m.closeoutGet(h.ctx, { meetingId: id }));
+  assert.deepEqual([got.summary || "", byKind(got, "email").length], ["", 0]);
 });

@@ -1,6 +1,6 @@
 # chat.open_tab
 
-Open beside the chat; chat 'main' leaves a thread. why: offer only. opened false: not open
+Open beside the chat; chat 'main' leaves a thread. why: offer only. not_confirmed: may be open
 
 | | |
 |---|---|
@@ -38,7 +38,7 @@ type In = {
 ```ts
 type Out = {
   opened: boolean;
-  reason?: "disabled_by_person" | "no_device" | "not_on_screen" | "unknown_kind";
+  reason?: "disabled_by_person" | "no_device" | "not_on_screen" | "not_confirmed" | "unknown_kind";
 };
 ```
 

@@ -44,13 +44,18 @@ function setup() {
       return 1;
     },
   };
-  const chat = { agents: () => agents(), paused: async () => paused, usable: async () => true, open: () => opens() };
+  const told: string[] = [];
+  let shut = false; // the server is sure this person may not read the chat
+  const tellShutOut = async (threadId: string, personId: string): Promise<boolean> => shut && told.push(`${threadId} ${personId}`) > 0;
+  const chat = { tellShutOut, agents: () => agents(), paused: async () => paused, usable: async () => true, open: () => opens() };
   const ctx = { db, now: () => 1 } as never;
   return {
     started,
     words,
     word: (run: string) => db.run("INSERT INTO engine_word VALUES (?, 'thr_1', 'usr_olivia', 'msg_1', 0, 1)", ...([run] as never[])),
     kept: () => db.all("SELECT id FROM engine_word").length,
+    told,
+    shut: () => (shut = true),
     pause: (p: boolean) => (paused = p),
     resume: () => startHeldWaits(ctx, engine as never, chat, "agt_1"),
     turn: (state: string, from = "usr_olivia", steer = 0) =>
@@ -135,6 +140,20 @@ test("a paused agent starts when it is turned on again: once for all its waits, 
   gone.chat(async () => ["agt_1"]);
   await gone.resume();
   assert.deepEqual([gone.started, gone.notes()], [[], []], "the person was taken out while it was paused");
+});
+
+test("a paused agent that is turned on again says once when the person of its waits is out of the chat", async () => {
+  const s = setup();
+  s.pause(true);
+  await s.send(ended());
+  await s.send({ ...ended(), payload: { ...ended().payload, runId: "run_2" } });
+  assert.deepEqual(s.told, [], "nothing is said while it is paused");
+  s.pause(false);
+  s.opens(refused("validation.not_found"));
+  s.shut();
+  await s.resume();
+  await s.resume();
+  assert.deepEqual([s.started, s.told, s.notes()], [[], ["thr_1 usr_olivia"], []]);
 });
 
 test("a message that started the agent and ended its wait starts it once", async () => {

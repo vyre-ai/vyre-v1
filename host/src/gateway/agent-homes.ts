@@ -88,10 +88,10 @@ const revoke = (id: string): HomeEvent => ({ type: "grant.revoked", entity: "gra
 const keeper = (g: HomeGrant): boolean => g.key.startsWith("role:") && g.source === "audience";
 
 /** In a closed folder only its person gives access: copies, the keeper roles, and what somebody else passed on all go. */
-function passedOn(world: HomeWorld, a: HomeAgent): HomeEvent[] {
+function passedOn(world: HomeWorld, a: HomeAgent, under: readonly string[]): HomeEvent[] {
   const keep = mine(a);
   const out: HomeEvent[] = world.grantsOn(a.id).filter(keeper).map((g) => revoke(g.id));
-  for (const id of [a.folderId, ...world.under(a.folderId)])
+  for (const id of [a.folderId, ...under])
     for (const g of world.grantsOn(id)) {
       const byOther = g.by !== undefined && g.by !== a.ownerId && g.by !== a.id && !g.by.startsWith("svc");
       if (g.id.startsWith(COPY) || keeper(g) || (byOther && !keep.includes(g.key))) out.push(revoke(g.id));
@@ -99,9 +99,9 @@ function passedOn(world: HomeWorld, a: HomeAgent): HomeEvent[] {
   return out;
 }
 
-function handBack(world: HomeWorld, a: HomeAgent): HomeEvent[] {
+function handBack(world: HomeWorld, a: HomeAgent, under: readonly string[]): HomeEvent[] {
   const out: HomeEvent[] = [];
-  for (const id of world.under(a.folderId)) {
+  for (const id of under) {
     const r = world.resource(id);
     if (r && r.owner_id !== a.ownerId && r.owner_id !== a.id) out.push(registration(r, { owner_id: a.ownerId }));
   }
@@ -109,10 +109,10 @@ function handBack(world: HomeWorld, a: HomeAgent): HomeEvent[] {
 }
 
 /** A folder closing for the first time: what others made or were given inside it goes back to its person. */
-function takeBack(world: HomeWorld, a: HomeAgent): HomeEvent[] {
+function takeBack(world: HomeWorld, a: HomeAgent, under: readonly string[]): HomeEvent[] {
   const keep = mine(a);
   const out: HomeEvent[] = [];
-  for (const id of [a.folderId, ...world.under(a.folderId)])
+  for (const id of [a.folderId, ...under])
     for (const g of world.grantsOn(id)) if (!keep.includes(g.key)) out.push(revoke(g.id));
   return out;
 }
@@ -146,7 +146,8 @@ export function agentHomeChanges(world: HomeWorld, agents: readonly HomeAgent[])
         out.push(
           registration(home, { parent_id: null, owner_id: a.ownerId, outside: true, agent_home: a.id, agent_shut: alone }),
         );
-      const gone = [...(first ? takeBack(world, a) : []), ...passedOn(world, a), ...handBack(world, a)];
+      const under = world.under(a.folderId);
+      const gone = [...(first ? takeBack(world, a, under) : []), ...passedOn(world, a, under), ...handBack(world, a, under)];
       const seen = new Set<string>();
       for (const e of gone) if (!seen.has(e.id) && seen.add(e.id)) out.push(e);
       continue;
@@ -175,7 +176,7 @@ export function agentHomeChanges(world: HomeWorld, agents: readonly HomeAgent[])
     if (moves) {
       // closed until now: it was its maker's while the agent was made, and it opens as its person's, with everything in it
       const closed = home.parent_id === null;
-      if (closed) out.push(...handBack(world, a));
+      if (closed) out.push(...handBack(world, a, world.under(a.folderId)));
       out.push(
         registration(home, {
           parent_id: parent,
@@ -284,11 +285,12 @@ export function pendingHomeChanges(db: Reads, snap: Snap, atStart = false): Home
     filedIn: (id) =>
       (db.all(`SELECT parent_id FROM files_folder WHERE id = ?`, id)[0] as { parent_id: string | null } | undefined)
         ?.parent_id ?? null,
+    // CROSS JOIN keeps the order: this folder's few folders first, then their files by index. Left to choose, SQLite reads every file of the Space, for every agent, after every change of access
     under: (id) =>
       (
         db.all(
           `WITH RECURSIVE t(id) AS (SELECT ? UNION SELECT f.id FROM files_folder f JOIN t ON f.parent_id = t.id)
-           SELECT id FROM t WHERE id <> ? UNION ALL SELECT x.id FROM files_file x JOIN t ON x.folder_id = t.id`,
+           SELECT id FROM t WHERE id <> ? UNION ALL SELECT x.id FROM t CROSS JOIN files_file x ON x.folder_id = t.id`,
           id,
           id,
         ) as { id: string }[]

@@ -11,7 +11,7 @@ Open one public https document. A private, loopback, link-local, or metadata add
 | Grant level | view |
 | Risk | low |
 | Resource | space |
-| Gate | none |
+| Gate | send when links.is_composed(input.url) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |
@@ -43,6 +43,7 @@ type Out = {
 
 - internal.unexpected
 - permission.above_clearance
+- permission.needs_approval
 - permission.no_grant
 - validation.bad_input
 

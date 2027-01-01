@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
 import { agentHomeChanges, homesOfOthers, pendingHomeChanges } from "./agent-homes.ts";
 import type { HomeAgent, HomeEvent, HomeGrant, HomeResource, HomeWorld } from "./agent-homes.ts";
 
@@ -170,4 +171,38 @@ test("a helper made for somebody else opens under its project as that person's, 
   );
   const events = agentHomeChanges(w, [agent({ kind: "teammate", projectId: "prj_1" })]);
   assert.deepEqual([moved(events, "fld_home")?.["parent_id"], moved(events, "fld_home")?.["owner_id"], moved(events, "fil_md")?.["owner_id"]], ["prj_1", "usr_ruby", "usr_ruby"]);
+});
+
+test("a change of access reads each agent's own folder once, and never the whole company's files", () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec(`CREATE TABLE agents_agent ("id" TEXT PRIMARY KEY, "ownerId" TEXT, "folderId" TEXT, "kind" TEXT, "runtime" TEXT, "projectId" TEXT, "threadId" TEXT, "deletedAt" INTEGER);
+    CREATE TABLE files_folder (id TEXT PRIMARY KEY, parent_id TEXT);
+    CREATE INDEX files_folder__parent ON files_folder (parent_id);
+    CREATE TABLE files_file (id TEXT PRIMARY KEY, folder_id TEXT);
+    CREATE INDEX files_file__parent ON files_file (folder_id);
+    INSERT INTO files_folder VALUES ('fld_agents', NULL), ('fld_company', NULL);
+    WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2000) INSERT INTO files_file SELECT 'fil_c' || i, 'fld_company' FROM n;`);
+  const known = new Map<string, HomeResource>();
+  for (let i = 0; i < 20; i++) {
+    db.exec(`INSERT INTO agents_agent VALUES ('agt_${i}', 'usr_${i}', 'fld_${i}', 'assistant', 'vyre', NULL, NULL, NULL);
+      INSERT INTO files_folder VALUES ('fld_${i}', 'fld_agents'), ('fld_in${i}', 'fld_${i}');
+      INSERT INTO files_file VALUES ('fil_${i}', 'fld_in${i}');`);
+    known.set(`agt_${i}`, res(`agt_${i}`, { type: "agent", parent_id: "spc_1" }));
+    known.set(`fld_${i}`, res(`fld_${i}`, { parent_id: null, owner_id: `usr_${i}`, outside: true, agent_home: `agt_${i}`, agent_shut: true } as Partial<HomeResource>));
+    known.set(`fil_${i}`, res(`fil_${i}`, { type: "file", parent_id: `fld_in${i}`, owner_id: "usr_sam" }));
+  }
+  const plans: string[] = [];
+  const reads = {
+    all: (sql: string, ...params: string[]): unknown[] => {
+      if (sql.includes("files_file x")) plans.push((db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...params) as { detail: string }[]).map((r) => r.detail).join("; "));
+      return db.prepare(sql).all(...params);
+    },
+  };
+  const events = pendingHomeChanges(reads, { resource: (id) => known.get(id), grantsOn: () => [] });
+  // the file two folders down is still found, in every agent's folder
+  assert.equal(events.length, 20);
+  assert.equal(moved(events, "fil_7")?.["owner_id"], "usr_7");
+  assert.equal(plans.length, 20, "each agent's folder is looked through once");
+  for (const p of plans) assert.match(p, /SEARCH x USING (COVERING )?INDEX files_file__parent/, p);
+  db.close();
 });

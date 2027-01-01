@@ -3,6 +3,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { alice } from "../modules/gate/fixtures/seed.ts";
 import { CHAT, KEY_HEADER, world } from "./gate.check-kit.ts";
+import { bindRunsOn } from "../lib/runs-on.ts";
+
+// the terminal module says this in the daemon: the computer the call names, else the agent’s own
+bindRunsOn(async (input) => (input["host"] === "device" ? "device" : "agent_computer"));
 
 const AGENT = "agt_0123456789abcdef0123456789abcdef";
 const at = async (command: string, hides = false) => {
@@ -91,17 +95,16 @@ const COULD_ACT = [
   `docker login $(npm install --token ${LOOKS})`,
   `vercel dev <(npm install --token ${LOOKS})`,
 ];
-test("a hidden word that could be what is done goes to no reader, and one yes under the line opens it", async () => {
+test("a hidden word that could be what is done goes to no reader, and no yes can stand for it", async () => {
   for (const command of COULD_ACT) {
     const got = await at(command);
     assert.equal(got.verdict, "stop", command);
     assert.equal(got.w.asked.length, 0, command);
     assert.equal(got.w.told.length, 1, command);
-    assert.match(got.w.told[0]!, /Say "yes"/);
+    assert.match(got.w.told[0]!, /can not be shown here whole/);
+    assert.doesNotMatch(got.w.told[0]!, /Say "yes"/, command);
     await got.w.say("yes");
-    const again = got.step();
-    assert.equal(await got.w.looker.gate(again, { passes: false, clean: true }), "go", command);
-    assert.equal(await got.w.looker.lock(again), "go", command);
+    assert.equal(await got.w.looker.lock(got.step()), "stop", command);
   }
 });
 

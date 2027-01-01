@@ -7,7 +7,7 @@ import { canSee } from "./lifecycle.ts";
 import { actorOf, loadFact, makeAccess, raise, str } from "../projections.ts";
 import type { Fact, MemCtx } from "../projections.ts";
 import { openToAll } from "../read-words.ts";
-import { UNCONFIRMED, unconfirmedOf } from "../outside.ts";
+import { UNCONFIRMED, outsideOf, unconfirmedOf } from "../outside.ts";
 
 /** Lines of the profile a turn loads, and the most characters a line may have. */
 export const PUBLIC_LINES = 15;
@@ -31,21 +31,25 @@ function hoursText(v: unknown): string {
   return `${days ? `${days} ` : ""}${w.from} to ${w.to}`;
 }
 
+const BASICS = ["profile.title", "profile.timezone", "profile.working_hours"] as const;
+/** In place of words a stranger may have written: this line stands in front of every chat, and a stranger's words there would make each of them ask. */
+const NOT_THEIRS = "changed after something from outside was read, so the words are not shown here; settings_get shows them";
+
 /** What the person set on their own Profile in Settings that is public by nature: title, time zone, working hours. Only the person themselves reads these here. */
-async function basicsOf(ctx: MemCtx): Promise<Basic[]> {
+async function basicsOf(ctx: MemCtx, o: { everyChat: boolean }): Promise<Basic[]> {
   if (ctx.principal.kind !== "person") return [];
+  const me = ctx.principal.id;
+  const labelOf = (key: string): string => `setting:${me}/${key}`; // host/src/seams/settings-source.ts settingId
+  const strange = o.everyChat ? await outsideOf(ctx, BASICS.map(labelOf)) : new Set<string>();
   const get = async (key: string): Promise<unknown> => {
+    if (strange.has(labelOf(key))) return NOT_THEIRS;
     try {
       return ((await ctx.call("settings.get", { key })) as { row?: { value?: unknown } }).row?.value;
     } catch {
       return undefined;
     }
   };
-  const [title, zone, hours] = await Promise.all([
-    get("profile.title"),
-    get("profile.timezone"),
-    get("profile.working_hours"),
-  ]);
+  const [title, zone, hours] = await Promise.all(BASICS.map(get));
   const out: Basic[] = [];
   if (typeof title === "string" && title.trim() !== "")
     out.push({ key: "profile.title", label: "Title", value: title.trim() });
@@ -86,7 +90,7 @@ export async function profileGet(ctx: MemCtx, input: { threadId?: string; person
   const outside = await unconfirmedOf(ctx, closed.map((p) => p.fact.id));
   return {
     audience: priv ? ("private" as const) : ("shared" as const),
-    basics: await basicsOf(ctx),
+    basics: await basicsOf(ctx, { everyChat: false }),
     public: all.filter((p) => p.place === "public").map(profileOut),
     private: closed.map((p) => ({ ...profileOut(p), ...(outside.has(p.fact.id) ? { unconfirmed: UNCONFIRMED } : {}) })),
   };
@@ -126,7 +130,7 @@ export async function profileContext(ctx: MemCtx, input: { threadId: string }) {
     {
       personId: me,
       self: true,
-      basics: (await basicsOf(ctx)).map((b) => `${b.label}: ${b.value}`),
+      basics: (await basicsOf(ctx, { everyChat: true })).map((b) => `${b.label}: ${b.value}`),
       public: inTurn(mine.filter((p) => p.place === "public"))
         .slice(0, PUBLIC_LINES)
         .map(lineOf),

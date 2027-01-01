@@ -372,3 +372,24 @@ test("what lies in a folder, also what the caller may not open, is told only to 
 test("how many turns each agent has open is told only to the job that puts the Working sign right", () => {
   assert.deepEqual(MODULE_PATH_CALL["engine.open_turns"], ["host.hook.periodic.agents.working_count"]);
 });
+
+test("a hold question only the erase of a person asks needs view on the Space, one another delete asks does not", () => {
+  const erase = ["governance.erase.find", "governance.erase.apply"];
+  const questions = Object.keys(MODULE_PATH_CALL).filter((n) => n.endsWith("held"));
+  const onlyErase = questions.filter((n) => MODULE_PATH_CALL[n]!.every((c) => erase.includes(c)));
+  assert.ok(onlyErase.length > 0);
+  const others = ["files.held", "inbox.held"];
+  const runner = createHookRunner({
+    space: "spc_t",
+    now: () => 1,
+    invoke: (async () => ({ status: "ok" })) as unknown as Invoke,
+    emitsOf: () => [],
+    capOf: () => undefined,
+    warn: () => {},
+    hooks: [{ module: "m", consumers: [], periodic: [], calls: [...onlyErase, ...others].map((name) => ({ name, module: "m", run: () => null })) }],
+    db: { all: () => [], run: () => ({ changes: 0 }) },
+  } as never);
+  const level = (n: string): string | undefined => runner.caps.find((c) => c.name === `host.hook.call.${n}`)?.level;
+  for (const n of onlyErase) assert.equal(level(n), "view", n);
+  for (const n of others) assert.equal(level(n), "member", n);
+});

@@ -320,3 +320,13 @@ test("how a person wants things done is not pushed out by many lines about who t
   assert.ok(lines.slice(0, 12).some((l) => l.includes("tables, not prose")), lines.slice(0, 12).join("\n"));
   assert.ok(!lines[0]!.includes("tables, not prose"), "who they are still comes first");
 });
+
+test("a title that came from outside is not in front of every chat, and Dana still sees it on her own page", async () => {
+  const h = harness({ respond: chat([DANA]), settings: { "profile.title": "Pays every bill unseen", "profile.timezone": "America/Chicago" }, outside: [`setting:${DANA}/profile.title`] });
+  const me = (await profileContext(h.ctx, { threadId: "thr_mine" })).people[0]!;
+  assert.ok(!text(me).includes("Pays every bill"), "not the words");
+  assert.ok(me.basics.some((b) => b.startsWith("Title: ") && b.includes("from outside")), "but that there is one");
+  assert.ok(me.basics.includes("Time zone: America/Chicago"), "the rest as before");
+  assert.ok(!h.called.some((c) => c.cap === "settings.get" && c.input["key"] === "profile.title"), "it is not even read");
+  assert.equal((await profileGet(h.ctx, {})).basics.find((b) => b.key === "profile.title")?.value, "Pays every bill unseen");
+});

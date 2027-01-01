@@ -25,7 +25,7 @@ export interface FetchDeps {
   lookup: Lookup;
   connect?: Connect;
   /** A host this reader must never open, checked on every hop (the Space's own addresses, for the Chrome read tool). */
-  refuseHost?: (host: string) => boolean;
+  refuseHost?: (host: string) => boolean | string;
 }
 
 export type FetchResult = { ok: true; text: string; finalUrl: string } | { ok: false; reason: string };
@@ -64,7 +64,8 @@ function targetOf(
   const host = normalizedHost(url.hostname);
   if (host === "") return { ok: false, reason: BAD_URL };
   if (host === "localhost" || (isAddress(host) && refusesAddress(host))) return { ok: false, reason: NOT_PUBLIC };
-  if (refuse && refuse(host)) return { ok: false, reason: NOT_PUBLIC };
+  const why = refuse?.(host);
+  if (why) return { ok: false, reason: typeof why === "string" ? why : NOT_PUBLIC };
   return { ok: true, url, host };
 }
 

@@ -2,6 +2,7 @@
 // A successful read stores tested for the action key. The row holds no secret.
 // The address is checked like every other fetch here (https, a public host, also after DNS) before the key leaves the Vault, and a failed read says why in one line with what to do next.
 import { lookup } from "node:dns/promises";
+import { spaceNet } from "../../../lib/space-reach.ts";
 import { documentNetwork } from "../document-network.ts";
 import { vetPublic, vetShape } from "../public-fetch.ts";
 import type { FetchDeps } from "../public-fetch.ts";
@@ -131,6 +132,9 @@ export async function tryConnectorRead(
     ? vetShape(planned.plan.url)
     : await vetPublic(planned.plan.url, net?.lookup ?? lookupHost);
   if (!vetted.ok) return { level: "draft", reason: vetted.reason };
+  // an agent's read keeps to the Space's internet limit, like its other reads (one request, no redirect is followed)
+  const limited = (await spaceNet(ctx, {} as FetchDeps)).refuseHost?.(new URL(planned.plan.url).hostname);
+  if (typeof limited === "string") return { level: "draft", reason: limited };
 
   let status: number | undefined;
   let failed: Failed | undefined;

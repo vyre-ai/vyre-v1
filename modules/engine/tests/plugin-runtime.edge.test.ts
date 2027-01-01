@@ -121,3 +121,62 @@ test("a plugin opens the key its person typed into its settings as its own, and 
     ["#Dana_Echo.token", true],
   ]);
 });
+
+test("a Space that limits the internet starts a tool server and a hook behind the wall with that limit, and refuses a web address that is not on the list", async () => {
+  const rule = { egress: "list" as const, allow: ["api.anthropic.com"] };
+  const walls: unknown[] = [];
+  const plain: unknown[] = [];
+  const fetched: unknown[] = [];
+  const dataDir = data;
+  const rt = createPluginRuntime({
+    dataDir,
+    call: async () => ({}),
+    plan: async () =>
+      ({
+        dataDir,
+        openWall: async (egress: { rule: unknown }) => {
+          walls.push(egress.rule);
+          throw new Error("enough seen");
+        },
+      }) as never,
+    rule: async () => rule,
+    fetch: (async (u: unknown) => {
+      fetched.push(u);
+      throw new Error("no");
+    }) as never,
+    launch: async (_a, s) => (plain.push(s.env), dead()),
+  });
+  await assert.rejects(rt.tools(spec({}), who));
+  await rt.runCommand({ command: "true", timeoutSec: 5 }, who, {}).catch(() => undefined); // standard-ok: the wall stops the start on purpose, what it was asked is what is tested
+  assert.ok(walls.length >= 1, "the wall was opened");
+  assert.deepEqual(walls[0], rule);
+  assert.equal(plain.length, 0, "nothing started without the wall");
+  await assert.rejects(rt.tools({ ...spec({}), key: "p/w", transport: "http", url: "https://example.com/mcp" }, who), /limits the internet/);
+  assert.equal(fetched.length, 0, "nothing was sent to it");
+});
+
+test("a web tool server stays connected between uses, and a changed internet limit connects it again", async () => {
+  let rule: { egress: "public" } | { egress: "list"; allow: string[] } = { egress: "public" };
+  let started = 0;
+  const rt = createPluginRuntime({
+    dataDir: data,
+    call: async () => ({}),
+    plan: async () => ({}) as never,
+    rule: async () => rule,
+    fetch: (async (_u: unknown, init: { body?: string }) => {
+      const m = JSON.parse(init.body ?? "{}") as { id?: number; method?: string };
+      if (m.method === "initialize") started++;
+      if (m.id === undefined) return new Response(null, { status: 202 });
+      const result = m.method === "initialize" ? { protocolVersion: "2025-06-18", capabilities: {}, serverInfo: { name: "f", version: "1" } } : { tools: [] };
+      return new Response(JSON.stringify({ jsonrpc: "2.0", id: m.id, result }), { headers: { "content-type": "application/json" } });
+    }) as never,
+    launch: async () => dead(),
+  });
+  const web: ServerSpec = { ...spec({}), key: "p/h", transport: "http", url: "https://example.com/mcp" };
+  await rt.tools(web, who);
+  await rt.tools(web, who);
+  assert.equal(started, 1, "one connection serves both uses");
+  rule = { egress: "list", allow: ["example.com"] };
+  await rt.tools(web, who);
+  assert.equal(started, 2, "the new limit connects it again");
+});

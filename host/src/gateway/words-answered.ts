@@ -25,6 +25,8 @@ export const CHECKED: ReadonlySet<string> = new Set([
   "providers.space_key.rename",
   "goals.board.add", "goals.mark_stuck", "projects.board.set",
   "meetings.schedule",
+  // a meeting's summary and close-out are read by everybody who can open the meeting
+  "meetings.set_summary", "meetings.closeout.propose", "meetings.closeout.edit",
   "goals.criteria.set",
   // pages of a project, read by everybody who can open it
   "sessions.import_folder",

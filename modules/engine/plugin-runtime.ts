@@ -16,6 +16,9 @@ import { expandVars } from "../../lib/plugin-format.ts";
 import { hubById, identityOfTool } from "../../lib/mcp-hubs.ts";
 import type { Identity } from "../../lib/mcp-hubs.ts";
 import { sandboxWrap, workFolder } from "./sandbox.ts";
+import { hostAllowed } from "../../sandbox/src/policy.ts";
+import { PUBLIC_RULE } from "../../sandbox/src/egress-policy.ts";
+import type { EgressRule } from "../../sandbox/src/egress-policy.ts";
 import type { SandboxPlan } from "./sandbox.ts";
 
 /** One MCP server as `plugins.mcp.servers` describes it. */
@@ -59,6 +62,8 @@ export interface PluginRuntimeDeps {
   call(cap: string, input: unknown, as?: string): Promise<unknown>;
   /** The sandbox plan for this machine. Rejects with sandbox.unavailable where plugin code cannot be confined, and then nothing starts. */
   plan(): Promise<SandboxPlan>;
+  /** The Space's internet limit (Console, AI, Internet access), read at each start. A read that fails starts nothing. Absent: no limit. */
+  rule?: () => Promise<EgressRule>;
   dataDir: string;
   /** Resolves a Vault handle for the asker. Without it, a handle is refused. */
   source?: ValueSource;
@@ -194,12 +199,25 @@ export function createPluginRuntime(d: PluginRuntimeDeps) {
     return out;
   };
 
+  const limit = async (): Promise<EgressRule> => (d.rule ? d.rule() : PUBLIC_RULE);
+
   async function launch(
     argv: readonly string[],
     env: Record<string, string>,
     cwd: string,
     edge: readonly EdgeKey[] = [],
   ): Promise<CliProcess> {
+    // a Space that limits the internet holds installed programs to the same wall its engines run behind; a computer with no such wall starts none
+    const rule = await limit();
+    if (rule.egress !== "public") {
+      const plan = await d.plan();
+      if (!plan.openWall)
+        throw new PluginError("provider.unavailable", "This computer cannot hold a program to the Space's internet limit, so it was not started.");
+      const { spawnCli, withRule } = await import("./session.ts");
+      const stripped = { ...env };
+      for (const k of edge) delete stripped[k.env];
+      return spawnCli(plan, withRule({ argv, cwd, env: stripped, ...(edge.length > 0 ? { edge } : {}) }, rule), argv);
+    }
     if (edge.length > 0 && d.launchEdge) {
       const stripped = { ...env };
       for (const k of edge) delete stripped[k.env];
@@ -218,10 +236,12 @@ export function createPluginRuntime(d: PluginRuntimeDeps) {
     return createLocalLauncher({ wrap: sandboxWrap(plan) }).spawn({ argv, env, cwd });
   }
 
+  /** What a live session was started under. The Space internet limit is part of it: changing the limit starts the server again. */
+  const sigOf = async (spec: ServerSpec): Promise<string> =>
+    hash(JSON.stringify([spec.transport, spec.command, spec.args, spec.env, spec.url, spec.headers, spec.files, await limit()]));
+
   async function open(spec: ServerSpec, who: Who, fresh = false, ident: Identity = "space"): Promise<Live> {
-    const sig = hash(
-      JSON.stringify([spec.transport, spec.command, spec.args, spec.env, spec.url, spec.headers, spec.files]),
-    );
+    const sig = await sigOf(spec);
     if (spec.needs.length > 0)
       throw new PluginError("validation.precondition_failed", `${spec.name} needs ${spec.needs.join(", ")} set first.`);
     if (spec.transport === "stdio") {
@@ -271,8 +291,18 @@ export function createPluginRuntime(d: PluginRuntimeDeps) {
     if (spec.transport === "http") {
       if (!spec.url) throw new PluginError("validation.bad_input", `${spec.name} has no URL.`);
       if (!d.fetch) throw new PluginError("provider.unavailable", "This server cannot reach remote MCP servers.");
+      const rule = await limit();
       const { values, secrets } = await fill([spec.url, ...Object.values(spec.headers)], who, spec.from === "connection" || (spec.typed ?? false));
       const headers = Object.fromEntries(Object.entries(spec.headers).map(([k, v]) => [k, sub(v, values)]));
+      if (rule.egress === "list") {
+        const url = sub(spec.url, values);
+        const host = URL.canParse(url) ? new URL(url).hostname.toLowerCase() : "";
+        if (!host || !hostAllowed(host, rule.allow))
+          throw new PluginError(
+            "validation.precondition_failed",
+            `This Space limits the internet to a list, and ${spec.name}'s address is not on it. An admin can add it in Console, AI, Internet access.`,
+          );
+      }
       if (spec.oauth) {
         // the token is held sealed by the engine and made fresh on the way; nobody who lists or calls the tools sees it
         const token = spec.connectionId && d.oauth ? await d.oauth.token(spec.connectionId, fresh) : undefined;
@@ -314,9 +344,7 @@ export function createPluginRuntime(d: PluginRuntimeDeps) {
 
   async function connection(spec: ServerSpec, who: Who, fresh = false, ident: Identity = "space"): Promise<Live> {
     const key = liveKey(spec, who, ident);
-    const sig = hash(
-      JSON.stringify([spec.transport, spec.command, spec.args, spec.env, spec.url, spec.headers, spec.files]),
-    );
+    const sig = await sigOf(spec);
     const cur = live.get(key);
     if (cur && !fresh && !cur.client.isClosed && cur.spec === sig) {
       cur.last = now();

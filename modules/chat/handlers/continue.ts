@@ -7,6 +7,7 @@
 //   continueFrom       threads.continue_from: a new thread in the project of the source, a reference both ways, nothing copied
 // The source keeps its messages and its people. The new thread names the message in parentThreadId and parentMessageId, and that is a reference, never a way in.
 import { addAgent, addMember, agentsOf, askerOf, ensure, insertMessage, insertThread, membersOf, mintId, raise, threadBy, threadOut, together } from "../projections.ts";
+import { countOpened } from "./agent-opens.ts";
 import type { ChatCtx, MessageRec, ThreadRec } from "../projections.ts";
 import { startsWith } from "../../../host/src/seams/answer-reads.ts";
 import { messageAsMe } from "./floor.ts";
@@ -106,6 +107,7 @@ export async function continueFrom(ctx: ChatCtx, input: ContinueInput, how: { al
     raise(ctx, "validation.bad_input", "This thread is only for some people, so what carries on from it is too.");
   const reach = narrowed ? "people" : inProject ? (input.reach ?? "project") : undefined;
   const t = together(ctx, () => {
+    const opened = countOpened(ctx, asker, "validation.bad_input");
     const t = insertThread(ctx, {
       kind: "chat",
       title,
@@ -118,6 +120,7 @@ export async function continueFrom(ctx: ChatCtx, input: ContinueInput, how: { al
       recordId: inProject ? source.recordId : undefined,
     });
     // its agents are handed the message it carries on from
+    opened(t.id);
     startsWith(source.id, t.id);
     if (how.alone) beingMade.add(t.id);
     if (asker.startsWith("usr_")) addMember(ctx, t.id, asker, "owner");

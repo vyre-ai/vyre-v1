@@ -5,6 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { HostError, makeError } from "../../host/src/routes/errors.ts";
 import { buildCatalog, createToolSession } from "../src/tools/index.ts";
+import { keptOwner, shortResult } from "../src/tools/short-result.ts";
 import type { McpToolRow, RegistryCapRow } from "../src/tools/index.ts";
 import { ctx, loadGenerated, makeSession, thread } from "../src/tools/harness.ts";
 
@@ -486,4 +487,17 @@ test("an agent that asks for a computer is told what it has, and no card asks a 
   assert.doesNotMatch(text, /Give it a computer|About tab|lack permission/);
   assert.equal(NO_COMPUTER_WORDS.includes("terminal_run"), true);
   assert.deepEqual(takeWork("trn_gc"), [], "nothing for a person to press, so no card");
+});
+
+test("files_read with a kept: id gives the cut middle of the agent\x27s own result, and runs nothing on the server", async () => {
+  const { session, calls } = makeSession();
+  const c = ctx();
+  const text = `${"a".repeat(30_000)}MIDDLE${"b".repeat(30_000)}`;
+  const id = /fileId "(kept:[A-Za-z0-9]+)"/.exec(shortResult("terminal_run", text, keptOwner(c.thread.threadId, c.agentId, c.asker)))![1]!;
+  const before = calls.length;
+  const got = await session.call(c, "files_read", { fileId: id, offset: 30_000, length: 6 });
+  assert.equal(got.kind === "result" && (got.result.content as { data: { text: string } }).data.text, "MIDDLE");
+  assert.equal(calls.length, before);
+  const other = await session.call(ctx(), "files_read", { fileId: "kept:nothing" });
+  assert.equal(other.kind === "error" && other.error.code, "validation.not_found");
 });

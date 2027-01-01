@@ -6,8 +6,11 @@ HTTP 403. Retryable: no.
 
 ## Raised by
 
+- automations.draft_connector
 - automations.http_read
 - automations.http_send
+- automations.open_document
+- automations.open_mcp
 - automations.read_docs
 - automations.read_link
 - automations.try_read
@@ -28,4 +31,3 @@ HTTP 403. Retryable: no.
 - terminal.file.put
 - terminal.job.start
 - terminal.key.allow
-- terminal.run

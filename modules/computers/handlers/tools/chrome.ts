@@ -7,6 +7,7 @@
 import type { ComputerRow } from "../../projections.ts";
 import { onPreview, pagePath, PREVIEW_TAB } from "../../sbrowser/preview-host.ts";
 import { documentNetwork } from "../../../../lib/document-network.ts";
+import { spaceNet } from "../../../../lib/space-reach.ts";
 import { LIMIT, PROVIDERS, createLimiter, readPage, searchWeb } from "../../../../lib/web-read.ts";
 import type { Provider } from "../../../../lib/web-read.ts";
 import { searchHost } from "../../search-host.ts";
@@ -234,7 +235,7 @@ async function webNet(ctx: CompCtx): Promise<FetchDeps> {
       "provider.unavailable",
       "This Space cannot read the web safely here: its network for public pages is not set up.",
     );
-  return { ...base, refuseHost: (h) => own.has(h) || [...own].some((o) => h.endsWith(`.${o}`)) };
+  return spaceNet(ctx, { ...base, refuseHost: (h: string) => own.has(h) || [...own].some((o) => h.endsWith(`.${o}`)) });
 }
 function webGate(ctx: CompCtx): void {
   if (!webLimit.take(`${ctx.principal.kind}:${ctx.principal.id}`))

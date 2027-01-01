@@ -158,7 +158,9 @@ export async function openTabChecked(
   const screen = onScreen ? awaitOpened(person, targetId) : null;
   try {
     await openTab(ctx, { ...input, targetId }, sealedThread(ctx, input.threadId));
-    return screen && (await screen.done()) ? { opened: true } : { opened: false, reason: "not_on_screen" as const };
+    if (!screen) return { opened: false, reason: "not_on_screen" as const };
+    // The chat is on their screen but it did not answer in time: it may still have opened.
+    return (await screen.done()) ? { opened: true } : { opened: false, reason: "not_confirmed" as const };
   } finally {
     screen?.cancel();
   }
@@ -205,7 +207,7 @@ export async function besideLook(ctx: ChatCtx, input: { threadId: string; close?
   try {
     await openTab(ctx, { threadId: t.id, targetType: found.targetType, targetId: close, ...(found.title ? { title: found.title } : {}) }, sealedThread(ctx, t.id), true);
     const closed = await said.done();
-    return { onScreen: true, beside: closed ? beside.filter((b) => b !== found) : beside, closed, ...(closed ? {} : { reason: "not_on_screen" as const }) };
+    return { onScreen: true, beside: closed ? beside.filter((b) => b !== found) : beside, closed, ...(closed ? {} : { reason: "not_confirmed" as const }) };
   } finally {
     said.cancel();
   }

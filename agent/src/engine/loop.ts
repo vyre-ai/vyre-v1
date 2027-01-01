@@ -10,7 +10,7 @@ import { tokens } from "../transcript/tokens.ts";
 import { slimTool } from "../drivers/api/slim.ts";
 import { windowFor } from "../transcript/windows.ts";
 import type { DriverEvent, SessionSpec, StoredMessage, ToolResult, TurnInput } from "../turn-engine/types.ts";
-import { shortResult } from "../tools/short-result.ts";
+import { keepForLater, keptOwner, shortResult } from "../tools/short-result.ts";
 import { splitPictures } from "../tools/result-pictures.ts";
 import { askedNow, cap, compact, compactTrigger, fixedTokens, IMAGE_TOKENS, neutraliseMessages, threadMessages } from "../drivers/api/messages.ts";
 import { mintId } from "../../../lib/ids.ts";
@@ -305,7 +305,9 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
             if (r === null) return;
             const split = splitPictures(r.content);
             const raw = typeof split.value === "string" ? split.value : JSON.stringify(split.value ?? null);
-            const content = shortResult(p.name, raw);
+            const owner = keptOwner(input.threadId, input.agent.id, input.asker);
+            const content = shortResult(p.name, raw, owner);
+            keepForLater(owner, content);
             // the stuck watch compares whole results: two that differ only in the part cut out are not the same
             answers.push(raw);
             log.push({

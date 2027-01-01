@@ -441,11 +441,13 @@ import {
   hostOwned,
   hostOwnedMarks,
   isAccessEvent,
+  narrowsAccess,
   spaceOwned,
   isMemberOrGuest,
   toAccessEvent,
   touchesAccess,
 } from "./access.ts";
+import { forgetKept } from "../../../lib/kept-results.ts";
 import { ADMIN_DEVICE, createSessionResolver, issueSessionToken, sessionLive } from "./session.ts";
 import {
   announcementVis,
@@ -3996,9 +3998,15 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       const holdsOutside = readOutside((sql, ...a) => db!.all(sql, ...a));
       const looker = createLooker(
         {
+          space: spaceId,
           check: async (step) => {
             const r = await invoke("gate.check", step, { space: spaceId, principal: { kind: "person", id: step.person }, origin: "gate" });
             return r.status === "ok" ? (r.output as { verdict: "go" | "stop" | "ask"; saidYes?: boolean }) : { verdict: "ask" };
+          },
+          file: async (person, fileId) => {
+            const r = await invoke("files.read", { fileId, as: "base64" }, { space: spaceId, principal: { kind: "person", id: person }, origin: "gate" });
+            const out = r.status === "ok" ? (r.output as { base64?: string; truncated: boolean }) : null;
+            return out?.base64 !== undefined && !out.truncated ? Buffer.from(out.base64, "base64") : null;
           },
         },
         threadChain,
@@ -4448,6 +4456,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         },
         goalOpeners: openersOfGoal,
         carriedYeses: carriedYeses(() => db!, now),
+        chatPeople: (chat) => (db!.all("SELECT principal FROM chat_thread_member WHERE thread = ? AND deleted_at IS NULL ORDER BY principal", chat) as { principal: string }[]).map((r) => r.principal).join(","),
         goalAt: (goalId) => goalAt(db!, goalId),
         carriedReads: (seed) => {
           const place = readPlace(seed);
@@ -5066,6 +5075,8 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
               if (isAccessEvent(s.type)) accessPending.push(toAccessEvent(s));
             }
             headSeq = Math.max(headSeq, ...out.map((e) => e.seq));
+            // a change the sync is not handed (a policy, a grant edited) still forgets what agents could read again from memory
+            if (stored.some((s) => touchesAccess(s.type) && !isAccessEvent(s.type))) forgetKept();
             if (stored.some((s) => touchesAccess(s.type))) await syncAccess(true);
             // a new artifact's folder follows the artifact in the access tree, now that the artifact is a resource (see adoptArtifactFolder)
             for (const e of b.events)
@@ -5332,6 +5343,8 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         call: async (events) => {
           // a sync whose kept store is gone (a start, or a handler wrote access rows since) would read the access tables whole, 0.3 to 4 s of blocked loop on a big Space: the module reads them in slices first and keeps what it read
           await hookRunner.call("access.prime", {}).catch(() => false);
+          // a long result an agent was given is no longer readable from memory once anyone may see less (agent/src/tools/short-result.ts); asked before the sync, while a new thing is still new
+          if (narrowsAccess(events, (id) => access.snap.resource(id) !== undefined)) forgetKept();
           return (await hookRunner.call("access.sync", { events })) as AccessSnapshot;
         },
         adopt: (s) => access.adopt(s),
@@ -5357,14 +5370,10 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           if (gone) noAccessModule = true;
           return gone;
         },
-        failed: (error, adopted) =>
-          sink.log({
-            space: spaceId,
-            level: 50,
-            msg: "access.sync_failed",
-            place: "boot",
-            attrs: { error, stale: adopted },
-          }),
+        failed: (error, adopted) => {
+          forgetKept();
+          sink.log({ space: spaceId, level: 50, msg: "access.sync_failed", place: "boot", attrs: { error, stale: adopted } });
+        },
         healLater: () => healLater(),
       });
       const syncOnce = (force?: boolean): Promise<void> => {
@@ -7759,6 +7768,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             },
             // the Space on this computer was made here for its owner. Once it was handed to somebody else nobody can say whose computer it runs on; and a computer that only joined a Space is not the Space owner's
             look: (step) => looker.lock(step),
+            hostOf: (terminalId) => (db!.all("SELECT host FROM terminal_sessions WHERE terminal_id = ?", terminalId)[0] as { host?: "agent_computer" | "device" } | undefined)?.host,
             deviceOwner: () => (!cfg.roles.includes("space") || access.handedOn() ? null : access.owner()),
             computerOf: (person) =>
               (
@@ -8209,6 +8219,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             ...(o.mcpFetch !== undefined ? { mcpFetch: o.mcpFetch } : {}),
             ...(o.engineSandbox !== undefined ? { sandbox: o.engineSandbox } : {}),
             saveSignin: (r) => signinRefresh.save(r),
+            atStop: (end) => {
+              closers.push(end);
+            },
             closing: (done) => {
               engineClosing = done;
             },

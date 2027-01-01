@@ -596,7 +596,8 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     const words = input?.value.trim() ?? "";
     if (!thing || !words || !ctx.askAgent) return;
     input!.value = "";
-    ctx.askAgent(`A word for our business, about the list "${thing.many}" (${thing.list}): ${words}\nSuggest it as what that word means (numbers.suggest), so I can approve it.`);
+    // the list's own id, never its name: whoever may rename a list would be writing into your words
+    ctx.askAgent(`A word for our business, about the list ${thing.list}: ${words}\nSuggest it as what that word means (numbers.suggest), so I can approve it.`);
   };
   el.addEventListener("submit", teach);
   const keys = (e: KeyboardEvent): void => {

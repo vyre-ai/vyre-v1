@@ -10,7 +10,7 @@ import { LENT_CALLS } from "../../lib/lent-folder.ts";
 import { NOT_IN_PLAN } from "../../lib/chat-mode.ts";
 import { sha256Hex } from "../../kernel/src/log/hash.ts";
 import { givesPlaces, placesTurn } from "../../lib/places-turn.ts";
-import { ARRIVALS } from "../../lib/outside.ts";
+import { ARRIVALS, savesFromLink } from "../../lib/outside.ts";
 import {
   AGENT_AND_PERSON_LACK_ROLE_LINE,
   AGENT_LACKS_CONNECTORS_LINE,
@@ -503,6 +503,8 @@ export interface InvokeDeps {
   carriedReads?: (seed: CtxSeed) => string[];
   /** where the yeses to carried words are kept */
   carriedYeses?: CarriedYeses;
+  /** The people in a chat, as one string: a kept yes stops counting when it changes. */
+  chatPeople?: (chat: string) => string;
   /** After a call that worked: a file remembers what its writer had read (seams/file-reads.ts). */
   wroteFile?: (cap: string, input: unknown, answer: unknown, by: { agent: string; asker: string; places: string[] } | undefined) => void;
   /** the part of that which is there only because the agent opened this goal */
@@ -1799,7 +1801,9 @@ export function createInvoke(deps: InvokeDeps): Invoke {
         const inChat = c.name === "chat.make_task" ? undefined : theChat;
         const checkedIn = ANSWERED.has(c.name) || elsewhere ? theChat : undefined;
         const said = { where: wrote.where, words: words || from !== undefined };
-        const at = `${readPlace(seed)}\n${seed.principal.id}\n${person}\n${c.name}\n${said.where}`;
+        // who reads the chats it goes to is part of what was agreed to: somebody who joins later was not, so it is asked again
+        const chats = [...new Set([seed.thread, typeof threadId === "string" ? threadId : undefined, spoken].filter((t): t is string => t !== undefined))];
+        const at = `${readPlace(seed)}\n${seed.principal.id}\n${person}\n${c.name}\n${said.where}\n${chats.map((t) => deps.chatPeople?.(t) ?? "").join(" ")}`;
         // no yes given before stands in for this, and no list names the actions: a note, a label or whatever is added later all reach the person it is closed to
         if (words && !approved && !ANSWERED.has(c.name) && (await deps.shutToAsker?.(forPerson)) === true) {
           await deps.audit?.(audit("deny", "not_open_to_asker"));
@@ -2151,7 +2155,7 @@ export function createInvoke(deps: InvokeDeps): Invoke {
     const card = approved && seed.approvedBy !== undefined && deps.gate?.cardOf ? await deps.gate.cardOf(c, input, seed) : undefined; // cardOf answers undefined for anything it cannot read, it does not throw
     const keepYes = approved ? deps.gate?.keepYes : undefined;
     const yesFor = keepYes && (async (cap: string, later: unknown) => (cap === c.name ? keepYes(c, later, seed) : undefined));
-    const outside = deps.textSource?.arriving(c, seed).outside ?? seed.outside ?? (ARRIVALS.has(c.name) ? c.name : undefined);
+    const outside = deps.textSource?.arriving(c, seed).outside ?? seed.outside ?? (ARRIVALS.has(c.name) || savesFromLink(c.name, input) ? c.name : undefined);
     const inner: CtxSeed = { ...seed, approvedCard: card, outside, laterYes: undefined, yesFor };
     const ctx = makeCtx(c, inner, trace, depth, events, approved ? approvedGates : undefined, clearsAct, owed);
     let output: unknown;

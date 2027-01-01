@@ -114,11 +114,50 @@ const CODE_LABEL = /(?<![\p{L}])(?:pass[ -]?code|one[ -]?time (?:pass[ -]?(?:wor
 /** A short number its own label calls a passcode or a one-time password: a mailed code, not a password somebody keeps. */
 const isMailedCode = (text: string, s: Span): boolean => DIGITS.test(s.value) && CODE_LABEL.test(text.slice(Math.max(0, s.at - 80), s.at));
 
+// A PIN, the code of a door or a safe, and a "pass" for something are hidden too. They are not in passwordSpans: that also decides what the Vault saves as a login.
+const PIN_WORD = String.raw`(?<![\p{L}\p{N}])(?:pin(?:[ _-]?(?:code|number|no\.))?|(?:door|gate|alarm|safe|entry|lock|keypad|building)[ -]?(?:code|combination|combo)|(?:code|combination|combo)[^\S\n]+(?:for|to|of)(?:[^\S\n]+[\p{L}'’-]+){0,3}?[^\S\n]+(?:door|gate|alarm|safe|lock|keypad|building|garage))(?![\p{L}])`;
+const JOINS = String.raw`(?:[^\S\n]{0,8}(?:[:=]|->|→|—|–)|[^\S\n]+(?:-|is|was|are|will be|to)(?![\p{L}]))`;
+const PIN = new RegExp(String.raw`${PIN_WORD}["'”’*_\]]{0,3}(?:(?:[^\S\n]+[\p{L}'’-]+){0,6}?${JOINS}(?:[^\S\n]+(?:still|now|actually|currently|just|set to|changed to)(?![\p{L}]))*)?[^\S\n]{0,8}["'“‘*_]{0,3}(\d{3,12}#?)(?![\p{L}\p{N}]|[.,:/-]\d)`, "giu");
+const PIN_BEFORE = new RegExp(String.raw`(?<![\p{L}\p{N}.,:/-])(\d{3,12}#?)(?=[^\S\n]+(?:is|was)[^\S\n]+(?:(?:the|my|our|your|their)[^\S\n]+)?(?:[\p{L}-]+[^\S\n]+){0,2}?${PIN_WORD})`, "giu");
+/** The value alone on the line under its label. A line with other words, as an order number has, is not it. */
+const PIN_UNDER = new RegExp(String.raw`${PIN_WORD}["'”’*_\]]{0,3}(?:(?:[^\S\n]+[\p{L}'’-]+){0,4}?(?:[^\S\n]*[:=]|[^\S\n]+is(?![\p{L}])))?[*_]{0,3}[^\S\n]*\n(?:[^\S\n]*\n){0,2}(?:[^\S\n]|[>*_"'“‘]){0,8}(\d{3,12}#?)(?=[*_"'”’.!]{0,3}[^\S\n]*(?:\n|$))`, "giu");
+const VALUE = String.raw`["'“‘]?([^\s"'“”]{3,200})`;
+const NET = String.raw`(?:wi-?fi|network|router|hotspot)`;
+/** "the wifi pass is sunflower": the pass of a network, whatever the word. */
+const NET_PASS = new RegExp(String.raw`(?<![\p{L}])(?:${NET}[^\S\n]+pass|pass[^\S\n]+(?:for|to)(?:[^\S\n]+[\p{L}'’-]+){0,3}?[^\S\n]+${NET})${JOINS}[^\S\n]{0,8}${VALUE}`, "giu");
+/** "the pass for the printer is X": a museum has passes too, so only a word that looks made up to be a password. */
+const PASS_FOR = new RegExp(String.raw`(?<![\p{L}])pass[^\S\n]+(?:for|to)(?:[^\S\n]+[\p{L}\p{N}'’_.-]+){1,4}?${JOINS}[^\S\n]{0,8}${VALUE}`, "giu");
+const MADE = /^(?=.*\p{L})(?=.*[\p{N}!@#$%^&*+=~|]).{4,}$/u;
+
+function spokenSpans(text: string): Span[] {
+  const rules: [RegExp, (value: string) => boolean][] = [
+    [PIN, () => true],
+    [PIN_BEFORE, () => true],
+    [PIN_UNDER, () => true],
+    [NET_PASS, (v) => !TALK.test(v)],
+    [PASS_FOR, (v) => MADE.test(v)],
+  ];
+  const out: Span[] = [];
+  for (const [rule, ok] of rules) {
+    for (const m of text.matchAll(rule)) {
+      const at = m.index + m[0].length - m[1]!.length;
+      const value = m[1]!.replace(/["'”’),.;:!?]+$/u, "");
+      if (value !== "" && !isHidden(value) && ok(value)) out.push({ at, end: at + value.length, value, clear: false });
+    }
+  }
+  return out;
+}
+
 /** The letter as an agent may read it. `keepCodes` leaves mailed codes readable: an agent signs in with them until the Vault can fill them. */
 export function hideLogins(text: string, { keepCodes = false } = {}): string {
   let out = "";
   let from = 0;
-  for (const s of passwordSpans(text)) {
+  for (const s of [...passwordSpans(text), ...spokenSpans(text)].sort((a, b) => a.at - b.at || b.end - a.end)) {
+    // found by two rules: hidden once, to the end of the longer
+    if (s.at < from) {
+      from = Math.max(from, s.end);
+      continue;
+    }
     if (keepCodes && isMailedCode(text, s)) continue;
     out += text.slice(from, s.at) + HIDDEN;
     from = s.end;

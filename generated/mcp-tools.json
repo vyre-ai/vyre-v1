@@ -6089,16 +6089,16 @@
       "blocks": [],
       "cap": "automations.draft_connector",
       "deferred": false,
-      "description": "Draft actions from an OpenAPI document already in memory, or from the official OpenAPI directory for a named app. A docs URL the person supplies is stored and is not fetched. Nothing is promoted.",
+      "description": "Draft actions from an OpenAPI document already in memory, or from the official OpenAPI directory for a named app. A docs URL alone (no document, no app) is opened; one you put together waits for an OK. Nothing is promoted.",
       "effects": "read",
       "inputSchema": {
         "properties": {
           "app": {
-            "description": "Selects one official document from the directory. A web address is not opened.",
+            "description": "Selects one official document from the directory. Not a web address.",
             "type": "string"
           },
           "docsUrl": {
-            "description": "Stored on the draft only. Not fetched and not a server.",
+            "description": "Opened only when no document and no app came with it. Not a server.",
             "type": "string"
           },
           "document": {
@@ -51876,7 +51876,7 @@
       ],
       "cap": "chat.open_tab",
       "deferred": false,
-      "description": "Open beside the chat; chat 'main' leaves a thread. why: offer only. opened false: not open",
+      "description": "Open beside the chat; chat 'main' leaves a thread. why: offer only. not_confirmed: may be open",
       "effects": "write",
       "inputSchema": {
         "properties": {
