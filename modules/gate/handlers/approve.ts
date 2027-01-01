@@ -19,6 +19,7 @@ import type { Pin } from "../../../lib/pinned-files.ts";
 import { pinWords } from "../../../lib/pinned-words.ts";
 import type { Words } from "../../../lib/pinned-words.ts";
 import { matterLine } from "./matter.ts";
+import { ERROR_WORDS } from "../../../lib/words/errors.ts";
 import { rewriteHeld } from "../stands-mail.ts";
 import { registry } from "../../../generated/registry.ts";
 
@@ -223,6 +224,8 @@ async function decides(ctx: GateCtx, h: Hold, claims: Claims): Promise<boolean> 
 const CHANGED = "This changed while it waited, so nothing was sent. Read it again, then allow it.";
 const UNCHECKED = "Vyre can not check whether this changed, so nothing was sent. You may not be able to open something it carries: ask its owner to share it with you, then allow it again, or deny this.";
 const TABLE_CHANGED = "The table changed after this was asked, so nothing was done. This question is closed. It can be asked again for the table as it is now.";
+// the door refused the yes itself: whoever could change who is in the project when it was asked, can not now
+const NO_LONGER_LEADS = "You can no longer change who is in this project, so nothing was done.";
 const BEFORE_UPDATE = "This was asked before an update, so nothing was sent yet. Read it again, then allow it.";
 
 const UNREAD_NAME = "Vyre could not read what this deletes just now, so nothing was deleted. Try again in a moment, or say no.";
@@ -441,7 +444,8 @@ export async function release(ctx: GateCtx, input: In): Promise<unknown> {
     const refused = (e as { error?: { code?: string; details?: { reason?: unknown } } } | null)?.error;
     const moved = goalMovedOn(h.capName, refused?.details?.reason);
     if (moved || gone || neverWorks(h.capName, refused?.code ?? "")) {
-      const why = `${/[.!?]$/.test(msg) ? msg : `${msg}.`} This question is closed.`;
+      const said = h.capName === "projects.members.set" && msg === ERROR_WORDS["permission.no_grant"]?.what ? NO_LONGER_LEADS : msg;
+      const why = `${/[.!?]$/.test(said) ? said : `${said}.`} This question is closed.`;
       await closeAsked(ctx, h, why, moved ? "validation.precondition_failed" : "permission.no_grant");
     }
     await sameAsRead(ctx, h); // a file that moved under the send: say that, and show it as it is now

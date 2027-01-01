@@ -45,6 +45,7 @@ test("an accepted removal takes the account off the page", async () => {
 
 test("a refused change of the long task stop puts the old value back and says why", async () => {
   const o = await open("settings", ["page=ai"], { "settings.checkpoint": CHECKPOINT }, NO);
+  press(o.el, "aimore");
   press(o.el, "menu");
   press(o.el, "never");
   await flush();

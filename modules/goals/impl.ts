@@ -2,6 +2,7 @@ import { tryAll } from "../../lib/erase-agent.ts";
 import type { EraseCtx, EraseIn, Footprint } from "../../lib/erase-agent.ts";
 // Goals module (lane L6). The handlers, what it reads from the event log, and its clock.
 import { handlers } from "./handlers/index.ts";
+import { readers } from "./handlers/readers.ts";
 import { onMessage } from "./handlers/drop.ts";
 import { onAiResumed, onBudget, onChatErased, onCleared, onDone, onTask, onTurn, onWaiting, sweep } from "./handlers/events.ts";
 import { setGoalsHost } from "./host.ts";
@@ -88,6 +89,7 @@ export const consumers = {
 
 /** Delete an agent for good (F77): what this module holds of it is cleared when the agents module asks (lib/erase-agent.ts). */
 export const hostCalls = {
+  "goals.readers": readers,
   "goals.erase_agent": (ctx: EraseCtx, i: EraseIn): Footprint => {
     const named: NonNullable<Footprint["named"]> = tryAll(
       ctx.db,

@@ -146,6 +146,7 @@ test("a replaced address saved but not checked says it was saved and could not b
 
 test("All accounts opens the accounts page, not the page you are on", async () => {
   const { el, opens } = await open({ providers: [account()] });
+  press(el, "aimore");
   press(el, "allacc");
   assert.deepEqual(opens.at(-1), { kind: "sys", id: "ai" });
 });

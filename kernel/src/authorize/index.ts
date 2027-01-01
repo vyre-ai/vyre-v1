@@ -212,6 +212,15 @@ function closedChatAt(snap: AccessSnapshot, s: SubjectInfo, req: Req, chain: rea
   return chain.length;
 }
 
+/** The one call a person's own Assistant may ask for in a project the person leads and somebody else made (lead, 26 Dec 2026): who is in it, and as what. Its Gate always asks the person. */
+const ASKS_FOR_LEAD = "projects.members.set";
+/** Does the person this agent belongs to, and acts for now, manage this very project, by a grant on it? Managing it through a role in the Space is not leading it. */
+function asksForLead(snap: AccessSnapshot, agent: string, req: Req, res: ResourceRow): boolean {
+  if (req.cap !== ASKS_FOR_LEAD || res.type !== "project" || req.actingFor === undefined) return false;
+  if (snap.chain(agent)?.[0]?.owner_id !== req.actingFor) return false;
+  return sharedThrough(snap, { ...req, principal: req.actingFor, actingFor: undefined }, ["project"]);
+}
+
 /** A subject's verdict: a Scope, or the ReasonCode it was denied with. */
 function evalSubject(
   snap: AccessSnapshot,
@@ -304,7 +313,7 @@ function evalSubject(
     (res.type === "project" || res.type === "space") &&
     res.id !== "" &&
     req.actingFor !== undefined &&
-    res.owner_id === req.actingFor &&
+    (res.owner_id === req.actingFor || asksForLead(snap, p.id, req, res)) &&
     !(req.cap !== undefined && PERSON_ONLY.test(req.cap));
   // an agent that lives under something other than the Space (a project's teammate) inherits exactly what that place gives: only an agent directly under the Space is cut off from the role
   const agentAt = chain.findIndex((r, i) => r.type === "agent" && chain[i + 1]?.type === "space");

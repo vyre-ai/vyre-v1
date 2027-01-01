@@ -21,15 +21,16 @@ export function panelHtml(p: Project, openAsk: string | null, missed: MissedStat
   const open = !!ask && (openAsk === p.id || own);
   const fig = figure(p, now);
   /* "Missed its date" already says it, so the figure's row does not say it again */
-  const said = ask?.missed ? "" : state(p);
+  /* the question says by itself that it waits for the person: this line keeps saying how the goal is going */
+  const said = ask?.missed ? "" : state({ ...p, ask: undefined });
   const word = said === fig.big ? "" : said;
   const cost = moneyOf(p);
   const spent = cost ? ` title="${esc(cost)} spent so far"` : "";
-  const hot = word === "Needs you" ? " ask" : /^(Behind|Stuck|Failed|Missed)$/.test(word) ? " hot" : "";
+  const hot = /^(Behind|Stuck|Failed|Missed)$/.test(word) ? " hot" : "";
   /* no question, no facts to draw and nobody on it: there is no picture to keep room for */
   const flat = !ask && kind(p) === "bare" && !p.team.length && !p.steps?.length;
   const head = `<span class="x7-c2h"><b class="x7-pn">${esc(p.title)}</b></span>`
-    + (ask?.start || (ask?.missed && fig.word) ? "" : `<span class="x7-c2n${fig.word ? " word" : ""}"><b${word ? "" : spent}>${esc(fig.big)}</b><span title="${esc(fig.of)}"><i>${esc(fig.of)}</i></span><i class="tr${hot}"${word ? spent : ""}>${esc(word)}</i></span>`);
+    + (ask?.start || (ask?.missed && fig.word) ? "" : `<span class="x7-c2n${fig.word ? " word" : ""}"><b${word ? "" : spent}>${esc(fig.big)}</b><span title="${esc(fig.of)}">${fig.of ? `<i>${esc(fig.of)}</i>` : ""}<i class="tr${hot}"${word ? spent : ""}>${esc(word)}</i></span></span>`);
   /* before Start the card says who is behind it: the lead's face and what they did */
   const lead = ask?.start ? p.team[0] : undefined;
   const behind = lead ? `<span class="x7-who">${faceHtml(lead, 24)}<span>${esc(p.line)}</span></span>` : "";
@@ -71,23 +72,23 @@ export function paintTiles(root: ParentNode, projects: readonly Project[]): void
   }
 }
 
-/** Beside the figure, half a word is worse than none: a line that does not fit whole is left out and the word on the right stays. */
+/** Beside the figure, half a word is worse than none: a line that does not fit whole is left out and how it is going stays. */
 function dropStub(el: HTMLElement): void {
-  const line = el.querySelector<HTMLElement>(".x7-c2n>span");
+  const line = el.querySelector<HTMLElement>(".x7-c2n>span>i:not(.tr)");
   if (!line) return;
   line.hidden = false;
   if (line.scrollWidth > line.clientWidth) line.hidden = true;
 }
 
-/** A long number is set smaller, never cut or rounded, until it and the word on the right are both inside the tile. */
+/** A long number is set smaller, never cut or rounded, until it and the words beside it are both inside the tile. */
 function fitFigure(el: HTMLElement): void {
   const row = el.querySelector<HTMLElement>(".x7-c2n:not(.word)");
   const b = row?.querySelector<HTMLElement>("b");
   const word = row?.querySelector<HTMLElement>("i.tr");
   if (!row || !b || !word) return;
   b.style.fontSize = "";
-  if (row.scrollWidth <= row.clientWidth) return;
-  const room = row.clientWidth - word.offsetWidth - parseFloat(getComputedStyle(row).columnGap);
+  const room = row.clientWidth - word.scrollWidth - parseFloat(getComputedStyle(row).columnGap);
+  if (b.offsetWidth <= room || room <= 0) return;
   b.style.fontSize = `${Math.floor((parseFloat(getComputedStyle(b).fontSize) * room) / b.offsetWidth)}px`;
 }
 

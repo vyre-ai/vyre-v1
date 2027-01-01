@@ -8,6 +8,7 @@ import { readStarts } from "./drafts.ts";
 import { installActions } from "./actions.ts";
 import { createApp } from "./app.ts";
 import { installAsk } from "./ask.ts";
+import { closeCustomize } from "../customize/customize.ts";
 import { createAttach } from "./attach.ts";
 import { attach } from "./events.ts";
 import { installHistory } from "./history.ts";
@@ -179,6 +180,7 @@ export function mount(el: HTMLElement, ctx: ShellCtx): Surface {
     unmount() {
       for (const u of off) u();
       closed = true;
+      closeCustomize(app);
       stop();
       globalThis.removeEventListener?.("vyre:listening", heard);
       for (const l of app.live.values()) l.surface?.unmount();

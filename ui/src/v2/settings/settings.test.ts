@@ -28,12 +28,13 @@ test("the page names its two blocks and every part, from the sample alone", asyn
 
 test("every part opens from its start token, in light and dark", async () => {
   const parts: Record<string, string> = {
-    servers: "Studio Mac mini", storage: "Studio Mac mini disk", integrations: "Email goes out through", ai: "Everyday work uses", members: "Roles are", permissions: "How often agents check in",
+    servers: "Studio Mac mini", storage: "Studio Mac mini disk", integrations: "Email goes out through", ai: "Claude Work is used first", members: "Roles are", permissions: "How often agents check in",
     audit: "1,284 actions", profile: "Jordan Lee", notifications: "Away on a schedule", security: "Sign-in rules", general: "This workspace is called Northwind",
   };
   for (const [page, text] of Object.entries(parts)) {
     const { el } = await open("settings", ["still", `page=${page}`]);
-    assert.ok(el.innerHTML.includes('class="vs-panel"'), `${page}: no panel`);
+    // AI accounts is a page of its own, without the front page's sentences around it
+    assert.ok(el.innerHTML.includes(page === "ai" ? 'data-panel="ai"' : 'class="vs-panel"'), `${page}: no panel`);
     assert.ok(words(el).includes(text), `${page}: missing "${text}"`);
   }
   const dark = fakeCtx(answers(), { view: "settings", start: ["still"], theme: "dark" });
@@ -218,6 +219,7 @@ test("All accounts on the AI part opens the accounts page, not the page it is on
   k.ctx.onOpen = (o) => void opened.push(o);
   mount(el as unknown as HTMLElement, k.ctx);
   await flush();
+  press(el, "aimore");
   press(el, "All accounts");
   assert.deepEqual(opened, [{ kind: "sys", id: "ai" }]);
 });

@@ -1,7 +1,7 @@
-// Compute Manager: what matters now and which time to show, one card per computer, then what runs or how busy each was.
+// Compute Manager: what matters now, the computers with their agents, then what runs, how busy each was, or how full each is.
 import type { Surface, SurfaceCtx } from "../surface.ts";
 import { esc } from "../esc.ts";
-import { cardHtml, isOld, isFolded, nameOf } from "./cards.ts";
+import { cardHtml, isOld, isFolded, nameOf, storeHtml } from "./cards.ts";
 import { chartActs, chartHtml, NAMES_BESIDE } from "./chart.ts";
 import type { Alert, Machine, One, Range, Who } from "./queries.ts";
 import { nowHtml } from "./rows.ts";
@@ -28,12 +28,13 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
   let refused = "";
   let who: Who[] = [];
   let range: Range | "" = "";
+  let tab: "work" | "storage" = "work";
   let chosen: string | null = null;
   let unfolded = false;
   let asked: string | null = null; // the computer whose removal waits for a second press
   let removing = false;
 
-  el.innerHTML = `<section class="cm"><div class="cm-top"><div class="cm-say" aria-live="polite"></div><div class="cm-bar" role="group" aria-label="Which time to show"></div></div><div class="cm-pcs" role="group" aria-label="Computers"></div><div class="cm-panel"></div><div class="cm-fold"></div></section>`;
+  el.innerHTML = `<section class="cm"><div class="cm-top"><div class="cm-say" aria-live="polite"></div></div><div class="cm-pcs" role="group" aria-label="Computers"></div><div class="cm-row"><div class="cm-tabs" role="group" aria-label="What to show"></div><div class="cm-bar" role="group" aria-label="Which time to show"></div></div><div class="cm-panel"></div><div class="cm-fold"></div></section>`;
   const $ = (q: string): HTMLElement => el.querySelector<HTMLElement>(q)!;
 
   /** Writes only when something changed, and gives the focus back to the same control. */
@@ -64,12 +65,14 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     const card = (m: Machine): string => cardHtml(m, { one: ones.get(m.machineId), who, alerts: alerts ?? [] }, chosen);
     const folded = machines.filter((m) => isFolded(m, ctx.now()));
     put($(".cm-pcs"), [...machines.filter((m) => !isFolded(m, ctx.now())), ...(unfolded ? folded : [])].map(card).join(""));
-    // set here and not in the markup: the page's rules refuse a style written into it
-    for (const bar of Array.from(el.querySelectorAll<HTMLElement>(".cm-meter i"))) (bar.firstElementChild as HTMLElement).style.width = `${bar.dataset["pct"]}%`;
     put($(".cm-fold"), folded.length ? `<button class="cm-off" data-k="fold" aria-expanded="${unfolded}">${folded.length} not connected <span aria-hidden="true">${unfolded ? "⌄" : "›"}</span></button>` : "");
   }
 
-  const bar = (): void => void put($(".cm-bar"), WHEN.map(([k, n]) => `<button data-when="${k}" data-k="when:${k}" aria-pressed="${range === k}">${n}</button>`).join(""));
+  function bar(): void {
+    put($(".cm-tabs"), ([["work", "Work"], ["storage", "Storage"]] as const).map(([k, n]) => `<button data-tab="${k}" data-k="tab:${k}" aria-pressed="${tab === k}">${n}</button>`).join(""));
+    // how full a computer is has only a now
+    put($(".cm-bar"), tab === "storage" ? "" : WHEN.map(([k, n]) => `<button data-when="${k}" data-k="when:${k}" aria-pressed="${range === k}">${n}</button>`).join(""));
+  }
 
   const said = (line: string): string => `<p class="cm-note">${esc(line)}</p>`;
   function unreadNote(shown: Machine[]): string {
@@ -123,6 +126,13 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     if (!machines.length) return void put(at, `<p class="cm-empty">You have no computers here.</p>`);
     const shown = shownNow();
     const off = removal();
+    if (tab === "storage") {
+      const shownAll = machines.filter((m) => (!chosen || m.machineId === chosen) && (chosen || unfolded || !isFolded(m, ctx.now())));
+      put(at, off + shownAll.map((m) => storeHtml(m, { one: ones.get(m.machineId), who, alerts: alerts ?? [] })).join(""));
+      // set here and not in the markup: the page's rules refuse a style written into it
+      for (const meter of Array.from(el.querySelectorAll<HTMLElement>(".cm-meter i"))) (meter.firstElementChild as HTMLElement).style.width = `${meter.dataset["pct"]}%`;
+      return;
+    }
     if (!range) return void put(at, off + now(shown));
     // a computer only its owner may see gets no line rather than a wrong one
     const lines = current().filter((m) => !m.restricted && ones.has(m.machineId)).map((m) => ({ machine: m, name: nameOf(m), points: ones.get(m.machineId)!.series[range as Range] }));
@@ -185,6 +195,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     else if (b.classList.contains("cm-yes")) return void remove();
     else if (b.classList.contains("cm-keep")) asked = null;
     else if (d["k"] === "remove") asked = chosen;
+    else if (d["tab"] !== undefined) tab = d["tab"] as "work" | "storage";
     else if (d["when"] !== undefined) range = d["when"] as Range | "";
     else if (b.classList.contains("cm-off")) unfolded = !unfolded;
     else if (b.classList.contains("cm-again")) return void load();

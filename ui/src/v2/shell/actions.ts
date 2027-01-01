@@ -1,4 +1,5 @@
 // What a press does: the table of `data-act` handlers, opening a window, Away, search, switching Space, and reading the data in.
+import { openCustomize } from "../customize/customize.ts";
 import { oneSide } from "./activity.ts";
 import { needsOf } from "./live.ts";
 import { keep } from "./box.ts";
@@ -88,6 +89,8 @@ export function installActions(app: App): Actions {
     /* an agent or a person opens as the chat with them */
     if ((t.kind === "agent" || t.kind === "person") && t.id) return openChat({ kind: t.kind, id: t.id, title: t.title ?? "Chat" }, staying(app), how);
     if (t.kind === "home") return void app.goPlace("");
+    /* Customize is a bar over the screen you are on, not a window; an agent does not put it up */
+    if (t.kind === "customize") return how.agent ? false : openCustomize(app);
     /* a task has no window of its own: it opens where it is worked on */
     if (t.kind === "task" && t.id) {
       const still = staying(app);
@@ -414,7 +417,12 @@ export function installActions(app: App): Actions {
     const n = q.trim().toLowerCase();
     const named = (h: Hit): boolean => h.title.toLowerCase().startsWith(n);
     const ranked = (rows: Hit[]): Hit[] => (n ? [...rows.filter(named), ...rows.filter((h) => !named(h))] : rows);
-    if (got && (got.length > 0 || q.trim())) return [...latest, ...screensNamed(n, S.shared), ...markArchived(ranked([...got, ...old]), S.archived)]; // the product answered (an empty page for a blank query is not an answer)
+    if (got && (got.length > 0 || q.trim())) {
+      const found = markArchived(ranked([...got, ...old]), S.archived);
+      /* nothing typed: who can be asked comes first, agents then people, then where you were */
+      const who = n ? [] : ["agent", "person"].flatMap((k) => found.filter((h) => h.kind === k));
+      return [...who, ...latest, ...screensNamed(n, S.shared), ...found.filter((h) => !who.includes(h))];
+    } // the product answered (an empty page for a blank query is not an answer)
     const all: Hit[] = [
       ...S.projects.map((p): Hit => ({ kind: "project", id: p.id, title: p.title, sub: p.short, icon: "proj" })),
       ...PLACES.map(([id, title, icon]): Hit => ({ kind: "place", id, title, sub: "Place", icon })),
@@ -798,7 +806,11 @@ export function installActions(app: App): Actions {
       void app.get("shell.unread").then((rows) => {
         if (!still()) return; /* another window was opened while the list was on its way */
         app.closeLayers();
-        if (!rows?.length) return app.go({ kind: "mail" });
+        if (!rows?.length) {
+          /* Mail opens on what waits; one that is already open turns to it */
+          void Promise.resolve(app.go({ kind: "mail", view: "wait" })).then(() => app.live.get("mail")?.surface?.update({ view: "wait" }));
+          return;
+        }
         S.menu = { unread: { rows, x: Math.max(8, Math.min(at.left - base.left, base.width - 278)), y: at.bottom - base.top + 6 } };
         app.renderLayers();
         app.root.querySelector<HTMLElement>(".x7-unread [role^=menuitem]")?.focus();

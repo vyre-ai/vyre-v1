@@ -52,7 +52,8 @@ test("somebody let in after the agent opened the goal does not read the old word
   await stops("a new helper", ...helper);
   await stops("opened again now that he is in: the words may be from before", ...helper, open(helper[0]));
   await goes("a new chat, opened with him in it", helper[0], await chat(w), "Now", open(helper[0]));
-  await stops("a new owner", ...await opened({}, (goalId) => call("goals.update", { goalId, owner: w.noah.id })));
+  // a goal with no project is private: whoever hands it on stays on it as a helper, or could not open it again
+  await stops("a new owner", ...await opened({}, (goalId) => call("goals.update", { goalId, owner: w.noah.id, helpers: [{ kind: "person", id: w.owner.id }] })));
 
   const [shut, wide] = [await project("Shut"), await project("Wide")];
   await call("projects.members.set", { projectId: wide, principal: w.noah.id, role: "member" });
@@ -104,7 +105,8 @@ test("somebody let in after the agent opened the goal does not read the old word
   const admin = await opened({}, async () => {
     const { roles } = await call("access.roles.list", {});
     await call("access.roles.assign", { subject: person, roleId: (roles as Any[]).find((r) => r.name === "Admin").id });
-  });
-  await stops("he became an admin", ...admin);
+  }, [false, false]);
+  // a goal with no project is private: becoming an admin lets nobody in
+  await goes("he became an admin", ...admin, "Admin");
   assert.equal(await sees(mia.token, admin[0]), false, "the premise: Mia is a member who opens none of it");
 })));

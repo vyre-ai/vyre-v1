@@ -37,6 +37,8 @@ export interface GoalGuardDeps {
   may(person: string, level: "view" | "manage", projectId: string): boolean;
   /** may this person see the folder? Of one they can not see, the handler says what it says of one that is not there */
   sees(person: string, folderId: string): boolean;
+  /** an admin, and the owner can no longer act: then a goal with no project opens to them (canSee) */
+  leftTo(person: string, owner: string): boolean;
 }
 export interface GoalGuard {
   /** null when the call may go on */
@@ -143,6 +145,20 @@ export function createGoalGuard(d: GoalGuardDeps): GoalGuard {
     return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, noGoalIds(x)]));
   };
 
+  /** A goal with no project is its owner's and their helpers' (canSee, modules/goals/projections.ts). Its tasks carry its title and finish line, so they are closed with it. A task the asker has a part in stays theirs. */
+  const privateFrom = (goalId: string, person: string): boolean => {
+    const owner = one("goals_goal", "SELECT owner AS v FROM goals_goal WHERE id = ?", goalId);
+    if (owner === undefined || owner === person || projectOf(goalId) !== undefined) return false;
+    const helpers = JSON.parse(one("goals_goal", "SELECT helpers AS v FROM goals_goal WHERE id = ?", goalId) ?? "[]") as Array<{ kind: string; id: string }>;
+    return !helpers.some((h) => h.kind === "person" && h.id === person) && !d.leftTo(person, owner);
+  };
+  const PART = "SELECT COALESCE(m.assigned, '') || COALESCE(m.reviewer, '') || COALESCE(m.approver, '') || COALESCE(m.taken_by, '') || COALESCE(m.followers, '') || c.created_by AS v FROM tasks_meta m JOIN tasks_core c ON c.id = m.id WHERE m.id = ?";
+  /** the task itself, or the chat where its work is done */
+  const privateTask = (r: Ref, person: string, own: string | undefined): boolean => {
+    const id = r.kind === "task" ? r.id : r.kind === "thread" ? one("chat_thread", "SELECT scopeId AS v FROM chat_thread WHERE id = ? AND scopeType = 'task'", r.id) : undefined;
+    return id !== undefined && goalsOf({ kind: "task", id }, new Set()).some((g) => g !== own && privateFrom(g, person)) && !(one("tasks_meta", PART, id) ?? "").includes(person);
+  };
+
   const guard: GoalGuard = {
     atDoor(a) {
       const verdict = guard.check(a);
@@ -162,7 +178,7 @@ export function createGoalGuard(d: GoalGuardDeps): GoalGuard {
       if (isHostService(seed.principal) || !person.startsWith("usr_") || r === null) return false;
       const own = ownGoal(seed);
       const projects = [...goalsOf(r, new Set()).filter((g) => g !== own).map(projectOf), ...goalsFoldersAt(reach(r), own)];
-      return projects.some((project) => project !== undefined && !d.may(person, "view", project));
+      return privateTask(r, person, own) || projects.some((project) => project !== undefined && !d.may(person, "view", project));
     },
     check({ cap, input, seed, reads, opens }) {
       if (isHostService(seed.principal) || cap.startsWith("host.hook.") || OWN_MARKS.has(cap) || OWN_MARKS_IN.some((s) => cap.startsWith(s))) return null;
@@ -192,6 +208,7 @@ export function createGoalGuard(d: GoalGuardDeps): GoalGuard {
       const own = ownGoal(seed);
       const found = [...refs.values()].flatMap((r) => goalsOf(r, seen));
       if (seen.size > MANY) return "read_only";
+      if ([...refs.values()].some((r) => (!reads || r.kind === "thread") && privateTask(r, person, own))) return "hidden";
       const named = (input ?? {}) as { taskId?: unknown; action?: unknown; folderId?: unknown };
       /** letting somebody in or out, sharing, giving away, renaming or removing: asked of the person also when the goal's own agent does it for them */
       const gives = opens === true || TAKES_AWAY.has(cap) || GIVES.has(cap) || cap.startsWith("access.");

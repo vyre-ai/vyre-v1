@@ -11,7 +11,7 @@ export interface HeadOpts {
   stage: Stage;
   project?: Project | undefined;
   /** One of this chat's agents is using Chrome. */
-  chrome?: boolean | undefined;
+  inUse?: boolean | undefined;
   /** This window has lines behind "More". */
   more?: boolean | undefined;
 }
@@ -23,8 +23,8 @@ export function headHtml(p: Pane, o: HeadOpts): string {
   const solo = isSolo(o.stage);
   const two = o.stage.panes.length > 1;
   const fs = two || solo ? btn("fill", o.i, solo ? "shrink" : "grow", solo ? "Bring the others back" : "Fill the window", "x7-fs").replace(/title="([^"]*)"/, `title="$1 (F)"`) : "";
-  /* only while an agent uses Chrome; a project's chat opens the project's browsers and terminals, any other that agent's own */
-  const work = o.chrome && p.conv && (p.project || p.withAgent) ? btn("work", o.i, "monitor", "Chrome", "x7-wk") : "";
+  /* a project's chat opens the project's browsers and terminals, any other that agent's own; it is lit while one of them uses Chrome */
+  const work = p.conv && (p.project || p.withAgent) ? btn("work", o.i, "monitor", "Chrome", o.inUse ? "x7-wk on" : "x7-wk") : "";
   const forum = p.conv && p.project && !two ? `<button class="ib" data-act="open-tool" data-k="forum" data-p="${esc(p.project)}" aria-label="Forum" title="Forum">${ic("forum")}</button>` : "";
   /* a window called after what is open in it (an agent's page) starts its path with the place */
   const place = p.crumbs?.at(-1)?.name === p.title ? (TOOLS[p.kind]?.title ?? p.title) : p.title;

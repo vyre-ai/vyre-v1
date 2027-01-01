@@ -1,5 +1,5 @@
 @import url("../faces/faces.css");
-/* Compute Manager: what matters now, one card per computer, what runs. */
+/* Compute Manager: what matters now, the computers with their agents, what runs. */
 .v2-computers{font:15px/1.45 var(--font);color:var(--ink);background:var(--main);-webkit-font-smoothing:antialiased;container-type:inline-size;height:100%;overflow:auto;scrollbar-gutter:stable;--vf-ring:var(--main)}
 .v2-computers *{box-sizing:border-box}
 :where(.v2-computers) button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
@@ -9,20 +9,29 @@
 .v2-computers .cm-top{display:flex;justify-content:space-between;align-items:center;gap:6px 16px;flex-wrap:wrap;min-height:48px}
 .v2-computers .cm-say h1{margin:0;font-size:22px;line-height:28px;font-weight:600;text-wrap:balance}
 .v2-computers .cm-say h1.quiet{color:var(--ink3);font-weight:400}
-.v2-computers .cm-bar{margin-left:auto;display:flex;gap:22px;border-bottom:1px solid var(--line)}
-.v2-computers .cm-bar button{padding:8px 0 10px;font-size:14px;font-weight:500;color:var(--ink3);border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
-.v2-computers .cm-bar button:hover{color:var(--ink)}
-.v2-computers .cm-bar button[aria-pressed=true]{color:var(--ink);border-bottom-color:var(--ink)}
 
-.v2-computers .cm-pcs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr));gap:14px;margin-top:20px}
-.v2-computers button.cm-pc{display:flex;flex-direction:column;align-items:stretch;gap:9px;min-width:0;text-align:left;padding:16px;border-radius:16px;box-shadow:inset 0 0 0 1px var(--line2);transition:opacity .15s}
-.v2-computers button.cm-pc:hover{box-shadow:inset 0 0 0 1px var(--ink4)}
-.v2-computers button.cm-pc[aria-pressed=true]{box-shadow:inset 0 0 0 1.5px var(--ink)}
-.v2-computers .cm-pc.pale,.v2-computers .cm-pc.off{opacity:.55}
-.v2-computers .cm-head{display:flex;gap:12px;align-items:center;margin-bottom:5px;min-width:0}
-.v2-computers .cm-head>span:last-child{min-width:0}
-.v2-computers .cm-pic{width:52px;flex:none;display:flex}
+.v2-computers .cm-pcs{display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-end;gap:20px 36px;margin-top:24px}
+.v2-computers button.cm-pc{display:flex;flex-direction:column;align-items:center;width:156px;min-width:0;text-align:center;padding:8px 8px 10px;border-radius:16px;transition:opacity .15s}
+.v2-computers button.cm-pc:hover{background:var(--field)}
+.v2-computers button.cm-pc[aria-pressed=true]{background:var(--sel)}
+.v2-computers .cm-pc.pale,.v2-computers .cm-pc.off{opacity:.5}
+.v2-computers .cm-pic{width:128px;display:flex}
+.v2-computers .cm-pc.server .cm-pic{width:136px}
 .v2-computers .cm-pic svg{width:100%;height:auto}
+.v2-computers .cm-crew{display:flex;align-items:flex-end;justify-content:center;gap:2px;min-height:38px;margin-bottom:-4px;position:relative;z-index:1}
+.v2-computers .cm-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.v2-computers .cm-pc b{max-width:100%;margin-top:10px;font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.v2-computers .cm-pc small{font-size:12.5px;color:var(--ink3)}
+.v2-computers .cm-pc small.low{color:var(--amber);font-weight:600}
+.v2-computers .cm-row{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px 16px;margin-top:28px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.v2-computers .cm-tabs,.v2-computers .cm-bar{display:flex;gap:4px;flex-wrap:wrap}
+.v2-computers .cm-bar{margin-left:auto}
+.v2-computers .cm-row button{padding:7px 12px;border-radius:10px;font-size:14px;font-weight:500;color:var(--ink3);white-space:nowrap}
+.v2-computers .cm-row button:hover{color:var(--ink)}
+.v2-computers .cm-row button[aria-pressed=true]{background:var(--sel);color:var(--ink)}
+.v2-computers .cm-store{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:16px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
+.v2-computers .cm-meters{display:flex;flex-direction:column;gap:7px;min-width:0}
+@container (max-width:560px){.v2-computers .cm-store{grid-template-columns:minmax(0,1fr);gap:8px}.v2-computers button.cm-pc{width:108px;padding-inline:4px}.v2-computers .cm-pcs{gap:12px}.v2-computers .cm-pic,.v2-computers .cm-pc.server .cm-pic{width:92px}}
 .v2-computers .shell,.v2-computers .edge{fill:var(--bubble);stroke:var(--ink3);stroke-width:5}
 .v2-computers .glass{fill:var(--sel)}
 .v2-computers .bay{fill:var(--ink3)}
@@ -34,10 +43,8 @@
 .v2-computers .cm-meter em{font-style:normal;text-align:right;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
 .v2-computers .cm-meter.low i b{background:var(--amber)}
 .v2-computers .cm-meter.low em{color:var(--amber);font-weight:600}
-.v2-computers .cm-quiet{min-height:74px;color:var(--ink3);font-size:13px}
-.v2-computers .cm-crew{display:flex;align-items:center;gap:4px;min-height:36px;border-top:1px solid var(--line);padding-top:11px;margin-top:auto}
+.v2-computers .cm-quiet{color:var(--ink3);font-size:13px}
 .v2-computers .cm-more{font-size:12.5px;color:var(--ink3);margin-left:2px}
-.v2-computers .cm-count{margin-left:auto;font-size:12.5px;color:var(--ink3)}
 
 .v2-computers .cm-panel{padding-top:8px}
 .v2-computers .cm-panel h2{margin:22px 0 6px;font-size:13px;font-weight:600;color:var(--ink3)}
@@ -89,7 +96,7 @@
 @container (max-width:720px){
   .v2-computers .cm{padding:14px 14px 24px}
   .v2-computers .cm-say h1{font-size:19px;line-height:24px}
-  .v2-computers .cm-bar{width:100%;justify-content:space-between;gap:8px}
+  .v2-computers .cm-bar{width:100%;justify-content:space-between}
   .v2-computers .cm-go,.v2-computers .cm-go-off{grid-template-columns:32px minmax(0,1fr) auto;column-gap:10px}
   .v2-computers .cm-where{display:none}
   .v2-computers .cm-page{grid-template-columns:32px minmax(0,1fr);column-gap:10px;padding-right:0}

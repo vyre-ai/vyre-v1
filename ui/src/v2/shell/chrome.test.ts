@@ -118,8 +118,8 @@ test("the button goes by itself when the agent has been quiet long enough", () =
 test("the head of a chat has the button only when told Chrome is in use", () => {
   const room = { kind: "room", conv: true, project: "gol_1", title: "T", icon: "chat", key: "room.gol_1" } as unknown as Pane;
   const stage = newStage();
-  assert.ok(!headHtml(room, { i: 0, stage, project }).includes("x7-wk"));
-  assert.ok(headHtml(room, { i: 0, stage, project, chrome: true }).includes("x7-wk"));
+  assert.ok(!headHtml(room, { i: 0, stage, project }).includes("x7-wk on"));
+  assert.ok(headHtml(room, { i: 0, stage, project, inUse: true }).includes("x7-wk on"));
 });
 
 test("who uses Chrome is asked only once a chat is on screen, and no longer after the shell is gone", async () => {

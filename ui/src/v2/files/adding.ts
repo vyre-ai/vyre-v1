@@ -109,7 +109,7 @@ export function createAdding(o: {
   );
 
   return {
-    bar: () => (o.target() ? `<button class="ib" data-a="add" title="Add files" aria-label="Add files"${busy ? " disabled" : ""}>${ADD}</button>` : ""),
+    bar: () => (o.target() ? `<button data-a="add" aria-label="Add files"${busy ? " disabled" : ""}>${ADD}<span>Add files</span></button>` : ""),
     choose,
   };
 }

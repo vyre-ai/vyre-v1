@@ -36,7 +36,7 @@ async function shutOut(when: string): Promise<void> {
   ]) {
     const r = (await h.owner.attempt("goals.update", { goalId, ...patch })) as Any;
     assert.equal(r.ok, false, `${when}: ${JSON.stringify(patch)}`);
-    assert.match(JSON.stringify(r.error), /owner_only/);
+    assert.match(JSON.stringify(r.error), /not_found/);
   }
   const now = await goal();
   assert.deepEqual([now.owner, now.helpers], [was.owner, was.helpers]);
@@ -70,14 +70,16 @@ after(async () => {
   await h?.stop();
 });
 
-test("the owner and the helper read and write in the goal's new chat, and the admin who pressed Resume gets no seat in it", async () => {
+test("the owner and the helper read and write in the goal's new chat, and an admin gets no seat in it", async () => {
+  // Bea's goal has no project, so it is private: an admin can neither open nor change it while Bea is here
   const admins = await h.owner.attempt("goals.update", { goalId, leadAgentId: await adminAgent("Early") });
-  assert.match(JSON.stringify((admins as Any).error), /owner_only/, "an admin's agent would read along in the owner's new chat");
+  assert.match(JSON.stringify((admins as Any).error), /not_found/, "an admin's agent would read along in the owner's new chat");
   await shutOut("the chat is gone");
   lead = await agent("Fresh");
   await bea.call("goals.update", { goalId, leadAgentId: lead });
   assert.equal(await assigned(), lead, "the main task goes to the new lead");
-  await h.owner.call("goals.resume", { goalId });
+  assert.equal((await h.owner.attempt("goals.resume", { goalId })).ok, false);
+  await bea.call("goals.resume", { goalId });
   await h.d.hooks!.runPeriodic("goals.clock");
   const threadId = (await goal()).threadId as string;
   assert.ok(threadId, "the owner is told which chat it is");
@@ -89,14 +91,14 @@ test("the owner and the helper read and write in the goal's new chat, and the ad
 test("an admin who is not in the goal's chat can not give it another lead: nothing changes", async () => {
   const r = (await h.owner.attempt("goals.update", { goalId, leadAgentId: await adminAgent("Other") })) as Any;
   assert.equal(r.ok, false);
-  assert.match(JSON.stringify(r.error), /owner_only/);
+  assert.match(JSON.stringify(r.error), /not_found/);
   assert.equal((await goal()).leadAgentId, lead);
   assert.equal(await assigned(), lead);
 });
 
-test("an admin who is not in the goal's chat can not become its owner or helper, and may still take a helper off", async () => {
+test("an admin who is not in the goal's chat can not become its owner or helper, the owner takes the helper off", async () => {
   await shutOut("the chat is there");
-  await h.owner.call("goals.update", { goalId, helpers: [] });
+  await bea.call("goals.update", { goalId, helpers: [] });
   assert.deepEqual((await goal()).helpers, []);
 });
 

@@ -144,14 +144,15 @@ export function followsShown(all: FollowedFile[]): { shown: { id: string; label:
 }
 
 /** The one quiet line under the box: which computer, which folder, and the instructions it follows. */
-export function folderNotesLine(s: RoomState, runs = ""): VNode | null {
+export function folderNotesLine(s: RoomState, place: VNode[] = []): VNode | null {
+  const runs = place.length > 0;
   const { folder, files: all } = s.follows && s.follows.thread === s.view?.thread.id ? s.follows : NO_FOLDER;
   if (!runs && !folder && !all.length) return null;
   const { shown, more } = followsShown(all);
   return h(
     "p",
     { cls: [runs ? "rm-runs" : "", folder || all.length ? "rm-follows" : ""].filter(Boolean).join(" ") },
-    runs,
+    place,
     folder ? [runs ? ", in " : "In ", h("button", { act: "open-chat-folder", data: { id: folder.id }, attrs: { type: "button" } }, folder.name)] : [],
     (runs || folder) && all.length ? " · " : "",
     all.length ? "Follows " : "",

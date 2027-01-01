@@ -106,7 +106,12 @@ export function viewKnow(v: View, bar: string): string {
     .map(([k, t]) => `<button class="tb${tab === k ? " on" : ""}" role="tab" aria-selected="${tab === k}" data-a="tab" data-id="${k}">${t}</button>`).join("");
   const nS = `<button class="pw" data-a="tab" data-id="skills">${cnt(v, "skill")} ${cnt(v, "skill") === 1 ? "skill" : "skills"}</button>`;
   const nC = `<button class="pw" data-a="tab" data-id="connectors">${cnt(v, "connector")} ${cnt(v, "connector") === 1 ? "connector" : "connectors"}</button>`;
-  return `<div class="kh">${nS} and ${nC}</div>
+  const mcp = v.items.filter((x) => x.kind === "connection").length;
+  const apps = cnt(v, "connector") - mcp;
+  const made = mcp && apps > 0 ? `: ${apps} ${apps === 1 ? "app" : "apps"} its agents learned and ${mcp} MCP ${mcp === 1 ? "server" : "servers"}` : "";
+  // a company is named, as drawn; your own Space is yours and needs no name
+  const org = v.place.org && v.place.org !== "Personal" ? v.place.org : "";
+  return `<div class="kh">${org ? `${esc(org)} follows ${nS} and has ${nC}` : `${nS} and ${nC}`}${made}.</div>
     <div class="ks">${esc(secondLine(v))}</div>
     ${bar}
     ${v.undo ? `<div class="kmsg">${esc(v.undo.text)} <button class="ibt" data-a="undo" title="Undo" aria-label="Undo">${I.undo}</button></div>` : ""}

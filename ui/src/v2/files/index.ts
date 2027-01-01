@@ -9,7 +9,7 @@ import { COMPANY_NAME, COMPANY_ID, isDatabase, addPage, loadFind, loadFront, loa
 import { keptTable } from "./db-table.ts";
 import { loadPeople, loadPeeks, loadInsidePictures } from "./extras.ts";
 import type { Front, Inside, Node } from "./queries.ts";
-import { drives, headRow, noneChanged, row, sorted, tile, views } from "./view.ts";
+import { PLUS, drives, headRow, noneChanged, row, sorted, tile, views } from "./view.ts";
 import { createAdding } from "./adding.ts";
 import { createActing } from "./acting.ts";
 import { keys } from "./keys.ts";
@@ -73,8 +73,13 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
     return inRows ? `<div class="fl">${headRow(sortKey, sortDir, where)}${shown.map((n) => row(n, l, where)).join("")}${button}</div>` : `<div class="fg">${shown.map((n) => tile(n, l, where)).join("")}</div>${button}`;
   };
 
+  /** One plus for putting something here, as drawn: a file from this device, or a folder. */
+  const plus = (): string => {
+    const items = adding.bar() + acting.make();
+    return items ? `<details class="fadd"><summary class="ib" title="Add" aria-label="Add">${PLUS}</summary><div>${items}</div></details>` : "";
+  };
   const bar = (title: string, many: number, cls = ""): string =>
-    `<div class="fbar"><div class="cr${cls}">${title}</div>${note.html()}${views(rows(many))}${adding.bar()}${acting.bar()}</div>`;
+    `<div class="fbar"><div class="cr${cls}">${title}</div>${note.html()}${acting.bar()}${plus()}${views(rows(many))}</div>`;
 
   /** Where an added file goes from here: the folder that is open, else the person's own. Nowhere while finding, in a database or a list. */
   function target(): Folder | null {

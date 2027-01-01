@@ -7,7 +7,11 @@
 .v2-dashboard.dark button:focus-visible{outline-color:var(--ink)}
 .v2-dashboard .db-page{max-width:1240px;min-height:100%;margin:0 auto;padding:26px 28px 24px;display:flex;flex-direction:column}
 
-.v2-dashboard .db-top{display:flex;justify-content:flex-end;margin-bottom:8px}
+.v2-dashboard .db-top{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+.v2-dashboard .db-top .db-say{flex:1;min-width:0}
+.v2-dashboard .db-top>.db-w2{margin-top:7px}
+.v2-dashboard .db-other{margin-top:10px}
+.v2-dashboard .db-other .db-w2{font-size:13px;color:var(--ink3)}
 .v2-dashboard .db-say{margin:0 0 24px;font-size:30px;line-height:37px;font-weight:600;letter-spacing:-.022em}
 .v2-dashboard .db-say span:not(.db-pick):not(.db-menu){color:var(--ink3)}
 .v2-dashboard .db-pick{position:relative;display:inline-block}
@@ -62,6 +66,8 @@
 
 /* narrow: the map becomes a list of numbers, two across */
 @container (max-width: 640px){
+  .v2-dashboard .db-top{flex-direction:column-reverse;align-items:stretch;gap:6px}
+  .v2-dashboard .db-top>.db-w2{align-self:flex-end;margin:0}
   .v2-dashboard .db-page{padding:18px 14px}
   .v2-dashboard .db-say{font-size:22px;line-height:29px;margin-bottom:18px}
   .v2-dashboard .db-map,.v2-dashboard .db-map.tall{min-height:0;display:flex;flex-wrap:wrap;gap:34px 8px;justify-content:center;padding-top:28px;flex:none}
@@ -74,13 +80,9 @@
 .v2-dashboard .db-sl+.db-l1{margin-top:18px}
 
 /* Numbers or the map */
-.v2-dashboard .db-tabs{display:flex;justify-content:center;gap:4px;padding:14px 16px 0}
-.v2-dashboard .db-tabs button{padding:6px 16px;border-radius:999px;color:var(--ink2);font-weight:500}
-.v2-dashboard .db-tabs button[aria-selected=true]{background:var(--sel);color:var(--ink);font-weight:600}
-.v2-dashboard .db-tabs~.db-state,.v2-dashboard .db-tabs~.db-page{min-height:calc(100% - 52px)}
-.v2-dashboard .db-tabs~.db-say,.v2-dashboard .db-tabs~.db-map,.v2-dashboard .db-tabs~.db-cap{max-width:1180px;margin-left:auto;margin-right:auto}
-.v2-dashboard .db-tabs+.db-say{padding:18px 28px 0;margin-bottom:8px;text-align:center}
-.v2-dashboard .db-tabs~.db-map{height:max(440px,calc(var(--rows,1) * 150px));flex:none}
+.v2-dashboard.db-biz>.db-say,.v2-dashboard.db-biz>.db-map,.v2-dashboard.db-biz>.db-cap{max-width:1180px;margin-left:auto;margin-right:auto}
+.v2-dashboard.db-biz>.db-say:first-child{padding:18px 28px 0;margin-bottom:8px;text-align:center}
+.v2-dashboard.db-biz>.db-map{height:max(440px,calc(var(--rows,1) * 150px));flex:none}
 .v2-dashboard .db-th .db-c{font-size:28px}
 .v2-dashboard .db-to{display:none}
 .v2-dashboard .db-about{text-align:left;font-size:16px;border-top:1px solid var(--line2);padding-top:14px}
@@ -95,15 +97,15 @@
 .v2-dashboard .db-teach input{flex:1;min-width:0;font:inherit;color:var(--ink);background:var(--raised);border:1px solid var(--line2);border-radius:12px;padding:10px 12px}
 .v2-dashboard .db-teach button{white-space:nowrap}
 @container (max-width:640px){
-  .v2-dashboard .db-tabs+.db-say{padding:16px 16px 0;font-size:24px;line-height:30px}
-  .v2-dashboard .db-tabs~.db-map{height:auto;min-height:0;display:flex;flex-direction:column;gap:8px;padding:8px 16px}
-  .v2-dashboard .db-tabs~.db-map .db-ln{display:none}
+  .v2-dashboard.db-biz>.db-say:first-child{padding:16px 16px 0;font-size:24px;line-height:30px}
+  .v2-dashboard.db-biz>.db-map{height:auto;min-height:0;display:flex;flex-direction:column;gap:8px;padding:8px 16px}
+  .v2-dashboard.db-biz>.db-map .db-ln{display:none}
   .v2-dashboard .db-nd.db-th{position:static;transform:none;text-align:left;border:1px solid var(--line2);max-width:none;width:100%;padding:10px 14px;cursor:pointer;touch-action:auto}
   .v2-dashboard .db-nd.db-th.lo{opacity:1}
   .v2-dashboard .db-nd.db-th[aria-pressed=true]{background:var(--sel)}
   .v2-dashboard .db-th .db-c{float:right;font-size:22px}
   .v2-dashboard .db-to{display:block;font-size:13px;color:var(--ink3)}
-  .v2-dashboard .db-tabs~.db-cap{padding:0 16px 24px}
+  .v2-dashboard.db-biz>.db-cap{padding:0 16px 24px}
   .v2-dashboard .db-teach{flex-direction:column}
   .v2-dashboard .db-row{flex-direction:column;gap:0}
   .v2-dashboard .db-row dt{flex:none}
@@ -114,8 +116,9 @@
 .v2-dashboard .db-about .db-acts { justify-content: flex-start; }
 .v2-dashboard .db-about.db-new { margin-bottom: 28px; }
 .v2-dashboard .db-add-open{text-align:center;margin:18px 0 28px}
-.v2-dashboard .db-tabs~.db-add-open,.v2-dashboard .db-tabs~.db-add,.v2-dashboard .db-tabs~.db-found{flex:none}
-.v2-dashboard .db-tabs~.db-about.db-add,.v2-dashboard .db-tabs~.db-about.db-found{width:min(720px,calc(100% - 32px));margin:18px auto 28px}
+.v2-dashboard.db-biz>.db-other{flex:none;text-align:center;padding-bottom:14px;margin:0}
+.v2-dashboard.db-biz>.db-add-open,.v2-dashboard.db-biz>.db-add,.v2-dashboard.db-biz>.db-found{flex:none}
+.v2-dashboard.db-biz>.db-about.db-add,.v2-dashboard.db-biz>.db-about.db-found{width:min(720px,calc(100% - 32px));margin:18px auto 28px}
 .v2-dashboard .db-add-row{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0}
 .v2-dashboard .db-add-row input{flex:1;min-width:200px;font:inherit;color:var(--ink);background:var(--raised);border:1px solid var(--line2);border-radius:12px;padding:10px 12px}
 .v2-dashboard .db-file{display:flex;flex-wrap:wrap;gap:8px;align-items:center;color:var(--ink3);margin-bottom:8px}

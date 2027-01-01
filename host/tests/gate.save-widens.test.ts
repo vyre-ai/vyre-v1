@@ -62,6 +62,12 @@ test("a recording: the company's own, so held only for a folder a guest can open
   assert.equal(asks({ meetingId: "1", recordingFileId: "r", folderId: "fld_client" }), true);
 });
 
+test("a folder the asker can not open: nothing is asked, as for one that is not there, and the save inside is refused", () => {
+  const hidden: SaveReach = { ...reach, opens: (p, t) => p !== "usr_anna" && reach.opens(p, t), pagesOn: () => [{ id: "sit_x", access: "public" }] };
+  for (const input of [{ fileId: "fil_open", intoFolderId: "fld_team" }, { path: "~/a", folderId: "fld_team" }, { messageId: "eml_anna", attachmentId: "a", folderId: "fld_team" }, { meetingId: "1", recordingFileId: "r", folderId: "fld_client" }, { templateFileId: "fil_open", intoRecordId: "rcd_team" }])
+    assert.equal(asks(input, agent, hidden), false, JSON.stringify(input));
+});
+
 test("what can not be looked up holds", () => {
   assert.equal(saveWidens(held, undefined)({ fileId: "fil_open", intoFolderId: "fld_client" }, agent), true);
   assert.equal(asks({ messageId: "eml_gone", attachmentId: "a", folderId: "fld_team" }), true);

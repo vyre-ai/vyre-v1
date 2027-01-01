@@ -25,7 +25,7 @@ export interface ChatFacts {
   /** People who could be added. */
   others: Who[];
   /** Set for a chat that belongs to a project: adding here adds to the project, so `add` is who is not in it yet, people first and then agents, and empty for someone who may not manage it. */
-  project?: { id: string; add: Who[]; /** Whether I manage it, so may rename and archive it. */ manage?: true; /** Its own name and record, read for someone who manages it. */ name?: string; recordId?: string; /** The whole company can open it. */ open?: true; lead?: string; /** Who can open its files, when that may be said. */ files?: FilesOpen };
+  project?: { id: string; add: Who[]; /** Whether I manage it, so may rename and archive it. */ manage?: true; /** Its own name and record, read for someone who manages it. */ name?: string; recordId?: string; /** The whole company can open it. */ open?: true; lead?: string; /** Who can be taken off it: everybody on it but its Lead and me. */ members?: Who[]; /** Who can open its files, when that may be said. */ files?: FilesOpen };
   /** Whoever is added reads from now on, unless they are given everything so far: a chat of a few people. A channel, and the chat of a goal, are read whole. */
   fromNow: boolean;
 }
@@ -38,7 +38,7 @@ export interface Pick {
   how?: 'all';
 }
 
-export type ChatAct = 'rename' | 'add' | 'remove' | 'archive' | 'delete' | 'leave' | 'join' | 'closechannel' | 'renameproject' | 'archiveproject' | 'mute' | 'unmute' | 'makeagent' | 'showai' | 'hideai';
+export type ChatAct = 'rename' | 'add' | 'remove' | 'archive' | 'delete' | 'leave' | 'join' | 'closechannel' | 'renameproject' | 'archiveproject' | 'removeproject' | 'mute' | 'unmute' | 'makeagent' | 'showai' | 'hideai';
 
 export interface MenuItem {
   k: ChatAct;
@@ -73,7 +73,7 @@ export function factsOf(row: unknown, who: { me: string; names: Record<string, s
     ...((row as { hiding?: 'on' | 'off' } | null)?.hiding ? { hiding: (row as { hiding: 'on' | 'off' }).hiding } : {}),
     people: members.filter((id) => id !== who.me).map(named),
     others: listed(pool.filter((id) => !members.includes(id))),
-    ...(p ? { project: { id: p.id, add: p.mayAdd ? [...outside(pool), ...outside(agents)] : [], ...(p.mayAdd ? { manage: true as const } : {}), ...(p.recordId ? { name: p.name ?? '', recordId: p.recordId } : {}), ...(p.open ? { open: true as const } : {}), ...(p.lead ? { lead: p.lead } : {}), ...(p.files ? { files: p.files } : {}) } } : {}),
+    ...(p ? { project: { id: p.id, add: p.mayAdd ? [...outside(pool), ...outside(agents)] : [], ...(p.mayAdd ? { manage: true as const } : {}), ...(p.recordId ? { name: p.name ?? '', recordId: p.recordId } : {}), ...(p.open ? { open: true as const } : {}), ...(p.lead ? { lead: p.lead } : {}), ...(p.mayAdd ? { members: listed(p.members.filter((id) => id !== who.me && id !== p.lead)) } : {}), ...(p.files ? { files: p.files } : {}) } } : {}),
     fromNow: t.kind !== 'channel' && t.scopeType !== 'goal',
   };
 }
@@ -85,7 +85,8 @@ export function actsFor(f: ChatFacts): MenuItem[] {
   const add = (f.project ? f.project.add : f.others).length ? [item('add', f.project ? ADD_PROJECT : 'Add people')] : [];
   const remove = f.people.length ? [item('remove', 'Remove people')] : [];
   const named = f.project?.recordId ? [item('renameproject', 'Rename project')] : [];
-  const whole = f.project?.manage ? [...named, last('archiveproject', 'Archive project')] : [];
+  const off = f.project?.members?.length ? [item('removeproject', 'Remove from project')] : [];
+  const whole = f.project?.manage ? [...off, ...named, last('archiveproject', 'Archive project')] : [];
   // beside "Archive project" the other one says which of the two it closes
   const shut = whole.length ? 'Archive chat' : 'Archive';
   const own = item('rename', whole.length ? 'Rename chat' : 'Rename');
@@ -138,6 +139,8 @@ export function callFor(k: ChatAct, f: ChatFacts, value = '', how = ''): Call {
       return call('archiveChannel', ch ?? {});
     case 'renameproject':
       return call('renameProject', { type: 'project', recordId: f.project?.recordId, patch: { title: value } });
+    case 'removeproject':
+      return call('removeProject', { projectId: f.project?.id, principal: value });
     case 'archiveproject':
       return call('archiveProject', { projectId: f.project?.id });
     default:
@@ -161,6 +164,7 @@ export function pickFor(k: ChatAct, f: ChatFacts): { title: string; words: strin
       ]),
     };
   if (k === 'add') return { title: 'Add people', words: f.channelId ? 'They can read all of it.' : 'They can read the whole chat.', list: plain(f.others) };
+  if (k === 'removeproject') return { title: 'Remove from project', words: 'Press a name to take them off the project.', list: plain(f.project?.members ?? []) };
   if (k === 'remove') return { title: 'Remove people', words: 'Press a name to take them out. They lose this chat.', list: plain(f.people) };
   return null;
 }
@@ -170,11 +174,31 @@ export interface Done {
   closes: boolean;
   undo?: Call;
   /** One more press offered with the news, and what is said once it worked. */
-  then?: { label: string; words: string; call: Call };
+  then?: { label: string; words: string; call: Call; more?: Call[] };
 }
 
 /** What the menu says after it worked; `closes` when the chat on screen is no longer one I am looking at. */
-export function doneFor(k: ChatAct, f: ChatFacts, value = ''): Done {
+/** A chat of the project somebody was given by name, as projects.members.remove answers it: it does not go with their place in the project. */
+interface StillIn {
+  threadId: string;
+  youMayRemove: boolean;
+}
+
+function offProject(f: ChatFacts, value: string, answer: unknown): Done {
+  const name = f.project?.members?.find((m) => m.id === value)?.name ?? 'They';
+  const still = (answer as { stillIn?: StillIn[] } | undefined)?.stillIn ?? [];
+  if (!still.length) return { words: `${name} is off the project.`, closes: false };
+  const chats = (n: number): string => (n === 1 ? '1 chat' : `${n} chats`);
+  const [first, ...more] = still.filter((c) => c.youMayRemove).map((c): Call => ({ act: 'remove', input: { threadId: c.threadId, personId: value } }));
+  const theirs = still.length - (first ? more.length + 1 : 0);
+  const left = theirs ? ` Only the owner can take them out of ${theirs === still.length ? (theirs === 1 ? 'it' : 'them') : chats(theirs)}.` : '';
+  const words = `${name} is off the project, but still in ${chats(still.length)} of it.${left}`;
+  if (!first) return { words, closes: false };
+  const after = theirs ? `Taken out. They are still in ${chats(theirs)} that only the owner can change.` : `${name} is out of those chats too.`;
+  return { words, closes: false, then: { label: `Take ${name} out`, words: after, call: first, ...(more.length ? { more } : {}) } };
+}
+
+export function doneFor(k: ChatAct, f: ChatFacts, value = '', answer?: unknown): Done {
   const thread = { threadId: f.threadId };
   const ch = { channelId: f.channelId };
   switch (k) {
@@ -194,6 +218,8 @@ export function doneFor(k: ChatAct, f: ChatFacts, value = ''): Done {
       return { words: 'Archived for everyone.', closes: true, undo: { act: 'unarchiveChannel', input: ch } };
     case 'renameproject':
       return { words: 'Project renamed.', closes: false };
+    case 'removeproject':
+      return offProject(f, value, answer);
     case 'archiveproject':
       return { words: 'Project archived.', closes: false, undo: { act: 'unarchiveProject', input: { projectId: f.project?.id } } };
     case 'leave':

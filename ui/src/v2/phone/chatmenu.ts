@@ -110,7 +110,7 @@ export function makeChatMenuClick(h: Host): (e: MouseEvent) => void {
     render();
   };
 
-  const send = async (c: Call): Promise<void> => void (await h.ctx().data.act('chatmenu.' + c.act, c.input));
+  const send = async (c: Call): Promise<unknown> => await h.ctx().data.act('chatmenu.' + c.act, c.input);
 
   const run = async (m: MenuUi, k: ChatAct, value = '', how = ''): Promise<void> => {
     if (m.busy || !m.facts) return;
@@ -119,8 +119,8 @@ export function makeChatMenuClick(h: Host): (e: MouseEvent) => void {
     m.err = '';
     render();
     try {
-      await send(callFor(k, facts, value, how));
-      m.done = doneFor(k, facts, value);
+      const answer = await send(callFor(k, facts, value, how));
+      m.done = doneFor(k, facts, value, answer);
       m.step = 'done';
       const shown = h.D.thread;
       if (k === 'rename' && shown?.thread.id === facts.threadId) h.D.thread = { ...shown, thread: { ...shown.thread, n: value } };
@@ -218,6 +218,7 @@ export function makeChatMenuClick(h: Host): (e: MouseEvent) => void {
     m.err = '';
     try {
       await send(then.call);
+      for (const c of then.more ?? []) await send(c);
       m.done = { words: then.words, closes: false };
     } catch (e) {
       m.err = words(e);

@@ -17,17 +17,22 @@ test.after(closeBrowser);
 const open = (o: Parameters<typeof openSurface>[1] = {}) => openSurface("computers", o);
 const top = (s: Awaited<ReturnType<typeof open>>) => s.page.evaluate(() => [".cm-pcs", ".cm-bar", ".cm-panel"].map((q) => Math.round(document.querySelector(q)!.getBoundingClientRect().top)));
 
-test("each computer has a card with its real numbers and who works there, and pressing it narrows the list", async () => {
+test("each computer is drawn with who works there, Storage has its real numbers, and pressing one narrows the list", async () => {
   const s = await open();
   await s.waitFor(".cm-job");
   assert.equal(await s.count(".cm-pc"), 3);
-  const server = await s.text('.cm-pc[data-pc="space"]');
-  assert.match(server, /Office server[\s\S]*62% of 8 cores[\s\S]*9 of 16 GB[\s\S]*94 GB free[\s\S]*2 working here/);
+  assert.match(await s.text('.cm-pc[data-pc="space"]'), /2 working here[\s\S]*Office server/);
   assert.equal(await s.count('.cm-pc[data-pc="space"] .v2-faces'), 2);
-  assert.match(await s.text('.cm-pc[data-pc="device:dev_mika"]'), /Only Mika sees how busy it is\.[\s\S]*Nothing running here/);
+  assert.match(await s.text('.cm-pc[data-pc="device:dev_mika"]'), /Nothing running here[\s\S]*Mika/);
+  assert.match(await s.text('.cm-pc[data-pc="device:dev_mac"]'), /GB free/);
   assert.match(await s.text(".cm-say"), /Studio MacBook has 2% disk left/);
-  assert.equal(await s.count('.cm-pc[data-pc="device:dev_mac"] .cm-meter.low'), 1);
-  assert.equal(await s.count('.cm-pc[data-pc="space"] .cm-meter.low'), 0);
+  await s.click('[data-tab="storage"]');
+  assert.match(await s.text('.cm-store[data-pc="space"]'), /Office server[\s\S]*62% of 8 cores[\s\S]*9 of 16 GB[\s\S]*94 GB free/);
+  assert.match(await s.text('.cm-store[data-pc="device:dev_mika"]'), /Only Mika sees how busy it is\./);
+  assert.equal(await s.count('.cm-store[data-pc="device:dev_mac"] .cm-meter.low'), 1);
+  assert.equal(await s.count('.cm-store[data-pc="space"] .cm-meter.low'), 0);
+  assert.equal(await s.count(".cm-bar button"), 0);
+  await s.click('[data-tab="work"]');
   await s.click('.cm-pc[data-pc="device:dev_mac"]');
   assert.equal(await s.count(".cm-job"), 1);
   assert.equal(await s.count(".cm-page"), 1);

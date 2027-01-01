@@ -3,6 +3,7 @@
 // Everything here is decided from the tool's own schema and the call's own context, never from a value in the input except the page's title.
 import type { ToolCtx, ToolDef } from "./types.ts";
 import { capText, stripTags } from "../../../lib/html-text.ts";
+import { crutchFired } from "../../../lib/crutches.ts";
 
 type Schema = { properties?: Record<string, { pattern?: string; type?: string }>; required?: string[] };
 const schemaOf = (t: ToolDef): Schema => (t.inputSchema ?? {}) as Schema;
@@ -25,6 +26,7 @@ function readDue(out: Record<string, unknown>): void {
     out["dueDay"] = day === null ? said : day[2] === undefined ? day[1] : `${day[1]}T${day[2]}`;
     delete out["due"];
   }
+  if (out["due"] !== said) crutchFired("due-as-words");
 }
 
 /** Capabilities that end, remove or move a chat: with no chat named they are not done to the one the model is in. */

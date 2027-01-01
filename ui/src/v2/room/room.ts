@@ -74,6 +74,8 @@ import { readMine } from "./empty.ts";
 import { goOnHere, readCameOver } from "./came-over.ts";
 import { compactNow, readFull } from "./full.ts";
 import { readFolderNotes } from "./folder-notes.ts";
+import { choosePlace, readPlaces } from "./runs-on.ts";
+import type { PlacePick } from "./runs-on.ts";
 import { readShorter } from "../shorter.ts";
 import { exportChat } from "./export.ts";
 import { saveFile } from "../save-file.ts";
@@ -444,6 +446,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     state.full = null;
     void readFull(ctx.data, state, repaint);
     void readFolderNotes(ctx.data, state, repaint);
+    void readPlaces(ctx.data, state, repaint);
     state.shorter = null;
     void readShort(id);
     markSeen();
@@ -461,7 +464,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
           if (tv && viewSig(tv) !== viewSig(state.view)) {
             setView(tv);
             // an answer has ended: the chat is fuller, and a note may have been added
-            if (!tv.live) void readFull(ctx.data, state, repaint), void readFolderNotes(ctx.data, state, repaint);
+            if (!tv.live) void readFull(ctx.data, state, repaint), void readFolderNotes(ctx.data, state, repaint), void readPlaces(ctx.data, state, repaint);
             live.line();
             repaint();
           }
@@ -1274,7 +1277,8 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
       return chooseEffort(ctx.data, state, data["effort"] ?? "", repaint);
     case "pop": {
       const k = data["kind"];
-      if (k === "ai" || k === "lead" || k === "first-lead" || k === "mark") state.pop = state.pop === k ? null : k;
+      if (k === "ai" || k === "lead" || k === "first-lead" || k === "mark" || k === "runs") state.pop = state.pop === k ? null : k;
+      if (state.pop === "runs") void readPlaces(ctx.data, state, repaint);
       if (state.pop !== "ai") return repaint();
       focus = "picker";
       const asked = openAi(ctx.data, state, repaint);
@@ -1291,6 +1295,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
       if (data["kind"] === "ask-lead") await askLead(ctx.data, state);
       if (data["kind"] === "add-absent") await absent.add();
       if (data["kind"] === "mark" && data["id"]) await chooseMark(ctx.data, state, data["id"]);
+      if (data["kind"] === "runs") await choosePlace(ctx.data, state, { target: (data["target"] ?? "") as PlacePick, server: data["server"], device: data["device"] }, repaint);
       if (data["kind"] === "ai" && data["id"]) await chooseBrain(ctx.data, state, data["id"], data["account"] ?? "", others, repaint);
       if (data["kind"] === "lead" || data["kind"] === "first-lead") await Promise.all([readBrain(ctx.data, state, repaint), readFull(ctx.data, state, repaint)]);
       focus = "field";

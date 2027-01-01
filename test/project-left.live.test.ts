@@ -3,6 +3,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { newAgent } from "./memory-live-kit.ts";
+import { callFor, doneFor, factsOf, type Call } from "../ui/src/v2/chatmenu/chatmenu.ts";
+import { chatMenuMaps } from "../ui/src/v2/chatmenu/live.ts";
 import { ok, okAs, world } from "./vault-turn-asker-kit.ts";
 import type { Daemon } from "../host/src/daemon/daemon.ts";
 
@@ -138,6 +140,30 @@ test("whoever ends their own role may leave a chat somebody else owns, and is to
     // Mia is alone in it now, and a chat keeps one person
     const alone = (await okAs(w.d, "usr_mia", "threads.given_to", { projectId: p.projectId, personId: "usr_mia" })).chats.find((c: { title: string }) => c.title === "Mia and Noah");
     assert.equal(alone.youMayRemove, false);
+  } finally {
+    await w.stop();
+  }
+});
+
+test("the chat menu takes somebody off the project and, pressed once more, out of the chats it named", async () => {
+  const w = await world();
+  try {
+    const p = await project(w);
+    const facts = factsOf(
+      { threadId: p.all, kind: "chat", project: { id: p.projectId, members: ["usr_olivia", "usr_mia", "usr_noah"], mayAdd: true } },
+      { me: "usr_olivia", names: { usr_olivia: "Olivia", usr_mia: "Mia", usr_noah: "Noah" } },
+    );
+    const send = async (c: Call) => {
+      const map = chatMenuMaps.act![`chatmenu.${c.act}`]!;
+      const raw = await ok(w.d, map.cap, c.input);
+      return map.out!(raw, c.input, undefined as never, undefined as never, undefined as never);
+    };
+    const done = doneFor("removeproject", facts, "usr_mia", await send(callFor("removeproject", facts, "usr_mia")));
+    assert.equal(done.words, "Mia is off the project, but still in 1 chat of it.");
+    await send(done.then!.call);
+    await settle(w);
+    assert.equal(await reads(w, "usr_mia", p.chosen), false);
+    assert.equal((await ok(w.d, "projects.members.list", { projectId: p.projectId })).members.some((m: { principal: string }) => m.principal === "usr_mia"), false);
   } finally {
     await w.stop();
   }

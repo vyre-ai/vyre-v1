@@ -6,7 +6,7 @@ import { CredentialFilesError, parseCredentialFiles } from "./credential-files.t
 
 const HELD = "vyre-holds-this";
 const PROVIDERS = [
-  { file: ".codex/auth.json", name: "codex", hosts: ["chatgpt.com"] },
+  { file: ".codex/auth.json", name: "codex", hosts: ["chatgpt.com"], paths: ["/backend-api/codex", "/backend-api/wham", "/backend-api/ps"] },
   { file: ".grok/auth.json", name: "grok", hosts: ["cli-chat-proxy.grok.com", "api.x.ai"] },
 ] as const;
 const API_KEY_HOSTS = ["api.openai.com"];
@@ -17,6 +17,8 @@ export interface HeldSignin {
   itemId: string;
   value: string;
   hosts: readonly string[];
+  /** The only addresses on those hosts that get the real pass: what the CLI itself calls, not the rest of the account. Absent: any. */
+  paths?: readonly string[];
   placeholder: string;
 }
 
@@ -28,12 +30,12 @@ export function standInSignin(json: string): { files: string; held: HeldSignin[]
     const text = files[p.file];
     if (text === undefined) continue;
     const before = held.length;
-    const hold = (token: string, hosts: readonly string[]): string => {
+    const hold = (token: string, hosts: readonly string[], paths?: readonly string[]): string => {
       const jwt = JWT.exec(token);
       const [shown, value] = jwt && jwt[2]!.length >= SHORTEST ? [jwt[1]!, jwt[2]!] : ["", token];
       const placeholder = placeholderFor(value);
       if (!held.some((h) => h.placeholder === placeholder))
-        held.push({ itemId: `signin:${p.name}`, value, hosts, placeholder });
+        held.push({ itemId: `signin:${p.name}`, value, hosts, ...(paths ? { paths } : {}), placeholder });
       return `${shown}${placeholder}`;
     };
     const walk = (v: unknown, key: string): unknown => {
@@ -41,7 +43,7 @@ export function standInSignin(json: string): { files: string; held: HeldSignin[]
       if (v !== null && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x, k)]));
       if (typeof v !== "string" || v === "") return v;
       if (key === "refresh_token") return HELD;
-      if (key === "access_token" || key === "key") return hold(v, p.hosts);
+      if (key === "access_token" || key === "key") return hold(v, p.hosts, "paths" in p ? p.paths : undefined);
       if (key === "OPENAI_API_KEY") return hold(v, API_KEY_HOSTS);
       // any other signed token (the id token) is shown without its signature
       return v.replace(JWT, `$1${HELD}`);

@@ -74,6 +74,7 @@ export const chatMenuMaps: LiveMaps = {
     'chatmenu.addChannel': does('channels.members.add'),
     'chatmenu.addProject': { ...does('projects.members.set'), input: (i) => ({ ...rec(i), idempotencyKey: crypto.randomUUID() }) },
     'chatmenu.remove': does('threads.members.remove'),
+    'chatmenu.removeProject': { cap: 'projects.members.remove', out: (raw) => ({ ok: true, stillIn: rec(raw)['stillIn'] ?? [] }) },
     'chatmenu.removeChannel': does('channels.members.remove'),
     'chatmenu.renameProject': does('records.update'),
     'chatmenu.limitProject': does('access.audience_set'),

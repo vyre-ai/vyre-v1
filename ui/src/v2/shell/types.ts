@@ -63,6 +63,8 @@ export interface Ask {
   choices?: Array<Answer & { detail?: string | undefined }> | undefined;
   /** More than one of the choices can be picked. */
   multi?: boolean | undefined;
+  /** Why it is asked, when that says more than the line under the question. Behind "Why am I seeing this". */
+  why?: string | undefined;
   /** The person's own words are an answer too. */
   words?: boolean | undefined;
   /** What would go out on a yes, shown as one line that opens. */

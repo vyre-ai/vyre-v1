@@ -261,7 +261,7 @@ export function createDockerAsk(o: {
 
 /**
  * What a node answers a Docker question with: the runner a Team server runs beside vyred, started here in this process on a private socket with a token of its own, and a client for it. Started on the
- * first question. `close` ends the runner.
+ * first question. `close` ends the runner and leaves no socket or empty folder behind.
  */
 export async function startWorkspaceDocker(
   dataDir: string,
@@ -284,6 +284,9 @@ export async function startWorkspaceDocker(
     close: async () => {
       runner.server.closeAllConnections?.();
       await runner.close();
+      fs.rmSync(listen, { force: true });
+      // only when empty: a removed computer keeps nothing
+      if (fs.existsSync(dir) && !fs.readdirSync(dir).length) fs.rmdirSync(dir);
     },
   };
 }

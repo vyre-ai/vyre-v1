@@ -32,11 +32,11 @@ const version = cacheVersion();
 async function runCompute(config: DaemonConfig): Promise<number> {
   let host: unknown;
   let cli: { spawn(spec: unknown): Promise<never> } | undefined;
-  let workspaceDocker: ((input: unknown) => Promise<unknown>) | undefined;
+  let workspaceDocker: Promise<{ ask: (input: unknown) => Promise<unknown>; close(): Promise<void> }> | undefined;
   /** The runner a Team server runs beside vyred, here in this process on a private socket: the Space's Docker questions for agent workspaces are put to it, so workspaces-policy.ts judges each one. */
-  const startWorkspaceDocker = async (dataDir: string): Promise<(input: unknown) => Promise<unknown>> => {
+  const startWorkspaceDocker = async (dataDir: string): NonNullable<typeof workspaceDocker> => {
     const { startWorkspaceDocker: start } = await import("../compute/docker-ask.ts");
-    return (await start(dataDir, { log: (line) => process.stdout.write(`vyred: workspaces runner: ${line}\n`) })).ask;
+    return start(dataDir, { log: (line) => process.stdout.write(`vyred: workspaces runner: ${line}\n`) });
   };
   const { fileExportsImporter } = await import("../loader.ts");
   const { createComputersHost } = await import("../seams/computers-host.ts");
@@ -128,7 +128,7 @@ async function runCompute(config: DaemonConfig): Promise<number> {
               | undefined;
             if (!s?.buildComputerHost || !s.nodeRun) throw new Error("this computer has no agent computers module");
             // the Space asks this machine's Docker for an agent workspace: through the runner's own policy, in this process (host/src/compute/docker-ask.ts)
-            if (kind === "docker") return (workspaceDocker ??= await startWorkspaceDocker(config.dataDir))(input);
+            if (kind === "docker") return (await (workspaceDocker ??= startWorkspaceDocker(config.dataDir))).ask(input);
             if (kind === "edge")
               return nodeEdge(
                 input,
@@ -188,6 +188,9 @@ async function runCompute(config: DaemonConfig): Promise<number> {
     return 1;
   } finally {
     clearInterval(timer);
+    await workspaceDocker
+      ?.then((d) => d.close())
+      .catch((e: unknown) => process.stderr.write(`vyred: workspaces runner: ${e instanceof Error ? e.message : String(e)}\n`));
   }
 }
 

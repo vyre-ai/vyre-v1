@@ -64,6 +64,7 @@ import {
   routeOf,
 } from "./resources.ts";
 import { createJobLines } from "./next-job.ts";
+import { crutchFired } from "../../../lib/crutches.ts";
 
 /** structuredContent for a machine: the error as a model reads it, plus `code` (the same value as supportCode). */
 function withMachineCode(v: unknown): unknown {
@@ -449,6 +450,7 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
       s.noes.add(key);
       return {};
     }
+    crutchFired("same-no-again");
     return { again: SAME_NO };
   }
 

@@ -1,11 +1,13 @@
 // The Automations list as markup: one sentence each, grouped by the agent who keeps it. Every value from data goes through esc().
 import { esc } from "../esc.ts";
 import { faceSvg } from "../faces/draw.ts";
-import type { Auto, Keeper } from "./queries.ts";
+import type { Auto, Keeper, Suggestion } from "./queries.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 /** Rows a keeper shows before "N more". */
 const FIRST = 4;
+/** From this many the list has a search box. */
+const FIND_FROM = 24;
 
 const face = (seed: string, size: number): string => `<span class="v2-faces vf" aria-hidden="true">${faceSvg(seed, size, "idle")}</span>`;
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
@@ -97,9 +99,19 @@ export function foundHtml(all: readonly Auto[], { keepers, people, open, now, fi
   return order.map(section).join("");
 }
 
-export function listHtml(rows: readonly Auto[], keepers: readonly Keeper[], people: ReadonlyMap<string, string>, open: ReadonlySet<string>, total: number, now: number, find = "", menu: Shown["menu"] = () => ""): string {
+/** The one thing worth offering, above the list: the question in bold, what else it means after it, and two answers. */
+export function suggestionHtml(s: Suggestion | null, seed: string | undefined): string {
+  if (!s) return "";
+  const cut = s.text.indexOf("?") + 1 || s.text.length;
+  const rest = s.text.slice(cut).trim();
+  return `<section class="sg" aria-label="Suggestion">${seed ? face(seed, 40) : ""}<div><p><b>${esc(s.text.slice(0, cut))}</b>${rest ? ` <span>${esc(rest)}</span>` : ""}</p><div class="two"><button class="go" data-a="sg-yes">Set it up</button><button class="no" data-a="sg-no">No</button></div></div></section>`;
+}
+
+export function listHtml(rows: readonly Auto[], keepers: readonly Keeper[], people: ReadonlyMap<string, string>, open: ReadonlySet<string>, total: number, now: number, find = "", menu: Shown["menu"] = () => "", offer = ""): string {
   const how: Shown = { keepers, people, open, now, find, menu };
   const h = headline(rows);
   const cut = total > rows.length ? `<p class="note">The first ${rows.length} of ${total} are shown.</p>` : "";
-  return `<h1>${esc(h.say)}</h1>${h.sub ? `<p class="sub">${esc(h.sub)}</p>` : ""}<input class="find" type="search" data-a="find" aria-label="Find an automation" placeholder="Find an automation" value="${esc(how.find)}"><div class="found">${foundHtml(rows, how)}</div>${cut}`;
+  /* a short list is read, not searched */
+  const box = rows.length > FIND_FROM || how.find ? `<input class="find" type="search" data-a="find" aria-label="Find an automation" placeholder="Find an automation" value="${esc(how.find)}">` : "";
+  return `<h1>${esc(h.say)}${h.sub ? ` <span class="soft">${esc(h.sub)}</span>` : ""}</h1>${offer}${box}<div class="found">${foundHtml(rows, how)}</div>${cut}`;
 }

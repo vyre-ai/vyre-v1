@@ -17,9 +17,9 @@ const because =
   (e: Any): boolean =>
     e.error?.code === "validation.precondition_failed" && e.error?.details?.reason === reason;
 
-const running = async (o: { draft?: boolean } = {}): Promise<{ w: Any; id: string }> => {
+const running = async (o: { draft?: boolean; projectId?: string } = {}): Promise<{ w: Any; id: string }> => {
   const w = world({ count: 10 });
-  const { goal } = await w.call("goals.create", labGoal(), o.draft ? agent : undefined);
+  const { goal } = await w.call("goals.create", labGoal(o.projectId ? { projectId: o.projectId } : {}), o.draft ? agent : undefined);
   if (!o.draft && goal.status === "draft") await w.call("goals.confirm", { goalId: goal.id });
   w.state.turn = ROUTINE;
   return { w, id: goal.id };
@@ -155,7 +155,7 @@ test("a chat above this one that read a stranger's words counts too, and so does
 
 test("the owner, and a person who manages the Space, are asked nothing new", async () => {
   for (const [cap, extra] of CHANGES) {
-    const { w, id } = await running();
+    const { w, id } = await running({ projectId: "prj_mine" });
     await check(w, cap, { goalId: id, ...extra }, { id: OWNER, kind: "person" });
     await check(w, cap, { goalId: id, ...extra }, { id: "usr_admin", kind: "person" });
   }

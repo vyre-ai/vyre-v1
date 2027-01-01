@@ -47,7 +47,7 @@ const rows = (_table: string, sql: string, arg: string): Record<string, unknown>
 };
 const fileInGoal = "fil_abcdefghjkmnq2";
 const above = (r: { id: string }) => (r.id === fileInGoal ? [{ kind: "folder" as const, id: goalFolder }] : []);
-const guard = (levels: readonly string[], sees = true) => createGoalGuard({ over: { rows, above, projectsOver: () => [] }, may: (_person, level) => levels.includes(level), sees: () => sees });
+const guard = (levels: readonly string[], sees = true) => createGoalGuard({ over: { rows, above, projectsOver: () => [] }, may: (_person, level) => levels.includes(level), sees: () => sees, leftTo: () => false });
 const person = { principal: { id: "usr_bea", kind: "person" } } as unknown as CtxSeed;
 const forThem = { principal: { id: "agt_juno", kind: "agent" }, actingFor: "usr_bea", thread: `thr_${"f".repeat(32)}` } as unknown as CtxSeed;
 const itsOwn = { ...forThem, thread: goalChat } as CtxSeed;

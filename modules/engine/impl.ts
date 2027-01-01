@@ -76,6 +76,7 @@ import { chatOfHold, heldNote, queueHeldNote, REASON } from "./held-notes.ts";
 import { inQuotes } from "../../lib/in-quotes.ts";
 import { BRIDGE_PREFIX } from "./handlers/bridge.ts";
 import { repairOldMateRoles } from "./old-mate-roles.ts";
+import { takeCrutchCounts } from "../../lib/crutches.ts";
 import { keepWord, setWord, touchWord } from "./word.ts";
 import { rootAndTyped } from "./handlers/extra/threads.ts";
 
@@ -157,6 +158,15 @@ export const periodic = {
         { call: host.call, now: () => ctx.now(), ...(host.log ? { log: host.log } : {}) },
         await ensureRuntime(ctx),
       );
+    },
+  },
+  /** How often each patch for a model slip fired (lib/crutches.ts), written to the server log. */
+  "engine.crutch_report": {
+    everyMs: 3_600_000,
+    run: async (ctx: EngineCtx): Promise<string[]> => {
+      const counts = takeCrutchCounts();
+      if (counts) ctx.log.warn("model slips patched", counts);
+      return [];
     },
   },
   /** Messages nobody picks up: tried again, then the lead hears it, then a person (handoffs.ts). */

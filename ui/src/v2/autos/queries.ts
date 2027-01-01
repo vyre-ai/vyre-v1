@@ -28,7 +28,17 @@ export interface Keeper {
   chief?: boolean;
   ownerId: string;
 }
+/** One app the person could let their agent set up: what it is called and the question to ask them. */
+export interface Suggestion {
+  itemId: string;
+  appName: string;
+  text: string;
+}
 export interface Actions {
+  /** The first words of the setup session, after the agent has been allowed to build it; refused with one sentence when it cannot be. */
+  "autos.suggestion.opening": { in: { itemId: string; agentId: string }; out: { text: string } };
+  "autos.suggestion.yes": { in: { itemId: string }; out: { ok: boolean } };
+  "autos.suggestion.no": { in: { itemId: string }; out: { ok: boolean } };
   /** Your one chat with your assistant. */
   "autos.main": { in: { agentId: string }; out: { threadId: string } };
   "autos.say": { in: { threadId: string; text: string; key: string }; out: { ok: boolean } };
@@ -39,6 +49,8 @@ export interface Actions {
   "autos.delete": { in: { id: string }; out: { ok: boolean } };
 }
 export interface Queries {
+  /** At most one, decided by the server; null when there is none. */
+  "autos.suggestion": { in: Record<string, never>; out: Suggestion | null };
   "autos.list": { in: Record<string, never>; out: { rows: Auto[]; total: number } };
   /** What the person may do with one; refused when its name is hidden from them. */
   "autos.one": { in: { id: string }; out: { canEdit: boolean; kind: string; ownerId: string } };

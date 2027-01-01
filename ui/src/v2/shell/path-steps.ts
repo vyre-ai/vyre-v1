@@ -54,6 +54,16 @@ export function pillHtml(p: Project): string {
   );
 }
 
+/** A one-to-one chat with an agent wears the pill a project's chat wears: its face, its name and what it is doing. Pressing it lists the chats with that agent. */
+export function agentPillHtml(who: NonNullable<Pane["withAgent"]>): string {
+  const word = who.state === "working" ? "Working" : who.state === "needs" ? "Needs you" : "";
+  return (
+    `<button class="x7-cap vg tw-cap x7-crumb x7-dm" data-act="path-menu" data-id="${esc("with:" + who.id)}" aria-haspopup="menu" aria-expanded="false" title="${esc("Chats with " + who.name)}">` +
+    stackHtml([{ id: who.id, name: who.name, ...(who.state === "working" ? { state: "working" } : {}) }], 20) +
+    `<span class="x7-capx"><span class="x7-capnm"><b class="tw-proj"><bdi>${esc(who.name)}</bdi></b></span>${word ? `<span class="x7-capn">${word}</span>` : ""}</span>${ic("down")}</button>`
+  );
+}
+
 export function convPathHtml(p: Pane, project: Project | undefined, i: number): string {
   const c = convPath(p, project, i);
   // the project's own main chat: the pill stands where the breadcrumb would; a thread or a reply beside it keeps the breadcrumb
@@ -62,5 +72,6 @@ export function convPathHtml(p: Pane, project: Project | undefined, i: number): 
     const inside = c.after ? arrow(c.after, "Go to something in " + c.steps[0]!.name) : "";
     return `<span class="x7-capslot mid"><nav class="x7-path tw-pillpath" aria-label="Where you are">${arrow(c.steps[0]!.menu, "Go to")}${pillHtml(project)}${inside}</nav></span>`;
   }
+  if (!project && p.withAgent && c.steps.length === 1) return `<span class="x7-capslot mid"><nav class="x7-path tw-pillpath" aria-label="Where you are">${agentPillHtml(p.withAgent)}</nav></span>`;
   return `<span class="x7-capslot">${pathHtml(c.steps, c.after, !project)}</span>`;
 }

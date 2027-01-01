@@ -1,7 +1,9 @@
 // The live map of the Automations list: each name in queries.ts to one capability.
 import { mintUuid } from "../../../../lib/ids.ts";
 import type { CapMap } from "../../../../generated/types.ts";
+import { connectorOpening, readyToBuild } from "../../../../lib/connector-build.ts";
 import { knowFaces } from "../faces/shapes.ts";
+import { DataError } from "../provider/types.ts";
 import type { LiveMaps } from "../provider/types.ts";
 import type { Auto, Keeper } from "./queries.ts";
 import { chiefRow } from "../../../../lib/agent-kind.ts";
@@ -30,6 +32,7 @@ const done = (): { ok: boolean } => ({ ok: true });
 
 export const maps: LiveMaps = {
   get: {
+    "autos.suggestion": { cap: "automations.home", input: () => ({}), out: (a) => (a as { suggestion?: unknown }).suggestion ?? null },
     "autos.one": {
       cap: "automations.get",
       input: (i) => ({ automationId: idOf(i) }),
@@ -65,6 +68,28 @@ export const maps: LiveMaps = {
     },
   },
   act: {
+    /* the handle comes from the Vault, which never sends a value; the press is what lets the agent be given the builder role, as on the Vault row */
+    "autos.suggestion.opening": {
+      cap: "vault.item.get",
+      input: async (i, call) => {
+        const { itemId, agentId } = i as { itemId: string; agentId: string };
+        try {
+          await readyToBuild((cap, input) => call!(cap as never, input as never), agentId, itemId);
+        } catch (e) {
+          /* its own refusals are already one sentence for the person; a server refusal keeps its code */
+          if ((e as { code?: unknown }).code !== undefined || e instanceof TypeError) throw e;
+          throw new DataError((e as Error).message);
+        }
+        return { itemId };
+      },
+      out: (a) => {
+        const item = (a as { item?: { handle?: string; name?: string } }).item;
+        if (!item?.handle) throw new DataError("Vyre could not find that Vault item. It may have moved to Trash.");
+        return { text: connectorOpening({ name: item.name ?? "this app", handle: item.handle }) };
+      },
+    },
+    "autos.suggestion.yes": { cap: "automations.connector_offer.accept", input: (i) => ({ itemId: (i as { itemId: string }).itemId }), out: done },
+    "autos.suggestion.no": { cap: "automations.connector_offer.decline", input: (i) => ({ itemId: (i as { itemId: string }).itemId }), out: done },
     "autos.main": { cap: "threads.main", input: (i) => ({ agentId: (i as { agentId: string }).agentId }), out: (a) => ({ threadId: (a as CapMap["threads.main"]["out"]).thread.threadId }) },
     "autos.say": {
       cap: "chat.post",

@@ -83,13 +83,14 @@ test("a goal counts only what its owner may read", { timeout: 300_000 }, async (
   };
   await check();
   shift += 20 * 60_000;
-  const pressed = await own("goals.progress", { goalId: secret, refresh: true });
-  assert.equal(pressed.progress.value, undefined, "an admin's refresh reads as the owner too");
+  // a member's goal with no project is not there for the admin, so their refresh reads nothing
+  await assert.rejects(own("goals.progress", { goalId: secret, refresh: true }), /That goal does not exist/);
   await check();
 
   // once the owner is suspended, their goals read nothing more
   await own("records.create", { type: "open_deal", fields: { name: "Kestrel" } });
-  const { goal: mine } = await own("goals.get", { goalId: open });
+  const { goal: mine } = await asBen("goals.get", { goalId: open });
+  await assert.rejects(own("goals.get", { goalId: open }), /That goal does not exist/);
   await own("members.suspend", { personId: mine.owner });
   await later();
   const after = (await own("goals.progress", { goalId: open })).progress;

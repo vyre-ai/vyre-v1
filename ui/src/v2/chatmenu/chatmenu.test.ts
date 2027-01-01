@@ -120,3 +120,17 @@ test('a muted chat offers Unmute, and muting can be undone', () => {
   assert.deepEqual(callFor('unmute', f), { act: 'unmute', input: { target: { kind: 'thread', id: 'th1' } } });
   assert.deepEqual(doneFor('mute', facts()), { words: 'Muted.', closes: false, undo: { act: 'unmute', input: { target: { kind: 'thread', id: 'th1' } } } });
 });
+
+test('a manager takes somebody off the project, never its Lead, and is offered the chats that stay', () => {
+  const f = facts({ ...channel, project: { id: 'prj_1', members: ['usr_me', 'usr_sam', 'agt_kit'], mayAdd: true, lead: 'agt_kit' } });
+  assert.ok(actsFor(f).some((a) => a.label === 'Remove from project'));
+  assert.deepEqual(pickFor('removeproject', f)?.list, [{ id: 'usr_sam', label: 'Sam' }]);
+  assert.deepEqual(callFor('removeproject', f, 'usr_sam'), { act: 'removeProject', input: { projectId: 'prj_1', principal: 'usr_sam' } });
+  assert.deepEqual(doneFor('removeproject', f, 'usr_sam', { stillIn: [] }), { words: 'Sam is off the project.', closes: false });
+  const still = doneFor('removeproject', f, 'usr_sam', { stillIn: [{ threadId: 'a', youMayRemove: true }, { threadId: 'b', youMayRemove: false }, { threadId: 'c', youMayRemove: true }] });
+  assert.equal(still.words, 'Sam is off the project, but still in 3 chats of it. Only the owner can take them out of 1 chat.');
+  assert.deepEqual(still.then?.call, { act: 'remove', input: { threadId: 'a', personId: 'usr_sam' } });
+  assert.deepEqual(still.then?.more, [{ act: 'remove', input: { threadId: 'c', personId: 'usr_sam' } }]);
+  assert.equal(doneFor('removeproject', f, 'usr_sam', { stillIn: [{ threadId: 'b', youMayRemove: false }] }).words, 'Sam is off the project, but still in 1 chat of it. Only the owner can take them out of it.');
+  assert.ok(!actsFor(facts({ ...channel, project: { id: 'prj_1', members: ['usr_me', 'usr_sam'], mayAdd: false } })).some((a) => a.k === 'removeproject'));
+});

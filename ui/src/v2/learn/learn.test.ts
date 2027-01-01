@@ -21,7 +21,7 @@ const press = async (r: Rig, a: string, id?: string, v?: string) => { r.el.press
 
 test("the place says how many skills and connectors, and what needs review", async () => {
   const { el } = await rig();
-  assert.match(el.text, /9 skills and 11 connectors/);
+  assert.match(el.text, /Northwind follows 9 skills and has 11 connectors/);
   assert.match(el.text, /2 in testing, 3 need your review\./);
   assert.match(el.text, /Needs review/);
   assert.match(el.text, /Active/);
@@ -198,7 +198,7 @@ test("Usage rows and keys open the ledger and the Vault; back returns to the pla
   await press(r, "learn", "gcal");
   assert.deepEqual(r.opened.at(-1), { kind: "learn", id: "gcal" });
   await press(r, "back");
-  assert.match(r.el.text, /9 skills and 11 connectors/);
+  assert.match(r.el.text, /Northwind follows 9 skills and has 11 connectors/);
   assert.ok(r.actions.includes("open") && r.actions.includes("back"));
 });
 
@@ -363,7 +363,7 @@ test("the exported sample set runs the surface through the sample provider", asy
   const { createSampleProvider } = await import("../provider/sample.ts");
   const { sample } = await import("./sample.ts");
   const r = await rig("know", [], undefined, createSampleProvider(sample));
-  assert.match(r.el.text, /9 skills and 11 connectors/);
+  assert.match(r.el.text, /Northwind follows 9 skills and has 11 connectors/);
   await press(r, "open", "demo");
   await press(r, "trust", "demo");
   assert.match(r.el.text, /Marked active by Jordan/);
@@ -377,6 +377,6 @@ test("an opened skill is named in the window's path, and pressing the place goes
   assert.equal(said(), before + 1);
   r.s.way!("");
   await flush();
-  assert.match(r.el.text, /9 skills and 11 connectors/);
+  assert.match(r.el.text, /Northwind follows 9 skills and has 11 connectors/);
   assert.equal(said(), before + 2);
 });

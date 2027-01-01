@@ -1,10 +1,12 @@
 // Who works on a goal reads its chat, or the next one when it was deleted. So an admin outside that chat brings nobody in: not as the lead, the owner or a helper, and not by pressing Resume.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ALINA, LEAD, OWNER, labGoal, world } from "../fixtures/world.ts";
+import { ALINA, LEAD, OWNER, labGoal as anyGoal, world } from "../fixtures/world.ts";
 import type { Caller, World } from "../fixtures/world.ts";
 
 const admin: Caller = { id: "usr_admin", kind: "person", origin: "user" };
+// an admin reads a goal of a project they may open; one with no project is private (project-goal-access.test.ts)
+const labGoal = (more: Record<string, unknown> = {}) => anyGoal({ projectId: "prj_mine", ...more });
 /** The goal's chat opens for its owner alone, and the owner is as `status` says. Everything else an admin asks for works, so only the goal's own rule can say no. */
 const closed = (status = "active"): World =>
   world({

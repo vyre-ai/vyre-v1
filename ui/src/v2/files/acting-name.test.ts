@@ -19,6 +19,7 @@ const said = (s: S, text: string) => s.page.locator(".ntf", { hasText: text }).w
 
 test("a name that is refused stays in the field, to be changed, and nothing is lost", async () => {
   const s = await website();
+  await s.click(".fadd>summary");
   await s.page.locator("[aria-label=\"New folder\"]").click();
   const field = s.page.locator("input.rn");
   await field.waitFor();

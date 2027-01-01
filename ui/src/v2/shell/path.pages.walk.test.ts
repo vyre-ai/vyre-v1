@@ -32,10 +32,10 @@ test("Settings says which page is open, and pressing Settings closes it", async 
   const s = await openSurface("settings", { view: "settings", ...at });
   await s.waitFor('[data-a="part"][data-part="ai"]');
   await s.click('[data-a="part"][data-part="ai"]');
-  await s.waitFor(".vs-panel");
+  await s.waitFor('[data-panel="ai"]');
   assert.deepEqual(await said(s), ["AI accounts"]);
   await back(s);
-  await s.page.waitForFunction("!document.querySelector('.vs-panel')");
+  await s.page.waitForFunction("!document.querySelector('[data-panel]')" as never);
   assert.deepEqual(await said(s), []);
   await s.close();
 });

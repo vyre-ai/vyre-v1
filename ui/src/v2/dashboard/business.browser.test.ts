@@ -88,3 +88,16 @@ test("an app's docs show what it holds and what each action does before anything
   assert.deepEqual(s.errors(), []);
   await s.close();
 });
+
+test("the numbers have no switch at the top: a quiet link leads to the map and one leads back", async () => {
+  const s = await openSurface("dashboard", { now: "2026-12-22T03:00:00Z" });
+  await s.waitFor(".db-top .db-say");
+  assert.equal(await s.count(".db-top [data-a=\"tv\"]"), 1);
+  assert.equal(await s.count("[role=tab]"), 0);
+  await s.click(".db-cap [data-a=\"tab\"][data-v=\"map\"]");
+  await s.waitFor(".db-th[data-v=\"customer\"]");
+  await s.click("[data-a=\"tab\"][data-v=\"numbers\"]");
+  await s.waitFor(".db-top .db-say");
+  assert.deepEqual(s.errors(), []);
+  await s.close();
+});

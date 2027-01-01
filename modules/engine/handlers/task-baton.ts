@@ -22,6 +22,7 @@ import type { ThreadGet } from "../thread-open.ts";
 import { keptWord } from "../word.ts";
 import { stateOf } from "./control.ts";
 import { TERMS } from "../../../lib/words/terms.ts";
+import { crutchFired } from "../../../lib/crutches.ts";
 
 type Obj = Record<string, unknown>;
 export interface Who {
@@ -991,6 +992,7 @@ export async function onTurnEnded(
       });
       engine.wake(ev.threadId, ev.agentId, { about: aboutTask(row.taskId, row.sig), from: nudgeAs, word: keptWord(ctx.db, row.taskId) });
       result = "nudged";
+      crutchFired("job-not-moved");
     } catch (e) {
       host.log?.("the nudge on a task could not be sent", {
         taskId: row.taskId,

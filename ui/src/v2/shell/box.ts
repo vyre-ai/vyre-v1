@@ -68,8 +68,8 @@ export function giveBack(app: App, at: string, text: string): void {
 /** Where typed words stay for others to read: the Forum, and a row's own page. There the box says what it will do with them. */
 const writes = (p: Pane): boolean => p.surface === "forum" || (p.surface === "data" && (p.id ?? "").includes("~"));
 
-/** Windows whose own words the box shows: the above, Team, where an agent\x27s page takes what is typed, and the Vault, which takes a pasted key. */
-const named = (p: Pane): boolean => writes(p) || p.surface === "team" || p.surface === "vault";
+/** Windows whose own words the box shows: the above, Files and Dashboard, which act on what is typed, Team, where an agent\x27s page takes what is typed, and the Vault, which takes a pasted key. */
+const named = (p: Pane): boolean => writes(p) || p.surface === "team" || p.surface === "vault" || p.surface === "files" || p.surface === "dashboard";
 
 /** The box shows such a window's own words for it. */
 export function boxWords(app: App): void {

@@ -5,6 +5,7 @@ import { pageById } from "../console/shell/nav.ts";
 import { formatHash, placeForSubject } from "../shell/hash/hash.ts";
 import { PHONE_BELOW } from "../shell/session/mobile-map.ts";
 import type { SpaceKind } from "../shell/providers/runtime.tsx";
+import { leaveOld, moveForSure } from "./front.ts";
 import type { PhoneScreen } from "./phone-nav.ts";
 
 interface Where {
@@ -87,6 +88,7 @@ interface Page {
   history?: { state: unknown };
   location?: { pathname: string; search: string; assign(u: string): void };
   sessionStorage?: { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void };
+  addEventListener?(type: "pagehide", fn: () => void, o: { once: boolean }): void;
 }
 
 /** The 2.0 page to go back to, or null: only an address inside /v2 is ever followed. */
@@ -95,11 +97,18 @@ export const backAddress = (saved: string | null): string | null => (saved !== n
 /** Back in 2.0 by any road: the way back has done its job. */
 export const forgetBack = (): void => (globalThis as Page).sessionStorage?.removeItem(BACK_KEY);
 
+/** Leaves the old screens for the 2.0 page the person came from, else the front. */
 export const goBack = (): void => {
   const g = globalThis as Page;
-  const to = backAddress(g.sessionStorage?.getItem(BACK_KEY) ?? null);
+  const to = savedBack() ?? "/v2";
   forgetBack();
-  g.location?.assign(to ?? "/v2");
+  // an old page that is still starting writes ?old again, so the tab leaves the old screens at every try
+  const stop = moveForSure(() => {
+    leaveOld();
+    g.location?.assign(to);
+  });
+  // a page the browser keeps for its Back button would go on counting when it is shown again
+  g.addEventListener?.("pagehide", stop, { once: true });
 };
 
 export const savedBack = (): string | null => backAddress((globalThis as Page).sessionStorage?.getItem(BACK_KEY) ?? null);

@@ -716,6 +716,9 @@ export const NO_TOOL: ReadonlyArray<readonly [RegExp, string]> = [
   [/^chat\.transcript\.brief$/, CHAT_PAGE],
   [/^mounts\.database_(add|remove)$/, DATABASE_SETUP],
   [/^tasks\.(still_answer|still_needed)$/, PRESS],
+  [/^dashboard\.answer$/, PRESS], // the person saying "not this one" on the map
+  [/^vault\.leftover_keys\./, SEALED], // keys of a removed AI account: a person sees the list and presses the wipe
+  [/^chat\.home_question$/, "The app's card for the question a person's Assistant ends on; the agent asked it, so it has nothing to read."],
   [/^tasks\.done_when$/, VIA_TASKS_UPDATE],
   [/^tasks\.unarchive$/, VIA_TASKS_ARCHIVE],
   [

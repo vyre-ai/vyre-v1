@@ -50,7 +50,7 @@ test("every reason a wake can carry has words, and none reads as its key", () =>
 
 test("a failed wake says why in plain words, keeps the code out of the sentence, and shows it only to an admin", async () => {
   const w = world({ count: 10 });
-  const { goal } = await w.call("goals.create", labGoal({ plan: [step("a", "Remind Lab 7")] }));
+  const { goal } = await w.call("goals.create", labGoal({ projectId: "prj_mine", plan: [step("a", "Remind Lab 7")] }));
   await claim(w, w.woken()[0]!);
   await w.turn("turn.failed", { turnId: "trn_a", threadId: goal.threadId, agentId: LEAD, code: "host_lost" });
   const read = async (who: Parameters<World["call"]>[2]) =>

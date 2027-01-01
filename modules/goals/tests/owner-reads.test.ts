@@ -38,7 +38,7 @@ const KINDS: Array<{ source: Any; caps: Record<string, (n: number) => unknown> }
   },
 ];
 const goalOn = (source: Any, over: Any = {}): Any => {
-  const g = labGoal(over);
+  const g = labGoal({ projectId: "prj_mine", ...over }); // of a project, so the admin in these tests can read it
   return { ...g, finish: { ...g["finish"], target: 100_000, source } };
 };
 /** A world where a source answers 5 to the people in `may`, refuses the other people, and tells the server and anything else the secret. */

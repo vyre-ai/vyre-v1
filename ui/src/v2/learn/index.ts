@@ -58,8 +58,8 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     if (versions) it.versions = versions;
   };
   const load = async () => {
-    const [skills0, conns0, place0] = await Promise.all([ctx.data.get("learn.skills", {}), ctx.data.get("learn.connectors", {}), ctx.data.get("learn.place", {})]);
-    const items = [...((skills0 as Item[] | null) ?? []), ...((conns0 as Item[] | null) ?? [])], place = (place0 as Place | null) ?? { org: "" };
+    const [skills0, conns0, place0, space] = await Promise.all([ctx.data.get("learn.skills", {}), ctx.data.get("learn.connectors", {}), ctx.data.get("learn.place", {}), ctx.data.get("session.space").catch(() => null)]);
+    const items = [...((skills0 as Item[] | null) ?? []), ...((conns0 as Item[] | null) ?? [])], place = (place0 as Place | null) ?? { org: typeof space === "string" ? space : "" };
     v.items = items; v.place = place; v.agents = agentsOf(items); ready = true;
     if (isRec()) { const nw = ctx.view === "new"; rec = (await ctx.data.get("learn.record", { id: nw ? "new" : ctx.id ?? "", ...(nw ? { name: ctx.id ?? "" } : {}), start: ctx.start ?? [] })) as AppRecord | null; }
     admin = await ctx.data.get("learn.home", {}).then((x) => !!(x as { admin?: boolean } | null)?.admin, () => false);

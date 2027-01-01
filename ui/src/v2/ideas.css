@@ -24,3 +24,14 @@
 .v2-phone .ideas{margin:0;padding:6px 18px 12px;font-size:var(--fs-15)}
 .v2-phone .ideas.ideas :is(button,a){display:inline-flex;align-items:center;min-height:44px;min-width:44px}
 .v2-phone .ideas textarea{font-size:var(--fs-16)}
+/* the computer, closed: one line, as drawn: "Ideas for you: the first idea  Show 3". The rest (why, marks, Start) comes with Show. */
+.v2-shell .ideas:not(.all):has(.id-top){display:flex;flex-wrap:nowrap;align-items:baseline;gap:6px;margin:0 0 16px;font-size:var(--fs-14)}
+.v2-shell .ideas:not(.all):has(.id-top) :is(.id-top,ul,li){display:contents}
+.v2-shell .ideas:not(.all) .id-top h2{flex:none;margin:0;font-size:var(--fs-14);font-weight:400;color:var(--ink2)}
+.v2-shell .ideas:not(.all) .id-top h2::after{content:":"}
+.v2-shell .ideas:not(.all) li>p{order:1;flex:0 1 auto;min-width:0;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v2-shell .ideas.ideas:not(.all) .id-top button{order:2;flex:none;display:inline-block;margin-left:6px;color:var(--ink);text-decoration:underline;text-underline-offset:4px}
+.v2-shell .ideas:not(.all) .id-n{display:none}
+.v2-shell .ideas:not(.all) .id-t{display:inline}
+.v2-shell .ideas:not(.all):has(.id-top) :is(.id-start,.id-m,.id-why,.id-f){display:none}
+.v2-shell .ideas.all{margin-left:0;margin-right:0}

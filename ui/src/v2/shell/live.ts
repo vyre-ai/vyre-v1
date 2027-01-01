@@ -1,5 +1,6 @@
 // The shell's queries and actions mapped to capabilities of the product (the shared live provider calls them). A name with no map is a gap: a read answers null, an action
 // rejects, and each is listed in GAPS.md. Nothing here invents data the product does not have. The Space and the person are the runtime's own reads (session.space, session.me).
+import { askVerb } from "../room/ask-title.ts";
 import { homeQuestionMap } from "../home-question.ts";
 import { uploadActs } from "../upload-maps.ts";
 import type { Reminder } from "./reminders.ts";
@@ -260,7 +261,10 @@ function askOf(t: Rec): Ask {
     const no = list(t.actions).map(rec).some((x) => x.key === "dismiss") ? { no: { key: "dismiss", label: "Skip" } } : {};
     /* what can be answered where it stands keeps its chat one press away, on the title */
     const see = question && read.readIn.threadId ? { see: read.readIn.threadId } : {};
-    return { ...base, ...saidOf(t), action: "Open", ...read, ...question, ...see, ...no };
+    const said = saidOf(t);
+    const why = str(t.why).trim();
+    const more = question && why && why !== PLAIN_RULE && !low(`${said.text} ${said.detail ?? ""}`).includes(low(why)) ? { why } : {};
+    return { ...base, ...said, action: "Open", ...read, ...question, ...see, ...more, ...no };
   }
   // a plan is named by its title, and its steps stand under it, one a line
   if (rec(list(t.blocks)[0]).type === "plan" && str(t.title)) return { ...base, text: str(t.title), ...(str(t.summary) ? { detail: str(t.summary), steps: true } : {}), action: TERMS.planYes.screen };
@@ -274,7 +278,9 @@ function askOf(t: Rec): Ask {
   }
   // what is read first has no yes here, so what a yes would do is said where the yes is
   const why = rec(t.source).kind === "gate" && str(t.why) !== PLAIN_RULE && !readsFirst(t) ? str(t.why) : "";
-  return { ...base, ...saidOf(t), ...(why ? { detail: why } : {}), ...(isKeyAsk(t) || readsFirst(t) || str(t.digest) ? { action: "Open", ...read } : { action: TERMS.allow.screen }) };
+  const said = saidOf(t);
+  /* the button says what happens ("Send") when the line says it: "Mira wants to send an email" */
+  return { ...base, ...said, ...(why ? { detail: why } : {}), ...(isKeyAsk(t) || readsFirst(t) || str(t.digest) ? { action: "Open", ...read } : { action: askVerb(said.text) ?? TERMS.allow.screen }) };
 }
 
 /** One agent on one goal or project is one cause: its asks are shown as one card. */

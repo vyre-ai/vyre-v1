@@ -183,7 +183,7 @@ export interface App {
   /** Read the projects' money from the spend log, all in one call (engine.spend.by_space), and put it on the cards; while the log cannot answer they keep the goals' own figures. */
   spend(): Promise<void>;
   /** The one composer's sentence: start a real chat with the Assistant, post it, open it. */
-  ask(text: string, files?: File[]): Promise<void>;
+  ask(text: string, files?: File[], how?: { own?: boolean }): Promise<void>;
   /** The projects with the ask that waits on each joined on. */
   join(): void;
   /** Rebuild the asks and their count from both sources. */

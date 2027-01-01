@@ -281,6 +281,8 @@ export interface Queries {
   "room.brief": { in: { thread: string }; out: string };
   /** the notes files the chat follows, outermost folder first (folder-notes.ts) */
   "room.folder_notes": { in: { thread: string }; out: FollowedFile[] };
+  /** the computers this chat can run on (runs-on.ts) */
+  "room.places": { in: { thread: string; agent: string }; out: import("./runs-on.ts").Places };
   "room.full": { in: { thread: string; agent: string }; out: { pct: number } | null };
   /** who answers this person here, as the AI menu needs it: "" when nobody who is here does */
   "room.answering": { in: { thread: string; agent: string }; out: string };
@@ -423,6 +425,7 @@ export interface Actions {
   "room.viewing": { in: { thread: string; opened?: string; beside?: Array<{ targetType: string; targetId: string; title?: string; byAgent?: boolean }> }; out: { ok: boolean } };
   "room.retry": { in: { thread: string; turn: string }; out: { ok: boolean } };
   "room.run_on_server": { in: { thread: string }; out: { ok: boolean } };
+  "room.place.set": { in: { thread: string; target: string; server?: string; device?: string }; out: { ok: boolean } };
   "room.run_here": { in: { thread: string }; out: { ok: boolean } };
   "room.untrash": { in: { file: string }; out: { ok: boolean } };
 }

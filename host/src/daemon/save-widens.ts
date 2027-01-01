@@ -73,6 +73,7 @@ export function saveWidens(held: (seed: Seed) => boolean, reach: SaveReach | und
     if (into === undefined && inRecord === undefined) return false;
     const at: Thing | undefined = typeof into === "string" ? { type: "folder", id: into } : typeof inRecord === "string" ? { type: "record", id: inRecord } : undefined;
     if (!at || !reach) return true;
+    if (seed.actingFor?.startsWith("usr_") && !reach.opens(seed.actingFor, at)) return false;
     // a page made from the folder, or from one above it, shows what is in it: who can open the page reads it too
     const pages = at.type === "folder" ? reach.pagesOn(at.id) : [];
     if (pages.some(openOutside)) return true;

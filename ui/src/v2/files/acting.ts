@@ -15,6 +15,8 @@ import { why } from "../why.ts";
 export interface Acting {
   /** The plus, for the bar above a listing. */
   bar(): string;
+  /** "New folder", for the plus menu; empty where nothing can be made. */
+  make(): string;
   /** The thing whose name is being typed. */
   renaming(): string | undefined;
   /** Around a redraw: the field and the open menu are put back. */
@@ -330,8 +332,8 @@ export function createActing(o: {
 
   return {
     bar: () =>
-      (here() ? `<button class="ib" data-a="share" title="Share this folder" aria-label="Share this folder">${SHARE}</button>` : "") +
-      (o.target() ? `<button class="nw" data-a="new-folder" title="New folder" aria-label="New folder">${PLUS}<span>New folder</span></button>` : ""),
+      (here() ? `<button class="ib" data-a="share" title="Share this folder" aria-label="Share this folder">${SHARE}</button>` : ""),
+    make: () => (o.target() ? `<button data-a="new-folder" aria-label="New folder">${PLUS}<span>New folder</span></button>` : ""),
     renaming: () => typing?.node.id,
     before() {
       drawing = true;

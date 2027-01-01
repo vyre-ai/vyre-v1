@@ -17,10 +17,18 @@ const PEOPLE = [
 ];
 
 const ASKS: Ask[] = [
-  { id: "a-calls-1", kind: "approve", project: "calls", by: "mira", text: "Send version 3 to 120 clinics?", detail: "Sending costs about $3.", action: "Allow", waited: "40 min" },
-  { id: "a-calls-2", kind: "approve", project: "calls", by: "mira", text: "Book Dr. Patel for Thursday 15:00?", action: "Allow", waited: "12 min" },
-  { id: "a-inv-1", kind: "approve", project: "inv", by: "mira", text: "Send 12 invoices on Friday 09:00?", detail: "$18,420 in all.", action: "Allow", waited: "1 h" },
-  { id: "a-inv-2", kind: "approve", project: "inv", by: "mira", text: "Write off the $140 Tidewater invoice?", action: "Allow", waited: "3 h" },
+  { id: "a-calls-1", kind: "answer", project: "calls", by: "mira", text: "Send version 3 to 120 dental clinics?", action: "Open", waited: "40 min", see: "ch_launch",
+    goes: { line: "The email that would go out, 120 dental clinics", to: "120 dental clinics", subject: "The calls you miss", body: "Hi,\n\nA clinic your size misses about 4 calls a day. I made a page where you can try your own numbers.\n\nWould Tuesday at 10 work for a short call?" },
+    choices: [
+      { key: "all", label: "Send to all 120", detail: "120 emails from 8 inboxes, mornings only, over 3 days" },
+      { key: "forty", label: "Send to 40 first", detail: "Mira reports the replies on Monday and asks again" },
+      { key: "hold", label: "Hold version 3", detail: "Mira keeps sending version 2" },
+    ],
+    why: "Sending costs about $3, and it goes to people outside your company." },
+  { id: "a-calls-2", kind: "approve", project: "calls", by: "mira", text: "Dana Kim at Tidewater Clinic asked the price for 40 seats. Send this answer?", action: "Send this answer", waited: "3 h",
+    goes: { line: "The email that would go out, to Dana Kim", to: "dana@brightsmile.com", subject: "The number you asked about", body: "Hi Dana,\n\nFor 40 seats it is $4,312 a month. Would Tuesday at 10 work for a short call?" } },
+  { id: "a-inv-1", kind: "approve", project: "calls", by: "mira", text: "Let Mira send follow-ups without asking?", detail: "Saves about 10 min a day.", action: "Yes, up to 40 a day", waited: "1 h" },
+  { id: "a-inv-2", kind: "approve", project: "inv", by: "mira", text: "Send 12 invoices on Friday 09:00?", detail: "$18,420 in all.", action: "Send", waited: "3 h" },
 ];
 
 /* the facts the Home tiles draw from, around the day the sample is shown */

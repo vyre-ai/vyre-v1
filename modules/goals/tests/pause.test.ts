@@ -45,7 +45,7 @@ test("only somebody who may control the goal is told they may", async () => {
 test("an admin may pause a running goal, and is not offered the start of somebody else's draft", async () => {
   const w = world({ count: 10 });
   const admin = { id: "usr_admin", kind: "person", origin: "user" } as const;
-  const draft = (await w.call("goals.create", labGoal({ plan: [step("a", "Remind Lab 7")] }), agent)).goal;
+  const draft = (await w.call("goals.create", labGoal({ projectId: "prj_mine", plan: [step("a", "Remind Lab 7")] }), agent)).goal;
   assert.equal(draft.status, "draft");
   assert.equal((await w.call("goals.get", { goalId: draft.id })).goal.mayControl, true, "its owner may");
   assert.equal((await w.call("goals.get", { goalId: draft.id }, admin)).goal.mayControl, false);

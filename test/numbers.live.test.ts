@@ -335,7 +335,8 @@ test("when a shared number changes its meaning, an admin saving somebody else\x2
   const seen = async () => ((await member.call("goals.get", { goalId: made1.goal.id })) as { goal: { progress?: { value?: number; error?: string } } }).goal.progress;
   assert.equal((await seen())?.value, 2);
   await define("lead calls", { kind: "records", type: "lead_call", filter: { field: "status", op: "eq", value: "ok" } });
-  await own("goals.update", { idempotencyKey: key(), goalId: made1.goal.id, finish: { ...finish, target: 999 } });
+  // the goal has no project, so it is the member's own: an admin can not save it at all
+  await assert.rejects(own("goals.update", { idempotencyKey: key(), goalId: made1.goal.id, finish: { ...finish, target: 999 } }), /That goal does not exist/);
   shift += 20 * 60_000;
   await h.d.hooks!.runPeriodic("goals.clock");
   const after = await seen();

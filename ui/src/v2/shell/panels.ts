@@ -9,7 +9,6 @@ import { groupsOf, late as isLate, notDone, short } from "./tray-list.ts";
 import type { Agent, Ask, CatchUp, Hit, Person, Project, SpaceRef } from "./types.ts";
 import { ago } from "../ago.ts";
 import { knownName } from "../faces/shapes.ts";
-import { LOOK_SIGNS } from "../look.ts";
 import type { LookSign } from "../look.ts";
 import { esc, faceHtml, ic, personHtml } from "./util.ts";
 
@@ -25,21 +24,23 @@ export interface AccountOpts {
   /** Light, dark or auto (as the computer is): the one that is marked. */
   look?: LookSign | undefined;
 }
-/** The account menu: Spaces with a plus, the places, then one line for the look, then Settings, Away, Feedback, and Sign out a little apart. Every line says what it is, and no sign is drawn twice. */
+/** The account menu: Spaces with a plus, the places, then one row of small signs (Customize, Settings, the look, your iPhone, Away, Feedback) with Sign out at the far end, as drawn. No sign is drawn twice. */
 export function accountHtml(o: AccountOpts): string {
   const row = (act: string, attrs: string, icon: string, label: string, end = "", role = "menuitem"): string => `<button data-act="${act}" ${attrs} role="${role}">${ic(icon)}${esc(label)}${end}</button>`;
   const spaces = o.spaces
     .map((s) => `<button data-act="space" data-id="${esc(s.id)}" role="menuitemradio" aria-checked="${s.active}">${s.active ? ic("check") : '<span class="x7-nock"></span>'}${esc(s.name)}${s.signIn ? ' <span class="dim">Sign in again</span>' : ""}</button>`)
     .join("");
-  const looks = LOOK_SIGNS.map((s) => `<button data-act="look" data-k="${s.mode}" role="menuitemradio" aria-checked="${(o.look ?? "device") === s.mode}">${esc(s.label)}</button>`).join("");
-  const since = o.away ? `<span class="dim x7-since">${esc(o.awaySince ? `On since ${o.awaySince}` : "On")}</span>` : "";
+  /* the small row at the foot: one press, each named for a screen reader and on hover */
+  const icon = (act: string, attrs: string, sign: string, label: string, role = "menuitem"): string => `<button data-act="${act}" ${attrs} role="${role}" aria-label="${esc(label)}" title="${esc(label)}">${ic(sign)}</button>`;
+  const dark = o.look === "dark" || ((o.look ?? "device") === "device" && globalThis.matchMedia?.("(prefers-color-scheme: dark)").matches === true);
+  const away = o.away ? `Away, on${o.awaySince ? ` since ${o.awaySince}` : ""}` : "Away";
   return (
     `<div class="sg-menu x7-acct" role="menu" aria-label="Account"><div class="sg-mh">${personHtml(o.me, 32)}<span><b>${esc(o.me.name)}</b><span class="dim">${esc([o.role, o.email ?? o.me.email].filter(Boolean).join(" \u00b7 "))}</span></span></div>` +
     `<div class="x7-ml"><span>Spaces</span><button class="ib" data-act="space-add" aria-label="New space" title="New space">${ic("plus")}</button></div>${spaces}` +
-    `<i class="sep"></i>${row("open-tool", 'data-k="team"', "person", "Team")}${row("open-tool", 'data-k="computers"', "monitor", "Compute Manager")}${row("open-tool", 'data-k="ai"', "gauge", "AI accounts")}${row("open-tool", 'data-k="skills"', "plug", "Skills & Connectors")}${row("add-phone", "", "phone", "Add your iPhone")}` +
-    `<i class="sep"></i><div class="x7-look" role="group" aria-label="Colours">${ic("half")}<b>Look</b>${looks}</div>` +
-    `${row("open-tool", 'data-k="settings"', "gear", "Settings")}${row("away-toggle", `class="x7-awayb${o.away ? " on" : ""}" aria-checked="${o.away}"`, "cup", "Away", since, "menuitemcheckbox")}${row("report", "", "flag", "Feedback")}` +
-    `<i class="sep"></i>${row("signout", "", "signout", "Sign out")}</div>`
+    `<i class="sep"></i>${row("open-tool", 'data-k="team"', "person", "Team")}${row("open-tool", 'data-k="computers"', "monitor", "Compute Manager")}${row("open-tool", 'data-k="ai"', "gauge", "AI accounts")}${row("open-tool", 'data-k="skills"', "plug", "Skills & Connectors")}` +
+    `<i class="sep"></i><div class="x7-icons" role="group" aria-label="Settings and you">${icon("open-tool", 'data-k="customize"', "sliders", "Customize")}${icon("open-tool", 'data-k="settings"', "gear", "Settings")}${icon("look", `data-k="${dark ? "light" : "dark"}"`, dark ? "sun" : "moon", dark ? "Light" : "Dark")}` +
+    `${icon("add-phone", "", "phone", "Add your iPhone")}${icon("away-toggle", `class="x7-awayb${o.away ? " on" : ""}" aria-checked="${o.away}"`, "cup", away, "menuitemcheckbox")}${icon("report", "", "flag", "Feedback")}` +
+    `<span class="x7-grow"></span>${icon("signout", "", "signout", "Sign out")}</div></div>`
   );
 }
 
@@ -128,12 +129,15 @@ export function trayHtml(o: TrayOpts): string {
       const picks = list + box;
       const yes = answers ? `data-pick="${esc(picked.join(" "))}"${picked.length || written.trim() ? "" : " disabled"}` : "";
       const press = (act: string, cls: string, label: string, more = ""): string => `<button class="btn ${cls} big2" data-act="${act}" data-ask="${esc(a.id)}" ${more}>${esc(label)}</button>`;
+      /* a question with choices can be talked over in its chat first, and says why it is asked */
+      const reply = answers && a.see ? `<button class="btn q line big2" data-act="see-chat" data-id="${esc(a.see)}">Reply</button>` : "";
+      const why = a.why ? `<details class="x7-why" data-act="peek"><summary>Why am I seeing this</summary><p>${esc(a.why)}</p></details>` : "";
       const main = press("approve", "wkp", answers ? "Answer" : a.action, yes);
-      const no = a.link || a.start || (a.yes && !a.no) || (a.kind === "work" && a.readIn) ? "" : press("reject", "q line", a.no?.label ?? "No");
+      const no = a.link || a.start || (a.yes && !a.no) || (a.kind === "work" && a.readIn) ? "" : press("reject", "q", a.no?.label ?? "No");
       /* "Done" would claim what nobody did: the person's own is put off or dropped, an agent's is looked at or dropped. Only the person a task waits on may put it off. */
-      const buttons = !undone ? main + no : `${a.yes ? press("snooze", "wkp", "Snooze a day") : main}${press("drop", "q line", "Drop")}`;
+      const buttons = !undone ? main + reply + no : `${a.yes ? press("snooze", "wkp", "Snooze a day") : main}${press("drop", "q line", "Drop")}`;
       const opens = p && !undone ? ` data-act="open-card" data-open="${esc(p.id)}"` : a.kind && !a.start && !a.link ? ` data-act="open-task" data-id="${esc(a.id)}"` : "";
-      return `<div class="dcard n" data-id="${esc(a.id)}"${opens}><div class="dc-h">${face}<div class="dc-t"><b>${a.see ? `<button class="x7-see" data-act="see-chat" data-id="${esc(a.see)}" title="Open the chat">${esc(said)}</button>` : esc(said)}</b>${showWhere && p ? `<button class="dc-j" data-act="open-project" data-id="${esc(p.id)}">${where}${CHEV}</button>` : ""}</div>${pos}${a.kind && !a.start && !a.missed && !a.shared && !undone ? `<button class="ib" data-act="ask-aside" data-ask="${esc(a.id)}" aria-label="Set aside" title="Set aside">${ic("close")}</button>` : ""}</div>${steps}${under || wait ? `<span class="cost n${face ? " f" : ""}"><i></i>${[under ? esc(under) : "", wait].filter(Boolean).join(" ")}</span>` : ""}${goes}${picks}${a.missed ? missedHtml("tray", a.missed, o.missed, o.now ?? 0) : `<div class="nacts">${buttons}</div>`}</div>`;
+      return `<div class="dcard n" data-id="${esc(a.id)}"${opens}><div class="dc-h">${face}<div class="dc-t"><b>${a.see ? `<button class="x7-see" data-act="see-chat" data-id="${esc(a.see)}" title="Open the chat">${esc(said)}</button>` : esc(said)}</b>${showWhere && p ? `<button class="dc-j" data-act="open-project" data-id="${esc(p.id)}">${where}${CHEV}</button>` : ""}</div>${pos}${a.kind && !a.start && !a.missed && !a.shared && !undone ? `<button class="ib" data-act="ask-aside" data-ask="${esc(a.id)}" aria-label="Set aside" title="Set aside">${ic("close")}</button>` : ""}</div>${steps}${under || wait ? `<span class="cost n${face ? " f" : ""}"><i></i>${[under ? esc(under) : "", wait].filter(Boolean).join(" ")}</span>` : ""}${goes}${picks}${a.missed ? missedHtml("tray", a.missed, o.missed, o.now ?? 0) : `<div class="nacts">${buttons}${why}</div>`}</div>`;
   };
   const fold = (key: string, line: string, inside: string): string => `<details class="x7-fold" data-fold="${esc(key)}"><summary>${esc(line)}</summary><div class="nlist">${inside}</div></details>`;
   /* one cause, one card: the first stands, the others are one press under it */

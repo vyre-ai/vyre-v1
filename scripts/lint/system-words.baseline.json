@@ -27,7 +27,6 @@
   "apps/app/src/places/files/review/tomlFields.ts": 1,
   "apps/app/src/places/settings/model.ts": 1,
   "apps/app/src/places/settings/pages-a.tsx": 2,
-  "apps/app/src/places/vault/itemenv/automations.ts": 1,
   "apps/app/src/places/vault/providers/ProviderPage.tsx": 2,
   "apps/app/src/share/useShareSheet.tsx": 1,
   "apps/app/src/startup/update/model.ts": 4,

@@ -9,6 +9,7 @@ import { isHostService, isOwnPress, isTrustedService } from "../../lib/trust.ts"
 import { whoToken } from "../../lib/words/time.ts";
 import { offsetMinAt, partsIn } from "../../lib/zones.ts";
 import { ownerAsked, ownerReleased, type AskedBy } from "../../lib/owner-asked.ts";
+import { everyoneIn } from "../../lib/closed-words.ts";
 
 export type Status = "draft" | "planning" | "active" | "waiting" | "stuck" | "paused" | "done" | "missed" | "stopped";
 export type Ended = "done" | "missed" | "stopped";
@@ -151,6 +152,8 @@ export interface GoalsCtx {
   approvedBy?: string;
   trace: { traceId: string };
   thread?: string;
+  /** Every active person. Throws while the list is being read again. */
+  everyone?(): readonly string[];
   now(): number;
   db: Db;
   emit(name: string, subject: string, payload: unknown, opts?: { idempotencyKey?: string }): { id: string } | unknown;
@@ -500,7 +503,7 @@ function shutOut(ctx: GoalsCtx, g: Goal): boolean {
 export const stewards = (ctx: GoalsCtx, g: Goal): boolean =>
   ctx.principal.kind === "person" && !!g.projectId && !!ctx.mayAll && !inProject(ctx, g.owner, "manage", g.projectId) && inProject(ctx, ctx.principal.id, "manage", g.projectId);
 
-/** Who sees a goal: its owner (and agents acting for them), the lead, helpers, people who can see its project, Space admins and the server. A project closed to Space admins ("Only me") closes its goals to them too. */
+/** Who sees a goal: its owner (and agents acting for them), the lead, helpers, people who can see its project and the server. A goal with no project is private to those: a Space admin sees it only when its owner can no longer act, to stop it or hand it on. */
 export function canSee(ctx: GoalsCtx, g: Goal): boolean {
   if (shutOut(ctx, g)) return false;
   if (isSystem(ctx) || ctx.principal.id === g.owner || me(ctx) === g.owner) return true;
@@ -518,7 +521,12 @@ export function canSee(ctx: GoalsCtx, g: Goal): boolean {
   )
     return true;
   // an admin who could see the project has just been answered; one it is closed to does not read its goals either
-  return !g.projectId && isAdmin(ctx);
+  return !g.projectId && isAdmin(ctx) && ownerGone(ctx, g);
+}
+/** Suspended or removed: left alone, the goal would go on with nobody able to stop it. Not known (the list is being read again) counts as still here. */
+function ownerGone(ctx: GoalsCtx, g: Goal): boolean {
+  const all = everyoneIn(ctx);
+  return all !== null && !all.includes(g.owner);
 }
 export function visible(ctx: GoalsCtx, id: string): Goal {
   const g = getGoal(ctx.db, id);

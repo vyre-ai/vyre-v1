@@ -1,5 +1,6 @@
 // The one place the host opens a SQLite file itself (modules.db for ctx.db, and read-only opens for `doctor`). Everything else in the daemon takes a `HostDb`.
 // B2 (scripts/boundaries.json) lists kernel, sync and search for node:sqlite; host/src/logsink already opens logs.db the same way, so this file is the second host exception and the only one in the daemon.
+import { inTestRunner } from "../test-mode.ts";
 import { DatabaseSync } from "node:sqlite";
 import type { StatementSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
@@ -34,6 +35,7 @@ export function openDb(file: string, o: OpenDbOptions = {}): HostDb {
       "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000; PRAGMA secure_delete = FAST;",
     );
   else db.exec("PRAGMA busy_timeout = 2000;");
+  if (!o.readOnly && !o.immutable && inTestRunner()) db.exec("PRAGMA synchronous = OFF;");
   let depth = 0;
   // Prepared statements, kept by their SQL text (most of the host's and the modules' statements repeat on every call: preparing one was about a tenth of a write). Bounded: the oldest is
   // dropped past STATEMENT_CACHE. A schema change does not hand back a stale statement: SQLite prepares a kept statement again by itself when the schema it was prepared against has

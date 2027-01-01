@@ -54,8 +54,6 @@
 .v2-files.dropping .col{outline:2px dashed var(--line2,var(--ink3));outline-offset:-10px;border-radius:18px}
 .v2-files .ntf{font-size:14px;color:var(--ink3);min-width:0;text-align:right;padding-right:8px}
 .v2-files .ib:disabled{opacity:.4}
-.v2-files .nw{display:inline-flex;align-items:center;gap:5px;flex:none;height:34px;margin-left:4px;padding:0 13px 0 9px;border-radius:12px;background:var(--act);color:var(--act-ink);font-weight:600;font-size:14px;white-space:nowrap}
-@container (max-width:640px){.v2-files .nw{width:36px;padding:0;justify-content:center}.v2-files .nw span{display:none}}
 @container (max-width:640px){.v2-files .fbar{flex-wrap:wrap}.v2-files .ntf{order:5;flex-basis:100%;text-align:left}.v2-files .fbar .cr{flex:1}}
 /* the menu on a right click, and a name being typed */
 .v2-files .mn7{position:absolute;z-index:5;min-width:190px;max-width:280px;max-height:320px;overflow-y:auto;padding:6px;border-radius:14px;background:var(--main);border:1px solid var(--line2);box-shadow:var(--shadow2)}
@@ -94,3 +92,11 @@
 .v2-files .fcl .mr{padding-left:10px}
 @media(max-width:560px){.v2-files button.fcr{display:grid;grid-template-columns:20px minmax(0,1fr);align-items:start;gap:0 12px}.v2-files .fcr .fcf{grid-row:span 3;margin-top:2px}.v2-files .fcr b,.v2-files .fcr em,.v2-files .fcr span{grid-column:2;max-width:100%}.v2-files .fcr span{white-space:normal}.v2-files .fcsay{font-size:24px}}
 .v2-files .fct{margin:2px 10px 10px 44px;font-size:14px}.v2-files .fct p{margin:0 0 10px;color:var(--ink2)}.v2-files .fct button{margin-right:14px}.v2-files .fct button.pw{padding:8px 14px;border-radius:12px;background:var(--act);color:var(--act-ink);font-weight:600}.v2-files .fct button.pw[disabled]{opacity:.6}@media(max-width:560px){.v2-files .fct{margin-left:42px}}
+.v2-files .fadd{position:relative}
+.v2-files .fadd>summary{list-style:none;cursor:pointer;display:grid;place-items:center}
+.v2-files .fadd>summary::-webkit-details-marker{display:none}
+.v2-files .fadd>summary svg{width:16px;height:16px}
+.v2-files .fadd>div{position:absolute;right:0;top:calc(100% + 4px);z-index:5;display:flex;flex-direction:column;min-width:160px;padding:6px;border-radius:12px;background:var(--main);box-shadow:var(--pop)}
+.v2-files .fadd>div>button{display:flex;align-items:center;gap:10px;height:34px;padding:0 10px;border-radius:8px;white-space:nowrap;font-size:14px}
+.v2-files .fadd>div>button:hover,.v2-files .fadd>div>button:focus-visible{background:var(--hover);outline:0}
+.v2-files .fadd>div>button svg{width:16px;height:16px}

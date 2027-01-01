@@ -137,16 +137,19 @@ function caption(v: View): string {
   return `<p class="db-mu">${esc(`${spanName(span(v.period, v.today), v.today)}, against ${spanName(comparedSpan(v.period, v.today, v.against), v.today)}`)}</p>`;
 }
 
+/** The drawing has no switch at the top, so the business map is one quiet link at the foot. */
+const TO_MAP = `<p class="db-other"><button class="db-w2" data-a="tab" data-v="map">See your business as a map</button></p>`;
+
 export function render(v: View, under = ""): string {
-  if (v.state === "loading") return `<div class="db-state">${shape("tiles")}</div>`;
-  if (v.state === "failed") return `<div class="db-state" role="alert"><p>Your numbers did not load.</p><button class="db-b2" data-a="retry">Try again</button></div>`;
+  if (v.state === "loading") return `<div class="db-state">${shape("tiles")}${TO_MAP}</div>`;
+  if (v.state === "failed") return `<div class="db-state" role="alert"><p>Your numbers did not load.</p><button class="db-b2" data-a="retry">Try again</button>${TO_MAP}</div>`;
   const page = drawn(v);
   if (!page.items.length) {
     const none = v.numbers.length === 0;
-    return `<div class="db-state"><h1 class="db-say">${none ? "No numbers yet." : "This page is empty."}</h1><p class="db-mu">${none ? "Ask an agent what you want to count. It suggests what the number means, and it shows here once an admin accepts it." : "Type “show” and the name of a number to add it."}</p>${v.mine || v.canUndo ? `<div class="db-acts">${v.canUndo ? `<button class="db-w2" data-a="undo">Undo</button>` : ""}<button class="db-w2" data-a="back">Back to everyone's page</button></div>` : ""}</div>`;
+    return `<div class="db-state"><h1 class="db-say">${none ? "No numbers yet." : "This page is empty."}</h1><p class="db-mu">${none ? "Ask an agent what you want to count. It suggests what the number means, and it shows here once an admin accepts it." : "Type “show” and the name of a number to add it."}</p>${v.mine || v.canUndo ? `<div class="db-acts">${v.canUndo ? `<button class="db-w2" data-a="undo">Undo</button>` : ""}<button class="db-w2" data-a="back">Back to everyone's page</button></div>` : ""}${TO_MAP}</div>`;
   }
   const rows = Math.ceil(page.items.length / 8);
   const more = v.numbers.length > v.page.items.length && !v.mine && v.page.items.length >= 60 ? `<p class="db-mu">Showing ${v.page.items.length} of ${v.numbers.length} numbers.</p>` : "";
   const links = lines(v);
-  return `<div class="db-page"><div class="db-top"><button class="db-w2" data-a="tv">Show on a TV</button></div>${sentence(v)}<div class="db-map${rows > 4 ? " tall" : ""}" data-rows="${rows}">${links.paths}${page.items.map((i) => node(v, i.name, i.size)).join("")}${links.words}</div><div class="db-cap">${caption(v)}${more}</div>${under}</div>`;
+  return `<div class="db-page"><div class="db-top">${sentence(v)}<button class="db-w2" data-a="tv">Show on a TV</button></div><div class="db-map${rows > 4 ? " tall" : ""}" data-rows="${rows}">${links.paths}${page.items.map((i) => node(v, i.name, i.size)).join("")}${links.words}</div><div class="db-cap">${caption(v)}${more}${TO_MAP}</div>${under}</div>`;
 }

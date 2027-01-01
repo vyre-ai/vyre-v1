@@ -41,7 +41,7 @@ import { handOnLeftAutomations } from "./left-automations.ts";
 import { settleRegistration } from "../gateway/settle.ts";
 import { onlyMeRecord, ownsSubject } from "./own-subject.ts";
 import { automationOwnerOf, savedAutomation } from "./saved-automation.ts";
-import { goalAt, goalHeld, goalOpeners, landsOn } from "./lands-on.ts";
+import { goalAt, goalHeld, goalOpeners, landsOn, readersHook } from "./lands-on.ts";
 import { mayMean } from "../../../lib/person-handle.ts";
 import { isExportItself, waitForQuiet } from "./export-quiet.ts";
 import { createChoiceSource } from "./forms-choices.ts";
@@ -492,7 +492,7 @@ import { shownTo, touchedBy } from "../seams/run-looked.ts";
 import type { FieldsRef } from "../../../packages/contracts/src/ctx.ts";
 import { privateFiling } from "../seams/private-filing.ts";
 import { createArchivedGuard } from "./archived-guard.ts";
-import { createGoalGuard } from "./goal-guard.ts";
+import { createGoalGuard, type GoalGuard } from "./goal-guard.ts";
 import { createProjectAbove } from "./project-above.ts";
 import type { Sight } from "../gateway/unseen-ids.ts";
 import { guestKeptOut } from "../seams/guest-sees.ts";
@@ -2414,6 +2414,8 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     if (all.length < 3 || !all.every((p) => p === asker || found.includes(p))) return found.map((id) => ({ kind: "person", id }));
     return [{ kind: "group", id: "grp_everyone" }, ...found.filter((p) => !all.includes(p)).map((id) => ({ kind: "person", id }))];
   };
+  /** made with the door below; the event filter asks it too */
+  let goalGuard: GoalGuard | undefined;
   const openersOfGoal = (goalId: string): readonly string[] | null =>
     goalOpeners(db!, goalId, {
       everyone,
@@ -4429,7 +4431,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           return projectAbove.projectsOver([{ kind, id }]).some((over) => !maySee({ type: "project", id: over }, who));
         },
         archived: createArchivedGuard({ over: projectAbove, sees: maySee }),
-        goals: createGoalGuard({ over: projectAbove, may: (person, level, id) => authorize(access.snap, { principal: person, action: { perm: null, level }, resource: { type: "project", id }, now: now() }).effect === "allow", sees: (person, id) => authorize(access.snap, { principal: person, action: { perm: null, level: "view" }, resource: { type: "folder", id }, now: now() }).effect === "allow" }),
+        goals: (goalGuard = createGoalGuard({ over: projectAbove, may: (person, level, id) => authorize(access.snap, { principal: person, action: { perm: null, level }, resource: { type: "project", id }, now: now() }).effect === "allow", sees: (person, id) => authorize(access.snap, { principal: person, action: { perm: null, level: "view" }, resource: { type: "folder", id }, now: now() }).effect === "allow", leftTo: (person, owner) => !everyone().includes(owner) && authorize(access.snap, { principal: person, action: { perm: "policy.manage", level: "manage" }, resource: { type: "space", id: space }, now: now() }).effect === "allow" })),
         taskWordsShut: async (shared, seed) => {
           const { type, to } = shared ?? { type: "task", to: null };
           const taskIds = shared === null ? [] : tasksIn(shared);
@@ -4513,9 +4515,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           // what the writers of a file that goes along had read, in whatever chat (seams/file-reads.ts)
           const kept = readsOfFiles(db!, ask.from?.files ?? []).filter((r) => !seen.includes(`${r.type}:${r.id ?? ""}`));
           if (reads.length === 0 && !handed && kept.length === 0) return "open";
-          // a Forum post is read by the people of its place, who may be far fewer than the company
+          // a Forum post, or a goal check-in, is read by the people of its place, who may be far fewer than the company
           const chat = ask.into ?? ask.inChat;
-          const forum = ask.post === undefined ? null : ask.post.cap.startsWith("memory.") ? ((await hookRunner.call("memory.readers", ask.post.input, { principal: { kind: "person", id: asker } })) as string[] | null) : ask.post.readers !== undefined ? ask.post.readers : ((await hookRunner.call("forum.readers", { ...ask.post, person: asker, agent, ...(seed.thread === undefined ? {} : { thread: seed.thread }) }, behindCall(seed))) as string[] | null);
+          const forum = ask.post === undefined ? null : ask.post.cap.startsWith("memory.") ? ((await hookRunner.call("memory.readers", ask.post.input, { principal: { kind: "person", id: asker } })) as string[] | null) : ask.post.readers !== undefined ? ask.post.readers : ((await hookRunner.call(readersHook(ask.post.cap), { ...ask.post, person: asker, agent, ...(seed.thread === undefined ? {} : { thread: seed.thread }) }, behindCall(seed))) as string[] | null);
           const readers = chat === undefined ? { company: true, land: withPages(ask.land, (id) => pagesShowing(db!, id)), ...(forum === null ? {} : { readers: forum }) } : { chat };
           const under = Object.fromEntries([...(ask.land?.places ?? []), ...reads, ...kept].flatMap((p) => (p.id === null || !(p.type === "file" || p.type === "folder") ? [] : [[p.id, foldersOver(db!, p.id)]])));
           const verdict = ask.closed && reads.length > 0 ? await hookRunner.call("tasks.words_shut", { taskIds: [], to: [], ...readers, under, home: seed.thread, place, agent, asker, seen }, behindCall(seed)) : "open";
@@ -8340,6 +8342,8 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                 ),
               // a chat's readers and an agent's visibility (a person's Assistant) are decided by their modules, the same reads the person's own screen makes
               moduleView: async (person, type, id) => {
+                // a task of a private goal, or of a closed project's goal, shows its title in its events
+                if (type === "task") return goalGuard?.shut(id, { principal: { kind: "person", id: person } } as CtxSeed) === true ? false : undefined;
                 if (type !== "thread" && type !== "agent" && type !== "channel" && type !== "run") return undefined;
                 // kept for a few seconds so a feed read over thousands of events asks each chat once, not once per page; a person removed from a chat stops reading its events within that time
                 const k = `${spaceId}\u0000${person}\u0000${id}`,

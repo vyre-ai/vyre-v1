@@ -81,11 +81,6 @@ export function busyOf(answer: unknown): { chats: { title: string; agents: strin
   const rows = [...a.starred, ...a.today, ...a.yesterday, ...a.earlier].filter((r) => r.working).sort((x, y) => y.lastAt - x.lastAt);
   return { chats: rows.map((r) => ({ title: r.title, agents: r.agents })) };
 }
-/** automations.list to how many are switched on. `more`: the list did not fit in one answer. */
-export function autosOn(answer: unknown): { on: number; more: boolean } {
-  const a = answer as CapMap["automations.list"]["out"];
-  return { on: a.automations.filter((x) => x.status === "on").length, more: !!a.next };
-}
 /** Kept out by the Space's rule or not signed in: never offered. Busy or not yet checked ones can be picked. */
 const PICKABLE: ReadonlySet<string> = new Set(["checking", "not_checked", "slow", "usage_limit"]);
 
@@ -180,7 +175,6 @@ export const maps: LiveMaps = {
     },
     "team.asks": { cap: "tasks.needs_you", input: () => ({ limit: 50 }), out: asksByChat },
     "team.busy": { cap: "chat.recent", input: () => ({ filter: "all" }), out: busyOf },
-    "team.autos": { cap: "automations.list", input: () => ({ limit: 200 }), out: autosOn },
     "team.join_line": { cap: "mcp.connected.link", input: () => ({}) },
     "team.waiting": { cap: "mcp.oauth.waiting", input: () => ({}) },
   },

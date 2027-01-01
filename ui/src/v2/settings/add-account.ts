@@ -21,7 +21,7 @@ function boxInPage(): Box {
 }
 
 export function makeAddAccount(h: AddAccountHost) {
-  let at: (Box & { company: boolean; stop: AbortController }) | null = null;
+  let at: (Box & { company: boolean; pick: string; stop: AbortController }) | null = null;
   let typing: HTMLElement | null = null;
   function close(): void {
     at?.stop.abort();
@@ -35,14 +35,14 @@ export function makeAddAccount(h: AddAccountHost) {
       typing = on && at?.node.contains(on) ? on : null;
     },
     /** After the page is drawn: puts the sign-in where the page left room for it, and ends it when there is none. */
-    mount(page: HTMLElement, company: boolean): void {
+    mount(page: HTMLElement, company: boolean, pick = ""): void {
       const slot = page.querySelector("[data-signin]");
       if (!slot) { close(); return; }
       // who it is for changes what is offered, so it starts again
-      if (at && at.company !== company) close();
+      if (at && (at.company !== company || at.pick !== pick)) close();
       if (!at) {
         const box = (h.make ?? boxInPage)(), stop = new AbortController();
-        at = { ...box, company, stop };
+        at = { ...box, company, pick, stop };
         signIn({
           row: box.row,
           body: box.body,
@@ -55,6 +55,10 @@ export function makeAddAccount(h: AddAccountHost) {
           foot: () => "",
           done: () => { close(); h.done(); },
         });
+        // the row the person pressed is chosen for them; a key is behind More
+        const press = (k: string): void => box.row.querySelector?.<HTMLElement>(`[data-si=provider][data-k="${k}"]`)?.click();
+        if (pick === "key") press("more");
+        if (pick) press(pick);
       }
       slot.replaceWith(at.node);
       typing?.focus({ preventScroll: true });

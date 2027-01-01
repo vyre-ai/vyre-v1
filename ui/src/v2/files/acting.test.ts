@@ -28,6 +28,7 @@ const gone = (s: S, name: string) => tile(s, name).waitFor({ state: "detached" }
 
 test("the plus makes a folder and asks its name in place", async () => {
   const s = await website();
+  await s.click(".fadd>summary");
   await s.page.locator("[aria-label=\"New folder\"]").click();
   const field = s.page.locator("input.rn");
   await field.waitFor();
@@ -103,6 +104,7 @@ test("places that stay put offer no rename, move or delete", async () => {
 
 test("a new folder asked for on the front is made in your own folder", async () => {
   const s = await front();
+  await s.click(".fadd>summary");
   await s.page.locator("[aria-label=\"New folder\"]").click();
   await s.page.locator("input.rn").waitFor();
   assert.equal(await s.page.locator(".cr h1").innerText(), "Personal");
@@ -112,6 +114,7 @@ test("a new folder asked for on the front is made in your own folder", async () 
 test("a second and a third new folder are made at the first try", async () => {
   const s = await website();
   for (const name of ["New folder", "New folder 2", "New folder 3"]) {
+    await s.click(".fadd>summary");
     await s.page.locator('[aria-label="New folder"]').click();
     await s.page.locator("input.rn").waitFor();
     assert.equal(await s.page.locator("input.rn").inputValue(), name);

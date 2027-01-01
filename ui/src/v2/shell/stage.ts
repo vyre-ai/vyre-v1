@@ -31,7 +31,7 @@ export interface Pane {
   renamable?: boolean | undefined;
   shown?: string | undefined;
   /** The agent this chat is with, as its room says; its name stands before the topic at the top. */
-  withAgent?: { id: string; name: string; main?: boolean | undefined } | undefined;
+  withAgent?: { id: string; name: string; main?: boolean | undefined; state?: "working" | "needs" | undefined } | undefined;
   /** A project's window: the name of the chat on screen, and whether that is the main one (the breadcrumb). */
   chatName?: string | undefined;
   chatMain?: boolean | undefined;

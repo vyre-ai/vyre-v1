@@ -145,6 +145,8 @@ export interface SampleData {
 }
 
 export function createSampleData(): SampleData {
+  let own = false;
+  const placed: Record<string, { target: "device" | "space" | "server"; deviceId?: string }> = {};
   const threads: Thread[] = THREADS.map((t) => ({ ...t, faces: [...t.faces] }));
   const vs = { ...views(), ...webViews() };
   const web: Thread[] = structuredClone(WEB_THREADS);
@@ -219,6 +221,7 @@ export function createSampleData(): SampleData {
   function read(q: string, input: unknown): unknown {
     const i = asObj(input);
     const alone = String(i["project"] ?? "");
+    if (alone) own = alone.startsWith("c:");
     if (alone.startsWith("c:th_new") || alone === "c:th_key" || alone === "c:th_access" || alone === "c:th_connect" || isContextChat(alone) || alone.startsWith("c:th_hold_")) view(alone.slice(2));
     const isWeb = alone === WEB || i["id"] === WEB || i["projectId"] === WEB || i["channelId"] === "chn_web" || i["folderId"] === "fld_web";
     if (isWeb && q === "room.project.threads") return copy(web);
@@ -278,6 +281,14 @@ export function createSampleData(): SampleData {
         return threads.map((t) => ({ id: t.id, name: t.name, readers: [...new Set([ME, ...t.faces])] }));
       case "room.folder_notes":
         return { folder: null, files: [] };
+      case "room.places": {
+        // a chat with other people has no choice; in an agent's own chat one computer is off
+        const id = String(i["thread"] ?? "");
+        const space = { target: "space" as const, name: "The Space", online: true };
+        if (!own) return { private: false, pinned: false, effective: { target: "space" }, options: [space] };
+        const automatic = { target: "device" as const, deviceId: "dev_studio" };
+        return { private: true, pinned: !!placed[id], effective: placed[id] ?? automatic, automatic, options: [{ target: "device", deviceId: "dev_studio", name: "Studio", online: true }, { target: "device", deviceId: "dev_air", name: "MacBook Air", online: false, reason: "Off" }, space] };
+      }
       case "room.full":
         return null;
       case "room.brain": {
@@ -553,6 +564,11 @@ export function createSampleData(): SampleData {
             case "room.allow.set":
             case "room.ask-again":
             case "room.unkeep":
+            case "room.place.set": {
+              if (i["target"] === "auto") delete placed[String(i["thread"])];
+              else placed[String(i["thread"])] = { target: i["target"] as "device" | "space" | "server", ...(i["device"] ? { deviceId: String(i["device"]) } : {}) };
+              return { ok: true };
+            }
             case "room.pause":
             case "room.resume":
             case "room.retry":
@@ -569,8 +585,8 @@ export function createSampleData(): SampleData {
   return sample;
 }
 
-const QUERY_NAMES = ["room.talk", "room.kept", "room.waits", "room.running", "room.crew", "room.work", "room.forward_to", "chatmenu.chat", "room.goal", "room.record", "room.channel", "room.team", "room.managers", "room.old_chats", "room.filecount", "room.goalcount", "room.goalstates", "room.files_open", "room.project.threads", "room.hold", "room.need.key", "room.need.connect", "room.connect.told", "room.need.access", "room.hold.key", "room.hold.bind", "room.hold.text", "room.live", "room.pause", "room.head", "room.threads", "room.thread", "room.old_full", "room.brief", "room.brain", "room.wrote", "room.ai.models", "room.ai.used", "room.full", "room.folder_notes", "room.composer", "room.people", "room.last", "room.skills"];
-const ACTION_NAMES = ["room.allow.set", "room.ask-again", "room.hold.put_away", "room.hold.bring_back", "room.unkeep", "chatmenu.archive", "chatmenu.unarchive", "room.message.heart", "room.message.edit", "room.message.delete", "room.message.pin", "room.message.unpin", "room.message.task", "room.message.forward", "room.lead", "room.mark", "room.key.give", "room.key.no", "room.connect.give", "room.connect.ask", "room.connect.again", "room.access.give", "room.access.no", "room.brain.set", "room.compact", "room.old_chat.continue", "room.project.propose", "room.project.make", "room.send", "room.home.say", "room.talk.session", "room.talk.end", "room.read_aloud", "room.aside.ask", "room.aside.keep", "room.aside.close", "room.now", "room.background", "room.running.stop", "room.unqueue", "room.unsay", "room.stop", "room.warm", "room.crew.stop", "room.answer", "room.thread.new", "room.thread.fork", "room.thread.continue", "room.seen", "room.viewing", "room.retry", "room.run_on_server", "room.untrash", "room.run_here", "room.pause", "room.resume", "room.goal.start", "chatmenu.rename", "room.hold.end", "room.hold.change", "room.hold.add", "room.hold.fail"];
+const QUERY_NAMES = ["room.places", "room.talk", "room.kept", "room.waits", "room.running", "room.crew", "room.work", "room.forward_to", "chatmenu.chat", "room.goal", "room.record", "room.channel", "room.team", "room.managers", "room.old_chats", "room.filecount", "room.goalcount", "room.goalstates", "room.files_open", "room.project.threads", "room.hold", "room.need.key", "room.need.connect", "room.connect.told", "room.need.access", "room.hold.key", "room.hold.bind", "room.hold.text", "room.live", "room.pause", "room.head", "room.threads", "room.thread", "room.old_full", "room.brief", "room.brain", "room.wrote", "room.ai.models", "room.ai.used", "room.full", "room.folder_notes", "room.composer", "room.people", "room.last", "room.skills"];
+const ACTION_NAMES = ["room.place.set", "room.allow.set", "room.ask-again", "room.hold.put_away", "room.hold.bring_back", "room.unkeep", "chatmenu.archive", "chatmenu.unarchive", "room.message.heart", "room.message.edit", "room.message.delete", "room.message.pin", "room.message.unpin", "room.message.task", "room.message.forward", "room.lead", "room.mark", "room.key.give", "room.key.no", "room.connect.give", "room.connect.ask", "room.connect.again", "room.access.give", "room.access.no", "room.brain.set", "room.compact", "room.old_chat.continue", "room.project.propose", "room.project.make", "room.send", "room.home.say", "room.talk.session", "room.talk.end", "room.read_aloud", "room.aside.ask", "room.aside.keep", "room.aside.close", "room.now", "room.background", "room.running.stop", "room.unqueue", "room.unsay", "room.stop", "room.warm", "room.crew.stop", "room.answer", "room.thread.new", "room.thread.fork", "room.thread.continue", "room.seen", "room.viewing", "room.retry", "room.run_on_server", "room.untrash", "room.run_here", "room.pause", "room.resume", "room.goal.start", "chatmenu.rename", "room.hold.end", "room.hold.change", "room.hold.add", "room.hold.fail"];
 
 /** The same answers as a SampleSet, for the shared harness and provider (ui/src/v2/provider). One state per page load. */
 export const sample: Record<string, (input: unknown) => Promise<unknown>> = (() => {

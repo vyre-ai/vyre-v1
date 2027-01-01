@@ -108,13 +108,14 @@ export function toFront(): void {
 /** After these waits the move is asked for again. Each is longer than the one before, so a slow line is not started over without end. */
 const AGAIN_MS = [1_000, 4_000, 15_000];
 
-/** To the front from a page that is still starting. Something else there may write the address at the same moment, and the browser then drops the move without a word: a guest
- * was left on an empty page. So it is asked for again while this page is still here. Returns what stops it. */
-export function toFrontForSure(): () => void {
-  toFront();
-  const waits = AGAIN_MS.map((ms) => setTimeout(() => toFront(), ms));
+/** A move to another address from a page that is still starting. Something else there may write the address at the same moment, and the browser then drops the move without a word:
+ * a guest was left on an empty page, and Back to Vyre 2.0 pressed early stayed on the old screens. So it is asked for again while this page is still here. Returns what stops it. */
+export function moveForSure(move: () => void): () => void {
+  move();
+  const waits = AGAIN_MS.map((ms) => setTimeout(move, ms)); // standard-ok: the browser drops a move without any event, so only a wait can tell that this page is still here
   return () => waits.forEach((w) => clearTimeout(w));
 }
+export const toFrontForSure = (): (() => void) => moveForSure(toFront);
 
 /** An old page is being shown where 2.0 has none. */
 function stayOld(): null {

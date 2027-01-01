@@ -111,12 +111,13 @@ export function installAsk(app: App): void {
     if (from && i >= 0 && !home && !st.panes.length && st.shelf.some((p) => p.key === from.key)) openPane(st, from);
     if (i >= 0) app.renderStage();
   };
-  app.ask = async (text, files) => {
+  app.ask = async (text, files, how) => {
     clearAskNotice(app);
     if (files?.length) return askWithFiles(text, files);
     const at = placeNow(app);
     const from = speaksTo(app);
-    const answering = from ? undefined : app.asked.shown()?.messageId;
+    /* words that are their own request (Customize) never answer the question on Home */
+    const answering = from || how?.own ? undefined : app.asked.shown()?.messageId;
     const back = (): void => giveBack(app, at, text); // nothing was sent: the words stay where they were typed
     // written down on this device before anything is asked of the server: with no line the first question already fails, and a reload in the middle loses nothing
     const me = writer || (await myId());

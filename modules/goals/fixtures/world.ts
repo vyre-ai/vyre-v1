@@ -64,6 +64,8 @@ export function world(
     count?: number;
     failRead?: string;
     failMembers?: string;
+    /** who is active in the company, read at each call; not given: not known */
+    everyone?: () => string[];
     /** the host gave the goals module no way to read as a person */
     noHost?: boolean;
     fakes?: Record<string, (i: Obj, who: Caller) => unknown>;
@@ -394,6 +396,7 @@ export function world(
         return out;
       },
       // may each person change it: here the people run the projects they are given, unless a test says one is only seen (state.seenOnly) or is someone else's
+      ...(o.everyone ? { everyone: o.everyone } : {}),
       mayAll: (_people: string[], _action: unknown, resource: { id: string | null }) => !state.theirs.has(resource.id ?? "") && !state.seenOnly.has(resource.id ?? ""),
       // answers like the product: the Space's admin may manage; a member may view and use what the Space holds but manage nothing; a thing that belongs to someone else (state.theirs) is not the caller's to use
       authorize: (action, resource) => ({

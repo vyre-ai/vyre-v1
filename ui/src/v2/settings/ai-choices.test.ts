@@ -81,6 +81,8 @@ async function open(o: Opts = {}) {
   };
   mount(el as unknown as HTMLElement, k.ctx);
   await flush(); await flush();
+  // the choices sit behind Show more on this page
+  if (find(el, "aimore")) await hit(el, "aimore");
   const acts = () => k.acts.filter((x) => /^(ai\.|sys\.talk-)/.test(x.a)) as Set[];
   return { el, acts, server, usage };
 }
@@ -247,6 +249,7 @@ test("the AI part of Settings leads to AI accounts, not to an older page", async
   (k.ctx as { older?: unknown }).older = () => "computer";
   mount(el as unknown as HTMLElement, k.ctx);
   await settle();
+  await hit(el, "aimore");
   says(el, "All accounts");
   lacks(el, "on a computer");
 });

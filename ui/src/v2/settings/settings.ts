@@ -36,6 +36,7 @@ import { aiFromProviders, applyOverlay, emptySettings } from "./overlay.ts";
 import { refused } from "./refused.ts";
 import { mayShareKey, whoUnsaid, type MayShare } from "../key-who.ts";
 import { makeAddAccount } from "./add-account.ts";
+import { arrange, makeAiUsage, refOf, weekUsed } from "./ai-rows.ts";
 import { plainLine, safeHttps } from "./signin-say.ts";
 import { dayWord, deviceZone, partsIn } from "../../../../lib/zones.ts";
 void makeSettingsLoad;
@@ -188,12 +189,15 @@ function render(el: Dyn, opts: Dyn) {
   const nCount = others.length;
   const nn = S.vals['no-need'], nph = nn === 'Email only' ? 'email' : 'phone after 20 minutes';
   const disk = (k: Dyn) => (S.vals[k] === 'Studio Mac mini disk' ? 'this disk' : S.vals[k]);
+  if (!SAMPLE && (!S.part || S.part === 'ai')) { aiUsage.need(); if (S.ai.live) S.ai.order = arrange(S.ai.order, S.ai.accts, S.ai.live.order); }
+  if (!SAMPLE && !S.part) needDisk();
+  const used = weekUsed(S.ai, SAMPLE);
   const aiNames = S.ai.order.map((id: Dyn) => w(S.ai.accts[id].n, 'ai', 'acc-' + id)).join(SAMPLE ? ', then ' : ', ');
   const sent = (part: Dyn, name: Dyn, html: Dyn) => { const m = html.match(/<button class="vs-plus"[\s\S]*?<\/button>/); const pl = m ? m[0] : ''; if (m) html = html.replace(m[0], ''); return `<p class="vs-s${S.part === part ? ' on' : ''}"><b class="vs-nm">${name}</b><span class="vs-st">${html}</span><span class="vs-pc">${pl}</span></p>${S.part === part ? panel(part) : ''}`; };
   const north = [
     sent('servers', 'Computers', `${sv.length ? `${joinAnd(names)}. ${sv.length === 1 ? 'Fine' : sv.length === 2 ? 'Both fine' : 'All fine'}.` : SAMPLE ? 'No computer added yet.' : `${w('Your computers', 'servers')}.`}${plus('servers', 'Add a computer')}`),
-    sent('storage', 'Storage and backup', SAMPLE ? `${w(uc(disk('k-files')), 'storage')}. Nightly to ${w(disk('k-back'), 'storage')}.${plus('storage', 'Add a backup place')}` : `${w('Backups and export', 'storage')}.`),
-    sent('ai', 'AI accounts', `${aiNames ? `${aiNames}. ${w(SAMPLE ? 'Usage this week' : 'Usage', 'ai', 'usage')}.` : SAMPLE || (D as Dyn).AIREAD ? 'None connected yet.' : 'Could not be loaded.'}${plus('ai', 'Add an AI account')}`),
+    sent('storage', 'Storage and backup', SAMPLE ? `${w(uc(disk('k-files')), 'storage')}. Nightly to ${w(disk('k-back'), 'storage')}.${plus('storage', 'Add a backup place')}` : `${w('Backups and export', 'storage')}.${diskFree ? ` ${diskFree} free on the server.` : ''}`),
+    sent('ai', 'AI accounts', `${aiNames ? `${aiNames}. ${w(used !== null ? `${used}% used this week` : SAMPLE ? 'Usage this week' : 'Usage', 'ai', 'usage')}.` : SAMPLE || (D as Dyn).AIREAD ? 'None connected yet.' : 'Could not be loaded.'}${plus('ai', 'Add an AI account')}`),
     SAMPLE ? '' : sent('privacy', 'Privacy', privacy.line()),
     sent('integrations', 'Email and texts', `${SAMPLE ? `${integS}.` : `${w('Services and tools', 'integrations')}.`}${plus('integrations', 'Add a provider')}`),
     sent('permissions', 'Approvals', SAMPLE ? `Ask before ${asksS}. Check in ${w(dialP, 'permissions')}.` : `${w('What agents ask first', 'permissions')}.`),
@@ -215,11 +219,11 @@ function render(el: Dyn, opts: Dyn) {
   el.setAttribute('data-page', S.part || 'home');
   const card = (LICENSE && LICENSE.notice && LICENSE.state !== 'active' ? `<div class="vg-card"><div class="vg-card-t">${E(LICENSE.notice)}</div></div>` : '') + (S.say && SAMPLE ? `<div class="vg-card"><div class="vg-card-t"><b>Vyre can do this:</b> add the bucket to Storage and move Backups to it. ${pw('Review', 'review')}</div></div>` : '');
   adding.keep();
-  el.innerHTML = `<main class="vg-page vs-page">${card /* standard-ok: every value in these strings is escaped where it is put in (esc, cleanDeep) */}
+  el.innerHTML = S.part === 'ai' ? `<main class="vg-page vs-page"><div data-panel="ai">${PAGES['ai']!().body /* standard-ok: every value in these strings is escaped where it is put in (esc, cleanDeep) */}</div></main>` : `<main class="vg-page vs-page">${card /* standard-ok: every value in these strings is escaped where it is put in (esc, cleanDeep) */}
     <section class="vs-blk"><h2 class="vs-h">${E(SPACE)}</h2>${north}</section>
     <section class="vs-blk"><h2 class="vs-h">You</h2>${you}</section>${SAMPLE ? "" : oldPages()}</main>`;
   iconize(el);
-  adding.mount(el, S.ai.who === 'everyone');
+  adding.mount(el, S.ai.who === 'everyone', S.ai.pick);
   el.scrollTop = sc;
   const vf = (globalThis as Dyn).VyFaces; if (vf && vf.scan) vf.scan(el);
   // The word an open menu belongs to takes the focus: a key is only heard while the focus is inside the page.
@@ -278,6 +282,26 @@ function waitOwn() {
 function emit(opts: Dyn, a: Dyn) { if (opts.onAction) opts.onAction(a); ctx.data.act('settings.' + a.type, a).catch(failed); }
 const people = makePeople({ ask, act: (a: string, i: unknown) => ctx.data.act(a, i), redraw: () => { if (!gone && cur) render(cur.el, cur.opts); }, menuOpen: (k: string) => S.menu === k, closeMenu: () => { S.menu = null; }, after: (ms: number, fn: () => void) => clock.after(ms, fn), now: () => clock.now(), copied: (k: string) => S.copied === k,
   tell: (a: Dyn) => { if (opts.onAction) opts.onAction(a); }, reload: () => { void roles.load(); void teams.load(); void backups.load(); void spend.load(); void general.load(); void network.load(); void privacy.load(); void speed.load(); void look.load(); void zip.load(); void keeping.load(); void erasing.load(); void chats.load(); void computers.load(); void mine.load(); void outside.load(); }, nonce: idem, space: () => SPACE, L: (t: string, cls?: string) => L(t, cls), pw: (...x: Dyn[]) => pw(x[0], x[1], x[2], x[3]), btn: (...x: Dyn[]) => btn(x[0], x[1], x[2], x[3]), inp: (...x: Dyn[]) => inp(x[0], x[1], x[2]), fmtAt, PEOPLE });
+const redrawNow = (): void => { if (!gone && cur) render(cur.el, cur.opts); };
+const aiUsage = makeAiUsage({ get: (q) => ctx.data.get(q), ai: () => S.ai, redraw: redrawNow });
+let diskFree = '', diskAsked = false;
+function needDisk(): void {
+  if (diskAsked) return;
+  diskAsked = true;
+  // no answer, or a person who may not ask: the sentence keeps its words without a number
+  void ask('settings.disk').then((v: Dyn) => { if (typeof v?.freeBytes !== 'number') return; diskFree = `${Math.floor(v.freeBytes / 1e9)} GB`; redrawNow(); });
+}
+/** The drag and the arrow keys: the order is the person's own, saved where the model picker reads it. */
+function moveAccount(from: number, to: number): void {
+  const a = S.ai, ord = a.order, was = [...ord];
+  ord.splice(to, 0, ord.splice(from, 1)[0]);
+  if (SAMPLE) { redrawNow(); if (cur) emit(cur.opts, { type: 'set', id: 'ai-order', value: ord.join(',') }); return; }
+  const shown: string[] = ord.map((id: Dyn) => refOf(a.accts[id])).filter(Boolean), before: string[] = a.live?.order ?? [];
+  const accountOrder = [...shown, ...before.filter((r) => !shown.includes(r))];
+  if (a.live) a.live.order = accountOrder;
+  redrawNow();
+  void ctx.data.act('ai.defaults-set', { accountOrder }).catch((e: unknown) => { a.order = was; if (a.live) a.live.order = before; a.note = refused('The order was not saved.', e); redrawNow(); });
+}
 const adding = makeAddAccount({
   call: (cap: string, input: unknown) => ctx.data.act('signin.' + cap, input),
   after: (ms: number, fn: () => void) => later(fn, ms),
@@ -470,7 +494,9 @@ const lastKey = { v: '' };
     else if (a === 'ntrm') { S.nt.custom.splice(+b.dataset.i, 1); R(); }
     else if (a === 'naway') { setAwayFromSettings(!S.nt.away); }
     else if (a === 'acc') { S.open['acc-' + id] = !S.open['acc-' + id]; R(); }
-    else if (a === 'aiadd') { S.ai.add = !S.ai.add; S.ai.prov = null; S.ai.who = null; R(); }
+    else if (a === 'aiadd') { const k = b.dataset.v || ''; S.ai.add = !(S.ai.add && S.ai.pick === k); S.ai.pick = k; S.ai.prov = SAMPLE ? ({ claude: 'Anthropic', gpt: 'OpenAI' } as Dyn)[k] ?? null : null; S.ai.who = null; R(); }
+    else if (a === 'aimore') { S.ai.more = !(S.ai.more ?? S.focus === 'policy'); R(); }
+    else if (a === 'aitip') { S.ai.tip = !S.ai.tip; R(); }
     else if (a === 'aiaddx') { S.ai.add = false; S.ai.prov = null; S.ai.who = null; R(); }
     else if (a === 'aiprov') { S.ai.prov = b.dataset.v; S.ai.key = ''; S.ai.addr = ''; S.ai.who = null; R(); }
     else if (a === 'aiwho') { S.ai.who = b.dataset.v; R(); }
@@ -567,7 +593,7 @@ const lastKey = { v: '' };
   });
   on('pointerdown', (e: Dyn) => {
     const g = e.target.closest && e.target.closest('[data-a=aigrip]'); if (!g || e.button) return;
-    const rows = [...el.querySelectorAll('.vs-ar[data-id]')], row = g.closest('.vs-ar'), from = rows.indexOf(row);
+    const rows = [...el.querySelectorAll('.sy-row[data-id]')], row = g.closest('.sy-row'), from = rows.indexOf(row);
     const rects = rows.map((r: Dyn) => r.getBoundingClientRect()), h = rects[from].height, y0 = e.clientY; let to = from;
     row.classList.add('drag'); g.setPointerCapture(e.pointerId); e.preventDefault();
     rows.forEach((r: Dyn) => { if (r !== row) r.style.transition = 'transform .16s ease'; });
@@ -580,8 +606,7 @@ const lastKey = { v: '' };
     };
     const up = () => {
       g.removeEventListener('pointermove', mv); g.removeEventListener('pointerup', up); g.removeEventListener('pointercancel', up);
-      if (to !== from) { const ord = S.ai.order; ord.splice(to, 0, ord.splice(from, 1)[0]); emit(O(), { type: 'set', id: 'ai-order', value: ord.join(',') }); }
-      R();
+      if (to !== from) moveAccount(from, to); else R();
     };
     g.addEventListener('pointermove', mv); g.addEventListener('pointerup', up); g.addEventListener('pointercancel', up);
   });
@@ -595,7 +620,7 @@ const lastKey = { v: '' };
   });
   on('keydown', (e: Dyn) => {
     const gr = e.target.closest && e.target.closest('[data-a=aigrip]');
-    if (gr && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); const ord = S.ai.order, i = ord.indexOf(gr.dataset.id), j = i + (e.key === 'ArrowUp' ? -1 : 1); if (j >= 0 && j < ord.length) { ord.splice(j, 0, ord.splice(i, 1)[0]); R(); emit(O(), { type: 'set', id: 'ai-order', value: ord.join(',') }); const ng = el.querySelector(`[data-a=aigrip][data-id=${gr.dataset.id}]`); ng && ng.focus(); } return; }
+    if (gr && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); const ord = S.ai.order, i = ord.indexOf(gr.dataset.id), j = i + (e.key === 'ArrowUp' ? -1 : 1); if (j >= 0 && j < ord.length) { moveAccount(i, j); const ng = el.querySelector(`[data-a=aigrip][data-id=${gr.dataset.id}]`); ng && ng.focus(); } return; }
     if (e.key === 'Escape') { if (S.menu) { const m = S.menu; S.menu = null; R(); const w = el.querySelector(`[data-a=menu][data-m="${m}"]`); if (w) w.focus(); } else if (S.part) { setPart(null); } return; }
     if (e.key === 'Enter' && e.target.dataset) {
       const k = e.target.dataset.in;
@@ -616,7 +641,7 @@ api = {
   update: () => { const was = lastKey.v; lastKey.v = (opts.start || []).join(','); el.classList.toggle("dark", opts.theme === "dark"); el.setAttribute("data-theme", opts.theme === "dark" ? "dark" : "light"); if (lastKey.v !== was) { applyStart(opts); } render(el, opts); },
   say: (text: Dyn) => { const r = plan(text); if (!r) return false; r.run(); return true; },
   hint: () => (S.nt && S.nt.hint ? 'Say what is urgent, like anything from Tidewater' : 'Ask or change Settings'),
-  closePart: () => el.querySelector('[data-a="closepart"]')?.click(),
+  closePart: () => { if (!S.part) return; S.part = null; S.page = 'home'; S.menu = null; S.conf = null; render(el, opts); emit(opts, { type: 'page', id: 'home' }); },
   // the page the address names ("" for the list); it says nothing back, the address already has it
   part: (id: string) => {
     const known = Object.hasOwn(PAGE_NAME, id);

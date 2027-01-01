@@ -418,11 +418,11 @@ export async function membersList(ctx: ProjectsCtx, input: In): Promise<unknown>
  * things, so the host writes the grants for them: the daemon runs the access.share and access.unshare of these two calls as the host, and only for a grant with source project:<id> on the
  * project's own things. Anyone else is told so in one plain line, before anything is written.
  */
-function manageToChangeRoles(ctx: ProjectsCtx, projectId: string): Project {
+function manageToChangeRoles(ctx: ProjectsCtx, projectId: string, cap: string): Project {
   const known = isSpaceAdmin(ctx) ? projectBy(ctx.db, projectId) : undefined;
   if (known) return known;
   try {
-    return visible(ctx, projectId, "manage");
+    return visible(ctx, projectId, "manage", cap); // the call by its name: the Assistant of a lead holds this one and no other (kernel, asksForLead)
   } catch (e) {
     if (codeOf(e) === "permission.no_grant")
       raise(
@@ -447,7 +447,7 @@ function refuseUnusable(ctx: ProjectsCtx, principal: string, cap: string): void 
 
 export async function membersSet(ctx: ProjectsCtx, input: In): Promise<unknown> {
   ensure(ctx.db);
-  const p = manageToChangeRoles(ctx, input.projectId);
+  const p = manageToChangeRoles(ctx, input.projectId, "projects.members.set");
   const again = keyed<{ member: Member }>(ctx, input.idempotencyKey, "projects.members.set");
   if (again) return again;
   refuseUnusable(ctx, input.principal, "projects.members.set");
@@ -543,7 +543,7 @@ export function removeIfMember(
 
 export async function membersRemove(ctx: ProjectsCtx, input: In): Promise<unknown> {
   ensure(ctx.db);
-  const p = manageToChangeRoles(ctx, input.projectId);
+  const p = manageToChangeRoles(ctx, input.projectId, "projects.members.remove");
   const removed = await removeIfMember(ctx, p, input.principal);
   if (!String(input.principal).startsWith("usr_")) return { removed };
   // a chat given by name is not held by the role, so it stays: whoever ends the role is told, also when they ask a second time because the first answer got lost. The role is gone by now; when the chats cannot be read this says nothing about them and never undoes the removal

@@ -16,6 +16,7 @@ import { sha256Hex } from "../../kernel/src/log/hash.ts";
 import { inQuotes } from "../../lib/in-quotes.ts";
 import type { TurnEngine } from "../../agent/src/turn-engine/engine.ts";
 import type { ToolTrace } from "../../agent/src/turn-engine/types.ts";
+import { crutchFired } from "../../lib/crutches.ts";
 
 export interface Step {
   text: string;
@@ -321,6 +322,7 @@ async function lookAt(d: KeepOnDeps, k: Kept): Promise<boolean> {
   together(d.ctx, () => {
     const row = d.engine.wake(k.threadId, k.agentId, { about: GOON + n.ended, from: k.person, after: [Number(n.ended)] });
     noteForRow(k.threadId, k.agentId, goOnNote(n), k.person, row);
+    crutchFired("step-left-open");
     // it moves again: should it get stuck later, that is said again
     if (n.told) db.run("UPDATE engine_keep SET told_base = NULL WHERE thread_id = ? AND agent_id = ? AND person = ?", k.threadId, k.agentId, k.person);
   });

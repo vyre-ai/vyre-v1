@@ -59,7 +59,7 @@ test("S3: with a live answer the account row is the product's, not one made up h
   assert.ok(words(el).includes("OpenAI"));
   assert.ok(!words(el).includes("Claude Work"), "the sample's accounts are not shown when the product answered");
   press(el, "aiadd");
-  press(el, "OpenAI", 1);
+  press(el, "OpenAI");
   type(el, "aikey", "sk-x-0123456789");
   press(el, "Add");
   await flush();

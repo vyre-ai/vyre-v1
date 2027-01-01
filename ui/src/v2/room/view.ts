@@ -124,7 +124,7 @@ export interface RoomState {
   shorter?: ShortName | null;
   compName: boolean;
   menu: { open: boolean; filter: string; sel: string | null; doneOpen: boolean };
-  pop: null | "ai" | "lead" | "first-lead" | "mark";
+  pop: null | "ai" | "lead" | "first-lead" | "mark" | "runs";
   /** the AI menu while it is open: the account shown open, the models of the others, and how much of each limit is used */
   ai?: { open: string; lists: Record<string, Composer["models"] | "failed">; used: Record<string, { pct: number; resetsAt?: number }> };
   openNotes: Record<string, boolean>;
@@ -238,6 +238,8 @@ export interface RoomState {
   full?: number | null;
   /** the notes files of the folders the open chat is in */
   follows?: { thread: string } & Follows;
+  /** the computers this chat can run on (runs-on.ts); `read` is null when they could not be read */
+  places?: { thread: string; read: import("./runs-on.ts").Places | null };
   /** the chats being compacted now */
   compacting?: Set<string>;
   project: ProjectInfo | null;
@@ -277,6 +279,9 @@ const ICONS: Record<string, string[]> = {
   next: ["M9 6l6 6-6 6"],
   copy: ["M11 8.500h6a2.500 2.500 0 0 1 2.500 2.500v6a2.500 2.500 0 0 1-2.500 2.500h-6a2.500 2.500 0 0 1-2.500-2.500v-6A2.500 2.500 0 0 1 11 8.500z", "M15.500 8.500V7A2.500 2.500 0 0 0 13 4.500H7A2.500 2.500 0 0 0 4.500 7v6A2.500 2.500 0 0 0 7 15.500h1.500"],
   close: ["M6 6l12 12", "M18 6L6 18"],
+  tasks: ["M10 6h10", "M10 12h10", "M10 18h10", "M4 6l1 1 2-2", "M4 12l1 1 2-2", "M5 18h.01"],
+  chats: ["M4 4.5h10a1.5 1.5 0 0 1 1.5 1.5v5a1.5 1.5 0 0 1-1.5 1.5H8l-3.5 3v-3H4a1.5 1.5 0 0 1-1.5-1.5V6A1.5 1.5 0 0 1 4 4.5z", "M18 9h2a1.5 1.5 0 0 1 1.5 1.5v5A1.5 1.5 0 0 1 20 17h-.5v3L16 17h-5.5a1.5 1.5 0 0 1-1.5-1.5V15"],
+  forum: ["M5 5.500h14a1.500 1.500 0 0 1 1.500 1.500v8a1.500 1.500 0 0 1-1.500 1.500h-8L6.500 20v-3.500H5A1.500 1.500 0 0 1 3.500 15V7A1.500 1.500 0 0 1 5 5.500z"],
   side: ["M5 5h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z", "M14.500 5v14"],
   up1: ["M6 15l6-6 6 6"],
   plus: ["M12 5v14", "M5 12h14"],
@@ -361,6 +366,12 @@ const openCount = (s: RoomState): string => {
   return n === 1 ? "1 thread" : n + " threads";
 };
 
+/** In a chat with one agent, that agent's other chats, before the tasks as drawn. The window shell opens the list. */
+const chatsWith = (s: RoomState, agent: string): VNode => {
+  const label = "Chats with " + (s.people.get(agent)?.name ?? "this agent");
+  return iconButton("path-menu", label, "chats", { cls: "rm-chats", attrs: { "data-id": "with:" + agent, "aria-haspopup": "menu", title: label } });
+};
+
 export function headView(s: RoomState): VNode {
   const hd = s.head;
   if (!hd) return h("header", { cls: "rm-head" });
@@ -386,7 +397,7 @@ export function headView(s: RoomState): VNode {
     fit.state && hd.state ? h("span", { cls: "rm-state" }, hd.state) : null,
     fit.number && hd.number ? h("span", { cls: "rm-num" }, hd.number) : null,
     ),
-    h("div", { cls: "rm-right" }, s.view && !s.gone ? iconButton("cmopen", "Chat options", "more", { attrs: { "aria-expanded": String(!!s.chat) } }) : null, chatPanel(s.chat, narrowRows(s)), s.pause?.may && s.pause.live ? h("button", { cls: "rm-hud", act: "pause", attrs: { type: "button", title: "Nothing new starts until it carries on" } }, "Pause") : null, s.view && (s.hosted || !s.crowded) ? sideNew(s, sideRing(s, iconButton("work-side", s.hosted?.fresh ? "Work in this chat, something new" : "Work in this chat", "side", { attrs: { "aria-pressed": String(sideOpen(s)) } }))) : null, s.view ? h("button", { cls: "rm-hud", act: "huddle", attrs: { type: "button", "aria-label": "Huddle", title: "Huddle" } }, huddleSign()) : null, s.head ? iconButton("copyctx", "Copy context", "copy", { cls: "rm-copy" }) : null),
+    h("div", { cls: "rm-right" }, s.sideFits && s.listOff ? iconButton("list-toggle", "Show threads", "side", { cls: "rm-lst rm-show", attrs: { title: "Show threads (" + LIST_KEY + ")" } }) : null, s.view && !s.gone ? iconButton("cmopen", "Chat options", "more", { attrs: { "aria-expanded": String(!!s.chat) } }) : null, chatPanel(s.chat, narrowRows(s)), s.pause?.may && s.pause.live ? h("button", { cls: "rm-hud", act: "pause", attrs: { type: "button", title: "Nothing new starts until it carries on" } }, "Pause") : null, s.view ? h("button", { cls: "rm-hud", act: "huddle", attrs: { type: "button", "aria-label": "Huddle", title: "Huddle" } }, huddleSign()) : null, s.head?.solo && s.composer?.lead ? chatsWith(s, s.composer.lead) : null, s.view && (s.hosted || !s.crowded) ? sideNew(s, sideRing(s, iconButton("work-side", s.hosted?.fresh ? "Work in this chat, something new" : "Work in this chat", "tasks", { attrs: { "aria-pressed": String(sideOpen(s)) } }))) : null, s.head ? iconButton("copyctx", "Copy context", "copy", { cls: "rm-copy" }) : null),
     s.menu.open ? menuView(s) : null,
     markPicker(s),
   );
@@ -507,7 +518,7 @@ export function msgView(s: RoomState, m: Message, lastMineId: string | null, cho
         "div",
         { cls: "msg", data: { mk: m.id, agent: m.by } },
         face(s, m.by, 32),
-        h("div", { cls: "bd" }, h("div", { cls: "hd" }, h("b", null, nameOf(s, m.by)), keptMark(s, m.id), mark, m.work ? workedHead(m.id, m.work, !!s.openNotes["work:" + m.id]) : null, wrote ? h("span", { cls: "rm-model" }, wrote) : null, h("span", { cls: "rm-at" }, m.at), bar), keptList(s, m.id), to, m.work ? workedView(m.id, m.work, !!s.openNotes["work:" + m.id], (id) => firstName(s, id)) : null, h("div", { cls: onlyEmoji(m.text) ? "md big" : "md" }, m.cos ? h("p", null, m.text) : mdNodes(m.text, { emoji: true, code: diagramCode, copy: true, open: true, choose, name: refName(s) })), m.cos ? cosView(m.cos, s.openNotes) : null, m.goal ? goalButtons(s, m.goal) : null, m.blocks?.map(blockView)),
+        h("div", { cls: "bd" }, h("div", { cls: "hd" }, h("b", null, nameOf(s, m.by)), keptMark(s, m.id), h("span", { cls: "rm-at" }, m.at), mark, m.work ? workedHead(m.id, m.work, !!s.openNotes["work:" + m.id]) : null, wrote ? h("span", { cls: "rm-model" }, wrote) : null, bar), keptList(s, m.id), to, m.work ? workedView(m.id, m.work, !!s.openNotes["work:" + m.id], (id) => firstName(s, id)) : null, h("div", { cls: onlyEmoji(m.text) ? "md big" : "md" }, m.cos ? h("p", null, m.text) : mdNodes(m.text, { emoji: true, code: diagramCode, copy: true, open: true, choose, name: refName(s) })), m.cos ? cosView(m.cos, s.openNotes) : null, m.goal ? goalButtons(s, m.goal) : null, m.blocks?.map(blockView)),
       );
     }
     case "note": {
@@ -759,7 +770,7 @@ export function findView(s: RoomState): VNode | null {
 }
 
 export function roomView(s: RoomState): VNode {
-  return h("div", { cls: "rm" + (s.side ? " has-side" : "") + (sideOpen(s) && !s.hosted ? " has-work" : "") }, headView(s), findView(s), chapterMarks(s), s.side ? sideView(s) : null, s.sideFits && s.listOff ? iconButton("list-toggle", "Show threads", "side", { cls: "rm-lst rm-show", attrs: { title: "Show threads (" + LIST_KEY + ")" } }) : null, h("div", { cls: "rm-scroll", attrs: { id: "rm-scroll" } }, dateView(s), listView(s)), s.lost === SHUT || (s.gone && !s.view) ? null : composerView(s), s.hosted ? null : sidePanel(s));
+  return h("div", { cls: "rm" + (s.side ? " has-side" : "") + (sideOpen(s) && !s.hosted ? " has-work" : "") }, headView(s), findView(s), chapterMarks(s), s.side ? sideView(s) : null, h("div", { cls: "rm-scroll", attrs: { id: "rm-scroll" } }, dateView(s), listView(s)), s.lost === SHUT || (s.gone && !s.view) ? null : composerView(s), s.hosted ? null : sidePanel(s));
 }
 
 export { COMPOSER_NAME_AT, rowOrder };

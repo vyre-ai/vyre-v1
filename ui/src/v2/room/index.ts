@@ -20,6 +20,8 @@ import { readGate } from "./read-gate.ts";
 import type { Surface, SurfaceCtx } from "../surface.ts";
 import { face as drawFace, faceStack as drawStack } from "../faces/index.ts";
 import { materialize } from "./vnode.ts";
+import { openAsks } from "./model.ts";
+import { rowsOf } from "./turns.ts";
 import { createMarks } from "./mark.ts";
 import { morph } from "../morph.ts";
 import { holdFlight } from "./flight.ts";
@@ -228,9 +230,10 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     const agent = room.state.head?.solo ? room.state.composer?.lead ?? "" : "";
     const agentName = agent ? room.state.people.get(agent)?.name ?? "" : "";
     const main = agentMain(room.state.mate, room.state.threads, room.state.view?.thread.id ?? "");
-    if (`${agent}|${agentName}|${main}` !== saidWith) {
-      saidWith = `${agent}|${agentName}|${main}`;
-      ctx.onAction({ type: "with", agent, name: agentName, main });
+    const doing = !agent ? "" : openAsks(room.state.view?.messages ?? []).length ? "needs" : rowsOf(room.state.view?.live ?? room.state.live).some((r) => r.by === agent) ? "working" : "";
+    if (`${agent}|${agentName}|${main}|${doing}` !== saidWith) {
+      saidWith = `${agent}|${agentName}|${main}|${doing}`;
+      ctx.onAction({ type: "with", agent, name: agentName, main, state: doing });
     }
     root.classList.toggle("tinted", !!colour);
     if (colour) root.style.setProperty("--c", colour);

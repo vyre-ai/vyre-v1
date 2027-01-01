@@ -29,7 +29,7 @@ test('the menu of a project chat adds a person or an agent to the project, and o
 
     const owner = await menu(w.d.token, 'usr_olivia');
     assert.ok(actsFor(owner).some((a) => a.label === 'Add people and agents'));
-    assert.deepEqual(pickFor('add', owner)!.list.map((p) => p.name), ['Maya', 'Tally']);
+    assert.deepEqual(pickFor('add', owner)!.list.map((p) => p.label), ['Maya', 'Tally']);
     for (const who of [w.maya.personId, agentId]) {
       const call = callFor('add', owner, who);
       const map = chatMenuMaps.act!['chatmenu.' + call.act]!;

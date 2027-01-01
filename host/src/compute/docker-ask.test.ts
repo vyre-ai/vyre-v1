@@ -43,6 +43,7 @@ async function world() {
     seen,
     close: async () => {
       await node.close();
+      assert.ok(!fs.existsSync(path.join(dir, "run")), "closing the runner leaves no folder behind");
       fake.close();
       fs.rmSync(dir, { recursive: true, force: true });
     },

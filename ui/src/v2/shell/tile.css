@@ -1,29 +1,29 @@
-/* The tile of Home (DESIGN-HOME-TILES; the drawing next-new-talk). One edge, 24 in; the rows are name 24, figure 48, sentence 40, picture 104. */
-.v2-shell .x7-panel.x7-c2.x7-tile{--e:24px;--faint:var(--ink3);position:relative;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;height:240px;padding:20px 0 0;border-radius:28px;overflow:hidden;transition:box-shadow .25s,transform .25s cubic-bezier(.2,.9,.3,1)}
-.v2-shell .x7-panel.x7-c2.x7-tile.asking{height:auto;min-height:240px}
-.v2-shell .x7-panel.x7-c2.x7-tile.flat{height:auto;padding-bottom:20px}
+/* The tile of Home, the way the drawing (vyre-chat-feel) has it: name, a large number with two short lines beside it, one sentence or the question, and the chart along the bottom edge. */
+.v2-shell .x7-panel.x7-c2.x7-tile{--e:20px;--faint:var(--ink3);position:relative;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;height:100%;min-height:clamp(232px,calc((100vh - 372px)/2 + 40px),250px);padding:18px 0 0;border-radius:22px;overflow:hidden;transition:box-shadow .25s,transform .25s cubic-bezier(.2,.9,.3,1)}
+.v2-shell .x7-panel.x7-c2.x7-tile.asking{height:auto}
+.v2-shell .x7-panel.x7-c2.x7-tile.flat{height:auto;min-height:0;padding-bottom:20px}
 .v2-shell .x7-panel.x7-c2.x7-tile:hover,.v2-shell .x7-panel.x7-c2.x7-tile:focus-visible{transform:translateY(-2px)}
 .v2-shell .x7-panel.x7-c2.x7-tile>:not(.x7-pic){flex:none;margin:0 var(--e)}
-.v2-shell .x7-tile .x7-c2h{display:block;height:24px}
-.v2-shell .x7-panel.x7-c2.x7-tile .x7-pn{display:block;margin:0;font-size:var(--fs-15);line-height:24px;font-weight:500;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.v2-shell .x7-panel.x7-c2.x7-tile .x7-c2n{display:flex;align-items:baseline;gap:7px;height:48px;margin-top:0;margin-bottom:0;white-space:nowrap;font-size:var(--fs-14)}
-.v2-shell .x7-panel.x7-c2.x7-tile .x7-c2n>b{flex:none;margin-left:-.75px;font-size:38px;line-height:48px;font-weight:600;letter-spacing:-.035em;font-variant-numeric:tabular-nums}
+.v2-shell .x7-tile .x7-c2h{display:block;height:20px}
+.v2-shell .x7-panel.x7-c2.x7-tile .x7-pn{display:block;margin:0;font-size:var(--fs-15);line-height:20px;font-weight:500;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v2-shell .x7-panel.x7-c2.x7-tile .x7-c2n{display:flex;align-items:center;gap:11px;height:54px;margin-top:3px;margin-bottom:0;white-space:nowrap;font-size:var(--fs-14)}
+.v2-shell .x7-panel.x7-c2.x7-tile .x7-c2n>b{flex:none;margin-left:-.75px;font-size:46px;line-height:54px;font-weight:600;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
 .v2-shell .x7-panel.x7-c2.x7-tile .x7-c2n>b:empty{display:none}
 .v2-shell .x7-panel.x7-c2.x7-tile .x7-c2n.word>b{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:28px}
-.v2-shell .x7-panel.x7-c2.x7-tile .x7-c2n>span{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--ink2)}
-.v2-shell .x7-panel.x7-c2.x7-tile .x7-c2n>span[hidden]{display:none}
-.v2-shell .x7-panel.x7-c2.x7-tile .x7-c2n>span>i{font-style:normal}
-.v2-shell .x7-panel.x7-c2.x7-tile .x7-c2n>i.tr{flex:none;margin-left:auto;font-style:normal;color:var(--ink3)}
-.v2-shell .x7-panel.x7-c2.x7-tile .x7-c2n>i.tr.hot{color:var(--ink);font-weight:600}
-.v2-shell .x7-panel.x7-c2.x7-tile .x7-c2n>i.tr.ask{color:var(--amber);font-weight:600}
-.v2-shell .x7-panel.x7-c2.x7-tile .x7-pline,.v2-shell .x7-panel.x7-c2.x7-tile .x7-pask:not(.on){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;height:40px;margin-top:0;margin-bottom:0;overflow:hidden;font-size:var(--fs-14);line-height:20px;font-weight:400;color:var(--ink3);text-wrap:pretty}
-.v2-shell .x7-panel.x7-c2.x7-tile .x7-pask:not(.on){font-weight:500;color:var(--ink)}
+.v2-shell .x7-panel.x7-c2.x7-tile .x7-c2n>span{display:flex;flex-direction:column;min-width:0;padding-top:3px;overflow:hidden}
+.v2-shell .x7-panel.x7-c2.x7-tile .x7-c2n>span>i[hidden]{display:none}
+.v2-shell .x7-panel.x7-c2.x7-tile .x7-c2n>span>i{font-style:normal;line-height:18px;color:var(--ink);overflow:hidden;text-overflow:ellipsis}
+.v2-shell .x7-panel.x7-c2.x7-tile .x7-c2n>span>i.tr{color:var(--ink3)}
+.v2-shell .x7-panel.x7-c2.x7-tile .x7-c2n>span>i.tr.hot{color:var(--ink);font-weight:600}
+/* the sentence and the question: one line each, as drawn; the whole question opens on a press */
+.v2-shell .x7-panel.x7-c2.x7-tile .x7-pline,.v2-shell .x7-panel.x7-c2.x7-tile .x7-pask:not(.on){display:block;height:20px;margin-top:5px;margin-bottom:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:var(--fs-14);line-height:20px;font-weight:400;color:var(--ink2)}
+.v2-shell .x7-panel.x7-c2.x7-tile .x7-pask:not(.on){font-size:14.5px;font-weight:600;color:var(--amber)}
 .v2-shell .x7-panel.x7-c2.x7-tile .x7-pask.on{margin-top:8px;margin-bottom:20px}
 /* the picture */
 /* margin:0: the older card rules give every child 20 at the sides, which squeezed the picture off the words' edge */
 .v2-shell .x7-panel.x7-c2.x7-tile>.x7-pic{position:absolute;left:0;right:0;bottom:0;height:104px;margin:0}
 .v2-shell .x7-tile .x7-pic svg.g{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-.v2-shell .x7-tile .x7-pic .fc{position:absolute;left:0;top:0;width:28px;height:28px;offset-rotate:0deg;offset-anchor:50% 100%;offset-distance:100%}
+.v2-shell .x7-tile .x7-pic .fc{position:absolute;left:0;top:0;width:40px;height:40px;offset-rotate:0deg;offset-anchor:50% 90%;offset-distance:100%}
 .v2-shell .x7-tile .x7-pic .fc>*{display:block;transition:transform .3s cubic-bezier(.3,1.6,.5,1)}
 .v2-shell .x7-tile:hover .x7-pic .fc>*{transform:translateY(-3px)}
 .v2-shell .x7-tile .x7-pic .ends{position:absolute;bottom:8px;left:var(--e);right:var(--e);display:flex;gap:12px}
@@ -38,5 +38,5 @@
 @keyframes x7draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
 .v2-shell .x7-tile.ride .ar{animation:x7fade .7s .5s both}
 @keyframes x7fade{from{opacity:0}}
-@media (max-width:620px){.v2-shell .x7-panel.x7-c2.x7-tile{--e:20px;border-radius:24px}}
+@media (max-width:620px){.v2-shell .x7-panel.x7-c2.x7-tile{border-radius:22px;min-height:232px}.v2-shell .x7-panel.x7-c2.x7-tile.flat{min-height:0}}
 @media (prefers-reduced-motion:reduce){.v2-shell .x7-panel.x7-c2.x7-tile,.v2-shell .x7-panel.x7-c2.x7-tile:hover,.v2-shell .x7-tile .x7-pic .fc>*,.v2-shell .x7-tile .x7-pic small{transition:none}.v2-shell .x7-tile.ride .fc,.v2-shell .x7-tile.ride .ln,.v2-shell .x7-tile.ride .ar{animation:none}}

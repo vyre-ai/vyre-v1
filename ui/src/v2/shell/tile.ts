@@ -115,7 +115,7 @@ export function picture(p: Project, width: number, edge = 24): string {
     : `<circle cx="${x}" cy="${at}" r="4.25" fill="var(--tile)" stroke="var(--faint)" stroke-opacity=".55" stroke-width="1.5"/>`;
   const line = (d: string): string => `<path class="ln" pathLength="1" d="${d}" fill="none" stroke="${c}" stroke-width="2.5" stroke-linecap="round"/>`;
   const draw = (g: string, path: string, left: string, right: string): string => {
-    const face = lead ? `<i class="fc" style="offset-path:path('${path}')">${faceHtml(lead, 28)}</i>` : "";
+    const face = lead ? `<i class="fc" style="offset-path:path('${path}')">${faceHtml(lead, 40)}</i>` : "";
     return `${g ? `<svg class="g" aria-hidden="true">${g}</svg>` : ""}${face}${left || right ? `<span class="ends">${left ? `<small>${esc(left)}</small>` : ""}${right ? `<small class="r">${esc(right)}</small>` : ""}</span>` : ""}`;
   };
   const k = kind(p);
@@ -124,14 +124,19 @@ export function picture(p: Project, width: number, edge = 24): string {
     const all = p.readings.map((r) => r.value).concat(start, target);
     const lo = Math.min(...all);
     const span = Math.max(...all) - lo || 1;
-    const X = (t: number): number => x0 + (x1 - x0) * Math.min(1, Math.max(0, (t - from) / (to - from)));
+    /* as drawn, the line and the pace it needs run from edge to edge; a goal only just begun keeps in from the edge, so the face is whole */
+    const when = (t: number): number => Math.min(1, Math.max(0, (t - from) / (to - from)));
+    const [a, b] = when(p.readings.at(-1)?.at ?? from) * width < 24 ? [x0, x1] : [0, width];
+    const X = (t: number): number => a + (b - a) * when(t);
     const Y = (v: number): number => YB - (YB - YT) * ((v - lo) / span);
-    const pts = p.readings.length ? p.readings.map((r): [number, number] => [X(r.at), Y(r.value)]) : [[x0, Y(start)] as [number, number]];
+    const pts = p.readings.length ? p.readings.map((r): [number, number] => [X(r.at), Y(r.value)]) : [[a, Y(start)] as [number, number]];
+    /* it began at the goal's start value, so the line does too */
+    if (a === 0 && pts[0]![0] > 1) pts.unshift([0, Y(start)]);
     const path = smooth(pts);
     const last = pts[pts.length - 1]!;
     const id = `tg-${p.id.replace(/[^\w-]/g, "_")}`;
     const g = `<defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="0" y1="30" x2="0" y2="102"><stop stop-color="${c}" stop-opacity=".34"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient></defs>`
-      + `<line x1="${x0}" y1="${Y(start)}" x2="${x1}" y2="${Y(target)}" stroke="var(--faint)" stroke-opacity=".6" stroke-width="1.5" stroke-dasharray="0 6" stroke-linecap="round"/>${dot(x1, Y(target), false)}`
+      + `<line x1="${a}" y1="${Y(start)}" x2="${b}" y2="${Y(target)}" stroke="var(--faint)" stroke-opacity=".6" stroke-width="1.5" stroke-dasharray="0 6" stroke-linecap="round"/>`
       + `<path class="ar" d="${path}L${last[0]} 104L${pts[0]![0]} 104Z" fill="url(#${id})"/>${line(path)}`;
     return draw(g, path, dm(from), `${said(p, target)} by ${dm(to)}`);
   }

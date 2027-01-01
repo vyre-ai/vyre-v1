@@ -467,13 +467,6 @@
 .v2-shell .x7-acct>.sep:not(:where(.v2-sf *)){margin:6px 10px}
 .v2-shell .x7-acct .sg-mh:not(:where(.v2-sf *)){padding:8px 10px 10px}
 .v2-shell .x7-acct .x7-ml:not(:where(.v2-sf *)){padding:4px 4px 2px 10px}
-.v2-shell .x7-acct .x7-look:not(:where(.v2-sf *)){display:flex;align-items:center;gap:2px;height:36px;padding:0 4px 0 10px;font-size:14px}
-.v2-shell .x7-acct .x7-look>svg.i:not(:where(.v2-sf *)){width:17px;height:17px;color:var(--ink2);margin-right:8px}
-.v2-shell .x7-acct .x7-look>b:not(:where(.v2-sf *)){flex:1;font-weight:400}
-.v2-shell .x7-acct .x7-look>button:not(:where(.v2-sf *)){height:28px;padding:0 6px;border-radius:7px;font-size:13px;color:var(--ink2);white-space:nowrap}
-.v2-shell .x7-acct .x7-look>button:hover:not(:where(.v2-sf *)),.v2-shell .x7-acct .x7-look>button:focus-visible:not(:where(.v2-sf *)){background:var(--hover);color:var(--ink);outline:0}
-.v2-shell .x7-acct .x7-look>button[aria-checked="true"]:not(:where(.v2-sf *)){background:var(--hover);color:var(--ink);font-weight:600}
-.v2-shell .x7-acct .x7-since:not(:where(.v2-sf *)){margin-left:auto;font-size:12.5px}
 .v2-shell .sg-pane[data-col="read"] .sg-pb:not(:where(.v2-sf *)){padding-inline:max(0px,calc((100% - 768px)/2))}
 .v2-shell .sg-pane[data-col="list"] .sg-pb:not(:where(.v2-sf *)){padding-inline:max(0px,calc((100% - 1120px)/2))}
 .v2-shell .sg-top .x7-awayw:not(:where(.v2-sf *)){color:var(--ink2)}
@@ -764,9 +757,6 @@
 .v2-shell .x7-roomv .v2-room .rm-thread{margin:0}
 .v2-shell .x7-roomv .v2-room .rm-thread::before{content:none}
 .v2-shell .x7-roomv .v2-room .rm-head .rm-menu{left:auto;right:30px;transform:none}
-/* In an agent's chat the fade under the head starts in the agent's colour: a fade in the plain page colour lay as a white strip over the top of the window. */
-.v2-shell .x7-roomv:has(.v2-room.tinted)::before{content:none}
-.v2-shell .x7-roomv .v2-room.tinted .rm-head::before{content:"";position:absolute;inset:0 0 0 -20px;z-index:-1;pointer-events:none;background:linear-gradient(color-mix(in srgb, var(--c) 15%, var(--main)) 30%, transparent)}
 /* a chat named like its project: the pill says the name, so the picker is only an icon */
 .v2-shell .x7-roomv .v2-room .rm-thread.same b{display:none}
 .v2-shell .x7-roomv .v2-room .rm-thread.same svg.i{width:16px;height:16px;transform:none}
@@ -831,6 +821,7 @@
 .v2-shell .x7-c2n i.tr{color:var(--ink3)}
 .v2-shell .x7-panel.x7-c2 .x7-pline,.v2-shell .x7-panel.x7-c2 .x7-pask{margin-top:5px;margin-bottom:0;font-size:var(--fs-14);line-height:20px}
 .v2-shell .x7-panel.x7-c2 .x7-pask{font-weight:600}
+.v2-shell .x7-panel.x7-c2 .x7-pask:not(.on){color:var(--amber)}
 .v2-shell .x7-panel.x7-c2.asking{padding-bottom:16px}
 .v2-shell .x7-panel.x7-c2 .x7-pask.on{margin-top:10px}
 .v2-shell .x7-wall .x7-wgrid:has(.x7-c2.asking){grid-auto-rows:minmax(clamp(64px,calc((100vh - 372px)/6),70px),auto)}
@@ -945,13 +936,24 @@
 
 @media (max-width:620px){.v2-shell .sg.whole .sg-floor:has(>.fl-in>.x7-wall){padding-left:12px;padding-right:12px}.v2-shell .x7-wall .x7-sh{margin-left:60px}}
 .v2-shell .sg.whole:has(.x7-go button) .sg-floor:has(>.fl-in>.x7-wall){margin-bottom:calc(264px + var(--cut,0px))}
-.v2-shell .x7-wall{max-width:912px}
-.v2-shell .x7-wall .x7-wgrid{grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:auto;gap:24px}
+.v2-shell .x7-wall{max-width:1240px}
+.v2-shell .x7-wall .x7-wgrid{grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:auto;gap:20px}
+/* a card is tall enough for its number on top and its chart along the bottom edge; one column on a phone keeps its own height */
+@media (min-width:621px){.v2-shell .x7-wall .x7-wgrid,.v2-shell .x7-wall .x7-wgrid:has(.x7-c2.asking){grid-auto-rows:minmax(clamp(232px,calc((100vh - 372px)/2 + 40px),250px),auto)}}
 .v2-shell .x7-wall .x7-wgrid .x7-wg.p{grid-column:auto;grid-row:auto}
 .v2-shell .x7-wall .x7-wgrid .x7-wg.p:has(>.flat){align-items:flex-start}
-.v2-shell .x7-wall .x7-say{margin:0 0 24px;padding:0 24px;font-size:var(--fs-30);line-height:40px;font-weight:600;letter-spacing:-.024em;text-wrap:balance}
+.v2-shell .x7-wall .x7-say{margin:0 0 20px;padding:0;font-size:var(--fs-30);line-height:40px;font-weight:600;letter-spacing:-.024em;text-wrap:balance}
 .v2-shell .sg-dockbar{flex-direction:column;justify-content:flex-end;align-items:center;gap:8px}
-.v2-shell .sg-comp{width:912px}
+.v2-shell .sg-comp{width:560px}
+/* one line, as drawn: the plus, the words, then the rest; more words make it taller and the buttons stay at the bottom */
+.v2-shell .sg-comp.v-box{flex-direction:row;flex-wrap:wrap;align-items:flex-end;padding:8px;gap:4px}
+.v2-shell .sg-comp.v-box>.x7-tray{width:100%}
+.v2-shell .sg-comp.v-box .cx-tools{display:contents}
+.v2-shell .sg-comp.v-box .cx-words{order:1;flex:1;padding:8px 6px}
+.v2-shell .sg-comp.v-box .cx-tools>*{order:2}
+.v2-shell .sg-comp.v-box .cx-tools>[data-act="plus"]{order:0}
+.v2-shell .sg-comp.v-box .cx-gap{display:none}
+.v2-shell .sg-comp.v-box .field{height:22px}
 .v2-shell .x7-go{display:flex;flex-direction:column;margin-bottom:var(--cut,0px);width:912px;max-width:calc(100% - 24px)}
 .v2-shell .x7-go:empty{display:none}
 .v2-shell .x7-go button{display:flex;align-items:center;gap:12px;height:40px;padding:0 24px;border:0;border-radius:14px;background:none;font:inherit;font-size:var(--fs-14);color:var(--ink);text-align:left;cursor:pointer}
@@ -969,7 +971,7 @@
 /* the day gives its place to the button */
 .v2-shell .x7-rw:hover em,.v2-shell .x7-rw:has(.x7-rx:focus-visible) em{visibility:hidden}
 /* the first-run line and the headline start on the tiles' inner edge */
-.v2-shell .x7-wall .x7-first{margin:0 0 20px;padding:0 24px}
+.v2-shell .x7-wall .x7-first{margin:0 0 20px;padding:0}
 @media (max-width:620px){.v2-shell .x7-wall .x7-first{padding:0 20px}}
 @media (max-height:760px){.v2-shell .x7-go .x7-rw:nth-child(n+2){display:none}.v2-shell .sg.whole:has(.x7-go button) .sg-floor:has(>.fl-in>.x7-wall){margin-bottom:calc(208px + var(--cut,0px))}.v2-shell .x7-wall .x7-say{margin-bottom:16px}}
 @media (max-width:860px){.v2-shell .x7-wall .x7-wgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}}
@@ -1115,12 +1117,13 @@
 /* a thread beside its chat: the window's top names it, so the chat inside draws no head of its own */
 .v2-shell .sg-pane.x7-beside .sg-pb{box-sizing:border-box;padding-top:56px}
 .v2-shell .sg-pane.x7-beside .v2-room .rm-head{display:none}
-.v2-shell .sg-pane.x7-beside .sg-ph{border-bottom:1px solid var(--line);padding-left:16px;background:var(--main)}
-.v2-shell .sg-pane.x7-beside .sg-ph>.sg-pt:not(:where(.v2-sf *)){display:flex;min-width:0;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v2-shell .sg-pane.x7-beside .sg-ph{border-bottom:0;padding-left:16px;background:transparent}
+/* the thread's name floats in a pill, as drawn: no bar and no line across the top */
+.v2-shell .sg-pane.x7-beside .sg-ph>.sg-pt:not(:where(.v2-sf *)){display:flex;align-items:center;min-width:0;height:38px;padding:0 14px;border-radius:19px;background:var(--vg-fill);box-shadow:inset 0 0 0 .5px var(--vg-line),var(--vg-shadow);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v2-shell .sg-pane.x7-beside .sg-ph>.sg-pt b:not(:where(.v2-sf *)){line-height:38px;font-size:14px}
 
 /* the list of threads sits where the prototype has it (tw-side): against the window's left edge, under the pill */
 .v2-shell .x7-roomv .v2-room .rm.has-side > .rm-side{margin:-16px 0 0 -20px;width:268px}
-.v2-shell .x7-roomv .v2-room .rm-show{left:-4px;top:62px}
 .v2-shell .x7-roomv .v2-room .rm-count{font-size:13px;color:var(--ink2)}
 /* a project's main chat: the pill is a button (prototype tw-cap, styled above) */
 .v2-shell .x7-capslot button.x7-cap.tw-cap{height:38px;padding:0 12px 0 10px;border:0;border-radius:19px;background:color-mix(in srgb,var(--main) 90%,transparent);color:var(--ink);font:inherit;font-size:14px;cursor:pointer;max-width:100%}
@@ -1131,3 +1134,23 @@
 .v2-shell .sg-pane:has(~.sg-pane.x7-beside) .x7-path .x7-arrow{display:none}
 /* a thread beside in a narrower window: the main chat keeps the project's name, the screen view and full size come back when the thread is shut */
 @media (max-width:1279px){.v2-shell .sg-pane:has(~.sg-pane.x7-beside) .sg-ph :is([data-act="work"],[data-act="fill"]){display:none}}
+.v2-shell .x7-acct .x7-icons:not(:where(.v2-sf *)){display:flex;align-items:center;gap:2px;padding:0 4px}
+.v2-shell .x7-acct .x7-icons>button:not(:where(.v2-sf *)){width:34px;height:34px;padding:0;border-radius:9px;display:grid;place-items:center;color:var(--ink2)}
+.v2-shell .x7-acct .x7-icons>button:hover:not(:where(.v2-sf *)),.v2-shell .x7-acct .x7-icons>button:focus-visible:not(:where(.v2-sf *)){background:var(--hover);color:var(--ink);outline:0}
+.v2-shell .x7-acct .x7-icons>button.on:not(:where(.v2-sf *)){background:var(--hover);color:var(--ink)}
+.v2-shell .x7-acct .x7-grow:not(:where(.v2-sf *)){flex:1}
+
+/* The Customize bar: it stands where the one box stands, on the screen you are on. */
+.v2-shell .sg.x7-czon .sg-dockbar{visibility:hidden}
+.v2-shell .sg.x7-czon iframe{pointer-events:none}
+.v2-shell .x7-cz{position:absolute;left:50%;transform:translateX(-50%);bottom:18px;z-index:55;width:min(560px,calc(100% - 24px));display:flex;flex-direction:column;align-items:center;gap:var(--sp-3)}
+.v2-shell .x7-cz-bar{display:flex;align-items:center;gap:var(--sp-2);width:100%;padding:var(--sp-2) var(--sp-3);border-radius:999px;background:var(--raised);box-shadow:var(--pop),inset 0 0 0 1px var(--line);color:var(--ink)}
+.v2-shell .x7-cz-bar input{flex:1;min-width:0;border:0;outline:0;background:none;color:var(--ink);font:400 var(--fs-13)/1.4 var(--font);padding:var(--sp-2)}
+.v2-shell .x7-cz-bar button{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:999px;color:var(--ink-3)}
+.v2-shell .x7-cz-bar button:hover{color:var(--ink);background:var(--line)}
+.v2-shell .x7-cz-note{margin:0;padding:var(--sp-2) var(--sp-4);border-radius:var(--r-12);background:var(--raised);box-shadow:var(--pop);font-size:var(--fs-13);color:var(--ink)}
+.v2-shell .x7-cz-mark{outline:2px solid var(--act)!important;outline-offset:2px} /* standard-ok: the mark must show over a part's own outline rule */
+.v2-shell .sg-tray .x7-why{align-self:center;min-width:0;font-size:13px;color:var(--ink3)}
+.v2-shell .sg-tray .x7-why summary{cursor:pointer;list-style:none;text-decoration:underline;text-underline-offset:3px}
+.v2-shell .sg-tray .x7-why p{margin:6px 0 0;color:var(--ink2)}
+.v2-shell .sg-tray .nacts{flex-wrap:wrap}

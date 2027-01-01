@@ -43,7 +43,7 @@ export interface ProjectsCtx {
   emit(name: EventName, subject: string, payload: unknown): unknown;
   call?(cap: string, input: unknown, opts?: { idempotencyKey?: string }): Promise<unknown>;
   authorize?(
-    action: { perm: string | null; level: Level },
+    action: { perm: string | null; level: Level; cap?: string },
     resource: { type: string; id: string | null },
   ): { effect: "allow" | "deny" | "hold" };
   log: {
@@ -286,9 +286,9 @@ export function allProjects(db: Db): Project[] {
 }
 
 /** Does the host let the caller do this on the project? Without an authorizer nothing is allowed: a ctx that cannot ask has no answer to give (P-SEC_10). */
-export function allows(ctx: ProjectsCtx, level: Level, projectId: string): boolean {
+export function allows(ctx: ProjectsCtx, level: Level, projectId: string, cap?: string): boolean {
   if (!ctx.authorize) return false;
-  return ctx.authorize({ perm: null, level }, { type: "project", id: projectId }).effect === "allow";
+  return ctx.authorize({ perm: null, level, ...(cap ? { cap } : {}) }, { type: "project", id: projectId }).effect === "allow";
 }
 /** A Space owner or admin (the Console's own right): they may change who is on any project and in what role, whoever leads it, so naming an agent Lead never locks the people out of their own project. */
 export function isSpaceAdmin(ctx: ProjectsCtx): boolean {
@@ -297,11 +297,11 @@ export function isSpaceAdmin(ctx: ProjectsCtx): boolean {
   );
 }
 /** A project the caller may see, or the same answer as for one that is not there (what exists is not leaked). */
-export function visible(ctx: ProjectsCtx, projectId: string, level: Level = "view"): Project {
+export function visible(ctx: ProjectsCtx, projectId: string, level: Level = "view", cap?: string): Project {
   ensure(ctx.db);
   const p = projectBy(ctx.db, projectId);
   if (!p) raise(ctx, "validation.not_found", "That project does not exist.");
-  if (!allows(ctx, level, projectId)) {
+  if (!allows(ctx, level, projectId, cap)) {
     // someone who can see the project is told what they lack; someone who cannot is told what they are told for a project that is not there (what exists is not leaked)
     if (level !== "view" && allows(ctx, "view", projectId))
       raise(

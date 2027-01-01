@@ -3,9 +3,9 @@ import { shape } from "../shape.ts";
 import type { Surface, SurfaceCtx } from "../surface.ts";
 import { esc } from "../esc.ts";
 import { fileBox } from "../view/file-box.ts";
-import { foundHtml, listHtml } from "./list.ts";
+import { foundHtml, listHtml, suggestionHtml } from "./list.ts";
 import { rowMenu } from "./menu.ts";
-import type { Auto, Keeper } from "./queries.ts";
+import type { Auto, Keeper, Suggestion } from "./queries.ts";
 import { NO_AGENT_LINE } from "../../../../lib/agent-kind.ts";
 
 type List = { rows: Auto[]; total: number };
@@ -17,6 +17,9 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
   let keepers: Keeper[] = [];
   let people = new Map<string, string>();
   let failed = false;
+  let offer: Suggestion | null = null;
+  let chief: string | undefined;
+  let busy = false;
   const open = new Set<string>();
   let note = "";
   let good = false;
@@ -41,8 +44,9 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
   const body = (): string => {
     if (failed) return `<p class="note">Automations could not be read. <button class="lk" data-a="retry">Try again</button></p>`;
     if (!list) return `<h1>Automations</h1>${shape("rows", 5)}`;
-    if (!list.rows.length) return `<h1>Nothing runs by itself yet.</h1><p class="sub">Say what should happen, and when. For example: every Monday, send me last week's numbers.</p>`;
-    return listHtml(list.rows, keepers, people, open, list.total, ctx.now(), find, menu.html);
+    const card = suggestionHtml(offer, keepers.find((k) => k.id === chief)?.face);
+    if (!list.rows.length) return `<h1>Nothing runs by itself yet.</h1><p class="sub">Say what should happen, and when. For example: every Monday, send me last week's numbers.</p>${card}`;
+    return listHtml(list.rows, keepers, people, open, list.total, ctx.now(), find, menu.html, card);
   };
   const draw = (): void => {
     if (gone) return;
@@ -54,7 +58,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
     /* typing in the search or the new name goes on where it was */
     const caret = active instanceof HTMLInputElement && had ? [active.selectionStart, active.selectionEnd] : null;
     const typing = box.typing();
-    el.innerHTML = `<div class="col"><p class="top"><button class="lk0" data-a="team">See team</button></p>${said}${body()}</div>`; // standard-ok: every value from data goes through esc()
+    el.innerHTML = `<div class="col">${said}${body()}</div>`; // standard-ok: every value from data goes through esc()
     el.classList.toggle("boxed", ctx.ownBox === true);
     box.place(el, ctx.ownBox === true, typing);
     el.scrollTop = top;
@@ -98,6 +102,50 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
     }
   };
 
+  /* the setup session starts first: one that cannot start keeps the offer instead of using it up */
+  const setUp = async (): Promise<void> => {
+    const o = offer;
+    if (!o || busy) return;
+    busy = true;
+    note = "";
+    good = false;
+    try {
+      const me = (await ctx.data.get("autos.assistant")) as { id: string; name: string } | null;
+      if (!me) {
+        note = NO_AGENT_LINE;
+        return draw();
+      }
+      const { text } = (await ctx.data.act("autos.suggestion.opening", { itemId: o.itemId, agentId: me.id })) as { text: string };
+      const { threadId } = (await ctx.data.act("autos.main", { agentId: me.id })) as { threadId: string };
+      await ctx.data.act("autos.say", { threadId, text, key: `autos:${ctx.now()}:${++sent}` });
+      offer = null;
+      await ctx.data.act("autos.suggestion.yes", { itemId: o.itemId }).catch(() => null);
+      if (!gone) ctx.onOpen({ kind: "chat", id: threadId, title: me.name });
+      draw();
+    } catch (e) {
+      note = (e as { sentence?: string }).sentence ?? "That did not start. Try again.";
+      draw();
+    } finally {
+      busy = false;
+    }
+  };
+  const notNow = async (): Promise<void> => {
+    const o = offer;
+    if (!o || busy) return;
+    busy = true;
+    try {
+      await ctx.data.act("autos.suggestion.no", { itemId: o.itemId });
+      offer = null;
+      note = "";
+    } catch {
+      note = "That was not saved. Try again.";
+      good = false;
+    } finally {
+      busy = false;
+      draw();
+    }
+  };
+
   const load = async (): Promise<void> => {
     failed = false;
     try {
@@ -107,6 +155,15 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
       keepers = (k as { keepers: Keeper[] }).keepers;
       people = new Map((Array.isArray(who) ? (who as { id: string; name: string }[]) : []).map((x) => [x.id, x.name]));
       draw();
+      /* an offer is never waited for, and never shown as an error */
+      void Promise.all([ctx.data.get("autos.suggestion"), ctx.data.get("autos.assistant")]).then(
+        ([s, me]) => {
+          offer = s as Suggestion | null;
+          chief = (me as { id: string } | null)?.id;
+          draw();
+        },
+        () => null,
+      );
       if (offs.length) return;
       offs.push(
         ctx.data.watch("autos.list", undefined, (v) => {
@@ -136,7 +193,8 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
       if (a === "menu" || a?.startsWith("m-")) menu.press(a, id ?? "");
       else if (a === "open") ctx.onOpen({ kind: "loop", id: id ?? "" });
       else if (a === "agent") ctx.onOpen({ kind: "agent", id: id ?? "", title: keepers.find((x) => x.id === id)?.name ?? "" });
-      else if (a === "team") ctx.onOpen({ kind: "team" });
+      else if (a === "sg-yes") void setUp();
+      else if (a === "sg-no") void notNow();
       else if (a === "more") {
         open.add(k ?? "");
         const seen = b.parentElement?.querySelectorAll(".rw").length ?? 0;

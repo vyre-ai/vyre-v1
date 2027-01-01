@@ -10,6 +10,7 @@ export const ICONS: Record<string, string> = {
   apps: "<rect x=\"4\" y=\"4\" width=\"16\" height=\"16\" rx=\"3\"/><path d=\"M4 9h16M8 6.5h.01M10.5 6.5h.01\"/>",
   appw: "<rect x=\"3.5\" y=\"4.5\" width=\"17\" height=\"15\" rx=\"3\"/><path d=\"M3.5 9h17\"/><circle cx=\"6.5\" cy=\"6.8\" r=\".7\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"9\" cy=\"6.8\" r=\".7\" fill=\"currentColor\" stroke=\"none\"/>",
   ticks: "<path d=\"M2.5 12.5l4 4L15 7.5M11 15.5l1 1L20.5 7.5\"/>",
+  sliders: "<path d=\"M4 7h9M17 7h3M4 17h3M11 17h9\"/><circle cx=\"15\" cy=\"7\" r=\"2\"/><circle cx=\"9\" cy=\"17\" r=\"2\"/>",
   kept: "<path d=\"M7 4.5h10v15l-5-4-5 4z\"/>",
   back: "<path d=\"M15 5l-7 7 7 7\"/>",
   bell: "<path d=\"M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5h4\"/>",

@@ -9,7 +9,7 @@ import { topRole } from "./role-order.ts";
 
 export interface ProviderRow {
   id: string; providerKey: string; name: string; itemName?: string; connection: "subscription" | "api_key" | "local_model"; via: string; scope: "mine" | "shared";
-  spaceKey?: boolean; itemId?: string; agentsUsing: string[]; chatsUsing?: string[] | null; usage: { tokens: number; costCents: number; periodStart: number | string }; state: "ok" | "needs_sign_in" | "failing";
+  spaceKey?: boolean; itemId?: string; handle?: string; capCents?: number; agentsUsing: string[]; chatsUsing?: string[] | null; usage: { tokens: number; costCents: number; periodStart: number | string }; state: "ok" | "needs_sign_in" | "failing";
 }
 interface Principal { id: string; kind: string; name: string; status: string; roles: string[]; title?: string }
 interface Role { id: string; name: string; holders: number }
@@ -48,6 +48,11 @@ export function aiFromProviders(answer: unknown): { order: string[]; accts: Reco
       repair: p.connection === "subscription" ? "signin" : p.connection === "local_model" ? "address" : "key",
       providerKey: p.providerKey,
       itemId: p.itemId ?? "",
+      handle: p.handle ?? "",
+      connection: p.connection,
+      state: p.state,
+      costCents: p.usage?.costCents,
+      capCents: p.capCents,
       uses: p.agentsUsing ?? [],
       chats: Array.isArray(p.chatsUsing) ? p.chatsUsing : null,
       tokens: p.usage?.tokens ?? 0,

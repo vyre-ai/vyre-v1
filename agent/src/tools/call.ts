@@ -40,6 +40,7 @@ import type { HookFire, HookVerdict } from "./hooks.ts";
 import type { Refusal, ToolCtx, ToolDef, ToolResult, ToolSet } from "./types.ts";
 import { withLocalTimes } from "../../../lib/time-convert.ts";
 import { resultPictures } from "./result-pictures.ts";
+import { crutchFired } from "../../../lib/crutches.ts";
 
 /** What an agent is told when it asks for a computer: agents no longer get a desktop (6 Nov), they have a terminal and a browser already. There is nothing for a person to set up. */
 export const NO_COMPUTER_WORDS =
@@ -693,6 +694,7 @@ export function createToolSession(deps: CallDeps): ToolSession {
       const shaped = isDynamic || again || opts.inScript ? null : shapeOutput(t.cap, res.output);
       // times in the person's zone beside the ISO and epoch ones, for the tools that return times people schedule by
       const zone = TIMED.test(t.cap) ? deps.zoneOf?.(ctx) : undefined;
+      if (again) crutchFired("read-again");
       const rawData = again ? repeatLine(t.name, again.bytes) : shaped ? shaped.data : res.output;
       const pictured = resultPictures(t.cap, body, rawData);
       const data = pictured.value;
@@ -851,7 +853,10 @@ export function unstringified(schema: unknown, input: unknown): unknown {
           ? Array.isArray(parsed)
           : parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
       )
+      {
         (out ??= { ...(input as Record<string, unknown>) })[k] = parsed;
+        crutchFired("args-as-text");
+      }
     } catch {
       /* not JSON: validation says so */
     }

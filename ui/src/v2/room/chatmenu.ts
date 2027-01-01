@@ -78,7 +78,7 @@ export function createChatMenu(d: ChatMenuDeps): ChatMenu {
     repaint();
   };
 
-  const send = async (c: Call): Promise<void> => void (await d.data().act("chatmenu." + c.act, c.input));
+  const send = async (c: Call): Promise<unknown> => await d.data().act("chatmenu." + c.act, c.input);
 
   const run = async (m: ChatUi, k: ChatAct, value = "", how = ""): Promise<void> => {
     if (m.busy || !m.facts) return;
@@ -87,13 +87,13 @@ export function createChatMenu(d: ChatMenuDeps): ChatMenu {
     m.err = "";
     repaint();
     try {
-      await send(callFor(k, facts, value, how));
+      const answer = await send(callFor(k, facts, value, how));
       // a chat that carries the project's own name keeps carrying it, or Home goes on showing the old one
       if (k === "renameproject" && facts.name === facts.project?.name) {
         await send(callFor("rename", facts, value));
         m.facts = { ...facts, name: value };
       }
-      m.done = doneFor(k, facts, value);
+      m.done = doneFor(k, facts, value, answer);
       m.step = "done";
       if (!m.done.closes) await d.reload();
     } catch (e) {
@@ -188,6 +188,7 @@ export function createChatMenu(d: ChatMenuDeps): ChatMenu {
     m.err = "";
     try {
       await send(then.call);
+      for (const c of then.more ?? []) await send(c);
       m.done = { words: then.words, closes: false };
     } catch (e) {
       m.err = words(e);

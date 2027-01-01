@@ -42,6 +42,9 @@ export async function landsOn(db: Parameters<typeof pageWritten>[0], call: Call,
   }
 }
 
+/** Who is asked for the readers of a post that is not in a chat: a check-in is read by the goal's people, anything else here by the Forum's. */
+export const readersHook = (cap: string): "goals.readers" | "forum.readers" => (cap === "goals.report" ? "goals.readers" : "forum.readers");
+
 type Db = Parameters<typeof pageWritten>[0];
 const there = (ids: readonly unknown[]): string[] => ids.filter((x) => x !== null && x !== undefined).map(String);
 /** A goal's row and its people. A helper agent shows the goal only to somebody who may see it themselves, so it is not one of them. */
@@ -75,7 +78,7 @@ export function goalAt(db: Db, goalId: string): { projectId?: string; threadId?:
 export interface WhoOpens {
   everyone(): readonly string[];
   opens(person: string, r: { type: string; id: string }): boolean;
-  /** an admin of the company opens every goal */
+  /** an admin of the company: opens a goal with no project once its owner can no longer act */
   admin(person: string): boolean;
 }
 /** Everybody who may open this goal now (canSee, modules/goals/projections.ts), by their id. Somebody who may not, but opens its chat, task or folder, where its title shows, stands there as `<that place>:<their id>`: becoming one of its people shows them more. Null: not known. */
@@ -86,8 +89,10 @@ export function goalOpeners(db: Db, goalId: string, who: WhoOpens): readonly str
     const { row, people } = g;
     const project = there([row.project_id]).map((id) => ({ type: "project", id }));
     const beside = [["thread", row.thread_id], ["task", row.root_task_id], ["folder", row.folder_id]].flatMap(([type, id]) => there([id]).map((x) => ({ type: String(type), id: x })));
-    return who.everyone().flatMap((p) =>
-      people.includes(p) || project.some((r) => who.opens(p, r)) || who.admin(p) ? [p] : beside.filter((r) => who.opens(p, r)).map((r) => `${r.id}:${p}`),
+    const all = who.everyone();
+    const left = project.length === 0 && !all.includes(String(row.owner));
+    return all.flatMap((p) =>
+      people.includes(p) || project.some((r) => who.opens(p, r)) || (left && who.admin(p)) ? [p] : beside.filter((r) => who.opens(p, r)).map((r) => `${r.id}:${p}`),
     );
   } catch {
     return null; // standard-ok: not known counts as somebody new

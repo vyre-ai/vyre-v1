@@ -118,8 +118,9 @@ export function withChat(app: App, p: Pane, a: Record<string, unknown>): void {
   if (!mine || p.target.kind !== "chat") return;
   const id = String(a["agent"] ?? "");
   const name = String(a["name"] ?? "");
-  const next = id && name ? { id, name, ...(a["main"] === true ? { main: true as const } : {}) } : undefined;
-  if (mine.withAgent?.id === next?.id && mine.withAgent?.name === next?.name && mine.withAgent?.main === next?.main) return;
+  const state: "working" | "needs" | undefined = a["state"] === "working" ? "working" : a["state"] === "needs" ? "needs" : undefined;
+  const next = id && name ? { id, name, ...(a["main"] === true ? { main: true as const } : {}), ...(state ? { state } : {}) } : undefined;
+  if (mine.withAgent?.id === next?.id && mine.withAgent?.name === next?.name && mine.withAgent?.main === next?.main && mine.withAgent?.state === next?.state) return;
   mine.withAgent = next;
   app.renderStage();
 }
@@ -275,7 +276,7 @@ export function installStage(app: App): void {
       const g = st.grow[p.key];
       a.style.flexGrow = g ? String(g) : "";
       const head = a.querySelector(".sg-ph") as HTMLElement;
-      swapHtml(head, headHtml(p, { i, stage: st, project: projectOf(p.project), chrome: !!p.conv && !!(p.project || p.withAgent) && app.chrome.shows(projectOf(p.project), p.project, p.withAgent?.id), more: hasMore(moreWindow(p), app.ctx.older) }));
+      swapHtml(head, headHtml(p, { i, stage: st, project: projectOf(p.project), inUse: !!p.conv && !!(p.project || p.withAgent) && app.chrome.shows(projectOf(p.project), p.project, p.withAgent?.id), more: hasMore(moreWindow(p), app.ctx.older) }));
       const room = p.of ? app.live.get(p.of) : undefined;
       if (room) {
         const el = sideEl(app, room);

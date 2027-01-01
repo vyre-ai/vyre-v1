@@ -50,6 +50,19 @@ test(
     const mac = await bootDevice({ reportMs: 500, slowMs: 5000, machineReport: owned("Olivia's MacBook Pro") });
     const noah = await bootDevice({ reportMs: 500, name: "Vyre desktop", machineReport: owned("Noah's MacBook Air") });
     try {
+      // a real sign-in leaves the computer on its person's own list, and the list of computers goes by that
+      for (const [id, person, name] of [
+        ["dev_olivia_mac", "usr_olivia", "Olivia's Mac"],
+        ["dev_noah_mac", "usr_noah", "Vyre desktop"],
+      ])
+        s.d.db!.run(
+          "INSERT INTO devices_device (id, person, name, class, epoch, lastSeenAt, updated_at) VALUES (?, ?, ?, 'desktop', 1, ?, ?)",
+          id,
+          person,
+          name,
+          Date.now(),
+          Date.now(),
+        );
       const agentId = await makeAgent(s.d, "Placer");
       await mac.link(s);
       await noah.link(s, NOAH, { person: "usr_noah", device: "dev_noah_mac" });

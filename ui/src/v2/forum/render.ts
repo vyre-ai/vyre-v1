@@ -5,7 +5,7 @@ import { esc } from "../esc.ts";
 import { choicesHtml } from "./choices.ts";
 import { modelName } from "../../../../lib/model-names.ts";
 import { filesHtml } from "./files.ts";
-import { isFresh, LOCK, needsMe, topicFace, type Side } from "./topics.ts";
+import { isFresh, LOCK, needsMe, type Side } from "./topics.ts";
 import { faceSvg } from "../faces/draw.ts";
 import { personHtml, personOf } from "../shell/util.ts";
 import type { Branch, Listed, Named, Post, PostPage } from "./queries.ts";
@@ -89,7 +89,7 @@ function whereTag(w: Who, p: Post): string {
   const key = p.topic?.topicId ?? p.projectId;
   const name = placeWord(w, p);
   const lock = p.topic && p.topic.for !== "everyone" ? LOCK : "";
-  return key ? `<button class="f-where" data-a="topic" data-k="${esc(key)}">${topicFace(name, 16)}${esc(name)}${lock}</button>` : `<span class="f-where">${esc(name)}</span>`;
+  return key ? `<button class="f-where" data-a="topic" data-k="${esc(key)}">${esc(name)}${lock}</button>` : `<span class="f-where">${esc(name)}</span>`;
 }
 
 function card(v: View, p: Post): string {

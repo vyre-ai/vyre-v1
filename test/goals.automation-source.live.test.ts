@@ -128,7 +128,9 @@ test(
 
     // a goal is no way around: the member's goal has the number only when the member may open that run themselves
     shift += 20 * 60_000;
-    const pressed = await progress(bens);
+    // Ben's goal has no project, so it is Ben's own: the owner who made it for Ben no longer reads it
+    await assert.rejects(progress(bens), /That goal does not exist/);
+    const pressed = ((await ben.attempt("goals.progress", { idempotencyKey: `gas-${++k}`, goalId: bens, refresh: true })) as Any).data?.progress;
     const runs = await own("runs.list", {
       scope: "subject",
       subject: { type: "automation", id: automationId },

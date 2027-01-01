@@ -38,8 +38,8 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
   const biz: { state: MapView["state"]; things: Thing[]; counts: MapView["counts"]; selected: string | null; step: MapView["step"]; app: MapView["app"]; add: MapView["add"] } = { state: "loading", things: [], counts: new Map(), selected: null, step: null, app: null, add: null };
   let mapped = 0;
   const mapView = (): MapView => ({ ...biz, numbers: v.numbers, page: v.page, note: v.note, mine: v.mine, canPublish: v.canPublish, canUndo: undo.length > 0, canAsk: ctx.askAgent !== undefined, canShape: ctx.may?.("schema.manage") ?? true });
-  const tabs = (): string =>
-    `<div class="db-tabs" role="tablist">${(["numbers", "map"] as const).map((t) => `<button role="tab" aria-selected="${tab === t}" data-a="tab" data-v="${t}">${t === "map" ? "Map" : "Numbers"}</button>`).join("")}</div>`;
+  /** Under the map, the one way back to the numbers. */
+  const toNumbers = `<p class="db-other"><button class="db-w2" data-a="tab" data-v="numbers">Back to your numbers</button></p>`;
   /** What there is and how many of each, read as the person looking. */
   const readMap = async (): Promise<void> => {
     const mine = ++mapped;
@@ -170,6 +170,8 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     v.note = "";
     v.menu = null;
     draw();
+    // the link is at the foot of the page, so the other view starts at its top
+    el.scrollTop = 0;
     if (tab === "map") {
       void readMap();
       void readApp();
@@ -244,7 +246,8 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     const box = el.querySelector<HTMLInputElement>(".db-teach input");
     const typedWords = box ? { list: (box.form as HTMLFormElement).dataset["v"], text: box.value, on: document.activeElement === box } : null;
     const names = Array.from(el.querySelectorAll<HTMLInputElement>(".db-rename input"), (n) => n.value);
-    el.innerHTML = tabs() + (tab === "map" ? renderMap(mapView()) : render(v, keyOffer())); // standard-ok: all put every value through esc()
+    el.classList.toggle("db-biz", tab === "map");
+    el.innerHTML = tab === "map" ? renderMap(mapView()) + toNumbers : render(v, keyOffer()); // standard-ok: all put every value through esc()
     const again = el.querySelector<HTMLInputElement>(".db-teach input");
     if (again && typedWords && (again.form as HTMLFormElement).dataset["v"] === typedWords.list) {
       again.value = typedWords.text;
@@ -441,7 +444,8 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     if (a === "use-app" || a === "read-docs") return useApp(a === "read-docs");
     if (a === "tab") {
       pickTab(value === "map" ? "map" : "numbers");
-      el.querySelector<HTMLElement>(`.db-tabs [data-v="${tab}"]`)?.focus({ preventScroll: true });
+      // the link that was pressed is gone, so the keyboard goes on from the one that leads back
+      el.querySelector<HTMLElement>('[data-a="tab"]')?.focus({ preventScroll: true });
     } else if (a === "thing") {
       biz.selected = biz.selected === value ? null : value;
       v.note = "";

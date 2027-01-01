@@ -19,8 +19,6 @@ export interface Everyone {
   asks: Waiting[] | null;
   /** the chats agents are working in, latest first */
   busy: { title: string; agents: string[] }[];
-  /** automations that are switched on; null: not read */
-  autos: { on: number; more: boolean } | null;
 }
 export interface Sheet {
   who: Profile;
@@ -41,7 +39,7 @@ const orElse = async <T>(read: Promise<unknown>, none: T): Promise<T> => {
 };
 
 export async function loadEveryone(data: SurfaceData): Promise<Everyone> {
-  const [list, me, account, active, suspended, asks, busy, autos, principals] = await Promise.all([
+  const [list, me, account, active, suspended, asks, busy, principals] = await Promise.all([
     data.get("team.list", {}),
     orElse<{ id?: string }>(data.get("session.me"), {}),
     orElse<{ role?: string }>(data.get("team.account"), {}),
@@ -49,7 +47,6 @@ export async function loadEveryone(data: SurfaceData): Promise<Everyone> {
     orElse<{ people?: Standing[] }>(data.get("team.suspended", {}), {}),
     orElse<{ asks?: Waiting[] } | null>(data.get("team.asks", {}), null),
     orElse<{ chats?: Everyone["busy"] }>(data.get("team.busy", {}), {}),
-    orElse<Everyone["autos"]>(data.get("team.autos", {}), null),
     orElse<{ id: string; name: string; kind?: string }[]>(data.get("session.principals"), []),
   ]);
   const members = (list as { members?: Member[] } | null)?.members;
@@ -61,7 +58,7 @@ export async function loadEveryone(data: SurfaceData): Promise<Everyone> {
     .filter((p) => (p.kind ?? "person") === "person" && !agents.has(p.id) && !out.some((x) => x.id === p.id))
     .map((p) => ({ id: p.id, name: p.name, ...(owners.has(p.id) ? { owner: true } : {}) }))
     .concat(out.map((p) => ({ id: p.id, name: p.name, suspended: true })));
-  return { members, people, me: me.id ?? "", admin: /^(owner|admin)$/i.test(account.role ?? ""), asks: asks?.asks ?? null, busy: busy.chats ?? [], autos };
+  return { members, people, me: me.id ?? "", admin: /^(owner|admin)$/i.test(account.role ?? ""), asks: asks?.asks ?? null, busy: busy.chats ?? [] };
 }
 
 /** A chat with its project named and what waits in it. */

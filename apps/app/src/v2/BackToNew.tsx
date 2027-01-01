@@ -1,7 +1,6 @@
 // The way home from an old page: back to the 2.0 page the person came from, else the front.
 import type { ReactElement } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { leaveOld } from "./front.ts";
 import { goBack } from "./older.ts";
 
 export function BackToNew(): ReactElement {
@@ -10,10 +9,7 @@ export function BackToNew(): ReactElement {
     <Pressable
       testID="back-to-vyre"
       accessibilityRole="link"
-      onPress={() => {
-        leaveOld();
-        goBack();
-      }}
+      onPress={goBack}
       style={s.back}
     >
       <Text style={s.text}>Back to Vyre 2.0</Text>

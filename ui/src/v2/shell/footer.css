@@ -233,3 +233,7 @@
 @media (prefers-reduced-motion:reduce){.v2-shell .sg-tray .x7-asidef svg{transition:none}}
 /* a thread beside in a narrower window: the main chat keeps the project's name, the screen view and full size come back when the thread is shut */
 @media (max-width:1279px){.v2-shell .sg-pane:has(~.sg-pane.x7-beside) .sg-ph :is([data-act="work"],[data-act="fill"]){display:none}}
+.v2-shell .sg-tray .x7-why{align-self:center;min-width:0;font-size:13px;color:var(--ink3)}
+.v2-shell .sg-tray .x7-why summary{cursor:pointer;list-style:none;text-decoration:underline;text-underline-offset:3px}
+.v2-shell .sg-tray .x7-why p{margin:6px 0 0;color:var(--ink2)}
+.v2-shell .sg-tray .nacts{flex-wrap:wrap}
