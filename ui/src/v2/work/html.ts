@@ -59,7 +59,23 @@ export interface Vw {
   real(row: string): RealTab[] | undefined;
   termView: TermView | null;
   listData: { line: string; rows: ListRow[] } | null;
+  now(): number;
 }
+const STAYS: Record<string, string> = {
+  person: "Stays until you close it",
+  running: "Closes when the job is done",
+  watched: "Stays while somebody looks at it",
+  held: "Stays while somebody has control",
+  waiting: "Stays: the agent is waiting on it",
+};
+/** "Closes in 5 minutes", why it stays, or nothing when that is not known. */
+export const closingWords = (t: { stays?: string; closesAt?: number }, now: number): string | undefined => {
+  if (t.stays !== undefined) return STAYS[t.stays];
+  if (t.closesAt === undefined) return undefined;
+  const minutes = Math.ceil((t.closesAt - now) / 60_000);
+  if (minutes <= 1) return "Closes now";
+  return minutes < 90 ? `Closes in ${minutes} minutes` : `Closes in ${Math.round(minutes / 60)} hours`;
+};
 export const agentName = (k: string | undefined): string => (k ? k.charAt(0).toUpperCase() + k.slice(1) : "");
 const zz = (state: WorkState | null, t: Item): boolean => !!state && (state.asleep || (t.web ? !!t.asleep : !!t.finished));
 
@@ -91,9 +107,10 @@ const tabHtml = (vw: Vw, t: Item, own?: RealTab): string => {
   const driver = state?.control && on ? "" : working ? face(vw, t.agent, 16, "working") : "";
   const nm = own ? own.title || "New tab" : t.web ? t.title : t.running && t.minutes != null ? `${t.name}, ${t.minutes} min` : t.name;
   const me = !!state?.control && on;
+  const words = t.web ? undefined : closingWords(t, vw.now());
   const ids = `data-id="${esc(t.id)}"${own ? ` data-tab="${esc(own.id)}"` : ""}`;
   const close = !!own || !t.web || t.page.kind !== "live"; // a browser whose tabs are not known yet has nothing to close
-  return `<div class="w-tab${on ? " on" : ""}${z ? " zz" : ""}${t.web ? "" : " tm"}${me ? " me" : ""}" role="tab" tabindex="0" aria-selected="${on}" data-a="wtab" ${ids} title="${esc(nm)}"><span class="w-fi">${t.web ? ICON[t.icon] ?? I.globe : I.prompt}</span><span class="w-tt">${esc(nm)}</span>${driver ? `<span class="w-af">${driver}</span>` : ""}${close ? `<button class="w-x" data-a="wx" ${ids} aria-label="Close ${esc(nm)}" title="Close">${I.x}</button>` : ""}</div>`;
+  return `<div class="w-tab${on ? " on" : ""}${z ? " zz" : ""}${t.web ? "" : " tm"}${me ? " me" : ""}" role="tab" tabindex="0" aria-selected="${on}" data-a="wtab" ${ids} title="${esc(words ? `${nm}. ${words}` : nm)}"><span class="w-fi">${t.web ? ICON[t.icon] ?? I.globe : I.prompt}</span><span class="w-tt">${esc(nm)}</span>${driver ? `<span class="w-af">${driver}</span>` : ""}${close ? `<button class="w-x" data-a="wx" ${ids} aria-label="Close ${esc(nm)}" title="Close">${I.x}</button>` : ""}</div>`;
 };
 const menuHtml = (vw: Vw): string => {
   const { state, ui } = vw;

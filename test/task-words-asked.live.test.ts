@@ -7,7 +7,7 @@ import { waitFor } from "./memory-live-kit.ts";
 
 process.env["VYRE_DEV_LICENSE"] = "1"; // a project needs a licensed Space; a development build takes this
 const LIMIT = { timeout: 100_000 };
-const WARNING = /Show others words from something not all of them may open/;
+const WARNING = /This may repeat something private/;
 interface Place {
   projectId: string;
   recordId: string;

@@ -152,6 +152,12 @@ async function viewerData(ctx: Ctx, input: unknown): Promise<Obj> {
     const t = await tryCall<{ text?: string; pages?: number }>(ctx, "previews.text", at);
     if (typeof t?.text === "string") out.text = t.text;
     if (typeof t?.pages === "number") out.pages = t.pages;
+    // a PDF is drawn page by page, and the whole text has no page ends: each page is asked for
+    if (kind === "pdf" && (t?.pages ?? 0) > 1) {
+      const each: string[] = [];
+      for (let page = 1; page <= Math.min(t!.pages!, 50); page++) each.push((await tryCall<{ text?: string }>(ctx, "previews.text", { ...at, page }))?.text ?? "");
+      if (each.some((x) => x.trim())) out.text = each.join("\f");
+    }
   }
   if (PAGED_KINDS.has(kind) || ["image", "video", "audio"].includes(kind)) {
     const p = await tryCall<{ ready?: boolean; url?: string; pages?: number }>(ctx, "previews.get", at);

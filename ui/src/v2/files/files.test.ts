@@ -151,3 +151,16 @@ test("a file an agent makes shows in the folder that is open, without leaving it
   assert.deepEqual(s.errors(), []);
   await s.page.close();
 });
+
+test("an open folder can be made into a project, and its reading chat opens", async () => {
+  const s = await boot();
+  await s.click('.fo[data-name="Website"]');
+  await s.click(".fcall");
+  await s.waitFor('[data-c="project"]');
+  await s.click('[data-c="project"]');
+  // two calls follow the press, then the chat is asked for
+  for (let i = 0; i < 50 && !(await s.events()).some((e: { open?: { kind: string } }) => e.open?.kind === "chat"); i++) await new Promise((r) => setTimeout(r, 100));
+  assert.ok((await s.events()).some((e: { open?: { kind: string; id?: string } }) => e.open?.kind === "chat" && e.open.id === "th_new"), JSON.stringify(await s.events()));
+  assert.deepEqual(s.errors(), []);
+  await s.page.close();
+});

@@ -1,5 +1,6 @@
 // The view surface on real capabilities: each name of queries.ts mapped to ONE capability of the product (the shared live provider reads `maps`).
 // A name with no map resolves null (a read) or refuses (an action) and is listed in GAPS.md; the surface leaves that part out and never shows the sample.
+import { pagesOf, slidesOf } from "./file-words.ts";
 import { tooLargeWords } from "../../Viewer/rich/limits.ts";
 import { when } from "../files/view.ts";
 import { isMarkdown } from "../md.ts";
@@ -106,10 +107,18 @@ export function fileOf(vd: ViewerData): ViewFile {
   // the words as they are kept. An agent's own instructions are checked before they are saved, so they are not changed here
   if (vd.canEdit === true && vd.text !== undefined && f.version !== undefined && WORDS.has(f.kind) && !/^(vyre\.md|agent\.md|agent\.toml)$/i.test(f.name)) out.edit = { text: vd.text, base: f.version };
   fillGoogle(out, vd);
+  if (kind === "pptx" && vd.text !== undefined) {
+    const deck = slidesOf(vd.text);
+    if (deck) [out.slides, out.lead] = [deck.slides, deck.lead];
+  }
+  if (kind === "pdf" && vd.text !== undefined) {
+    const read = pagesOf(vd.text, vd.pages);
+    if (read) [out.docx, out.lead] = [read.pages, read.lead];
+  }
   fillSheet(out, vd);
   if (vd.canEdit === true && f.version !== undefined && f.kind === "spreadsheet" && /\.(xlsx|csv|tsv)$/i.test(f.name) && tooLargeWords("xlsx", f.size) === null) out.cells = { base: f.version };
   // a kind with nothing here to draw it from says what it is, and is never drawn as if it had been read
-  const shown = out.md ?? out.blocks ?? out.code ?? out.image ?? out.html ?? out.sheet;
+  const shown = out.md ?? out.blocks ?? out.code ?? out.image ?? out.html ?? out.sheet ?? out.slides ?? out.docx;
   if (shown === undefined) {
     const is = whatIs(f);
     out.kind = "other";

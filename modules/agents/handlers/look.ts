@@ -1,9 +1,10 @@
 // The Chief of Staff's daily look, for the person who asks and nobody else: the switch, the latest ideas, the person's marks and what it should have told them.
 // Off until the person turns it on, in each Space by itself. In a company Space it is the work one (look-work.ts). Home asks for the run when the person first opens it, so it reads only what they can read themselves.
+import { sha256Hex } from "../../../kernel/src/log/hash.ts";
 import { night, dayIn, type Ahead } from "../../../lib/chief-night.ts";
 import { LOOK_DAYS, nameWords } from "../../../lib/chief-look.ts";
 import { placeZone } from "../../../lib/routine-cron.ts";
-import { cheapestModel } from "../../../lib/cheap-model.ts";
+import { smallModel } from "../../../lib/cheap-model.ts";
 import type { ListedModel } from "../../../lib/cheap-model.ts";
 import { workIdeas, workRun } from "./look-work.ts";
 import { askerOf, call, ensure, mintId, raise, tolerant } from "../projections.ts";
@@ -13,10 +14,12 @@ const DAY_MS = 86_400_000;
 const MISSED_MOST = 500;
 /** How often a failing look is tried on one day, since each try spends the person's own AI account. */
 const TRIES = 2;
-type Row = { zone: string; onAt: number | null; ranDay: string | null; tryDay: string | null; tries: number; hidden: number };
+/** Looks in one day when new things keep arriving and nothing has been found or said, for the same reason. */
+const LOOKS = 3;
+type Row = { zone: string; onAt: number | null; ranDay: string | null; tryDay: string | null; tries: number; hidden: number; toldDay: string | null; seen: string | null; looks: number };
 
 const rowOf = (ctx: AgentsCtx, personId: string): Row | undefined =>
-  (ctx.db.all("SELECT zone, onAt, ranDay, tryDay, tries, hidden FROM agents_look WHERE personId = ?", personId) as unknown as Row[])[0];
+  (ctx.db.all("SELECT zone, onAt, ranDay, tryDay, tries, hidden, toldDay, seen, looks FROM agents_look WHERE personId = ?", personId) as unknown as Row[])[0];
 
 /** The person asking, never an agent: what the look reads and writes is theirs. */
 function person(ctx: AgentsCtx): string {
@@ -104,7 +107,22 @@ async function names(ctx: AgentsCtx): Promise<string[]> {
   return out;
 }
 
-/** agents.look.run: once a day in the person's own zone, asked for by Home. The day is taken before anything is read, so two devices at the same moment make one look; a look that fails gives it back, twice a day at most. The day only goes forward, so changing zones back and forth makes no new ones. */
+/** One short fingerprint for each thing coming up: enough to tell a new one, without keeping its words. */
+const prints = (items: readonly Ahead[]): string[] => items.map(a => sha256Hex(JSON.stringify([a.day, a.from, a.title, a.where ?? ""])).slice(0, 16));
+
+/** Today was looked at and nothing came of it: something that has arrived since wakes one more look. Returns what is coming up, with the look already taken, or nothing. */
+async function wake(ctx: AgentsCtx, me: string, r: Row, day: string): Promise<{ items: Ahead[]; guests: string[] } | undefined> {
+  if (r.ranDay !== day || r.toldDay === day || r.seen === null || r.looks >= LOOKS) return undefined;
+  if (ctx.db.all("SELECT 1 FROM agents_idea WHERE personId = ? AND day = ? LIMIT 1", me, day).length > 0) return undefined;
+  const coming = await ahead(ctx, ctx.now(), r.zone);
+  const old = new Set(JSON.parse(r.seen) as string[]);
+  const now = prints(coming.items);
+  if (now.every(p => old.has(p))) return undefined;
+  const taken = ctx.db.run("UPDATE agents_look SET seen = ?, looks = looks + 1 WHERE personId = ? AND ranDay = ? AND seen = ? AND looks < ?", JSON.stringify(now), me, day, r.seen, LOOKS);
+  return taken.changes === 0 ? undefined : coming;
+}
+
+/** agents.look.run: once a day in the person's own zone, and again when something new arrives and nothing has come of the day yet. Asked for by Home and by the five-minute pass. The day is taken before anything is read, so two devices at the same moment make one look; a look that fails gives it back, twice a day at most. The day only goes forward, so changing zones back and forth makes no new ones. */
 export async function lookRun(ctx: AgentsCtx) {
   const me = person(ctx);
   const r = rowOf(ctx, me);
@@ -118,8 +136,12 @@ export async function lookRun(ctx: AgentsCtx) {
     "UPDATE agents_look SET ranDay = ?, tries = CASE WHEN tryDay IS NULL OR tryDay < ? THEN 1 ELSE tries + 1 END, tryDay = CASE WHEN tryDay IS NULL OR tryDay < ? THEN ? ELSE tryDay END WHERE personId = ? AND (ranDay IS NULL OR ranDay < ?) AND (tryDay IS NULL OR tryDay < ? OR tries < ?)",
     day, day, day, day, me, day, day, TRIES,
   );
-  if (taken.changes === 0) return none;
-  const giveBack = (): void => void ctx.db.run("UPDATE agents_look SET ranDay = ? WHERE personId = ?", r.ranDay, me);
+  const woken = taken.changes === 0 && kind === "personal" ? await wake(ctx, me, r, day) : undefined;
+  if (taken.changes === 0 && !woken) return none;
+  /* the day's first look gives the day back; a woken one forgets it saw the new thing, and stays counted */
+  const giveBack = (): void => void (woken
+    ? ctx.db.run("UPDATE agents_look SET seen = ? WHERE personId = ?", r.seen, me)
+    : ctx.db.run("UPDATE agents_look SET ranDay = ? WHERE personId = ?", r.ranDay, me));
   /* asked again before anything leaves and before anything is kept: the person may have turned it off, or left, while this ran */
   const stillOn = (): boolean => rowOf(ctx, me)?.onAt != null;
   try {
@@ -129,13 +151,15 @@ export async function lookRun(ctx: AgentsCtx) {
     const account = usable.find(a => a.kind === "subscription") ?? usable[0];
     if (!account) {
       /* nothing was spent, so this was no try */
-      ctx.db.run("UPDATE agents_look SET ranDay = ?, tryDay = ?, tries = ? WHERE personId = ?", r.ranDay, r.tryDay, r.tries, me);
+      if (woken) giveBack();
+      else ctx.db.run("UPDATE agents_look SET ranDay = ?, tryDay = ?, tries = ? WHERE personId = ?", r.ranDay, r.tryDay, r.tries, me);
       return none;
     }
     /* the looking and the picking use the small model of the person's own account; none known, the account default */
     const listed = await tolerant<{ models?: ListedModel[] }>(ctx, "engine.models.list", { accountRef: account.ref, probe: false }, {});
-    const model = account.driver ? cheapestModel(account.driver, listed.models ?? []) : null;
-    const coming = await ahead(ctx, now, r.zone);
+    const model = account.driver ? await smallModel((cap, i) => tolerant(ctx, cap, i, {}), account.driver, listed.models ?? []) : null;
+    const coming = woken ?? (await ahead(ctx, now, r.zone));
+    if (!woken) ctx.db.run("UPDATE agents_look SET seen = ?, looks = 1 WHERE personId = ?", JSON.stringify(prints(coming.items)), me);
     const ideas = await night(
       { now, zone: r.zone, ahead: coming.items, names: nameWords([...(await names(ctx)), ...coming.guests]) },
       {

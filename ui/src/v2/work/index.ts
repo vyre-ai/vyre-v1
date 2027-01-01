@@ -11,7 +11,7 @@ import type { LiveHandle } from "./liveview.ts";
 import { createRealTabs, createStripScroll } from "./tabs.ts";
 import { followTerm } from "./term-feed.ts";
 import { forget, keepState, keepTerm, seenState, seenTerm } from "./kept.ts";
-import { agentName, capOf as capOfV, face as faceV, listHtml as listHtmlV, mainHtml as mainHtmlV, pageHtml, stripHtml as stripHtmlV, termLinesHtml, typesIn } from "./html.ts";
+import { closingWords, agentName, capOf as capOfV, face as faceV, listHtml as listHtmlV, mainHtml as mainHtmlV, pageHtml, stripHtml as stripHtmlV, termLinesHtml, typesIn } from "./html.ts";
 import type { Item, Vw } from "./html.ts";
 import type { ListRow, Pointer, TermView, WorkState } from "./queries.ts";
 import type { Surface, SurfaceCtx } from "../surface.ts";
@@ -52,7 +52,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     const held = t && ui.given.has(t.id) ? true : t && ui.back === t.id ? false : t?.held;
     return state && held !== undefined && held !== state.control ? { ...state, control: held } : state;
   };
-  const vw = (): Vw => ({ state: front(), ui, cur: cur(), real: real.of, termView, listData });
+  const vw = (): Vw => ({ state: front(), ui, cur: cur(), real: real.of, termView, listData, now: () => ctx.now() });
   const capOf = (t: Item | undefined) => capOfV(vw(), t);
   const face = (k: string | undefined, s: number, st: string): string => faceV(vw(), k, s, st);
   const stripHtml = (): string => stripHtmlV(vw());
@@ -80,7 +80,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     if (!s) return "none";
     const t = cur();
     const cap = capOf(t);
-    return JSON.stringify([view(), ctx.theme, s.asleep, s.since, s.control, ui.active, ui.menu, ui.waking, ui.note, [...ui.taking], s.tabs.map((a) => [a.id, real.of(a.id), a.title, a.url, a.icon, a.agent, a.working, a.asleep, a.signin, a.page.kind, a.page.kind === "stand-in" ? a.page.page : ""]), s.terms.map((x) => [x.id, x.name, x.agent, x.running, x.minutes, x.finished, x.theirs]), cap ? [cap.face, cap.tone] : null, cap ? 1 : 0]);
+    return JSON.stringify([view(), ctx.theme, s.asleep, s.since, s.control, ui.active, ui.menu, ui.waking, ui.note, [...ui.taking], s.tabs.map((a) => [a.id, real.of(a.id), a.title, a.url, a.icon, a.agent, a.working, a.asleep, a.signin, a.page.kind, a.page.kind === "stand-in" ? a.page.page : ""]), s.terms.map((x) => [x.id, x.name, x.agent, x.running, x.minutes, x.finished, x.theirs, closingWords(x, ctx.now())]), cap ? [cap.face, cap.tone] : null, cap ? 1 : 0]);
   };
 
   const liveFor = (t: Item | undefined): LiveHandle | null => {

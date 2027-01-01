@@ -36,7 +36,7 @@ function fakeSocket() {
 async function link(chrome: {
   answer(k: string, i: unknown): Promise<unknown>;
   onEvent(f: (e: Record<string, unknown>) => void): () => void;
-}) {
+}, brings?: (input: unknown) => Promise<unknown>) {
   const fake = fakeSocket();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vyre-devchrome-"));
   const ac = new AbortController();
@@ -56,6 +56,7 @@ async function link(chrome: {
     signal: ac.signal,
     log: () => undefined,
     chrome,
+    ...(brings ? { brings } : {}),
   });
   await new Promise((r) => setTimeout(r, 10));
   fake.open();
@@ -202,4 +203,29 @@ test("the server uses its own Chrome first and the person's computer second, and
   await q.call({ tool: "chrome_snapshot", args: {}, agent: { id: "a", name: "a" }, space: "spc_a", timeoutMs: 1, person: "usr_olivia" });
   assert.equal(log.at(-1), "local call");
   assert.equal(await composePorts(mk("l", false), mk("r", false)).available({ space: "s", person: "p" }), false);
+});
+
+test("the computer says what its folders bring to its own person only", async () => {
+  const seen: unknown[] = [];
+  const l = await link({ answer: async () => true, onEvent: () => () => undefined }, async (input) => {
+    seen.push((input as { person: unknown }).person);
+    return { items: [] };
+  });
+  try {
+    const ask = (id: string, person?: string) => l.fake.say({ t: "ask", id, kind: "folder.brings", input: { path: "/x", ...(person ? { person } : {}) } });
+    ask("q0", "usr_olivia");
+    l.fake.say({ t: "ready", person: "usr_olivia" });
+    ask("q1", "usr_noah");
+    ask("q2");
+    ask("q3", "usr_olivia");
+    const res = () => l.fake.sent.filter((m) => m["t"] === "ask_res");
+    await wait(() => res().length >= 4);
+    assert.deepEqual(
+      res().map((m) => [m["id"], m["ok"]]).sort(),
+      [["q0", false], ["q1", false], ["q2", false], ["q3", true]],
+    );
+    assert.deepEqual(seen, ["usr_olivia"]);
+  } finally {
+    await l.stop();
+  }
 });

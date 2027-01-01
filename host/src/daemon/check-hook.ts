@@ -7,7 +7,7 @@ import { holdShort } from "../../../lib/hold-words.ts";
 import { judgedMark, noteJudged } from "../../../lib/judged-file.ts";
 import { OUTWARD_CAPS } from "../../../lib/outward.ts";
 import { commandLine, sentLine } from "../../../lib/sent-line.ts";
-import { NO_YES_END, STOPPED_LEAD } from "../../../lib/stopped-lead.ts";
+import { NO_YES_END, NOT_ASKED, STOPPED_LEAD } from "../../../lib/stopped-lead.ts";
 import { runsOn } from "../../../lib/runs-on.ts";
 import { redact } from "../../../lib/secret-scrub.ts";
 import { fail } from "../routes/errors.ts";
@@ -100,12 +100,12 @@ export function createLooker(c: CheckDeps, threads: (id: string) => string[], ou
     };
     const file = s.cap.startsWith("terminal.file.") || s.cap === "terminal.key.allow";
     const said = OUTWARD_CAPS.includes(s.cap) ? sentLine(s.cap, shown) : typed ? commandLine(s.cap, named, host) : file ? plain() : null;
-    const whole = said === null ? "" : `${STOPPED_LEAD}${said}. Something that was read may have asked for it, and you did not.`;
+    const whole = said === null ? "" : `${STOPPED_LEAD}${said}. ${NOT_ASKED}`;
     // at the lock no card follows, so a command that can not be shown is still said, with nothing a yes could stand for
     const unshown = how.lock === true && typed ? `${STOPPED_LEAD}run a command on your computer. It can not be shown here whole, so a yes can not stand for it. ${NO_YES_END}` : "";
     // a step with no line a yes could stand for keeps its card. With no card to come (an Always allow rule let it by) it is still stopped, and said without a yes
     const general = !OUTWARD_CAPS.includes(s.cap) && !typed && !file;
-    const noYes = general && how.clean ? `${STOPPED_LEAD}${holdShort(s.cap, {})}${s.cap === "terminal.command.allow" ? "" : where}. Something that was read may have asked for it, and you did not. ${NO_YES_END}` : "";
+    const noYes = general && how.clean ? `${STOPPED_LEAD}${holdShort(s.cap, {})}${s.cap === "terminal.command.allow" ? "" : where}. ${NOT_ASKED} ${NO_YES_END}` : "";
     const line = general ? noYes : whole === "" || whole.length > LINE ? unshown : whole;
     return c
       .check({ threads: threads(s.thread), person: s.person, agentId: s.agentId, capability: s.cap, step: JSON.stringify(shown), ...how, line, general })

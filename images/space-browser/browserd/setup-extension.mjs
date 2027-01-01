@@ -31,7 +31,8 @@ try {
 const id = key ? idOf(Buffer.from(key, "base64")) : idOf(Buffer.from(DIR));
 fs.mkdirSync("/etc/chromium/policies/managed", { recursive: true });
 // RestoreOnStartup 1: a profile's browser that stopped after idle opens the tabs it had (owner, 6 Nov: "its own cookies, logins, tabs"). URLBlocklist: no page and no tool opens a file of the container
-// (every profile's folder, its bridge token among them, is readable by the one user all the browsers run as).
+// (every profile's folder, its bridge token among them, is readable by the one user all the browsers run as). The second entry: _favicon is the one part of Vyre for Chrome a web page may load, and as a page of its own it would run as the add-on
+// (an image on a page is not a navigation and still loads).
 fs.writeFileSync(
   "/etc/chromium/policies/managed/vyre.json",
   JSON.stringify({
@@ -43,7 +44,7 @@ fs.writeFileSync(
     NewTabPageLocation: START,
     ShowHomeButton: false,
     RestoreOnStartup: 1,
-    URLBlocklist: ["file://*"],
+    URLBlocklist: ["file://*", `chrome-extension://${id}/_favicon`],
     ExtensionSettings: { [id]: { toolbar_pin: "force_pinned" } },
   }),
 );

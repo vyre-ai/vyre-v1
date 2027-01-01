@@ -16,7 +16,7 @@ import {
   seriesOf,
   DAY,
   RANGES,
-  computersOf,
+  computersOf, formerNames, renamed, countUse, usedOf,
 } from "../projections.ts";
 import type { MachinesCtx, Range, Rec, Viewer } from "../projections.ts";
 import type { Room } from "../../../lib/room-left.ts";
@@ -159,6 +159,7 @@ function out(
     online = isOnline(r, now),
     restricted = restrictedFor(r, v);
   const turns = x.turns(r);
+  const formerly = formerNames(ctx.db, r.machineId);
   const room: Room = roomOf(r, now, turns);
   const mine = x.comps.filter((c) => (c.nodeId ?? "space") === r.machineId);
   const runs = { turns, agentComputers: mine.length, sites: r.runs?.sites ?? 0, automations: r.runs?.automations ?? 0 };
@@ -172,6 +173,8 @@ function out(
     kind: r.kind,
     name: shownName(r, x.dir),
     ...(r.nickname ? { nickname: r.nickname } : {}),
+    ...(formerly.length ? { formerly } : {}),
+    ...(mayName(r, v) ? { renamable: true } : {}),
     ...(r.ownerId ? { ownerId: r.ownerId } : {}),
     personal: r.kind === "computer",
     mine: r.ownerId !== null && r.ownerId === v.id,
@@ -406,8 +409,7 @@ async function workOf(ctx: MachinesCtx, r: Rec): Promise<Work[]> {
       turns?: Array<{ turnId: string; threadId?: string; waiting?: boolean; agentId: string; startedAt: number; where: { kind: string; nodeId?: string } }>;
     };
     for (const x of t.turns ?? []) {
-      const here = r.kind === "space" ? x.where.kind === "space" : x.where.nodeId === r.machineId;
-      if (here)
+      if (runsOn(r, x.where))
         out.push({
           kind: "turn",
           agentId: x.agentId,
@@ -501,6 +503,7 @@ export async function get(ctx: MachinesCtx, input: { machineId: string; doctor?:
   return {
     machine,
     series,
+    ...(own ? { used: usedOf(ctx.db, r.machineId, ctx.now()) } : {}),
     work: await workOf(ctx, r),
     alerts,
     findings,
@@ -510,7 +513,28 @@ export async function get(ctx: MachinesCtx, input: { machineId: string; doctor?:
   };
 }
 
+/** A person's own computer is theirs to name, limit and pin. A server or the Space server is an admin's, and the owner's if they added it. */
+const mayName = (r: Rec, v: Viewer): boolean => {
+  const owner = r.ownerId !== null && r.ownerId === v.id;
+  return r.kind === "computer" ? owner : v.admin || owner;
+};
+
 const NICK = /^[^\u0000-\u001f]{1,40}$/;
+/** Characters that change how a name reads without being seen: controls, text direction marks, zero width ones. */
+const UNSEEN = /[\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]/u;
+/** Latin letters beside Cyrillic or Greek ones: how a name is made to look like another one. */
+const mixed = (name: string): boolean => /\p{Script=Latin}/u.test(name) && /[\p{Script=Cyrillic}\p{Script=Greek}]/u.test(name);
+/** Two names a person would take for the same one. */
+const alike = (name: string): string => name.normalize("NFKC").replace(/[\u2018\u2019\u02bc\u00b4`]/g, "'").replace(/\s+/g, " ").trim().toLowerCase();
+
+async function agentOwner(ctx: MachinesCtx, agentId: string): Promise<string | undefined> {
+  if (typeof ctx.call !== "function") return undefined;
+  try {
+    return ((await ctx.call("agents.get", { agentId })) as { agent?: { ownerId?: string } }).agent?.ownerId;
+  } catch {
+    return undefined; // an agent that can not be read is not theirs to move
+  }
+}
 export async function set(
   ctx: MachinesCtx,
   input: {
@@ -527,8 +551,8 @@ export async function set(
   const r = machineById(ctx, input.machineId);
   if (!r || !mayList(r, v)) raise(ctx, "validation.not_found", "That machine is not in this Space.");
   const owner = r.ownerId !== null && r.ownerId === v.id;
-  // a person's own computer is theirs to name, limit and pin; an admin may only drain it (stop new work). A server or the Space server is an admin's, and the owner's if they added it.
-  const mayConfigure = r.kind === "computer" ? owner : v.admin || owner;
+  // an admin may only drain a member's own computer (stop new work)
+  const mayConfigure = mayName(r, v);
   const changes: string[] = [];
   const need = (ok: boolean, what: string): void => {
     if (!ok)
@@ -543,11 +567,40 @@ export async function set(
   if (input.maxTurns !== undefined) need(mayConfigure, "the most turns at once");
   if (input.maxAgentComputers !== undefined) need(mayConfigure, "the most agent computers at once");
   if (input.drain !== undefined) need(v.admin || owner, "draining");
-  if (input.pinAgent) need(mayConfigure, "which agents are pinned");
+  if (input.pinAgent) {
+    need(mayConfigure, "which agents are pinned");
+    const { agentId, pinned } = input.pinAgent;
+    if (!v.admin && (await agentOwner(ctx, agentId)) !== v.id)
+      raise(ctx, "permission.no_grant", "Only the person the agent belongs to, or an admin, can move it to another computer.");
+    // pinning here lets go of the other computer, which takes the same right as changing that one
+    for (const p of pinned ? pinsOf(ctx) : []) {
+      const from = p.agentId === agentId && p.machineId !== r.machineId ? machineById(ctx, p.machineId) : undefined;
+      if (from && !mayName(from, v))
+        raise(ctx, "permission.no_grant", "This agent is kept on a computer you can't change, so it can't be moved from there.");
+    }
+  }
   const n = input.nickname === undefined || input.nickname === null ? null : input.nickname.trim();
-  if (n !== null && n !== "" && !NICK.test(n)) raise(ctx, "validation.bad_input", "A name is up to 40 characters.");
+  if (n !== null && n !== "" && (!NICK.test(n) || UNSEEN.test(n) || mixed(n))) raise(ctx, "validation.bad_input", "A name is up to 40 characters, with no hidden characters and no mixed alphabets.");
+  if (n) {
+    const { recs, dir } = await context(ctx);
+    const own = recs.find((x) => x.machineId === r.machineId);
+    const mine = new Set((own && "signIns" in own ? (own.signIns as string[]) : undefined) ?? [r.machineId]);
+    // what the Space's own server is called in the app is not another computer's to take
+    if ((r.kind !== "space" && alike(n) === "space server") || allMachines(ctx).some((x) => !mine.has(x.machineId) && alike(shownName(x, dir)) === alike(n)))
+      raise(ctx, "validation.bad_input", "Another computer already has that name.");
+  }
   if (input.nickname !== undefined) {
-    ctx.db.run("UPDATE machines_machine SET nickname = ? WHERE machine_id = ?", n === "" ? null : n, r.machineId);
+    const before = await context(ctx);
+    const had = before.recs.find((x) => x.machineId === r.machineId) ?? r;
+    const was = shownName(had, before.dir);
+    // one computer signed in more than once is one card: every sign-in takes the name
+    const ids = ("signIns" in had ? (had.signIns as string[]) : undefined) ?? [r.machineId];
+    for (const id of ids) ctx.db.run("UPDATE machines_machine SET nickname = ? WHERE machine_id = ?", n === "" ? null : n, id);
+    const after = await context(ctx);
+    const now = shownName(after.recs.find((x) => x.machineId === r.machineId) ?? machineById(ctx, r.machineId)!, after.dir);
+    if (now !== was) {
+      for (const id of ids) renamed(ctx.db, id, was, now);
+    }
     changes.push("nickname");
   }
   if (input.maxTurns !== undefined) {
@@ -614,6 +667,7 @@ export async function rooms(ctx: MachinesCtx, input: { ids: string[]; agentId?: 
         return {
           machineId: r.machineId,
           name: x.name,
+          ...(x.nickname ? { nickname: x.nickname } : {}),
           score: x.score,
           why,
           turns: x.turns,
@@ -732,7 +786,19 @@ export async function alertsNotify(ctx: MachinesCtx, _input: Record<string, neve
   const live = new Set(now.map((a) => a.alertId));
   for (const id of seen) if (!live.has(id)) ctx.db.run("DELETE FROM machines_alert_seen WHERE alert_id = ?", id);
   await tellRoom(ctx);
+  await countWhoWorks(ctx, recs);
   return { sent: fresh.length };
+}
+
+/** Is this turn running on this machine: the Space server takes the turns with no computer of their own. */
+const runsOn = (r: Rec, where: { kind: string; nodeId?: string }): boolean => (r.kind === "space" ? where.kind === "space" : where.nodeId === r.machineId);
+
+/** Notes which agent is working where right now; a turn waiting for a yes is not working. */
+async function countWhoWorks(ctx: MachinesCtx, recs: Rec[]): Promise<void> {
+  if (typeof ctx.call !== "function") return;
+  // no engine answering: this minute is not counted
+  const t = (await ctx.call("engine.turns.running", {}).catch(() => null)) as { turns?: Array<{ agentId: string; where: { kind: string; nodeId?: string } }> } | null;
+  if (t) countUse(ctx.db, ctx.now(), (t.turns ?? []).flatMap((x) => recs.filter((r) => runsOn(r, x.where)).map((r) => ({ machineId: r.machineId, agentId: x.agentId }))));
 }
 
 /**

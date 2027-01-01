@@ -93,8 +93,7 @@ test("an ask parks as the person's own call: assigned to them only, named for th
   assert.deepEqual(about.data.pairs, [
     ["What happens", "Add or change an OIDC provider"],
     ["Asked by", "Simba (Claude Code)"],
-    ["Runs as", "You, once, exactly as shown"],
-    ["Tool", "members.sso.set"],
+    ["If you allow it", "It is done in your name, one time, exactly as shown"],
   ]);
   assert.equal(inputs.type, "table");
   assert.deepEqual(

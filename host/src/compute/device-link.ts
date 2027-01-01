@@ -51,6 +51,8 @@ export interface DeviceLinkDeps {
   shell?: DeviceShell;
   /** Where the person's own engine homes are looked for (tests). Default: this computer's home and environment. */
   homes?: OwnHomes;
+  /** What a folder this person added brings (modules/engine/folder-computer.ts). Absent: the Space is never told it can ask. */
+  brings?: (input: unknown) => Promise<unknown>;
 }
 
 /** What ownSignin reads of this computer. */
@@ -339,7 +341,7 @@ export async function runDeviceLink(d: DeviceLinkDeps): Promise<"stopped"> {
       d.signal.addEventListener("abort", stop, { once: true });
       up.onOpen(() => {
         opened = true;
-        say({ t: "hello", engines: [...d.engines], name: d.name, ...(d.shell ? { home: d.shell.home } : {}) });
+        say({ t: "hello", engines: [...d.engines], name: d.name, ...(d.shell ? { home: d.shell.home } : {}), ...(d.brings ? { brings: true } : {}) });
         hb = setInterval(() => say({ t: "hb" }), 15_000);
         hb.unref?.();
         unsub = d.chrome?.onEvent((event) => say({ t: "chrome_event", event }));
@@ -414,6 +416,19 @@ export async function runDeviceLink(d: DeviceLinkDeps): Promise<"stopped"> {
                   ? { code: (e as { code: string }).code.slice(0, 60) }
                   : {}),
               }),
+          );
+          return;
+        }
+        if (m["t"] === "ask" && typeof m["id"] === "string" && m["kind"] === "folder.brings" && d.brings) {
+          const id = m["id"];
+          const asked = m["input"] && typeof m["input"] === "object" ? (m["input"] as { person?: unknown }).person : undefined;
+          if (person === null || asked !== person) {
+            say({ t: "ask_res", id, ok: false, reason: "This computer's folders are for its own person only." });
+            return;
+          }
+          void d.brings(m["input"]).then(
+            (result) => say({ t: "ask_res", id, ok: true, result }),
+            () => say({ t: "ask_res", id, ok: false, reason: "That folder could not be read." }),
           );
           return;
         }

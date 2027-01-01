@@ -12,6 +12,8 @@ import type { Who } from "./trail.ts";
 
 export const LESSON = "lesson";
 export type How = "edit" | "refuse" | "reverse" | "rewrite";
+/** How a lesson came to be: a correction, or a heart on an answer (handlers/hearts.ts). */
+export type LessonHow = How | "heart";
 export const HOWS: ReadonlySet<string> = new Set(["edit", "refuse", "reverse", "rewrite"]);
 
 /** The switch "Learn from my corrections" (Settings, Memory): on unless the person turned it off. A setting that cannot be read leaves it on, as the person last saw it. */
@@ -200,7 +202,7 @@ export function groundedIn(text: string, visible: readonly string[]): boolean {
 
 export interface LessonIn {
   agentId: string;
-  how: How;
+  how: LessonHow;
   text: string;
   who: Who;
   key: string;
@@ -268,7 +270,7 @@ export function writeLesson(ctx: MemCtx, l: LessonIn): Fact | null {
 // ---- reading: what a lesson row carries beyond a fact
 
 export interface LessonExtras {
-  how?: How;
+  how?: LessonHow;
   used: number;
   scope: "you" | "proposed" | "space";
   /** Whether it is put in front of the agent at the start of every chat. The newest go first and only so many fit (lessonsThatFit); the rest wait, and Knows says so. */
@@ -292,7 +294,7 @@ export function lessonsThatFit(texts: readonly string[]): number {
   return Math.max(n, texts.length > 0 ? 1 : 0);
 }
 
-/** How the correction was made, how many answers used the lesson, and who may read it: only the person, waiting for a person to accept sharing it, or kept for the Space. */
+/** How the lesson came to be, how many answers used the lesson, and who may read it: only the person, waiting for a person to accept sharing it, or kept for the Space. */
 export function lessonExtras(ctx: MemCtx, f: Pick<Fact, "id">): LessonExtras {
   const how = str(
     rowsOf(ctx.db, "SELECT ref FROM memory_fact_links WHERE fact_id = ? AND kind = 'how' LIMIT 1", f.id)[0]?.["ref"],
@@ -314,7 +316,9 @@ export function lessonExtras(ctx: MemCtx, f: Pick<Fact, "id">): LessonExtras {
     "SELECT status FROM memory_promotions WHERE fact_id = ? ORDER BY requested_at DESC LIMIT 1",
     f.id,
   )[0];
-  const scope = promo
+  // a lesson from a heart in a shared chat lives with the agent, for everybody who reads that chat
+  const layer = str(rowsOf(ctx.db, "SELECT layer FROM memory_facts WHERE id = ?", f.id)[0]?.["layer"]);
+  const scope = layer === "agent" ? "space" : promo
     ? str(promo["status"]) === "approved"
       ? "space"
       : str(promo["status"]) === "pending"
@@ -337,5 +341,5 @@ export function lessonExtras(ctx: MemCtx, f: Pick<Fact, "id">): LessonExtras {
     const at = live.findIndex((x) => x.id === f.id);
     if (at >= 0) sent = at < lessonsThatFit(live.map((x) => x.text));
   }
-  return { ...(HOWS.has(how) ? { how: how as How } : {}), used, scope, ...(sent !== undefined ? { sent } : {}) };
+  return { ...(HOWS.has(how) || how === "heart" ? { how: how as LessonHow } : {}), used, scope, ...(sent !== undefined ? { sent } : {}) };
 }

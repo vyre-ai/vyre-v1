@@ -144,7 +144,7 @@ export const SECTIONS: Readonly<Record<YouPage, readonly SectionDef[]>> = {
     },
   ],
   appearance: [],
-  ai: [{ title: "Working with agents", keys: ["engine.local_runs", "chat.agent_tabs", "chat.reviewer_rules"] }],
+  ai: [{ title: "Working with agents", keys: ["engine.local_runs", "chat.agent_tabs", "chat.reviewer_agent", "chat.reviewer_rules"] }],
   memory: [],
   notes: [{ title: "From chats", keys: ["notes.offers"] }],
   skills: [],
@@ -563,6 +563,7 @@ export type Control =
   | { kind: "number"; min?: number; max?: number; step: number }
   | { kind: "text"; pattern?: string; mono?: boolean }
   | { kind: "long" }
+  | { kind: "agent" }
   | { kind: "hours" }
   | { kind: "zone" }
   | { kind: "list" }
@@ -617,6 +618,7 @@ export function timeIn(at: number, tz: string): string {
 export function controlFor(row: SettingRow, schema: Schema | undefined = HINTS[row.key]): Control {
   if (row.key === "profile.timezone") return { kind: "zone" };
   if (row.key === "chat.reviewer_rules") return { kind: "long" };
+  if (row.key === "chat.reviewer_agent") return { kind: "agent" };
   if (row.key.endsWith("working_hours")) return { kind: "hours" };
   if (schema?.enum)
     return { kind: "choice", options: schema.enum.map((v) => ({ value: String(v), label: labelOf(String(v)) })) };
@@ -645,6 +647,7 @@ export const ROW_LABELS: Readonly<Record<string, string>> = {
   "engine.local_runs": "Run my chats on this computer",
   "chat.agent_tabs": "Agents can open side tabs",
   "notes.offers": "Offer to save things from chats as notes",
+  "chat.reviewer_agent": "Who reviews",
 };
 /** What a row does. It shows on hover, never as a line on the page. */
 export const ROW_HELP: Readonly<Record<string, string>> = {
@@ -659,6 +662,7 @@ export const ROW_HELP: Readonly<Record<string, string>> = {
   "notifications.hand_needs_you_to": "While you are away, what needs you goes to this person.",
   "engine.local_runs":
     "Your private chats run here while this computer is on. Off, they run on the Space's computer. One chat can pick its own place in the model menu.",
+  "chat.reviewer_agent": "Choose one of your agents to review with its own skills, tools, model and what it has learned. It can only read while it reviews. In a chat other people can read, the built-in reviewer checks.",
   "chat.reviewer_rules": "What @Reviewer checks and how it answers when you call it. It can only read, whatever this says.",
   "chat.agent_tabs": "Lets an agent open or switch a tab beside your chat to show you something.",
   "notes.offers":

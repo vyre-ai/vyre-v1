@@ -77,6 +77,8 @@ export interface Env {
   copy: Copy;
   /** What finds and brings the chats on this computer (chats.ts says its shape). Null in a browser: there the chats step only asks what the person does. */
   chats?: unknown;
+  /** The file picker for a ChatGPT or Claude export. Left off, the device's own is used. */
+  chooseFile?(): Promise<Blob | null>;
 }
 
 export interface StepCtx {
@@ -94,6 +96,8 @@ export interface StepCtx {
   /** Null until there is an account. Read it when you need it: it appears once the account is made. */
   readonly call: Call | null;
   env: Env;
+  /** The product's clock, as the surface was given it. */
+  now(): number;
   /** Aborted when the person leaves the step: put it on every listener. */
   signal: AbortSignal;
   /** Run `fn` after `ms`. Dropped when the person leaves the step. */

@@ -63,7 +63,7 @@ import { agentChoices } from "./authors.ts";
 import { savedWords, messageStepWords } from "./step-word.ts";
 import { typedBy } from "./typed-by.ts";
 import type { AutoCtx, ChosenBy, RunScope } from "./projections.ts";
-import { noteWork } from "./repeats.ts";
+import { keptWork, noteWork, offerSkill } from "./repeats.ts";
 
 /**
  * Host calls for the removal wizard (members.owned, host/src/seams/people.ts): what a person owns here and what happens to it. The host runs them with this module's ctx, so no other module reads these tables.
@@ -177,11 +177,12 @@ export const consumers = {
     on: ["run.retried", "run.started"],
     run: (ctx: Ctx, event: Parameters<typeof adoptRun>[1]) => adoptRun(ctx as unknown as AutoCtx, event),
   },
-  /** A person's request was finished: the third time the same work is done, it is noted to be offered as an Automation (repeats.ts). */
+  /** A person's request was finished: the third time the same work is done, the person is asked whether to keep it as a skill (repeats.ts). */
   "automations.repeats": {
     on: ["turn.completed"],
-    run(ctx: Ctx, event: { payload?: Record<string, unknown>; runId?: string }): void {
-      noteWork(ctx.db, ctx.now(), event);
+    async run(ctx: Ctx, event: { payload?: Record<string, unknown>; runId?: string }): Promise<void> {
+      const offer = noteWork(ctx.db, ctx.now(), event);
+      if (offer) await offerSkill(ctx as unknown as AutoCtx, offer);
     },
   },
   "automations.connector_offer": {
@@ -243,6 +244,8 @@ export const periodic = {
   },
 };
 export const hostCalls = {
+  /** Keep as skill was pressed (host/src/seams/repeat-skill.ts posts the request as that person). */
+  "automations.repeat_yes": async (ctx: Ctx, i: { taskId: string; person: string }) => keptWork(ctx.db, i.taskId, i.person),
   /**
    * Delete for good (F77): its watchers go. An Automation whose steps name the agent is never silently broken: it is paused with "choose another agent" and listed on the confirm.
    */

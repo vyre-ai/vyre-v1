@@ -48,12 +48,41 @@ test("a chat that may ask shows its person a warning first, keeps nothing until 
     const taskId = await pumped(w.d, "the question about the steps", async () => (await holds(w)).find((t) => !before.has(t)) ?? null);
     const { task } = await ok(w.d, w.owner.token, "tasks.get", { taskId });
     const card = JSON.stringify(task);
-    assert.match(card, /not everyone can open/, "the question warns what it may show others");
+    assert.match(card, /read something private/, "the question warns what it may show others");
     assert.notEqual((await as(w.d, w.noah.token)("tasks.get", { taskId })).status, 200, "Noah does not see the question or the words on it");
     assert.deepEqual(rows(w, room), [], "nothing is kept before her yes");
     assert.doesNotMatch(await spoke(w, room), /310k/, "Noah reads nothing while the question waits");
     const yes = await as(w.d, w.owner.token)("tasks.act", { taskId, action: "approve", digest: task.digest, ...key() } as never);
     assert.equal(yes.status, 200, JSON.stringify(yes.data));
     await pumped(w.d, "the step kept after her yes", async () => (rows(w, room).some((s) => s.includes("Walk away at 310k")) ? true : null));
+  }),
+);
+
+test("a chat only its owner reads keeps the step with no question, asking or not", { timeout: 100_000 }, () =>
+  world(async (w) => {
+    for (const mode of ["ask", "never"]) {
+      const mine = await chat(w);
+      await ok(w.d, w.owner.token, "threads.set_mode", { threadId: mine, mode });
+      assert.match(await turn(w, mine, readClosed(w)), /310k/);
+      const before = await holds(w);
+      assert.doesNotMatch(await called(w, mine, keep(mine, "Walk away at 310k")), REFUSED);
+      assert.match(rows(w, mine).join("\n"), /Walk away at 310k/, `${mode}: the step is kept`);
+      assert.deepEqual(await holds(w), before, `${mode}: no question`);
+      await letIn(w, mine);
+      await pumped(w.d, "the list dropped when somebody joins", async () => (rows(w, mine).length === 0 ? true : null));
+    }
+  }),
+);
+
+test("a chat somebody else was once in keeps the question after they are gone", { timeout: 100_000 }, () =>
+  world(async (w) => {
+    const room = await chat(w, true);
+    await ok(w.d, w.owner.token, "threads.members.remove", { threadId: room, personId: w.noah.id });
+    await ok(w.d, w.owner.token, "threads.set_mode", { threadId: room, mode: "ask" });
+    assert.match(await turn(w, room, readClosed(w)), /310k/);
+    const before = new Set(await holds(w));
+    await order(w, room, keep(room, "Walk away at 310k"));
+    await pumped(w.d, "the question about the steps", async () => (await holds(w)).find((t) => !before.has(t)) ?? null);
+    assert.deepEqual(rows(w, room), []);
   }),
 );

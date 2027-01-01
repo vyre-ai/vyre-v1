@@ -393,3 +393,11 @@ button.vs-ar.add:where(.v2-settings,.v2-settings *) b{font-weight:500}.vs-ar:whe
 .vs-gh-empty:where(.v2-settings,.v2-settings *) span{font-size:13px;color:var(--ink3)}
 .vs-gh:where(.v2-settings,.v2-settings *) .vg-t b,.vs-gh:where(.v2-settings,.v2-settings *) .vg-t span{white-space:normal;overflow-wrap:anywhere}
 .vs-gh-av:where(.v2-settings,.v2-settings *){width:28px;height:28px;border-radius:50%;background:var(--hover);display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;color:var(--ink2);flex:none}
+
+.v2-settings .vs-spacepic { width: 36px; height: 36px; border-radius: 13px; vertical-align: middle; margin-right: 8px; }
+
+.vs-keys:where(.v2-settings,.v2-settings *){margin:2px 0 0;max-width:520px;font-size:14px;line-height:1.5}
+.vs-keys:where(.v2-settings,.v2-settings *)>div{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:7px 0;border-top:1px solid color-mix(in srgb,var(--ink) 8%,transparent)}
+.vs-keys:where(.v2-settings,.v2-settings *) dt{color:var(--ink2,var(--ink))}
+.vs-keys:where(.v2-settings,.v2-settings *) dd{margin:0;display:flex;gap:6px;white-space:nowrap}
+.vs-keys:where(.v2-settings,.v2-settings *) kbd{font:inherit;font-size:12.5px;min-width:22px;text-align:center;padding:1px 7px;border-radius:6px;border:1px solid color-mix(in srgb,var(--ink) 16%,transparent);color:var(--ink)}

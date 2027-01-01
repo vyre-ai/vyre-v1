@@ -1847,8 +1847,8 @@ const g0 = typeOf(x0);
 const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
 if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
-if (!("q" in o0)) e.push(p + "/q" + ': required');
 if ("q" in o0) lf(o0["q"], p + "/q", e, L_446a505861);
+if ("sender" in o0) lf(o0["sender"], p + "/sender", e, L_446a505861);
 if ("mailboxId" in o0) lf(o0["mailboxId"], p + "/mailboxId", e, L_0e1536b115);
 if ("from" in o0) lf(o0["from"], p + "/from", e, L_ded8065fe9);
 if ("to" in o0) lf(o0["to"], p + "/to", e, L_ded8065fe9);

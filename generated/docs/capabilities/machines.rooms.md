@@ -38,6 +38,7 @@ type Out = {
   rooms: Array<{
       machineId: string;
       name: string;
+      nickname?: string;
       score: number;
       why: string;
       turns: number;
@@ -75,6 +76,7 @@ type Out = {
         "maxAgentComputers": 1,
         "maxTurns": 1,
         "name": "example",
+        "nickname": "example",
         "score": 1,
         "turns": 1,
         "why": "example"

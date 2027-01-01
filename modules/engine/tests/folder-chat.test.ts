@@ -111,7 +111,7 @@ test("only the owner's own computer folder is found, and another person's is tol
       return cap === "files.folder.get" ? { folder: { name: "site" } } : answer;
     };
   const mine = { folders: [{ folderId: "fld_1", path: "/Users/ann/site", deviceId: "dev_1", name: "site" }] };
-  assert.deepEqual(await folderOfChat(call(mine))(spec()), folder);
+  assert.deepEqual(await folderOfChat(call(mine))(spec()), { ...folder, folderId: "fld_1" });
   assert.equal(await folderOfChat(call({ folders: [], theirs: true }))(spec()), "theirs");
   assert.equal(await folderOfChat(call({ folders: [] }))(spec()), null);
   await assert.rejects(folderOfChat(async (cap) => {
@@ -137,7 +137,7 @@ const tree = (added: unknown, on = "fld_1") => {
 
 test("a folder inside an added one is worked in at its own place on the computer, not in an empty one", async () => {
   const mine = { folders: [{ folderId: "fld_1", path: "/Users/ann/site", deviceId: "dev_1", name: "site" }] };
-  assert.deepEqual(await folderOfChat(tree(mine))(spec()), { ...folder, path: "/Users/ann/site/src/ui" });
+  assert.deepEqual(await folderOfChat(tree(mine))(spec()), { ...folder, path: "/Users/ann/site/src/ui", folderId: "fld_deep" });
   const pc = { folders: [{ folderId: "fld_1", path: "C:\\Users\\ann\\site", deviceId: "dev_1", name: "site" }] };
   assert.equal(((await folderOfChat(tree(pc))(spec())) as { path: string }).path, "C:\\Users\\ann\\site\\src\\ui");
   assert.equal(await folderOfChat(tree({ folders: [], theirs: true }))(spec()), "theirs");

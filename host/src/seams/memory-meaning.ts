@@ -78,6 +78,7 @@ export async function fetchModelFile(f: ModelFile, dir: string, fetchFn: Meaning
 export interface ModelFiles {
   name: string;
   load(): Promise<{ model: Uint8Array; tokenizer: string; runtimeDir: string }>;
+  here(): boolean;
 }
 
 /** The pinned model and runtime files under `root`, fetched on first use. `runtimeDir` is the folder that holds the verified runtime. */
@@ -87,6 +88,10 @@ export function createModelFiles(o: { root: string; fetch?: MeaningFetch }): Mod
   const fetchFn = o.fetch ?? (globalThis.fetch as unknown as MeaningFetch);
   return {
     name: `${MODEL_REPO}@${MODEL_REVISION.slice(0, 8)}`,
+    // by name only: `load` still checks every hash
+    here: () =>
+      Object.values(MODEL_FILES).every((f) => fs.existsSync(path.join(dir, f.path))) &&
+      Object.values(RUNTIME_FILES).every((f) => fs.existsSync(path.join(runtimeDir, f.path))),
     async load() {
       const [model, tok] = await Promise.all([
         fetchModelFile(MODEL_FILES.model, dir, fetchFn),

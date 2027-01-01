@@ -20,7 +20,8 @@ test("a new owner adds a small and a large file, finds both after a reload, and 
     const listed = (name: string) => page.locator(`[data-a=open][data-name="${name}"]`).filter({ visible: true }).first();
     await page.goto(`${origin}/v2`);
     await page.locator("[data-act=open-tool][data-k=files]").filter({ visible: true }).first().click();
-    const add = page.locator('[data-a=add][title="Add files"]').filter({ visible: true });
+    await page.locator('summary[aria-label="Add"]').filter({ visible: true }).first().click();
+    const add = page.locator("[data-a=add]").filter({ visible: true }).first();
     const [picker] = await Promise.all([page.waitForEvent("filechooser"), add.click()]);
     await picker.setFiles(FILES);
     await page.getByText("Added 2 files").waitFor();

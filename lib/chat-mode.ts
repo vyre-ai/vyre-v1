@@ -11,6 +11,7 @@ export const NOT_IN_PLAN: ReadonlySet<string> = new Set([
   "memory.propose_fact",
   "memory.forget",
   "memory.facts.remove",
+  "memory.hearts.learn",
   "memory.undo",
   "memory.restore",
   "memory.restore_version",

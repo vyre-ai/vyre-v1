@@ -511,3 +511,16 @@ test("save finds the folder another save made a moment ago", async () => {
   );
   assert.equal(h.calls("files.create")[0]!.input.folderId, "fld_mailatt");
 });
+
+test("search by sender takes a name or an address, needs no words, and gives the newest first", async () => {
+  const h = setup();
+  const from = { from: { address: "al@acme.test", name: "Anton Lee" } };
+  const old = await mail(h, { ...from, subject: "First", receivedAt: NOW - 86_400_000 }, "al@acme.test");
+  const last = await mail(h, { ...from, subject: "Second", receivedAt: NOW }, "al@acme.test");
+  await mail(h, { subject: "About Anton", text: "Anton said hello", receivedAt: NOW }, "sam@other.test");
+  assert.deepEqual(ids(await messageSearch(h.ctx, { sender: "Anton" })), [last, old]);
+  assert.deepEqual(ids(await messageSearch(h.ctx, { sender: "al@acme.test", limit: 1 })), [last]);
+  assert.deepEqual(ids(await messageSearch(h.ctx, { sender: "anton", q: "first" })), [old]);
+  assert.deepEqual(ids(await messageSearch(h.ctx, { sender: "nobody" })), []);
+  await assert.rejects(messageSearch(h.ctx, {}), (e) => codeOf(e) === "validation.bad_input");
+});

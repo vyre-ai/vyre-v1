@@ -17,7 +17,7 @@ Name a machine, set the most turns or agent computers it takes at once, drain it
 | Audit | always |
 | Team Space only | no |
 | HTTP | POST /v1/machines/set |
-| MCP tool | machines_set (engineer) |
+| MCP tool | machines_set (computer) |
 | CLI | none |
 | Emits | machine.changed |
 
@@ -46,6 +46,8 @@ type Out = {
     kind: "space" | "server" | "computer";
     name: string;
     nickname?: string;
+    formerly?: Array<string>;
+    renamable?: boolean;
     ownerId?: string;
     personal: boolean;
     mine: boolean;
@@ -147,6 +149,9 @@ type Out = {
       "cores": 1,
       "diskBytes": 1,
       "draining": true,
+      "formerly": [
+        "example"
+      ],
       "gpu": "example",
       "kind": "space",
       "lastSeenAt": 1760000000000,
@@ -176,6 +181,7 @@ type Out = {
           "agentId": "agt_a1b2c3"
         }
       ],
+      "renamable": true,
       "restricted": true,
       "room": {
         "score": 1,

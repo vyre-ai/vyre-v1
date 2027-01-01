@@ -7,6 +7,8 @@ import { BRAND_MARKS } from "../brand-marks.ts";
 import { esc as E } from "../esc.ts";
 import type { FoundFolder } from "../../../../client/src/session-import/folders.ts";
 import { everywhereToBring, foldersToBring, isPage, staysBehind } from "./bring-folders.ts";
+import { chooseFile, fromExport } from "./export-file.ts";
+import type { FromExport } from "./export-file.ts";
 import { bring, NEWEST } from "./bring.ts";
 import type { Brought, ChatFinder } from "./bring.ts";
 import type { Looked } from "./bring-folders.ts";
@@ -20,7 +22,7 @@ export type { Brought, ChatFinder };
 export { NEWEST };
 const EAT_MS = 950;
 const TYPED_MS = 400;
-const APPS: readonly SessionApp[] = ["claude", "codex", "cowork", "grok", "opencode"];
+const APPS: readonly SessionApp[] = ["claude", "codex", "cowork", "grok", "opencode", "pi", "hermes"];
 
 let newest: Promise<Brought> = Promise.resolve({ brought: 0, failed: 0 });
 /** Settles when the newest chats of the last press are in (all of them when there are fewer). The rest keep coming. */
@@ -81,6 +83,8 @@ const SEND = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-
 
 const TICK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg>';
 
+const EXPORT = "From a ChatGPT or Claude export";
+
 type Target = { dataset?: Record<string, string>; value?: string; closest?(s: string): Target | null };
 type Ev = { target: Target; key?: string; isComposing?: boolean; preventDefault?(): void };
 
@@ -99,7 +103,11 @@ export const chatsStep: Step = {
     let last: LastLook | null = null;
     let ai = "Your AI";
     let unread = "";
-    let view: "look" | "pick" | "last" | "tell" | "failed" = "look";
+    let view: "look" | "pick" | "last" | "tell" | "export" | "failed" = "look";
+    /** The chats of a chosen export file, and why the last one chosen could not be used. */
+    let file: FromExport | null = null, wrong = "", before: "pick" | "tell" = "pick";
+    /** Old chats only ever go into a Personal Space. */
+    let mine = false;
     let menu = false, leaving = false, turn = 0, told = c.facts.about ?? "";
 
     /** An answer given now takes the place of what the last page was going to show. */
@@ -148,14 +156,39 @@ export const chatsStep: Step = {
       c.floor.innerHTML = tiles.join(""); // standard-ok: fixed words, drawings and counts
     }
 
+    async function pickExport(): Promise<void> {
+      const chosenFile = await (c.env.chooseFile ?? chooseFile)();
+      if (!chosenFile || c.signal.aborted) return;
+      wrong = ""; menu = false;
+      try {
+        file = await fromExport(chosenFile, () => c.now());
+        before = view === "tell" ? "tell" : "pick";
+        view = "export";
+      } catch (e) {
+        wrong = e instanceof Error ? e.message : "That file could not be read.";
+      }
+      if (!c.signal.aborted) draw();
+    }
+
+    function bringExport(): void {
+      if (leaving || !file) return;
+      leaving = true;
+      newest = bring(file.finder, call!, file.list);
+      c.who("thinking");
+      c.done({ apps: file.names, ...fresh() });
+    }
+
     function drawUnder(): void {
-      const warn = unread ? `<p class="hint" role="status">${E(unread)}</p>` : "";
+      const warn = [unread, wrong].filter(Boolean).map((w) => `<p class="hint" role="status">${E(w)}</p>`).join("");
       if (view === "look") {
         c.under.innerHTML = '<p class="left" role="status">Looking for your chats…</p>'; // standard-ok: fixed words
       } else if (view === "failed") {
         c.under.innerHTML = '<p class="hint" role="alert">The chats on this computer could not be read.</p><div class="act"><button type="button" class="go" data-a="again">Try again</button><button type="button" class="lk" data-a="later">Later</button></div>'; // standard-ok: fixed words
+      } else if (view === "export") {
+        const n = file!.list.length;
+        c.under.innerHTML = `<p class="left">${chats(n)} from ${E(file!.names.join(" and "))}. ${E(ai)} reads how ${n === 1 ? "it" : `the newest ${num(Math.min(n, NEWEST))}`} began, once. Only you can see them.</p><div class="act"><button type="button" class="go" data-a="bring-export"${leaving ? " disabled" : ""}>Bring ${chats(n)}</button><button type="button" class="lk" data-a="not-export">Not now</button></div>`; // standard-ok: fixed words and counts; the names are escaped
       } else if (view === "tell") {
-        c.under.innerHTML = `${warn}<div class="box"><input data-k="told" placeholder="I run a small design studio" aria-label="What you do" autocomplete="off" maxlength="200" value="${E(told)}"><button type="button" data-a="send" aria-label="Send">${SEND}</button></div>`; // standard-ok: the typed words are escaped
+        c.under.innerHTML = `${warn}<div class="box"><input data-k="told" placeholder="I run a small design studio" aria-label="What you do" autocomplete="off" maxlength="200" value="${E(told)}"><button type="button" data-a="send" aria-label="Send">${SEND}</button></div>${mine ? `<div class="act"><button type="button" class="lk" data-a="export">${EXPORT}</button></div>` : ""}`; // standard-ok: the typed words are escaped
       } else if (view === "last") {
         c.under.innerHTML = code.html(chosen().length) + last!.html(); // standard-ok: every word from a file is escaped there
       } else {
@@ -164,7 +197,7 @@ export const chatsStep: Step = {
         const rest = APPS.filter((a) => !apps().includes(a)).map((a) => `<p>${E(sessionApp(a).name)}<span>Not on this computer</span></p>`).join("");
         const which = accounts().map((a, i) => `<button type="button" data-a="account" data-i="${i}" aria-pressed="${!off.has(a.key)}"${leaving ? " disabled" : ""}>${TICK}<b>${E(a.name)}</b><span>${chats(a.chats)}</span></button>`).join("");
         c.under.innerHTML = `${warn}${which ? `<div class="wl-ch-of" role="group" aria-label="Claude accounts">${which}</div>` : ""}<p class="left">${reads}</p><div class="act"><button type="button" class="go" data-a="bring"${total && !leaving ? "" : " disabled"}>${total ? `Bring ${chats(total)}` : "Nothing picked"}</button>` + // standard-ok: fixed words and counts; the names are escaped
-          `<div class="wl-ch-more"><button type="button" class="lk" data-a="more" aria-expanded="${menu}"${leaving ? " disabled" : ""}>Another app</button><div data-closes='.wl-ch-more [data-a="more"]' class="menu wl-ch-menu"${menu ? "" : " hidden"}>${rest}<p>Chats from chatgpt.com and claude.ai come with the file you can export there.</p></div></div>` +
+          `<div class="wl-ch-more"><button type="button" class="lk" data-a="more" aria-expanded="${menu}"${leaving ? " disabled" : ""}>Another app</button><div data-closes='.wl-ch-more [data-a="more"]' class="menu wl-ch-menu"${menu ? "" : " hidden"}>${rest}<button type="button" data-a="export">${EXPORT}</button></div></div>` +
           `<button type="button" class="lk" data-a="none"${leaving ? " disabled" : ""}>None of these</button></div>`;
       }
     }
@@ -195,6 +228,7 @@ export const chatsStep: Step = {
       const elsewhere = await company(call!);
       if (c.signal.aborted) return;
       if (elsewhere) return tell();
+      mine = true;
       hello();
       try {
         const [list, name, warning, places, you] = await Promise.all([finder!.discover(), reader(call!), blocked(finder!), foldersToBring(finder!), everywhereToBring(finder!), code.check()]);
@@ -292,6 +326,9 @@ export const chatsStep: Step = {
       else if (a === "more") { menu = !menu; drawUnder(); }
       else if (a === "none") void tell();
       else if (a === "send") send();
+      else if (a === "export") void pickExport();
+      else if (a === "bring-export") bringExport();
+      else if (a === "not-export") { view = before; file = null; draw(); }
       else if (a === "again") void look();
       else if (a === "later") c.later();
     };
@@ -307,6 +344,8 @@ export const chatsStep: Step = {
     }) as unknown as EventListener, until);
 
     if (finder) void look();
+    // a browser finds no chats by itself, and can still take the export file
+    else if (call) void company(call).then((other) => { mine = !other; if (!c.signal.aborted) return tell(); });
     else void tell();
   },
 };

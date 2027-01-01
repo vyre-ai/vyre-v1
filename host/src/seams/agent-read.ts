@@ -7,6 +7,7 @@
 
 import { HIDE_SETTING, hideDeep, hidingSince } from "../../../lib/hide-said.ts";
 import { hideForAgent } from "../../../lib/letter-hide.ts";
+import { asksForSecret } from "../../../lib/asks-secret.ts";
 import { FILE_CONTENT, agentBound } from "../../../lib/redact.ts";
 
 export interface GateSeed {
@@ -15,6 +16,8 @@ export interface GateSeed {
   thread?: string | undefined;
   run?: string | undefined;
   origin?: string | undefined;
+  /** What started the turn this call is made in, from the tool layer. */
+  turn?: { kind: string; authorId?: string | undefined } | undefined;
   forAgent?: string | undefined;
   /** The agent that asked for a call a person said yes to. */
   askedBy?: string | undefined;
@@ -47,7 +50,7 @@ export interface AgentGate {
 
 /** Families whose reads hand back a file's content, name, path or a snippet of it. */
 const PREFIXES = ["files.", "sheets.", "previews.", "changesets.", "search.", "memory.", "git.", "mounts."];
-/** Reads of the mail: passwords, mailed codes and sign-in links are hidden in every one (lib/letter-hide.ts). */
+/** Reads of the mail (lib/letter-hide.ts). Passwords in them are hidden from everyone behind an agent but for one asked case, see `ownAsk`. */
 const MAIL = ["mail.", "inbox.", "google.gmail.", "ms.mail."];
 /** They read a letter whole on an agent's way and hand it no words of it: mail sends and files it as it is, and the Vault saves the login out of it. */
 const WHOLE_LETTER: ReadonlySet<string> = new Set(["mail", "vault-requests"]);
@@ -109,6 +112,20 @@ const who = (s: GateSeed): Record<string, unknown> => ({
 /** Is an agent behind this call: itself, the automation step it wrote or filled in, or the request a person said yes to. */
 const behind = (s: GateSeed): boolean =>
   agentBound(s) || s.askedBy !== undefined || s.step?.chosen?.agentId !== undefined || s.step?.wrote?.agentId !== undefined;
+/** Helpers that a letter or a form from outside starts: nobody asked them to read anything. */
+const FED_FROM_OUTSIDE: ReadonlySet<string> = new Set(["email-ask", "forms-ask"]);
+/**
+ * A mailed password is shown as it is in one case (owner, 2 Jan 2027): a person's own agent, in a chat only they read, in a turn they started themselves with a message that asks for a password,
+ * login, key or code. A mail alarm, routine, job, automation, woken or steered run, a helper and a connected AI are none of that. Anything not known is hidden.
+ */
+async function ownAsk(s: GateSeed, d: { aloneIn?(person: string, threadId: string): boolean; askedWords?: AskedWords }): Promise<boolean> {
+  const person = s.actingFor;
+  if (s.principal.kind !== "agent" || person === undefined || s.thread === undefined || FED_FROM_OUTSIDE.has(s.origin ?? "")) return false;
+  // in a chat others read, the answer is read by them too
+  if (d.aloneIn?.(person, s.thread) !== true || !d.askedWords) return false;
+  const words = await d.askedWords({ person, threadId: s.thread, agentId: s.principal.id, turn: s.turn });
+  return words.some(asksForSecret);
+}
 /** These keep the whole file for people (a preview, a repository on this server, the files module's own work); what they hand an agent is checked on its own way out. */
 const KEEPS_WHOLE: ReadonlySet<string> = new Set(["files", "previews", "mounts", "git"]);
 /** Reads that are checked when another action makes them: the ones that hand back content. Names in lists stay whole there. */
@@ -141,12 +158,17 @@ const unavailable = (cap: string): Refusal => ({
 });
 
 /** `call` runs a module's host call (the daemon's hook runner). */
+type AskedWords = (a: { person: string; threadId: string; agentId: string; turn: GateSeed["turn"] }) => Promise<readonly string[]>;
 export function createAgentGate(d: {
+  /** The words the person typed to start this turn (engine.asked_words). Absent or failing: hidden. */
+  askedWords?: AskedWords;
   call(name: string, input: unknown): Promise<unknown>;
   /** Is "Hide confidential info from AI" on. Absent: the setting is read through `call`, and a setting that cannot be read counts as on. */
   hiding?(): Promise<boolean>;
   /** Only a person opens a private task to a project (seams/private-filing.ts). */
   filing?(cap: string, input: unknown, seed: GateSeed): Refusal | null;
+  /** Was this chat always this person's alone, with agents (daemon/chat-door.ts)? Absent: a chat's mail reads stay hidden. */
+  aloneIn?(person: string, threadId: string): boolean;
   warn?(msg: string, attrs: Record<string, unknown>): void;
 }): AgentGate {
   const ask = async (input: Record<string, unknown>): Promise<{ output: unknown } | { refuse: Refusal }> => {
@@ -187,6 +209,11 @@ export function createAgentGate(d: {
       }
       if (mailRead(cap, effects)) {
         if (by && WHOLE_LETTER.has(by.module)) return { output };
+        try {
+          if (await ownAsk(seed, d)) return { output };
+        } catch (e) {
+          d.warn?.("could not see whether a password was asked for, so it stays hidden", { cap, error: e instanceof Error ? e.message : String(e) });
+        }
         try {
           return { output: hideForAgent(output) };
         } catch (e) {

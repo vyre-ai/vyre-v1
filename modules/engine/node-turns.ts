@@ -6,12 +6,14 @@
 // Lane l-runson: a turn placed on the person's own computer (their Vyre app linked to the Space, node `device:<id>`) opens the same way, through that computer's link, wrapped so that a computer
 // that goes away mid-turn hands the turn on (device-turns.ts). The one placement order is agent/src/placement (engine.placement.decide).
 // DECISION: the engine process on a server has no Space work folder and no native plugins: it works in a folder of the server's own and reaches Vyre through MCP only.
+import { othersHere } from "../../lib/others-here.ts";
 import { DriverError } from "../../agent/src/drivers/api/driver.ts";
 import { LaunchError } from "../../agent/src/drivers/cli/launcher.ts";
 import type { CliProcess, Launcher } from "../../agent/src/drivers/cli/types.ts";
 import type { EngineSession, OpenSession, SessionSpec } from "../../agent/src/turn-engine/types.ts";
 import { handoverSession } from "./device-turns.ts";
 import { folderDevice } from "./folder-chat.ts";
+import { trustedThere } from "./folder-computer.ts";
 import type { FolderOfChat } from "./folder-chat.ts";
 import type { Db } from "./projections.ts";
 
@@ -23,6 +25,8 @@ export interface NodeRelay {
   ): Promise<CliProcess>;
   connected(nodeId: string): boolean;
   secure(nodeId: string): boolean;
+  /** One question for a linked computer. */
+  ask?(nodeId: string, kind: string, input: unknown, timeoutMs?: number): Promise<unknown>;
   /** The person's own computers linked to the Space now. Absent: none ever link (an older host). */
   devices?(person?: string): DeviceLink[];
   onDevice?(fn: (link: DeviceLink, up: boolean) => void): () => void;
@@ -35,6 +39,8 @@ export interface DeviceLink {
   engines: string[];
   /** The person's home folder there; present when the computer takes commands. */
   home?: string;
+  /** The computer can say what a folder on it brings. */
+  brings?: true;
 }
 
 /** The node id of a person's own computer (host/src/routes/compute-stream.ts deviceNode). */
@@ -318,6 +324,10 @@ export interface RouteDeps {
   live?: (spec: SessionSpec, phase: "call" | "result") => void;
 }
 
+/** On the person's own computer with others in the Space, the engine's own shell and file writing are off: what runs or is written there goes through Vyre's tools, which ask for the click. */
+const asksClicks = (spec: SessionSpec): SessionSpec =>
+  othersHere(spec.asker) ? { ...spec, builtinsOff: [...new Set([...(spec.builtinsOff ?? []), "shell" as const, "write" as const])] } : spec;
+
 /**
  * The session opener with the turn's place applied: on the person's own computer through its link, on one of their servers, or on the Space's own engine. A pinned place that is off fails the turn
  * with its line (a pinned computer that is off never reaches here: the engine's `place` keeps the turn queued until it is back).
@@ -359,7 +369,7 @@ export function routed(inner: OpenSession, o: RouteDeps): OpenSession {
     if (!link) throw new DriverError("engine.device_off", "Your computer is off.");
     if (!relay.secure(deviceNode(link.deviceId)))
       throw new DriverError("engine.link_insecure", "Your computer's link to the Space is not private (https).");
-    return o.nodeOpener(deviceNode(link.deviceId), spec.asker)(spec);
+    return o.nodeOpener(deviceNode(link.deviceId), spec.asker)(asksClicks(spec));
   };
   // One turn at a time is placed and started on a machine: the next decides after the first engine process is on its machine, so a limit of 1 holds for two turns started back to back (the Space
   // counts the processes it started, at decide time). A turn that runs on the Space's own engine lets the next go at once.
@@ -379,16 +389,50 @@ export function routed(inner: OpenSession, o: RouteDeps): OpenSession {
       release();
     }
   };
+  /**
+   * Whether this turn may run on the asker's own computer. The whole agent runs there with that computer's files and logins, and other people can write what a shared agent is told, so only the
+   * asker's own Assistant goes. Anything unsure is a no.
+   */
+  async function ownAssistant(spec: SessionSpec): Promise<boolean> {
+    try {
+      const got = (await o.call("agents.get", { agentId: spec.agent.id }, spec.asker)) as {
+        agent?: { kind?: string; ownerId?: string };
+      } | null;
+      const a = got?.agent;
+      return a?.kind === "assistant" && a.ownerId === spec.asker;
+    } catch {
+      return false;
+    }
+  }
+  const toldTooMany = new Set<string>();
+  /** What the folder on that computer brings, once its person has trusted it. Anything that goes wrong loads nothing. */
+  async function broughtBy(folder: unknown, at: { nodeId: string; path: string }, link: { brings?: true } | undefined, spec: SessionSpec) {
+    const folderId = (folder as { folderId?: string }).folderId;
+    if (!folderId || !link?.brings || spec.tools === "none") return null;
+    try {
+      const got = await trustedThere(relay!, o.call, { ...at, folderId }, { threadId: spec.threadId, agentId: spec.agent.id, asker: spec.asker });
+      if (got.tooMany && !toldTooMany.has(spec.threadId)) {
+        toldTooMany.add(spec.threadId);
+        o.note?.(spec, "This folder brings more tools than fit on one card to trust, so none of them are loaded.");
+      }
+      return got.brought;
+    } catch {
+      return null;
+    }
+  }
   async function placeAndOpen(spec: SessionSpec, release: () => void): Promise<EngineSession> {
     // a folder on a computer settles the place by itself: that computer or nowhere (no pin, no busy move, no handing on)
     const folder = await o.folderOf?.(spec);
     if (folder) {
       release();
+      if (!(await ownAssistant(spec)))
+        throw new DriverError("engine.shared_agent", "Only your own Assistant can work in a folder on your computer.");
       const at = folderDevice(folder, spec, relay!, deviceNode);
       const link = relay!.devices?.(spec.asker).find((l) => deviceNode(l.deviceId) === at.nodeId);
       if (spec.turnId)
         recordWhere(o.db, spec.turnId, { kind: "computer", name: link?.name ?? "your computer", nodeId: at.nodeId }, now());
-      return o.nodeOpener(at.nodeId, spec.asker)({ ...spec, folder: at.path });
+      const brought = await broughtBy(folder, at, link, spec);
+      return o.nodeOpener(at.nodeId, spec.asker)(asksClicks({ ...spec, folder: at.path, ...(brought ? { brought } : {}) }));
     }
     if (takeOnce(o.db, spec.threadId)) {
       release();
@@ -401,6 +445,12 @@ export function routed(inner: OpenSession, o: RouteDeps): OpenSession {
     }
     if (!((decided.placement === "device" && decided.deviceId) || (decided.placement === "host" && decided.nodeId)))
       release();
+    const forMyComputer =
+      decided.placement === "device" || (decided.placement === "wait" && decided.reason !== "server_off");
+    if (forMyComputer && !(await ownAssistant(spec))) {
+      release();
+      return (await onSpace(spec, "only your own Assistant can run on your computer")).session;
+    }
     // Automatic passed over a busy machine: the Space-wide Recent moves list (Console, Machines) keeps the line
     if (decided.moved && spec.turnId)
       void (async () => {
@@ -439,7 +489,8 @@ export function routed(inner: OpenSession, o: RouteDeps): OpenSession {
         return (await (cli ? next(spec) : onSpace(spec))).session;
       }
       const from = here.name ?? "your computer";
-      const open = o.nodeOpener(nodeId, spec.asker);
+      const there = o.nodeOpener(nodeId, spec.asker);
+      const open: OpenSession = (s) => there(asksClicks(s));
       if (spec.turnId) {
         setTurnNode(o.db, spec.turnId, nodeId);
         recordWhere(

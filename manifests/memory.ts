@@ -21,6 +21,7 @@ import {
   write,
 } from "../packages/contracts/src/index.ts";
 import { id, pageIn, pageOut, versionRow } from "./_common.ts";
+import { heartCapabilities, lessonFrom } from "./_memory-hearts.ts";
 
 const layer = t.enm("person", "agent", "project", "space");
 const factStatus = t.enm("proposed", "current", "closed", "removed");
@@ -35,7 +36,7 @@ const factExtras = {
   lesson: t.opt(
     t.obj(
       {
-        how: t.opt(lessonHow),
+        how: t.opt(lessonFrom),
         used: t.int({ minimum: 0, description: "How many of the agent's answers used it" }),
         scope: t.enm("you", "proposed", "space"),
         sent: t.opt(t.bool()),
@@ -893,6 +894,7 @@ export default defineManifest({
         errors: ["permission.no_grant"],
       },
     ),
+    ...heartCapabilities(factRow),
     write("memory.promotion.approve", "Approve a promotion request (the approver action on its task)", {
       in: { promotionId },
       out: { fact: factRow },

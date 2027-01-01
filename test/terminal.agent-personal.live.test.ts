@@ -27,6 +27,7 @@ async function agentRunsHere(o: { tmux: boolean }): Promise<void> {
   try {
     const agent = (await ok(d, token, "agents.create", { name: "Test", role: "You help Dana." })).agent
       .agentId as string;
+    await ok(d, token, "agents.set_chief", { agentId: agent }); // only the person's own Assistant works on their computer
     const threadId = (await ok(d, token, "chat.start", { kind: "chat", agentIds: [agent] })).thread.threadId as string;
     await ok(d, token, "threads.set_mode", { threadId, mode: "auto" });
     await ok(d, token, "chat.post", {

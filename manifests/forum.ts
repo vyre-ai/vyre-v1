@@ -17,12 +17,12 @@ const audience = t.enm("everyone", "people", "me");
 const topicRef = t.obj({ topicId, name: t.str(), for: audience });
 const count = t.int({ minimum: 0 });
 const reaction = t.enm("thanks", "agree", "got_it", "funny");
-const mark = t.opt(t.enm("idea", "fun"));
+const mark = t.opt(t.enm("idea", "fun", "work", "incident"));
 const body = t.str({ maxLength: 4000, description: "Empty if only files" });
 const more = t.opt(t.str({ maxLength: 40_000, description: "Folded part" }));
 
 const mention = t.obj({ kind: t.enm("person", "agent"), id: t.str({ pattern: "^(usr|agt)_[a-z0-9]+$", examples: ["usr_a1b2c3"] }) });
-const mentions = t.opt(t.arr(mention, { maxItems: 20, description: "Who to tell. An agent starts on it: only when it is its turn" }));
+const mentions = t.opt(t.arr(mention, { maxItems: 20, description: "Who to tell. An agent then starts: only on its turn" }));
 const notTold = t.opt(t.arr(mention, { description: "Could not be told" }));
 
 const fileIn = t.opt(
@@ -91,7 +91,7 @@ export default defineManifest({
   capabilities: [
     create("forum.post", "Post to all, a project or yourself. Never repeat private words unasked", {
       ...M,
-      in: { body, more, mark, mentions, place: t.opt({ ...t.enm("everyone", "project", "me", "topic"), description: "Only if the person said who reads it. Left out: theirs alone" }), projectId: t.opt(id.project), topicId: t.opt(topicId), topic: t.opt(t.str({ maxLength: 60, description: "Made if new" })), topicFor: t.opt(audience), topicPeople: t.opt(t.arr(id.user, { maxItems: 100 })), files: fileIn, choices: t.opt(t.arr(t.str({ maxLength: 80 }), { minItems: 2, maxItems: 6 })), skill: t.opt(t.str({ maxLength: 100, description: "Skill to share; needs jobs" })), jobs },
+      in: { body, more, mark, mentions, place: t.opt({ ...t.enm("everyone", "project", "me", "topic"), description: "Only if the person says who. Else theirs alone" }), projectId: t.opt(id.project), topicId: t.opt(topicId), topic: t.opt(t.str({ maxLength: 60, description: "Made if new" })), topicFor: t.opt(audience), topicPeople: t.opt(t.arr(id.user, { maxItems: 100 })), files: fileIn, choices: t.opt(t.arr(t.str({ maxLength: 80 }), { minItems: 2, maxItems: 6 })), skill: t.opt(t.str({ maxLength: 100, description: "Skill to share; needs jobs" })), jobs },
       out: { post: postRow, notTold },
       emits: ["forum.posted"],
       offline: "queue",
@@ -128,7 +128,7 @@ export default defineManifest({
       mcpName: "forum_react",
     }),
     // an agent's pick is counted under its own name, never its person's (mcp-coverage.ts)
-    write("forum.choose", "Pick a choice on a question, or take it back", {
+    write("forum.choose", "Pick or unpick a choice on a question", {
       ...M,
       in: { postId, choice: t.int({ minimum: 0, maximum: 5 }), on: t.opt(t.bool()) },
       out: { post: t.opt(postRow) },
@@ -176,7 +176,7 @@ export default defineManifest({
       errors: ["permission.no_grant"],
     }),
     // no agent tool: who reads a post is the person's own press
-    write("forum.show", "Show a post that only you can read to everyone who works here", {
+    write("forum.show", "Show your private post to everyone here", {
       ...M,
       in: { postId },
       out: { post: postRow },

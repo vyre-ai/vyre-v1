@@ -73,3 +73,12 @@ export function cardHtml(m: Machine, seen: Seen, chosen: string | null): string 
 export function storeHtml(m: Machine, seen: Seen): string {
   return `<div class="cm-store" data-pc="${esc(m.machineId)}"><span class="cm-head"><b>${esc(nameOf(m))}</b><small>${esc(what(m))}</small></span><span class="cm-meters">${meters(m, seen)}</span></div>`;
 }
+
+/** The People tab: whose computers there are, and which are connected. */
+export function peopleHtml(machines: Machine[], who: Who[]): string {
+  const rows = machines
+    .filter((m) => m.kind === "computer")
+    .map((m) => ({ owner: m.restricted ? (who.find((w) => w.id === m.ownerId)?.name ?? "A member") : "You", m }))
+    .sort((a, b) => a.owner.localeCompare(b.owner));
+  return rows.map(({ owner, m }) => `<div class="cm-person" data-pc="${esc(m.machineId)}"><span class="cm-head"><b>${esc(owner)}</b><small>${esc(nameOf(m))}</small></span><span class="cm-quiet">${m.online ? "Connected" : "Not connected"}</span></div>`).join("");
+}

@@ -388,7 +388,7 @@
 .v2-shell .sg-pane:not([data-kind="goal"]):not([data-kind="room7"]):not([data-kind="side7"]):not([data-kind="work7"]):not([data-kind="room"]):not([data-kind="person"]) .sg-pb:not(:where(.v2-sf *)){height:auto;flex:1;min-height:0}
 .v2-shell .sg-pane:not([data-kind="goal"]):not([data-kind="room7"]):not([data-kind="side7"]):not([data-kind="work7"]):not([data-kind="room"]):not([data-kind="person"]) .sg-pt:not(:where(.v2-sf *)){visibility:visible}
 .v2-shell .x7-wall:not(:where(.v2-sf *)){max-width:1240px}
-.v2-shell .x7-wall .x7-sh:not(:where(.v2-sf *)){height:32px;margin:0 2px 14px;gap:6px}
+.v2-shell .x7-wall .x7-sh:not(:where(.v2-sf *)),.v2-shell .x7-pagehead .x7-sh:not(:where(.v2-sf *)){height:32px;margin:0 2px 14px;gap:6px}
 .v2-shell .x7-scrn:not(:where(.v2-sf *)){gap:22px;margin-left:2px}
 .v2-shell .x7-scrn button:not(:where(.v2-sf *)){height:32px;padding:0;border-radius:0;font-size:15px;color:var(--ink3);box-shadow:inset 0 -2px 0 transparent}
 .v2-shell .x7-scrn button.on:not(:where(.v2-sf *)){color:var(--ink);font-weight:600;box-shadow:inset 0 -2px 0 var(--ink)}
@@ -396,10 +396,10 @@
 .v2-shell .x7-scrn button.add:hover:not(:where(.v2-sf *)){background:var(--hover)}
 .v2-shell .x7-scrn .add svg.i:not(:where(.v2-sf *)){width:14px;height:14px}
 /* at phone width the tabs scroll sideways; See tasks keeps its place */
-.v2-shell .x7-wall .x7-scrn:not(:where(.v2-sf *)){min-width:0;overflow-x:auto;scrollbar-width:none;padding-left:10px;margin-left:-8px}
-.v2-shell .x7-wall .x7-scrn button:not(:where(.v2-sf *)){flex:none}
-.v2-shell .x7-wall .x7-sh .x7-altb:not(:where(.v2-sf *)){height:32px;padding:0 10px;border-radius:9px;font-size:14px;color:var(--ink2);white-space:nowrap}
-.v2-shell .x7-wall .x7-sh .x7-altb:hover:not(:where(.v2-sf *)){background:var(--hover);color:var(--ink)}
+.v2-shell .x7-wall .x7-scrn:not(:where(.v2-sf *)),.v2-shell .x7-pagehead .x7-scrn:not(:where(.v2-sf *)){min-width:0;overflow-x:auto;scrollbar-width:none;padding-left:10px;margin-left:-8px}
+.v2-shell .x7-wall .x7-scrn button:not(:where(.v2-sf *)),.v2-shell .x7-pagehead .x7-scrn button:not(:where(.v2-sf *)){flex:none}
+.v2-shell .x7-wall .x7-sh .x7-altb:not(:where(.v2-sf *)),.v2-shell .x7-pagehead .x7-sh .x7-altb:not(:where(.v2-sf *)){height:32px;padding:0 10px;border-radius:9px;font-size:14px;color:var(--ink2);white-space:nowrap}
+.v2-shell .x7-wall .x7-sh .x7-altb:hover:not(:where(.v2-sf *)),.v2-shell .x7-pagehead .x7-sh .x7-altb:hover:not(:where(.v2-sf *)){background:var(--hover);color:var(--ink)}
 .v2-shell .x7-screen:not(:where(.v2-sf *)){padding-bottom:8px}
 .v2-shell .x7-wgrid:not(:where(.v2-sf *)){grid-template-columns:repeat(6,minmax(0,1fr));gap:20px;grid-auto-rows:clamp(52px,calc((100vh - 372px)/6),70px)}
 .v2-shell .x7-wg.p:not(:where(.v2-sf *)){grid-column:span 2;grid-row:span 3}
@@ -684,7 +684,7 @@
 @keyframes wkrise{from{opacity:0;transform:translateY(14px)}}
 
 /* Where the shell lives inside another page, not the whole screen: the prototype's frame was fixed to the viewport. */
-.v2-shell .sg,.v2-shell .sg.x7-over{position:absolute;inset:0}
+.v2-shell .sg:not(:where(.v2-sf *)),.v2-shell .sg.x7-over:not(:where(.v2-sf *)){position:absolute;inset:0}
 /* The conversation's pill starts where the notch's top edge turns straight, so the mark never sits on the faces. */
 .v2-shell .sg-pane.vn-cut .x7-capslot{left:calc(var(--notch-x,0px) + 8px)!important} /* standard-ok: it must beat the inline left the pill's own head sets */
 /* A window that holds a surface the registry has not got yet says its name, quietly. */
@@ -750,6 +750,8 @@
   .v2-shell .sg-pane:has(.tw-pillpath):not(:has(~.sg-pane.x7-beside)) .x7-roomv .v2-room .rm-head .rm-right{gap:10px;margin-right:-5px}
   /* and the pill starts where the messages start: half of their 712px left of the middle, and 24px more for the arrow before it. It never slides under the project icon */
   .v2-shell .sg-pane:has(.tw-pillpath):not(:has(~.sg-pane.x7-beside)) .x7-roomv .x7-capslot.mid{justify-content:flex-start;margin-left:0;left:max(var(--notch-x,0px) + 54px,50% - 380px)!important} /* standard-ok: it must beat the left the notch rule sets */
+  /* a chat with one agent has no arrow before its pill, so the pill itself starts there, in line with the message box */
+  .v2-shell .sg-pane:has(.tw-pillpath>.tw-cap:first-child):not(:has(~.sg-pane.x7-beside)) .x7-roomv .x7-capslot.mid{justify-content:flex-start;margin-left:0;left:max(var(--notch-x,0px) + 54px,50% - 356px)!important} /* standard-ok: it must beat the left the notch rule sets */
 }
 /* what the pill leaves free: the chat's own buttons, and on a project the picker beside them; Pause is one button more */
 .v2-shell .x7-roomv{--x7-btns:160px;--x7-pick:330px}
@@ -868,6 +870,7 @@
 .v2-shell .sg-tray .x7-picks{display:flex;flex-direction:column;gap:4px;margin-top:12px}
 .v2-shell .sg-tray .x7-picks .btn.q.line{position:relative;display:flex;flex-direction:column;align-items:flex-start;height:auto;gap:2px;padding:9px 12px 9px 38px;border-color:transparent;text-align:left;white-space:normal}
 .v2-shell .sg-tray .x7-picks .btn.q.line b{font-weight:600;color:var(--ink)}
+.v2-shell .sg-tray .x7-picks .x7-sug{display:inline-flex;align-items:center;gap:4px;margin-left:8px;font-style:normal;font-weight:400;font-size:12px;color:var(--ink3);vertical-align:middle}
 .v2-shell .sg-tray .x7-picks .btn.q.line::before{content:"";position:absolute;left:13px;top:11px;width:14px;height:14px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--ink3)}
 .v2-shell .sg-tray .x7-picks .btn.q.line[aria-checked="true"]{background:var(--sel)}
 .v2-shell .sg-tray .x7-picks .btn.q.line[aria-checked="true"]::before{box-shadow:inset 0 0 0 4.5px var(--ink)}
@@ -934,7 +937,7 @@
 .v2-shell .sg.x7-over .x7-home[data-vn]>*{opacity:0}
 .v2-shell .sg.x7-over .x7-home[data-vn]::before{content:"";position:absolute;left:50%;top:50%;width:20px;height:20px;transform:translate(-50%,-50%);background:var(--ink);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 12H5M11 6l-6 6 6 6'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 12H5M11 6l-6 6 6 6'/%3E%3C/svg%3E") center/contain no-repeat}
 
-@media (max-width:620px){.v2-shell .sg.whole .sg-floor:has(>.fl-in>.x7-wall){padding-left:12px;padding-right:12px}.v2-shell .x7-wall .x7-sh{margin-left:60px}}
+@media (max-width:620px){.v2-shell .sg.whole .sg-floor:has(>.fl-in>.x7-wall){padding-left:12px;padding-right:12px}.v2-shell .x7-pagehead .x7-pageway.only{position:static;margin:0}.v2-shell .x7-wall .x7-sh{margin-left:60px}}
 .v2-shell .sg.whole:has(.x7-go button) .sg-floor:has(>.fl-in>.x7-wall){margin-bottom:calc(264px + var(--cut,0px))}
 .v2-shell .x7-wall{max-width:1240px}
 .v2-shell .x7-wall .x7-wgrid{grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:auto;gap:20px}
@@ -1154,3 +1157,24 @@
 .v2-shell .sg-tray .x7-why summary{cursor:pointer;list-style:none;text-decoration:underline;text-underline-offset:3px}
 .v2-shell .sg-tray .x7-why p{margin:6px 0 0;color:var(--ink2)}
 .v2-shell .sg-tray .nacts{flex-wrap:wrap}
+/* a page: Home's tab row over one flat sheet, with no window around it */
+.v2-shell .sg.x7-page .sg-stage:not(:where(.v2-sf *)){padding:0 0 98px}
+.v2-shell .sg.x7-page .sg-panes:not(:where(.v2-sf *)){padding-top:0}
+.v2-shell .sg.x7-page .sg-pane:not(:where(.v2-sf *)){background:none;box-shadow:none;border-radius:0}
+.v2-shell .sg.x7-page .x7-nback:not(:where(.v2-sf *)){display:none}
+.v2-shell .sg.x7-page .sg-ph.x7-pagehead:not(:where(.v2-sf *)){display:block;height:auto!important;padding:10px 68px 0!important;position:relative;border:0!important;flex:none;cursor:default} /* standard-ok: the rule for a window's title bar names every pane kind it leaves out, so it outranks this; a page has no title bar */
+.v2-shell .sg.x7-page .sg-pane .sg-pb.v2-sf{background:none!important} /* standard-ok: a surface paints its own window white; on a page it lies on the floor */
+.v2-shell .x7-pagein:not(:where(.v2-sf *)){max-width:1240px;margin:0 auto}
+.v2-shell .x7-pageway:not(:where(.v2-sf *)){display:flex;align-items:center;gap:4px;margin:-6px 0 8px}
+.v2-shell .x7-pageway .sp:not(:where(.v2-sf *)){flex:1}
+.v2-shell .x7-pageway.only:not(:where(.v2-sf *)){position:absolute;right:22px;top:14px;margin:0}
+@media (max-width:620px){.v2-shell .sg.x7-page .sg-ph.x7-pagehead{padding-left:12px!important;padding-right:12px!important}.v2-shell .x7-pagehead .x7-pageway.only{position:static;margin:0}.v2-shell .x7-pagehead .x7-sh{margin-left:60px}} /* standard-ok: it must beat the page head padding above, which has to be forced */
+/* Needs you on a wide screen is a window beside the work, as drawn: nothing dims, and the windows and the dock make room. A narrow screen keeps the sheet. */
+@media (min-width:900px){
+.v2-shell .sg:has(.sg-tray):not(:where(.v2-sf *)){--needsw:min(760px,52%)}
+.v2-shell .sg:has(.sg-tray) .sg-trayscrim:not(:where(.v2-sf *)){display:none}
+.v2-shell .sg .sg-tray:not(:where(.v2-sf *)){width:var(--needsw,470px)}
+.v2-shell .sg:has(.sg-tray) .sg-stage:not(:where(.v2-sf *)){padding-right:calc(var(--needsw) + 24px)}
+.v2-shell .sg:has(.sg-tray) .sg-dockbar:not(:where(.v2-sf *)){right:calc(var(--needsw) + 12px)}
+.v2-shell .sg .sg-tray .sg-trb>*:not(:where(.v2-sf *)){max-width:560px;margin-left:auto;margin-right:auto}
+}

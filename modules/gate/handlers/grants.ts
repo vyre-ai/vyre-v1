@@ -485,6 +485,10 @@ export async function grantsTake(ctx: GateCtx, input: In): Promise<unknown> {
   if (input.unmarked === true) ctx = { ...ctx, unmarked: true };
   if (input.peek === true) return { granted: ordered(ctx, targets, input.turn) };
   if (input.step) return { granted: stepCovered(ctx, input.step as StepRef, input.act, targets, input.unknown === true) };
+  // a redo the reviewer started asks for every send, change of access and delete, whatever rule or earlier order would let it pass
+  const turns = [input.always, input.turn, input.never, input.change].filter(Boolean) as { person: string; threads: string[] }[];
+  const bin = input.bin as { person: string; threadId: string } | undefined;
+  if (turns.some((t) => redoing(ctx, t.threads, t.person)) || (bin && redoing(ctx, [bin.threadId], bin.person)) || (input.outside && redoing(ctx, input.outside.threads as string[]))) return { granted: false };
   if (input.bin) return binTake(ctx, input.bin);
   if (input.change) return { granted: changeCovered(ctx, input.act, targets, input.change) };
   if (input.outside && !taintOf(ctx, input.outside.threads as string[]).any) return { granted: true };
@@ -763,9 +767,23 @@ export async function textOutside(ctx: GateCtx, input: In): Promise<unknown> {
   return { outside: [...new Set([...ids.filter(alwaysOutside), ...fromOutside(ctx.db, ids).keys()])] };
 }
 
+const SENT_BACK = "review.sent_back:";
+
+/** Is this a redo Vyre started in one of these chats, for this person (no person: for anyone)? */
+function redoing(ctx: GateCtx, threads: readonly string[], person?: string): boolean {
+  if (threads.length === 0) return false;
+  const marks = threads.map(() => "?").join(", ");
+  return ctx.db.all(`SELECT 1 AS x FROM gate_redo WHERE thread_id IN (${marks})${person === undefined ? "" : " AND person = ?"} LIMIT 1`, ...threads, ...(person === undefined ? [] : [person])).length > 0;
+}
+
 export async function taintMark(ctx: GateCtx, input: In): Promise<unknown> {
   if (!isHostService(ctx.principal) && !((ctx.origin === "gate" || ctx.origin === "engine") && (ctx.depth ?? 0) === 0))
     raise(ctx, "permission.role_lacks_permission", "Only the server marks this.", { reason: "system_only" });
+  // the automatic reviewer sent this person's work back: not outside words, so no mark of that kind. Until they type in the chat again, nothing of theirs goes there without asking
+  if (String(input.source).startsWith(SENT_BACK)) {
+    for (const t of input.threads as string[]) ctx.db.run("INSERT OR REPLACE INTO gate_redo (thread_id, person, at) VALUES (?, ?, ?)", t, String(input.source).slice(SENT_BACK.length), ctx.now());
+    return { ok: true };
+  }
   for (const t of input.threads as string[]) {
     ctx.db.run("DELETE FROM gate_spoke WHERE thread_id = ?", t);
     // an uncleared Automation mark is never replaced by a later read's: a stranger's "first open this link" must not lift the holds the mark carries (runs-as review pass 4); the read's links
@@ -849,6 +867,8 @@ export async function grantsAsk(ctx: GateCtx, input: In): Promise<unknown> {
     keepNamed(ctx, { threadId: input.threadId, messageId: input.messageId, asked: [], ends: input.ends === "none" ? "none" : "all" }, person);
     return { ok: true };
   }
+  // their own typed words: what the reviewer sent back is theirs to steer again. An answer on a card is not that: the agent wrote the question, after reading what the reviewer found
+  if (input.card !== true) ctx.db.run("DELETE FROM gate_redo WHERE thread_id = ? AND person = ?", input.threadId, person);
   // an older ask is taken back when this message arrives, unless the agent has not replied since it: every message the person sends between two replies is one ask. A yes to open something never outlives the next
   // message, because "wait" may be what it says
   const waiting = (input.waiting ?? []) as string[];

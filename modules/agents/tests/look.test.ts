@@ -285,3 +285,55 @@ test("the look uses the small model of the person's own account", async () => {
   const used = asked(hn, "engine.complete").map(c => (c as { input: { model?: string } }).input.model);
   assert.deepEqual(used, ["claude-haiku-5-5", "claude-haiku-5-5"]);
 });
+
+test("something new wakes another look when the day has found nothing, at most three in a day", async () => {
+  const hn = world();
+  const due = NOW + 5 * 86_400_000;
+  let tasks: { title: string; due: number }[] = [];
+  let finds = false;
+  Object.assign(hn.world.handlers, {
+    "tasks.list": () => ({ tasks }),
+    "engine.complete": (i: { system: string }) => ({
+      text: i.system.startsWith("You look ahead")
+        ? JSON.stringify([{ place: "Penang", date: "2025-10-14", topic: "consulate holiday" }])
+        : JSON.stringify(finds ? [{ idea: "The consulate is closed on Friday.", about: 1, link: 1 }] : []),
+    }),
+  });
+  await call(hn.ctx, "agents.look.set", { on: true, zone: "Asia/Bangkok" });
+  const run = () => call(hn.ctx, "agents.look.run", key());
+  assert.deepEqual(await run(), { ran: true, ideas: 0 }, "an empty morning");
+  assert.deepEqual(await run(), { ran: false, ideas: 0 }, "nothing new, nothing runs");
+  tasks = [{ title: "Visa run to Penang", due }];
+  assert.deepEqual(await run(), { ran: true, ideas: 0 }, "a new task wakes it");
+  assert.deepEqual(await run(), { ran: false, ideas: 0 }, "the same task does not wake it twice");
+  tasks = [];
+  assert.deepEqual(await run(), { ran: false, ideas: 0 }, "a thing taken away wakes nothing");
+  finds = true;
+  tasks = [{ title: "Renew passport", due }];
+  assert.deepEqual(await run(), { ran: true, ideas: 1 }, "the third look");
+  const spent = asked(hn, "engine.complete").length;
+  tasks = [...tasks, { title: "Fly home", due }];
+  assert.deepEqual(await run(), { ran: false, ideas: 0 }, "ideas are there, and three looks are the most");
+  assert.equal(asked(hn, "engine.complete").length, spent);
+});
+
+test("a woken look that fails is tried again only while looks are left", async () => {
+  const hn = world();
+  let tasks: { title: string; due: number }[] = [];
+  let broken = false;
+  Object.assign(hn.world.handlers, {
+    "tasks.list": () => ({ tasks }),
+    "engine.complete": () => {
+      if (broken) throw new Error("the account did not answer");
+      return { text: "[]" };
+    },
+  });
+  await call(hn.ctx, "agents.look.set", { on: true, zone: "Asia/Bangkok" });
+  const run = () => call(hn.ctx, "agents.look.run", key());
+  await run();
+  broken = true;
+  tasks = [{ title: "Visa run to Penang", due: NOW + 5 * 86_400_000 }];
+  await assert.rejects(run());
+  await assert.rejects(run());
+  assert.deepEqual(await run(), { ran: false, ideas: 0 });
+});

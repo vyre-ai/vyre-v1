@@ -20,5 +20,6 @@ A person deleted a chat only they were in: hidden everywhere, kept for Undo and 
 type Payload = {
   person: string;
   threadId: string;
+  threads?: Array<string>;
 };
 ```

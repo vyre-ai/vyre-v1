@@ -4,7 +4,7 @@ Lane L2. Kind module. Version 0.1.0.
 
 Requires: projects.
 
-## Capabilities (72)
+## Capabilities (73)
 
 - [memory.archive_sweep](../capabilities/memory.archive_sweep.md): Daily job: move facts untouched in Trash for the Space setting (30 to 90 days, default 60) to Archive
 - [memory.backlinks](../capabilities/memory.backlinks.md): Where a page is linked from: other pages, chats, runs and records, each with the line that names it; only places the reader can open
@@ -27,6 +27,7 @@ Requires: projects.
 - [memory.graph](../capabilities/memory.graph.md): The memory graph for an agent or the Space, built per viewer through access checks; agent, project and Space layers only
 - [memory.graph_everything](../capabilities/memory.graph_everything.md): The admin "everything" graph view across all agents; every open is logged
 - [memory.graph_export](../capabilities/memory.graph_export.md): Export a graph as a file; personal layers are never included
+- [memory.hearts.learn](../capabilities/memory.hearts.learn.md): Keep one lesson from a heart the caller put on an agent's answer, on their own account and inside their daily quota. The heart itself comes in as an event; asked again after a stop it makes nothing twice, and later means ask again
 - [memory.index_graph](../capabilities/memory.index_graph.md): Graph consumer: update graph nodes and edges for a changed note, record or chat (notes, links, relations, came-from)
 - [memory.key.resolve](../capabilities/memory.key.resolve.md): The account that pays for one scope's upkeep and where the choice came from (agent, project, Space or person); no key means rule-based upkeep
 - [memory.key.set](../capabilities/memory.key.set.md): Pick the account that pays for memory upkeep: yours for personal memory, or (admins) the Space's or a project's; null clears it and upkeep stays rule-based

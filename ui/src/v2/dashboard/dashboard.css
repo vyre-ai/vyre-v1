@@ -32,7 +32,7 @@
 .v2-dashboard .db-ln path.dash{stroke-dasharray:4 5}
 .v2-dashboard .db-ln path.lo{opacity:.25}
 .v2-dashboard .db-nd{--x:50;--y:50;--size:50;position:absolute;left:calc(var(--x) * 1%);top:calc(var(--y) * 1%);transform:translate(-50%,-50%);text-align:center;background:var(--main);padding:6px 14px;border-radius:var(--r-pill);transition:opacity .3s,left .35s var(--ease-out),top .35s var(--ease-out);cursor:grab;touch-action:none;user-select:none;max-width:260px}
-.v2-dashboard .db-nd.lo{opacity:.22}
+.v2-dashboard .db-nd.lo,.v2-dashboard .db-nd.lo *{color:var(--ink3);font-weight:400}
 .v2-dashboard .db-nd.dr{cursor:grabbing;z-index:5;transition:none;box-shadow:var(--shadow)}
 .v2-dashboard .db-nd.sug{outline:1.5px dashed var(--ink3)}
 .v2-dashboard .db-face{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(100% - 6px);line-height:0}
@@ -100,8 +100,7 @@
   .v2-dashboard.db-biz>.db-say:first-child{padding:16px 16px 0;font-size:24px;line-height:30px}
   .v2-dashboard.db-biz>.db-map{height:auto;min-height:0;display:flex;flex-direction:column;gap:8px;padding:8px 16px}
   .v2-dashboard.db-biz>.db-map .db-ln{display:none}
-  .v2-dashboard .db-nd.db-th{position:static;transform:none;text-align:left;border:1px solid var(--line2);max-width:none;width:100%;padding:10px 14px;cursor:pointer;touch-action:auto}
-  .v2-dashboard .db-nd.db-th.lo{opacity:1}
+  .v2-dashboard .db-nd.db-th{position:static;transform:none;text-align:left;border:1px solid var(--line2);border-radius:10px;max-width:none;width:100%;padding:10px 14px;cursor:pointer;touch-action:auto}
   .v2-dashboard .db-nd.db-th[aria-pressed=true]{background:var(--sel)}
   .v2-dashboard .db-th .db-c{float:right;font-size:22px}
   .v2-dashboard .db-to{display:block;font-size:13px;color:var(--ink3)}
@@ -112,7 +111,13 @@
 }
 .v2-dashboard .db-shape, .v2-dashboard .db-rename { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
 .v2-dashboard .db-rename h2, .v2-dashboard .db-rename p, .v2-dashboard .db-rename .db-acts { flex-basis: 100%; margin: 0; }
-.v2-dashboard .db-shape select, .v2-dashboard .db-rename input { font: inherit; padding: 6px 8px; min-height: 36px; border: 1px solid var(--line2); border-radius: 8px; background: transparent; color: inherit; max-width: 100%; }
+.v2-dashboard .db-connect summary { list-style: none; cursor: pointer; display: inline-block; min-height: 36px; line-height: 36px; }
+.v2-dashboard .db-connect summary::-webkit-details-marker { display: none; }
+.v2-dashboard .db-connect { position: relative; }
+.v2-dashboard .db-connect div { position: absolute; left: 0; bottom: 100%; z-index: 6; display: flex; flex-direction: column; min-width: 180px; max-height: 260px; overflow-y: auto; padding: 4px; background: var(--main); border: 1px solid var(--line2); border-radius: 10px; box-shadow: var(--shadow); }
+.v2-dashboard .db-opt { font: inherit; text-align: left; white-space: nowrap; flex: none; min-height: 36px; padding: 6px 10px; border: 0; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
+.v2-dashboard .db-opt:hover, .v2-dashboard .db-opt:focus-visible { background: var(--sel); }
+.v2-dashboard .db-rename input { font: inherit; padding: 6px 8px; min-height: 36px; border: 1px solid var(--line2); border-radius: 8px; background: transparent; color: inherit; max-width: 100%; }
 .v2-dashboard .db-about .db-acts { justify-content: flex-start; }
 .v2-dashboard .db-about.db-new { margin-bottom: 28px; }
 .v2-dashboard .db-add-open{text-align:center;margin:18px 0 28px}
@@ -131,3 +136,7 @@
 .v2-dashboard .db-fx{font-size:13px;color:var(--ink3);white-space:nowrap}
 .v2-dashboard .db-fx[data-fx=Deletes]{color:var(--red);font-weight:600}
 .v2-dashboard .db-found .db-acts{margin-top:14px}
+.v2-dashboard .db-how{display:block;font-size:14px;color:var(--ink3)}
+.v2-dashboard .db-wait{border:1px solid var(--line2);border-radius:10px;padding:12px 14px;margin:10px 0}
+.v2-dashboard .db-wait p{margin:0}
+.v2-dashboard .db-ask{display:block;font-size:12px;font-weight:600}

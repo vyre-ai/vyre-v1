@@ -153,8 +153,14 @@ private struct SignFailed: View {
     }
 }
 
+extension EnvironmentValues {
+    /// The agent's colour in a chat with that one agent, washed over the person's own bubbles as on the computer.
+    @Entry var mineWash: Color?
+}
+
 /// The person's own message, in its bubble at the right.
 struct Mine: View {
+    @Environment(\.mineWash) private var wash
     let text: String
     var quoted: String?
     var sign: String?
@@ -165,7 +171,8 @@ struct Mine: View {
             Text(text).font(.body).lineSpacing(2)
         }
         .padding(.horizontal, 15).padding(.vertical, 9)
-        .background(Theme.soft, in: RoundedRectangle(cornerRadius: 20))
+        .background(wash?.opacity(0.22) ?? .clear, in: RoundedRectangle(cornerRadius: 20))
+        .background(wash == nil ? Theme.soft : Theme.card, in: RoundedRectangle(cornerRadius: 20))
         .foregroundStyle(Theme.ink)
         .overlay(alignment: .topTrailing) { SignBadge(sign: sign).offset(x: 6, y: -13) }
         .frame(maxWidth: .infinity, alignment: .trailing)

@@ -9,6 +9,8 @@ export interface FolderPlace {
   path: string;
   deviceId: string;
   name: string;
+  /** The chat's folder in Files: what a yes to its tools is kept for. */
+  folderId?: string;
 }
 export type FolderOfChat = (spec: SessionSpec) => Promise<FolderPlace | "theirs" | "removed" | null>;
 
@@ -61,7 +63,9 @@ export function folderOfChat(call: Call): FolderOfChat {
       if ((e as { code?: string }).code === "validation.not_found") return null;
       throw e;
     }
-    return folderId ? place(call, spec.asker, folderId) : null;
+    if (!folderId) return null;
+    const at = await place(call, spec.asker, folderId);
+    return at && typeof at === "object" ? { ...at, folderId } : at;
   };
 }
 

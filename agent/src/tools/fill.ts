@@ -103,6 +103,8 @@ const SYNONYMS: Readonly<Record<string, string>> = {
   conversationId: "threadId",
   chat_id: "threadId",
   fileID: "fileId",
+  // tool_search takes `query`, so a model writes it for every search: the searches that name it `q` read it as that (Cy's look-back, 1 Jan)
+  query: "q",
 };
 
 export interface Filled {

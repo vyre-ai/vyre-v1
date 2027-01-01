@@ -44,6 +44,7 @@ HOLDS["dana"] = mail("dana.kim@tidewater.example", "The number you asked about",
 HOLDS["luis"] = mail("luis.vega@tidewater.example", "Still worth a look?", "Hi Luis,\n\nI kept the page up for you. Is it still worth a look?");
 HOLDS["amy"] = mail("amy.ross@tidewater.example", "After your visit to the page", "Hi Amy,\n\nYou looked at the page last week. Any question I can answer?");
 HOLDS["late"] = mail("sam.lee@tidewater.example", "One more <b>thing</b>", "Hi Sam,\n\n<img src=x onerror=alert(1)> is only text here.");
+HOLDS["offer"] = { ...hold("Send an email", "mail.send", "send", { to: [{ address: "lee@acme.test" }], subject: "Retainer", text: "Here is the retainer." }), offer: { agentId: "mira", act: "send", target: "lee@acme.test" } };
 /** they carry the same word and are still each a card of their own */
 HOLDS["groupdelete"] = { ...hold("Delete a file", "files.delete", "delete", { name: "old-list.csv" }), group: "mira|follow-ups" };
 HOLDS["grouppay"] = { ...hold("Pay an invoice", "billing.pay", "send", { to: [{ address: "billing@tidewater.example" }], text: "Pay $49.00" }), group: "mira|follow-ups" };

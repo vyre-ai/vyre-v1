@@ -17,6 +17,7 @@ test("a routine started by a Journey that an agent's finished task moved on runs
   try {
     const me = (await ok(d, token, "identity.whoami", {})).principal.id as string;
     const agentId = (await ok(d, token, "agents.create", { name: "Ada", role: "You help." })).agent.agentId as string;
+    await ok(d, token, "agents.set_chief", { agentId }); // only the person's own Assistant works on their computer
     const chat = async (): Promise<string> => {
       const threadId = (await ok(d, token, "chat.start", { kind: "chat", agentIds: [agentId] })).thread.threadId as string;
       await ok(d, token, "threads.set_mode", { threadId, mode: "auto" });

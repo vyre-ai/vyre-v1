@@ -19,6 +19,7 @@
   {"file":"test/chat.queued.journeys.live.test.ts","capSec":120,"owner":"L5","reason":"booted daemon, CLI driver and actual Chromium: a queued message can be edited or sent now"},
   {"file":"test/chat.no-recall.journeys.live.test.ts","capSec":120,"owner":"L5","reason":"booted daemon, real CLI driver and actual Chromium: a greeting raises no memory cards"},
   {"file":"test/work-cards.journeys.live.test.ts","capSec":120,"owner":"L5","reason":"booted daemon and actual Chromium: work an agent does leaves live cards under its reply"},
+  {"file":"test/mail-password-asked.live.test.ts","capSec":120,"owner":"guard","reason":"a booted daemon: an agent reads a mailed password in three turns, and only the one that asked gets it"},
   {"file":"test/mail.personal.live.test.ts","capSec":120,"owner":"L5","reason":"booted daemons (Team with two members, Personal) and fake Google and Microsoft: sign-in, private mailboxes, assistants, locked-vault polls, send, revoke, restart","heavy":true},
   {"file":"test/mail.personal.journey1.live.test.ts","capSec":120,"owner":"L5","reason":"booted daemon, fake Google and Microsoft and actual Chromium: a person signs in to their own mailbox (journey 1)","heavy":true},
   {"file":"test/mail.personal.journey2.live.test.ts","capSec":120,"owner":"L5","reason":"booted daemon, fake Google and Microsoft and actual Chromium: a person signs in to their own mailbox (journey 2)","heavy":true},

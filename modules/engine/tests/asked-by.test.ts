@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { extraHandlers } from "../handlers/extra/index.ts";
 import { codeOf, contractErrors, harness } from "../fixtures/harness.ts";
-import { rootAndTyped } from "../handlers/extra/threads.ts";
+import { askedWords, rootAndTyped } from "../handlers/extra/threads.ts";
 import { ensure } from "../projections.ts";
 import type { EngineCtx } from "../projections.ts";
 
@@ -334,4 +334,27 @@ test("of the messages in their name only the ones they typed or pressed are thei
   const ask = { threadId: T, agentId: A };
   assert.deepEqual((await rootAndTyped(me, { ...ask, messageIds: ["msg_typed", "msg_pressed", "msg_job", "msg_omar", "msg_none"] })).typed.sort(), ["msg_pressed", "msg_typed"]);
   assert.deepEqual((await rootAndTyped(me, ask)).typed, []);
+});
+
+test("the words asked for are those the person typed to start the turn, and none once anything was steered in", async () => {
+  const ask = { threadId: T, agentId: A, person: PERSON };
+  const h = harness();
+  say(h, "msg_p", 1, "person", PERSON);
+  run(h, { kind: "message", messageId: "msg_p", from: PERSON });
+  assert.deepEqual((await askedWords(h.ctx, ask)).words, ["x"]);
+  assert.deepEqual((await askedWords(h.ctx, { ...ask, person: OTHER })).words, []);
+  for (const row of [{ routine: true, kind: "message" as const }, { kind: "wake" as const }, { kind: "handoff" as const }]) {
+    const k = harness();
+    say(k, "msg_p", 1, "person", PERSON);
+    run(k, { ...row, messageId: "msg_p", from: PERSON });
+    assert.deepEqual((await askedWords(k.ctx, ask)).words, [], JSON.stringify(row));
+  }
+  h.ctx.db.run("UPDATE engine_typed_message SET card = 1 WHERE message_id = 'msg_p'");
+  assert.deepEqual((await askedWords(h.ctx, ask)).words, [], "an answer on a card");
+  h.ctx.db.run("UPDATE engine_typed_message SET card = 0 WHERE message_id = 'msg_p'");
+  say(h, "msg_s", 2, "person", PERSON);
+  const q = (await H["engine.turn.asked_by"](agentCtx(h), {}), h.ctx.db.all("SELECT qseq FROM engine_thread_queue WHERE state = 'running'")[0] as { qseq: number }).qseq;
+  const { qseq } = H["engine.turn.enqueue"](h.server, { threadId: T, agentId: A, kind: "message", messageId: "msg_s", from: PERSON });
+  h.ctx.db.run("UPDATE engine_thread_queue SET state = 'consumed', steer = 1, folded_into = ? WHERE qseq = ?", q, qseq);
+  assert.deepEqual((await askedWords(h.ctx, ask)).words, []);
 });

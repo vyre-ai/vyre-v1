@@ -4,30 +4,21 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { backAddress, createOlder, goBack, olderAddress } from "./older.ts";
 
-const owner = { kind: "team", permissions: new Set(["console.access", "server.backups", "server.network", "console.speed"]) } as const;
+const owner = { kind: "team", permissions: new Set(["console.access", "comms.numbers"]) } as const;
 const member = { kind: "team", permissions: new Set<string>(), plain: true } as const;
 const mine = { kind: "personal", permissions: undefined } as const;
 
 test("an owner gets the Console page", () => {
-  assert.equal(olderAddress("backups", owner), "/console#screen=console.page&page=backups");
-  assert.equal(olderAddress("network", owner), "/console#screen=console.page&page=network");
+  assert.equal(olderAddress("numbers", owner), "/console#screen=console.page&page=numbers");
 });
 
-test("a member gets no line for a Console page, and their own settings", () => {
-  for (const id of ["backups", "network", "speed"] as const) assert.equal(olderAddress(id, member), null, id);
-  assert.equal(olderAddress("email", member), "/settings#page=apps");
+test("a member gets no line for a Console page", () => {
+  for (const id of ["numbers"] as const) assert.equal(olderAddress(id, member), null, id);
 });
 
-test("a Personal Space has no Console: the old Settings page, or nothing", () => {
-  assert.equal(olderAddress("computers", mine), "/settings#page=computer");
-});
-
-test("a Personal Space: what it does not have is absent, never a page about something else", () => {
+test("a Personal Space has no Console: what it does not have is absent, never a page about something else", () => {
   const older = createOlder(mine, () => {});
-  for (const id of ["general", "backups", "services", "network", "speed"] as const) assert.equal(older(id), "absent", id);
-  assert.equal(olderAddress("computers", mine), "/settings#page=computer");
-  assert.equal(olderAddress("approvals", mine), "/settings#page=signin", "the always-allowed rules are on that page");
-  assert.equal(olderAddress("email", mine), "/settings#page=apps");
+  for (const id of ["numbers"] as const) assert.equal(older(id), "absent", id);
 });
 
 test("the way back returns to the part the person pressed in", () => {
@@ -37,8 +28,8 @@ test("the way back returns to the part the person pressed in", () => {
   g.location = { pathname: "/v2/settings", search: "?theme=dark&start=page%3Dai", assign: (u: string) => { went = u; } };
   g.sessionStorage = { getItem: (k: string) => kept[k] ?? null, setItem: (k: string, v: string) => { kept[k] = v; }, removeItem: (k: string) => { delete kept[k]; } };
   try {
-    (createOlder(owner)("backups") as (at?: string) => void)("storage");
-    assert.equal(went, "/console#screen=console.page&page=backups");
+    (createOlder(owner)("numbers") as (at?: string) => void)("storage");
+    assert.equal(went, "/console#screen=console.page&page=numbers");
     assert.equal(kept["vyre.v2.back"], "/v2/settings?theme=dark&start=page%3Dstorage");
   } finally {
     delete g.location;
@@ -49,9 +40,9 @@ test("the way back returns to the part the person pressed in", () => {
 test("opening goes to that address, and there is no opener without one", () => {
   const went: string[] = [];
   const older = createOlder(owner, (a) => went.push(a));
-  (older("backups") as () => void)();
-  assert.deepEqual(went, ["/console#screen=console.page&page=backups"]);
-  assert.equal(createOlder(member, () => {})("backups"), null);
+  (older("numbers") as () => void)();
+  assert.deepEqual(went, ["/console#screen=console.page&page=numbers"]);
+  assert.equal(createOlder(member, () => {})("numbers"), null);
 });
 
 test("the way back only ever leads into 2.0", () => {
@@ -61,10 +52,10 @@ test("the way back only ever leads into 2.0", () => {
 
 test("on a phone a Console page is not offered as a button, and a person\x27s own pages still open", () => {
   const phone = createOlder({ ...owner, narrow: () => true }, () => {});
-  for (const id of ["computers", "backups", "services", "approvals", "general"] as const) assert.equal(phone(id), owner.permissions.has("console.access") && olderAddress(id, owner) ? "computer" : null, id);
-  assert.equal(phone("backups"), "computer");
-  for (const id of ["email"] as const) assert.equal(typeof phone(id), "function", id);
-  assert.equal(createOlder({ ...member, narrow: () => true }, () => {})("backups"), null, "no right to it: no line at all, on a phone too");
+  for (const id of ["numbers"] as const) assert.equal(phone(id), owner.permissions.has("console.access") && olderAddress(id, owner) ? "computer" : null, id);
+  assert.equal(phone("numbers"), "computer");
+  for (const id of ["dial"] as const) assert.equal(typeof phone(id), "function", id);
+  assert.equal(createOlder({ ...member, narrow: () => true }, () => {})("numbers"), null, "no right to it: no line at all, on a phone too");
 });
 
 test("one automation or one run opens on the page that shows it", () => {
@@ -75,7 +66,7 @@ test("one automation or one run opens on the page that shows it", () => {
 
 test("an old page is still the old page when it loads: the front does not send it back to 2.0", () => {
   const who = { kind: "team" as const };
-  for (const id of ["automation:auto_1", "run:run_2", "computers", "email"] as const) {
+  for (const id of ["automation:auto_1", "run:run_2", "dial"] as const) {
     const to = new URL(olderAddress(id, who)!, "https://space.test");
     assert.equal(frontAddress({ pathname: to.pathname, search: to.search, hash: to.hash }), null, id);
   }
@@ -95,7 +86,7 @@ test("on a phone the way back names the screen the person was on, when it has no
   g.history = { state: { vyrePhone: { screen: { surface: "phone", view: "mail", id: "" }, depth: 1 } } };
   g.sessionStorage = { getItem: (k: string) => kept[k] ?? null, setItem: (k: string, v: string) => { kept[k] = v; }, removeItem: (k: string) => { delete kept[k]; } };
   try {
-    (createOlder(owner)("email") as () => void)();
+    (createOlder(owner)("dial") as () => void)();
     assert.equal(kept["vyre.v2.back"], "/v2?phone=phone%7Email%7E");
   } finally {
     delete g.location;

@@ -1,8 +1,8 @@
 {
-  "version": "2.0.1-beta.38",
+  "version": "2.0.1-beta.39",
   "lines": [
     "This is a beta: an early version, with changes that are still being tested.",
-    "Repairs in projects, chats and the Vault.",
-    "35 changes since the beta before this one."
+    "Repairs in chats, Settings, the phone and Files.",
+    "158 changes since the beta before this one."
   ]
 }

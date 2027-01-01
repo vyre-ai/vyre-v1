@@ -13,4 +13,5 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "updates.history": Handler<"updates.history", X>;
   "updates.rollback": Handler<"updates.rollback", X>;
   "updates.status": Handler<"updates.status", X>;
+  "updates.whats_new": Handler<"updates.whats_new", X>;
 }

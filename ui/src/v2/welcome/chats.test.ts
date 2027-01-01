@@ -9,7 +9,7 @@ type Source = { provider: string; sessionId: string; sessionKey: string; updated
 const src = (provider: string, i: number): Source => ({ provider, sessionId: `s${i}`, sessionKey: `${provider}:${i}`, updatedAt: String(1_700_000_000_000 + i * 60_000) });
 const many = (provider: string, n: number): Source[] => Array.from({ length: n }, (_, i) => src(provider, i));
 
-function frame(o: { sources?: Source[]; fails?: boolean; finder?: null; unreadable?: string; blocked?: string[]; company?: boolean; memory?: string[]; known?: boolean; folders?: unknown[]; text?: string; accounts?: { provider: string; kind: string; usable: boolean }[]; license?: string; refuses?: string } = {}) {
+function frame(o: { choose?: () => Promise<Blob | null>; sources?: Source[]; fails?: boolean; finder?: null; unreadable?: string; blocked?: string[]; company?: boolean; memory?: string[]; known?: boolean; folders?: unknown[]; text?: string; accounts?: { provider: string; kind: string; usable: boolean }[]; license?: string; refuses?: string } = {}) {
   const sent: string[] = [];
   const floor = fakeEl(), under = fakeEl();
   const seen = { done: [] as unknown[], later: 0, head: "", imports: [] as { sourceKey: string; provider: string }[], folders: [] as { items: { text: string }[] }[], timers: [] as (() => void)[] };
@@ -28,7 +28,8 @@ function frame(o: { sources?: Source[]; fails?: boolean; finder?: null; unreadab
   };
   const c = {
     floor, under, signal: stop.signal, facts: { how: "new", name: "Maya Chen", agent: { name: "Juno" }, ...(o.known ? { known: true } : {}) },
-    env: { chats: o.finder === null ? null : finder },
+    env: { chats: o.finder === null ? null : finder, ...(o.choose ? { chooseFile: o.choose } : {}) },
+    now: () => 1_800_000_000_000,
     head: (t: string, soft = "") => { seen.head = `${t} ${soft}`.trim(); },
     who: () => undefined, after: (_ms: number, fn: () => void) => { seen.timers.push(fn); },
     call: async (cap: string, input: never) => {
@@ -326,4 +327,27 @@ test("the last look says how many skills and instruction files inside the chosen
   press(inside.under, "bring");
   await flush();
   assert.match(words(inside.under), /1 instruction file in a folder inside a project stays on this computer\./);
+});
+
+const EXPORT_JSON = JSON.stringify([{ uuid: "c1", name: "Invoice", created_at: "2026-03-01T10:00:00Z", chat_messages: [
+  { uuid: "x", sender: "human", text: "Write an invoice", created_at: "2026-03-01T10:00:00Z" },
+  { uuid: "y", sender: "assistant", text: "Here it is", created_at: "2026-03-01T10:01:00Z" },
+] }]);
+
+test("where no chats can be found, the file of an export is offered, and its chats come in only after the person says so", async () => {
+  const f = frame({ finder: null, choose: async () => new Blob([EXPORT_JSON]) });
+  await settle();
+  press(f.under, "export");
+  await settle();
+  assert.match(words(f.under), /1 chat from Claude\./);
+  assert.equal(f.seen.imports.length, 0);
+  press(f.under, "bring-export");
+  await settle();
+  assert.deepEqual(f.seen.imports.map((i) => i.provider), ["claude_ai"]);
+});
+
+test("a company space is not offered old chats", async () => {
+  const f = frame({ finder: null, company: true, choose: async () => null });
+  await settle();
+  assert.doesNotMatch(f.under.innerHTML, /data-a="export"/);
 });

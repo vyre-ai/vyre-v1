@@ -4,7 +4,7 @@ import { sentenceOf, waiter } from "../shell/live.ts";
 import { projectMaps } from "./projects.ts";
 import { knowFaces } from "../faces/shapes.ts";
 import type { LiveCall, LiveMaps } from "../provider/types.ts";
-import type { Chat, Did, Draft, Jobs, Line, Member, Model, NewAgent, Profile, Skill, Standing, Waiting } from "./queries.ts";
+import type { Chat, Did, Draft, Jobs, Line, Member, Model, NewAgent, Presence, Profile, Skill, Standing, Waiting } from "./queries.ts";
 
 type Agent = CapMap["agents.get"]["out"]["agent"];
 const MAX_NAME = 60;
@@ -144,6 +144,11 @@ export const maps: LiveMaps = {
     ...projectMaps.get,
     "team.active": { cap: "members.list", input: () => ({ limit: 500 }), out: standing },
     "team.suspended": { cap: "members.list", input: () => ({ status: "suspended", limit: 500 }), out: standing },
+    "team.presence": {
+      cap: "devices.presence",
+      input: () => ({}),
+      out: (a) => ({ people: (a as CapMap["devices.presence"]["out"]).people.map((p): Presence => ({ personId: p.personId, state: p.state, ...(p.lastSeenAt !== undefined ? { lastSeenAt: p.lastSeenAt } : {}) })) }),
+    },
     "team.list": { cap: "agents.list", input: () => ({ limit: 500 }), out: (a) => {
         const rows = (a as CapMap["agents.list"]["out"]).agents;
         knowFaces(rows);

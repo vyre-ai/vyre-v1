@@ -109,6 +109,22 @@ const underWay = (p: Project): boolean => !/^(Draft|Planning|)$/.test(p.trend);
 const opened = (c: Checklist | null, any: boolean): Checklist | null =>
   c && any ? { ...c, items: c.items.map((i) => (i.key === "open_first_project" ? { ...i, done: true } : i)) } : c;
 
+/** Home's tab row: the screens of projects, then the pages. A page draws it too, with its own name lit. */
+export function tabRowHtml(w: { screens: WallState["screens"]; screen: number; dashboard?: WallState["dashboard"]; tasks?: WallState["tasks"] }, page = ""): string {
+  /* Tasks is part of Work, so the screen stays lit there */
+  const lit = !page || page === "tasks";
+  const tabs = w.screens.map((sc, i) => {
+    const on = lit && i === w.screen;
+    return `<button class="${on ? "on" : ""}"${on ? ' aria-current="page"' : ""} data-act="screen" data-s="${i}">${esc(sc.name)}</button>`;
+  }).join("");
+  const tool = (k: string, name: string): string => `<button class="${k === page ? "on" : ""}"${k === page ? ' aria-current="page"' : ""} data-act="open-tool" data-k="${k}">${name}</button>`;
+  const add = `<button class="add" data-act="screen-new" data-s="new" title="Add" aria-label="Add" aria-haspopup="menu">${ic("plus")}</button>`;
+  const more = page === "tasks"
+    ? `<span class="sp"></span><button class="x7-altb" data-act="screen" data-s="${w.screen}">See projects</button>`
+    : w.tasks ? '<span class="sp"></span><button class="x7-altb" data-act="see-tasks">See tasks</button>' : "";
+  return `<div class="x7-sh"><span class="x7-scrn">${tabs}${tool("team", "Team")}${tool("forum", "Forum")}${tool("files", "Files")}${w.dashboard ? tool("dashboard", "Dashboard") : ""}${add}</span>${more}</div>`;
+}
+
 export function wallHtml(w: WallState): string {
   /* when the projects could not be read, that is what Home says: old work does not hide it */
   const old = w.old?.work.length && !w.down ? w.old : null;
@@ -116,11 +132,7 @@ export function wallHtml(w: WallState): string {
   const page = old && openWork(old);
   if (page) return `<div class="x7-wall">${oldPageHtml(page, old, now)}</div>`;
   const byId = new Map(w.projects.map((p) => [p.id, p]));
-  const tabs = w.screens.map((sc, i) => `<button class="${i === w.screen ? "on" : ""}"${i === w.screen ? ' aria-current="page"' : ""} data-act="screen" data-s="${i}">${esc(sc.name)}</button>`).join("");
-  const tool = (k: string, name: string): string => `<button data-act="open-tool" data-k="${k}">${name}</button>`;
-  const add = `<button class="add" data-act="screen-new" data-s="new" title="Add" aria-label="Add" aria-haspopup="menu">${ic("plus")}</button>`;
-  const seeTasks = w.tasks ? '<span class="sp"></span><button class="x7-altb" data-act="see-tasks">See tasks</button>' : "";
-  const head = `<div class="x7-sh"><span class="x7-scrn">${tabs}${tool("team", "Team")}${tool("forum", "Forum")}${tool("files", "Files")}${w.dashboard ? tool("dashboard", "Dashboard") : ""}${add}</span>${seeTasks}</div>`;
+  const head = tabRowHtml(w);
   const placed = new Set(w.screens.flatMap((s) => s.items));
   const loose = w.projects.filter((p) => !placed.has(p.id)).map((p) => p.id);
   const none = w.down
@@ -151,6 +163,6 @@ export function wallHtml(w: WallState): string {
 
 /** The one composer: plus, who it speaks to, the field, send. */
 export function composerHtml(placeholder: string): string {
-  return `<div class="sg-dockbar"><div class="x7-go"></div><div class="hq-at"></div><div class="sg-comp v-box"><div class="cx-words"><textarea class="field x7-field" rows="1" placeholder="${esc(placeholder)}" aria-label="${esc(placeholder)}" autocomplete="off"></textarea></div><div class="cx-tools"><button class="ib" data-act="plus" aria-label="Add" title="Add">${ic("plus")}</button><button class="ib" data-act="open-folder" aria-label="Open a folder" title="Open a folder">${ic("folder")}</button><span class="x7-to2"></span><span class="cx-gap"></span><button class="send" data-act="send" aria-label="Send" title="Send">${ic("up")}</button></div></div></div>`;
+  return `<div class="sg-dockbar"><div class="x7-go"></div><div class="hq-at"></div><div class="sg-comp v-box"><div class="cx-words"><textarea class="field x7-field" rows="1" placeholder="${esc(placeholder)}" aria-label="${esc(placeholder)}" autocomplete="off"></textarea></div><div class="cx-tools"><button class="ib" data-act="plus" aria-label="Add" title="Add">${ic("plus")}</button><button class="ib" data-act="open-folder" data-box="1" aria-label="Who answers, AI account, folder" title="Who answers, AI account, folder">${ic("opts")}</button><span class="x7-to2"></span><span class="cx-gap"></span><button class="send" data-act="send" aria-label="Send" title="Send">${ic("up")}</button></div></div></div>`;
 }
 

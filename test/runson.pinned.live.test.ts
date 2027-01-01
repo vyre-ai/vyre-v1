@@ -10,6 +10,7 @@ import {
   hostSpawns,
   lines,
   makeAgent,
+  ownAssistant,
   replyAfter,
   send,
   startChat,
@@ -23,7 +24,7 @@ test(
     const s = await bootSpace();
     const mac = await bootDevice({ slowMs: 2500 });
     try {
-      const agentId = await makeAgent(s.d, "Pinned");
+      const agentId = await ownAssistant(s.d, "Pinned");
       await mac.link(s);
       const threadId = await startChat(s, agentId, "rs-pin");
       const pin = await s.as(null, "engine.placement.set", { threadId, target: "device", deviceId: "dev_olivia_mac" });

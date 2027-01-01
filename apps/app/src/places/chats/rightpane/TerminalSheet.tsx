@@ -479,11 +479,11 @@ const st = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: "var(--line-2)" as string,
   },
-  title: { fontSize: 14, fontWeight: "600", color: "var(--ink)" as string, flexShrink: 1 },
+  title: { fontSize: 14, fontWeight: "600", color: "var(--ink)" as string, flexShrink: 0, maxWidth: 220 },
   sub: { fontSize: 12.5, color: "var(--ink-3)" as string, flexShrink: 1 },
   word: { fontSize: 12.5, color: "var(--ink-3)" as string },
   headNarrow: { height: "auto" as unknown as number, minHeight: 52, flexWrap: "wrap", paddingVertical: 8, rowGap: 8 },
-  chord: { fontSize: 11.5, color: "var(--ink-4)" as string },
+  chord: { fontSize: 11.5, color: "var(--ink-4)" as string, flexShrink: 0 },
   bar: {
     minHeight: 34,
     flexShrink: 1,

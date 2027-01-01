@@ -278,19 +278,17 @@ test("a mail read with a file on it hands a CLI engine the tool that saves it; a
   });
   assert.ok(!(await r.list("drv")).some((t) => t.name === "mail_attachment_save"), "not paid for on every message");
   const save = { name: "mail_attachment_save", arguments: { messageId: "eml_1", attachmentId: "att_1" } };
-  assert.equal((await r.callTool("drv", "use_tool", save)).result.structuredContent.error.details.reason, "not_loaded");
   const read = await r.callTool("drv", "mail_message_get", { messageId: "eml_1" });
   assert.match(read.result.structuredContent.next, /mail_attachment_save/);
   const after = await r.callTool("drv", "use_tool", save);
   assert.notEqual(after.result.structuredContent?.error?.details?.reason, "not_loaded");
 });
 
-test("a CLI engine lists once, so use_tool calls what tool_search found; a tool it never searched for stays refused", async () => {
+test("a CLI engine lists once, so use_tool calls the rest by name, with or without a search before it", async () => {
   const r = rig();
   const deferred = g.catalog.all.find((t) => !g.defaults.has(t.name) && t.toolset !== "engineer")!;
   const before = await r.callTool("drv", "use_tool", { name: deferred.name, arguments: {} });
-  assert.equal(before.result.isError, true);
-  assert.equal(before.result.structuredContent.error.details.reason, "not_loaded");
+  assert.notEqual(before.result.structuredContent?.error?.details?.reason, "not_loaded");
   await r.callTool("drv", "tool_search", { query: deferred.name });
   const after = await r.callTool("drv", "use_tool", { name: deferred.name, arguments: {} });
   assert.notEqual(after.result.structuredContent?.error?.details?.reason, "not_loaded");
@@ -346,16 +344,16 @@ test("a session opened in Plan by chat mode (mode, not the older planMode flag) 
 
 // ---- tool_search and deferred tools
 
-test("a deferred tool must be found with tool_search before it can be called, and then shows in tools/list", async () => {
+test("a deferred tool is not in tools/list until tool_search finds it or it is called by name", async () => {
   const r = rig({ callers: { drv: driver() } });
   const deferred = g.catalog.all.find(
     (t) => !g.defaults.has(t.name) && t.toolset === "records" && t.effects === "read" && t.local === "none",
   )!;
   assert.ok(deferred, "a deferred records read tool exists");
-  const before = await r.callTool("drv", deferred.name, {});
-  assert.equal(before.result.isError, true);
-  assert.equal(before.result.structuredContent.error.details.reason, "not_loaded");
-  assert.equal(r.fake.calls.length, 0);
+  assert.ok(!(await r.list("drv")).some((t) => t.name === deferred.name));
+  const named = rig({ callers: { drv: driver() } });
+  assert.equal((await named.callTool("drv", deferred.name, {})).result.isError, false, "named without a search, it runs");
+  assert.ok((await named.list("drv")).some((t) => t.name === deferred.name));
 
   const found = await r.callTool("drv", "tool_search", { query: deferred.name.replaceAll("_", " ") });
   assert.equal(found.result.isError, false);

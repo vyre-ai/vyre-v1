@@ -37,7 +37,8 @@ import { markHomeOrder } from "./home-order.ts";
 import { homeResult } from "./home-result.ts";
 import { maySayItsName, referenceLine } from "./continue.ts";
 import type { ChatCtx, MessageRec, ThreadRec } from "../projections.ts";
-import { isReviewLine, REVIEW_TITLE, reviewerBrief, reviewerCalled } from "./reviewer-call.ts";
+import { isReviewLine, reviewerCalled, startReviewer, switchReviewer } from "./reviewer-call.ts";
+import { AUTO_OFF, AUTO_ON } from "../../../lib/reviewer.ts";
 import { reviewerModel } from "./reviewer-model.ts";
 import { unarchiveForMention } from "./archive-state.ts";
 import { writersAssistantWhenNobodyLeads } from "./no-lead.ts";
@@ -288,6 +289,8 @@ export function deliver(
     // a person typed this: not a line Vyre writes itself (system, quiet), whoever's press led to it, and not a line a module or the server posted in their name. Only these words can ask for an outward act (chat design, hole 3)
     ...(opts.fromHome || typed ? (opts.pressed === true ? { pressed: true } : { typed: true }) : {}),
     ...(typed && opts.ownAnswer === true ? { ownAnswer: true } : {}),
+    // an answer on a card is theirs, but the agent wrote the question: it does not end what only their typed words end (a redo the reviewer started, the count of send backs)
+    ...(typed && opts.answered === true ? { card: true } : {}),
     ...(home ? { home: true } : {}),
     // typed on Home, whatever the words: they answer nothing that was said in the chat, which Home does not show
     ...(typed && saidOnHome(ctx) ? { onHome: true } : {}),
@@ -540,9 +543,9 @@ export async function post(ctx: ChatCtx, input: PostInput) {
   }
 
   // "@Reviewer": only words a person typed themselves call it, and a guest calls nothing
-  const review =
-    !outsider && author.kind === "person" && !("filledBy" in filled) && input.via === undefined && (ctx.depth ?? 0) === 0 && (ctx.origin === "user" || ctx.origin === "sync") &&
-    (await reviewerCalled(ctx, thread, body));
+  const typed =
+    !outsider && author.kind === "person" && !("filledBy" in filled) && input.via === undefined && (ctx.depth ?? 0) === 0 && (ctx.origin === "user" || ctx.origin === "sync");
+  const review = typed && (await reviewerCalled(ctx, thread, body));
 
   const answered = answeredCard(ctx, thread, author, input.idempotencyKey);
   const option = author.kind === "person" && pressedOption(ctx, thread, body, input.idempotencyKey);
@@ -627,19 +630,9 @@ export async function post(ctx: ChatCtx, input: PostInput) {
     const on = await reviewerModel(ctx, thread.id, body);
     const note = (words: string): unknown => insertMessage(ctx, thread.id, { author: author.id, kind: "system", body: words, depth: 0 });
     if (on.kind === "refused") note(on.said);
-    else
-      try {
-        await ctx.call!("chat.helper.start", {
-          threadId: thread.id,
-          title: REVIEW_TITLE,
-          instruction: await reviewerBrief(ctx, thread, author.id),
-          ...(on.kind === "use" ? { model: on.model, account: on.account, why: "you asked" } : {}),
-        });
-      } catch (e) {
-        ctx.log.warn("the reviewer could not start", { reason: e instanceof Error ? e.name : "error" });
-        note(on.kind === "use" ? `The reviewer could not start on ${on.name}, and no other model was used.` : "The reviewer could not start. Write @Reviewer again.");
-      }
+    else await startReviewer(ctx, thread, author.id, note, on.kind === "use" ? { on } : {});
   }
+  if (typed && thread.kind !== "helper" && (AUTO_ON.test(body) || AUTO_OFF.test(body))) await switchReviewer(ctx, thread, author.id, AUTO_ON.test(body));
   // a person's own typed "send it" presses the "Send this to <name>?" card it answers (lane l-agentdm)
   if (
     author.kind === "person" &&

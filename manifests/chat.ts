@@ -77,6 +77,7 @@ const threadRow = t.obj({
         "Agents reply in the thread under the message that asked them (a chat or channel only): on for a project or channel main chat, off for direct chats unless the person turns it on",
     }),
   ),
+  pickWhoAnswers: t.opt(t.bool({ description: "Vyre may pick one agent to answer a message that names nobody. Absent: off" })),
   members: t.arr(principalRef),
   agents: t.arr(threadAgent),
   createdAt: t.ts(),
@@ -678,7 +679,7 @@ export default defineManifest({
     ),
     read(
       "threads.list_with_state",
-      "The threads of a project, or of your chat with an agent, newest talk first, each with one line of state: done, waiting for you or someone, stopped and why, who is working on what, or when anyone last spoke. A thread you may not read is left out and not counted. threads.list stays as it was",
+      "The threads of a project, or of your chat with an agent, newest talk first, each with one line of state: done, waiting for you or someone, stopped and why, who is working on what, or when anyone last spoke. A thread you may not read is left out and not counted",
       {
         in: {
           projectId: t.opt(id.project),
@@ -779,6 +780,21 @@ export default defineManifest({
         offline: "queue",
         idem: "natural",
         errors: ["validation.not_found", "validation.bad_input"],
+      },
+    ),
+    write(
+      "threads.set_pick_who",
+      "Let Vyre pick who answers in this chat, or stop: a message that names nobody goes to one agent of the chat or to nobody. Only a person, never an agent",
+      {
+        in: { ...threadT, on: t.bool() },
+        out: { thread: threadRow },
+        on: ["thread", "/threadId"],
+        perm: "channels.agents",
+        agent: false,
+        emits: ["thread.updated"],
+        idem: "natural",
+        audit: "always",
+        errors: ["validation.not_found", "validation.bad_input", "validation.precondition_failed", "permission.role_lacks_permission"],
       },
     ),
     write(
@@ -1800,7 +1816,7 @@ export default defineManifest({
     }),
     read(
       "chat.reply_details",
-      "How one agent reply was made, for its hover card and Details tab: its turn, what the agent knew, and its own steps when no turn was kept. Account, cost and tool arguments are for the asker and AI-spend managers only",
+      "How one agent reply was made: its turn, what the agent knew, and its own steps when no turn was kept. Account, cost and tool arguments are for the asker and AI-spend managers only",
       {
         in: { ...threadT, messageId: id.message },
         out: {
@@ -1889,7 +1905,7 @@ export default defineManifest({
     // It is the asker's own view, composed from devices.presence and engine.now, which already answer as the caller: a guest has no team, so gets no one; a chat is named only to someone who may read it.
     read(
       "chats.presence",
-      "Who is around (online or away; offline people are left out) and which agents are working now, with the chat when the asker may read it: the sidebar's dots and rings",
+      "Who is around (online or away; offline people are left out) and which agents are working now, with the chat when the asker may read it",
       {
         in: {},
         out: {
@@ -1952,16 +1968,22 @@ export default defineManifest({
     ),
     read(
       "chat.search",
-      "Search the messages of every chat and channel you are in, by the words and by meaning; each hit names its message so a screen can jump to it",
+      "Search the messages of every chat and channel you are in, by words and meaning, or one person's newest",
       {
         in: {
-          q: t.str(),
+          q: t.opt(t.str({ description: "Not needed with person" })),
+          person: t.opt(t.str({ description: "Writer's name or id" })),
           mode: t.opt(t.enm("keyword", "meaning", "hybrid")),
           threadId: t.opt(id.thread),
           limit: t.opt(t.int({ minimum: 1, maximum: 50 })),
         },
         out: {
           hits: t.arr(searchHit),
+          people: t.opt(
+            t.arr(t.obj({ id: t.str(), name: t.str() }), {
+              description: "Who the person asked for matched; empty when nobody by that name wrote in a chat you can read",
+            }),
+          ),
           meaning: t.bool(),
           sealedChats: t.int({
             minimum: 0,
@@ -2224,7 +2246,7 @@ export default defineManifest({
     ),
     write(
       "chat.question.ask",
-      "Ask the person a question (single, multi or free text) and wait for the answer; offer true (or Want me to) waits on nothing; under three words or only a test is refused",
+      "Ask the person a question and wait for the answer; offer true (or Want me to) waits on nothing; under three words or only a test is refused",
       {
         in: {
           ...threadT,
@@ -2232,6 +2254,8 @@ export default defineManifest({
           mode: t.enm("single", "multi", "free"),
           options: t.opt(t.arr(option)),
           allowOther: t.opt(t.bool()),
+          // the key of the option the agent itself would take: shown as picked, never made up
+          suggested: t.opt(t.str()),
           // something the agent can go on without ("Want me to ...?"): nobody is owed an answer and the turn does not wait
           offer: t.opt(t.bool()),
           card: t.opt(
@@ -2258,6 +2282,20 @@ export default defineManifest({
         agent: { planMode: "allowed", blocks: ["question"] },
       },
     ),
+    write("chat.folder.trust", "Whether the person a turn acts for trusts what a chat's folder brings; not yet puts the Trust this folder card in the chat", {
+      in: {
+        ...threadT,
+        folderId: id.folder,
+        agentId: id.agent,
+        items: t.arr(t.obj({ kind: t.enm("skill", "command", "agent", "server"), name: t.str({ maxLength: 200 }), detail: t.opt(t.str({ maxLength: 400 })) }), { maxItems: 100 }),
+      },
+      out: { trusted: t.bool(), tooMany: t.opt(t.bool()) },
+      on: ["thread", "/threadId"],
+      level: "use",
+      // asked again it answers the same and puts no second card
+      idem: "natural",
+      emits: ["message.received", "thread.updated", "block.waiting"],
+    }),
     write("chat.plan.propose", "Propose a plan with steps as a plan block; used when plan mode is on", {
       in: {
         ...threadT,
@@ -2294,7 +2332,7 @@ export default defineManifest({
       },
     ),
     write("chat.plan.reject", "Reject a plan with a note; the agent stays in plan mode", {
-      in: { ...threadT, planId: id.plan, note: t.opt(t.str()) },
+      in: { ...threadT, planId: id.plan, note: t.opt(t.str()), byReviewer: t.opt(t.bool()) },
       out: { ok: t.bool() },
       on: ["thread", "/threadId"],
       level: "use",
@@ -2397,6 +2435,18 @@ export default defineManifest({
         tool: "chats",
         mcpName: "sub_task_model",
         agent: { planMode: "blocked", blocks: ["model_switch", "helper"] },
+      },
+    ),
+    write(
+      "chat.reviewer.check",
+      "Start the chat\x27s built-in reviewer on a plan or a send that waits for a yes; Vyre calls this itself after a person switched it on",
+      {
+        in: threadT,
+        out: { started: t.bool(), helperThreadId: t.opt(id.thread) },
+        on: ["thread", "/threadId"],
+        level: "use",
+        idem: "natural",
+        emits: ["helper.started", "thread.started", "message.received", "thread.unarchived"],
       },
     ),
     write(
@@ -3036,6 +3086,8 @@ export default defineManifest({
         pressed: t.opt(t.bool()),
         // with pressed: nothing from outside ever came into the chat, so the answer counts as the person's own word on their own computer
         ownAnswer: t.opt(t.bool()),
+        // only an answer on a question or plan card: the person's own act, not words they typed
+        card: t.opt(t.bool()),
         // a message step of an automation that is this person's own word, as the server worked it out; look: something from outside may have had a hand in it
         word: t.opt(t.obj({ person: id.user, root: t.str(), look: t.opt(t.bool()) })),
         poke: t.opt(t.obj({ agentId: id.agent, by: id.user, outside: t.opt(t.bool()) })),
@@ -3136,7 +3188,7 @@ export default defineManifest({
       "thread.deleted",
       "A person deleted a chat only they were in: hidden everywhere, kept for Undo and the audit trail until the retention purge",
       {
-        p: { person: id.user, threadId: id.thread },
+        p: { person: id.user, threadId: id.thread, threads: t.opt(t.arr(id.thread)) },
         subject: ["entity", "/threadId"],
         vis: "owner",
         retention: "audit",
@@ -3514,6 +3566,7 @@ export default defineManifest({
       false,
     ),
     setting("chat.reviewer_rules", "person", "Chats", "Reviewer rules", t.str({ maxLength: REVIEWER_RULES_MAX }), REVIEWER_RULES),
+    setting("chat.reviewer_agent", "person", "Chats", "Who reviews", t.str({ maxLength: 64 }), ""),
     setting("chat.agent_tabs", "person", "Chats", "Let agents open and switch side tabs for me", t.bool(), true),
     setting(
       "chat.ask_agent",

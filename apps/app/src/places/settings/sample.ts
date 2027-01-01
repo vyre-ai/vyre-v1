@@ -45,6 +45,7 @@ export const ROWS: readonly Def[] = [
   d("appearance.skin", "person", "appearance", "Skin", "classic"),
   d("appearance.look", "person", "appearance", "Look", {}),
   d("chat.reviewer_rules", "person", "Chats", "Reviewer rules", "You check work before it counts as done."),
+  d("chat.reviewer_agent", "person", "Chats", "Who reviews", ""),
   d("chat.agent_tabs", "person", "Chats", "Let agents open and switch side tabs for me", true),
   d("chat.ask_agent", "person", "Models and usage", "Agent I last used in Ask panes", null),
   d(

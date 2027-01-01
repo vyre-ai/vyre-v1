@@ -162,8 +162,8 @@ test("phone: no line in Settings leads nowhere", { timeout: 300_000 }, async (t)
       const { said, personal } = await walk(who, page);
       assert.deepEqual(Object.keys(personal).sort(), PERSONAL, `${who}: the personal parts`);
       for (const [part, words] of Object.entries(personal)) assert.ok(words.trim().length > 40 && !/could not|couldn.t|not loaded/i.test(words), `${who}: "${part}" says ${JSON.stringify(words.slice(0, 200))}`);
-      if (who === "member") assert.doesNotMatch(said, /on a computer\./, "a member is offered nothing to change elsewhere");
-      else assert.match(said, /Change this on a computer\./, `${who} is told where to do it`);
+      // every part does its own job on a phone now: nobody is sent to a computer for it
+      assert.doesNotMatch(said, /on a computer\./, `${who} is not sent to a computer`);
     });
     await Promise.all(walks);
     assert.deepEqual(faults, []);

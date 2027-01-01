@@ -172,6 +172,11 @@ export const activityPane = (room: Pane): Pane => ({ key: "activity." + room.key
 export const moreWindow = (p: Pane): MoreWindow => ({ kind: p.kind, surface: p.surface, id: p.id });
 
 const isRoom = (p: Pane): boolean => p.conv;
+/* these are pages under Home's tab row when they are all that is on screen, and windows beside a chat */
+const PAGES = new Set(["team", "forum", "files", "dashboard", "tasks"]);
+export const isPage = (p: Pane): boolean => !p.conv && !p.beside && PAGES.has(p.kind);
+/** The page on screen, when there is one. */
+export const pageOn = (st: Stage): Pane | undefined => (st.panes.length === 1 && !st.soloBack && isPage(st.panes[0] as Pane) ? st.panes[0] : undefined);
 const find = (list: Pane[], key: string): number => list.findIndex((p) => p.key === key);
 
 /** Every window there is, on screen or not: their surfaces stay alive. */
@@ -192,7 +197,8 @@ function front(st: Stage, p: Pane): void {
 }
 /** Another conversation takes the screen: the tabs of the one leaving wait for it. */
 function turnTo(st: Stage, room: Pane): void {
-  const old = st.panes[0];
+  /* a page is left, not minimised */
+  const old = pageOn(st) ? undefined : st.panes[0];
   if (old) {
     if (st.tabs.length) st.kept[old.key] = { tabs: st.tabs, front: st.panes[1]?.key ?? null };
     setAside(st, old);
@@ -215,6 +221,18 @@ function unsolo(st: Stage): void {
   st.panes = [back, st.panes[0] as Pane];
 }
 
+/** A tab of Home was pressed: what is on screen goes aside, so the page it names has the screen. */
+export function clearForPage(st: Stage): void {
+  const main = st.panes[0];
+  if (!main || st.panes.every(isPage)) return;
+  if (main.conv && st.tabs.length) st.kept[main.key] = { tabs: st.tabs, front: st.panes[1]?.key ?? null };
+  for (const p of st.panes) if (p === main || (!main.conv && !isPage(p))) setAside(st, p);
+  st.panes = [];
+  st.tabs = [];
+  st.soloBack = null;
+  st.focus = null;
+}
+
 /** Open a window. Returns the index it ends up at in `panes`, or -1 when an agent opened it while the person was writing and it waits as a tab. */
 export function openPane(st: Stage, neu: Pane, how: { agent?: boolean; from?: string; typing?: boolean } = {}): number {
   st.wallOver = false;
@@ -227,6 +245,13 @@ export function openPane(st: Stage, neu: Pane, how: { agent?: boolean; from?: st
   }
   const sh = find(st.shelf, neu.key);
   const pane = st.tabs[find(st.tabs, neu.key)] ?? (sh >= 0 ? (st.shelf.splice(sh, 1)[0] as Pane) : neu);
+  /* one page takes another's place */
+  if (!how.agent && isPage(pane) && st.panes.length && st.panes.every(isPage)) {
+    st.panes = [pane];
+    st.tabs = [];
+    st.focus = 0;
+    return 0;
+  }
   if (how.agent && pane === neu && !isRoom(pane)) pane.byAgent = how.from ?? st.panes[0]?.key;
   if (isRoom(pane)) {
     turnTo(st, pane);
@@ -372,7 +397,7 @@ export function swapIn(st: Stage, neu: Pane): void {
   const pane = st.tabs[find(st.tabs, neu.key)] ?? (sh >= 0 ? (st.shelf.splice(sh, 1)[0] as Pane) : neu);
   st.tabs = st.tabs.filter((p) => p !== pane);
   st.panes[0] = pane;
-  setAside(st, main);
+  if (!isPage(main)) setAside(st, main);
   st.soloBack = null;
   st.wallOver = false;
   st.focus = 0;

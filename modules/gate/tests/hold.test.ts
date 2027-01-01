@@ -192,7 +192,7 @@ test("the effective rule: agents wait, a person's own send does not, human-too a
   assert.deepEqual(a, {
     hold: true,
     adminRule: false,
-    reason: "Acts of this kind wait for approval.",
+    reason: "This Space is set to ask a person before this is done.",
     approvers: "asker",
     peopleOnly: true,
     afterHours: 24,
@@ -234,7 +234,7 @@ test("the mode never suppresses a Gate hold: nothing below the Space can loosen 
   await h.call("gate.rules.set", { act: "send", scope: "floor", mode: "hold" }, { id: "usr_owner" });
   const withFloor = await h.call("gate.effective_rule", { principal: bot, act: "send" }, { id: alice.id });
   assert.equal(withFloor.hold, true);
-  assert.equal(withFloor.reason, "The owner always asks first.");
+  assert.equal(withFloor.reason, "The owner has set this to always need a yes first.");
   assert.deepEqual(withFloor.sources, { space: "allow", floor: "hold", agent: "allow" });
   assert.equal(effectiveRule(h.db, bot, "send").hold, true);
 });
@@ -627,7 +627,7 @@ test("a deploy a push asked for, which runs as a person, is judged as anything t
   const mine = await park(h, { principal: alice, actingFor: undefined, origin: "sites-push" }, svc);
   const held = findHold(h.db, mine.holdId)!;
   assert.equal(held.rule.hold, true, "the rule holds it");
-  assert.equal(held.rule.reason, "Acts of this kind wait for approval.");
+  assert.equal(held.rule.reason, "This Space is set to ask a person before this is done.");
   assert.doesNotMatch(held.rule.reason, /A person's own act/);
 });
 

@@ -813,7 +813,25 @@ export async function create(ctx: TasksCtx, asked: In): Promise<unknown> {
         { type: "assigned", by },
       );
   });
-  return { task: out(ctx, t) };
+  const also = alreadyOnIt(ctx, t);
+  return { task: out(ctx, t), ...(also ? { also } : {}) };
+}
+
+/**
+ * An agent that starts work on a record is told who else already has open work there, so it says so and leaves their part alone (ask 630).
+ * It tells and does not stop: two people often have real work on one lead. Only tasks the caller may read are named.
+ */
+function alreadyOnIt(ctx: TasksCtx, t: Task): { note: string; tasks: { key?: string; title: string; assigned: Assignee; state: TaskState }[] } | null {
+  if (ctx.principal.kind !== "agent" || !t.recordId) return null;
+  const mine = new Set([t.assigned.id, ctx.principal.id]);
+  const others = allTasks(ctx.db, "c.record_id = ?", t.recordId).filter(
+    (x) => x.id !== t.id && isOpen(x.state) && !!x.assigned && !mine.has(x.assigned.id) && visibleTo(ctx, x),
+  );
+  if (!others.length) return null;
+  return {
+    note: "Someone else already has open work on this record. Before you act on it or write to anyone about it, say who has it and leave their part to them.",
+    tasks: others.slice(0, 5).map((x) => ({ ...(x.key ? { key: x.key } : {}), title: x.title, assigned: x.assigned, state: x.state })),
+  };
 }
 
 export async function get(ctx: TasksCtx, input: In): Promise<unknown> {

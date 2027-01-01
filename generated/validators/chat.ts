@@ -60,6 +60,7 @@ const L_7b7bb650bf: Leaf = { "t":["string"],"en":["\"person\"","\"self\""] };
 const L_81186496e5: Leaf = { "t":["string"],"en":["\"thread\"","\"here\"","\"gone\""] };
 const L_81215b9fa0: Leaf = { "t":["string"],"en":["\"now\"","\"online\"","\"at\""] };
 const L_82e9624439: Leaf = { "t":["string"],"xl":120 };
+const L_881c0b48fb: Leaf = { "t":["string"],"en":["\"skill\"","\"command\"","\"agent\"","\"server\""] };
 const L_8a04390db3: Leaf = { "t":["string"],"xl":200 };
 const L_8afbae611a: Leaf = { "t":["string"],"en":["\"tool\"","\"words\"","\"you\""] };
 const L_8fb298efa5: Leaf = { "t":["string"],"en":["\"view\"","\"use\"","\"edit\"","\"manage\""] };
@@ -374,20 +375,6 @@ if ("agentId" in o0) lf(o0["agentId"], p + "/agentId", e, L_af6a3acc3a);
 }
 }
 
-function d_s_28255d3e7b(v: unknown, p: string, e: string[]): void {
-{
-const x0 = v;
-const g0 = typeOf(x0);
-const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
-if (g0 === "object") {
-if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
-if (!("thread" in o0)) e.push(p + "/thread" + ': required');
-if ("thread" in o0) d_s_b6c893acf5(o0["thread"], p + "/thread", e);
-}
-}
-}
-}
-
 function d_s_28c6895a5d(v: unknown, p: string, e: string[]): void {
 {
 const x0 = v;
@@ -437,22 +424,6 @@ if ("hides" in o0) lf(o0["hides"], p + "/hides", e, L_d2db619344);
 if ("space" in o0) lf(o0["space"], p + "/space", e, L_d2db619344);
 if ("locked" in o0) lf(o0["locked"], p + "/locked", e, L_d2db619344);
 if ("mayTurn" in o0) lf(o0["mayTurn"], p + "/mayTurn", e, L_d2db619344);
-}
-}
-}
-}
-
-function d_s_40ddf03dee(v: unknown, p: string, e: string[]): void {
-{
-const x0 = v;
-const g0 = typeOf(x0);
-const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
-if (g0 === "object") {
-if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
-if (!("threads" in o0)) e.push(p + "/threads" + ': required');
-if ("threads" in o0) d_s_9985b4dcaf(o0["threads"], p + "/threads", e);
-if ("next" in o0) lf(o0["next"], p + "/next", e, L_446a505861);
-if ("total" in o0) lf(o0["total"], p + "/total", e, L_5585f7c65b);
 }
 }
 }
@@ -623,6 +594,21 @@ if ("idempotencyKey" in o0) lf(o0["idempotencyKey"], p + "/idempotencyKey", e, L
 }
 }
 
+function d_s_94e4c5d7d2(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_ede80168e0); if (b0.length) e.push(...b0);
+if (g0 === "array") {
+if (g0 === 'array') { const a0 = x0 as unknown[];
+for (let i0 = 0; i0 < a0.length; i0++) {
+d_s_9688f15bbf(a0[i0], p + '/' + i0, e);
+}
+}
+}
+}
+}
+
 function d_s_95b73dc67d(v: unknown, p: string, e: string[]): void {
 {
 const x0 = v;
@@ -651,67 +637,7 @@ if ("title" in o1) lf(o1["title"], p + '/' + i0 + "/title", e, L_446a505861);
 }
 }
 
-function d_s_9985b4dcaf(v: unknown, p: string, e: string[]): void {
-{
-const x0 = v;
-const g0 = typeOf(x0);
-const b0: string[] = []; lf(x0, p, b0, L_ede80168e0); if (b0.length) e.push(...b0);
-if (g0 === "array") {
-if (g0 === 'array') { const a0 = x0 as unknown[];
-for (let i0 = 0; i0 < a0.length; i0++) {
-d_s_b6c893acf5(a0[i0], p + '/' + i0, e);
-}
-}
-}
-}
-}
-
-function d_s_a888d91a71(v: unknown, p: string, e: string[]): void {
-{
-const x0 = v;
-const g0 = typeOf(x0);
-const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
-if (g0 === "object") {
-if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
-if (!("opened" in o0)) e.push(p + "/opened" + ': required');
-if ("opened" in o0) lf(o0["opened"], p + "/opened", e, L_d2db619344);
-if ("reason" in o0) lf(o0["reason"], p + "/reason", e, L_b0d4f26d22);
-}
-}
-}
-}
-
-function d_s_aad8a88d49(v: unknown, p: string, e: string[]): void {
-{
-const x0 = v;
-const g0 = typeOf(x0);
-const b0: string[] = []; lf(x0, p, b0, L_ede80168e0); if (b0.length) e.push(...b0);
-if (g0 === "array") {
-if (g0 === 'array') { const a0 = x0 as unknown[];
-for (let i0 = 0; i0 < a0.length; i0++) {
-{
-const x1 = a0[i0];
-const g1 = typeOf(x1);
-const b1: string[] = []; lf(x1, p + '/' + i0, b1, L_941f74a340); if (b1.length) e.push(...b1);
-if (g1 === "object") {
-if (g1 === 'object') { const o1 = x1 as Record<string, unknown>;
-if (!("stepId" in o1)) e.push(p + '/' + i0 + "/stepId" + ': required');
-if (!("text" in o1)) e.push(p + '/' + i0 + "/text" + ': required');
-if (!("state" in o1)) e.push(p + '/' + i0 + "/state" + ': required');
-if ("stepId" in o1) lf(o1["stepId"], p + '/' + i0 + "/stepId", e, L_4ea3f2f7ca);
-if ("text" in o1) lf(o1["text"], p + '/' + i0 + "/text", e, L_446a505861);
-if ("state" in o1) lf(o1["state"], p + '/' + i0 + "/state", e, L_c9d87e9ded);
-if ("detail" in o1) lf(o1["detail"], p + '/' + i0 + "/detail", e, L_446a505861);
-}
-}
-}
-}
-}
-}
-}
-}
-
-function d_s_b6c893acf5(v: unknown, p: string, e: string[]): void {
+function d_s_9688f15bbf(v: unknown, p: string, e: string[]): void {
 {
 const x0 = v;
 const g0 = typeOf(x0);
@@ -741,6 +667,7 @@ if ("listed" in o0) lf(o0["listed"], p + "/listed", e, L_d2db619344);
 if ("planMode" in o0) lf(o0["planMode"], p + "/planMode", e, L_d2db619344);
 if ("mode" in o0) lf(o0["mode"], p + "/mode", e, L_71607671cc);
 if ("agentRepliesInThreads" in o0) lf(o0["agentRepliesInThreads"], p + "/agentRepliesInThreads", e, L_d2db619344);
+if ("pickWhoAnswers" in o0) lf(o0["pickWhoAnswers"], p + "/pickWhoAnswers", e, L_d2db619344);
 if ("members" in o0) d_s_39a2155802(o0["members"], p + "/members", e);
 if ("agents" in o0) d_s_ef2020a8bd(o0["agents"], p + "/agents", e);
 if ("createdAt" in o0) lf(o0["createdAt"], p + "/createdAt", e, L_ded8065fe9);
@@ -806,6 +733,81 @@ d_s_6c1eb10d98(a3[i3], p + "/repliers" + '/' + i3, e);
 }
 if ("parentTitle" in o0) lf(o0["parentTitle"], p + "/parentTitle", e, L_446a505861);
 if ("preview" in o0) lf(o0["preview"], p + "/preview", e, L_446a505861);
+}
+}
+}
+}
+
+function d_s_996f941972(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("thread" in o0)) e.push(p + "/thread" + ': required');
+if ("thread" in o0) d_s_9688f15bbf(o0["thread"], p + "/thread", e);
+}
+}
+}
+}
+
+function d_s_9d1568dc19(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("threads" in o0)) e.push(p + "/threads" + ': required');
+if ("threads" in o0) d_s_94e4c5d7d2(o0["threads"], p + "/threads", e);
+if ("next" in o0) lf(o0["next"], p + "/next", e, L_446a505861);
+if ("total" in o0) lf(o0["total"], p + "/total", e, L_5585f7c65b);
+}
+}
+}
+}
+
+function d_s_a888d91a71(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("opened" in o0)) e.push(p + "/opened" + ': required');
+if ("opened" in o0) lf(o0["opened"], p + "/opened", e, L_d2db619344);
+if ("reason" in o0) lf(o0["reason"], p + "/reason", e, L_b0d4f26d22);
+}
+}
+}
+}
+
+function d_s_aad8a88d49(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_ede80168e0); if (b0.length) e.push(...b0);
+if (g0 === "array") {
+if (g0 === 'array') { const a0 = x0 as unknown[];
+for (let i0 = 0; i0 < a0.length; i0++) {
+{
+const x1 = a0[i0];
+const g1 = typeOf(x1);
+const b1: string[] = []; lf(x1, p + '/' + i0, b1, L_941f74a340); if (b1.length) e.push(...b1);
+if (g1 === "object") {
+if (g1 === 'object') { const o1 = x1 as Record<string, unknown>;
+if (!("stepId" in o1)) e.push(p + '/' + i0 + "/stepId" + ': required');
+if (!("text" in o1)) e.push(p + '/' + i0 + "/text" + ': required');
+if (!("state" in o1)) e.push(p + '/' + i0 + "/state" + ': required');
+if ("stepId" in o1) lf(o1["stepId"], p + '/' + i0 + "/stepId", e, L_4ea3f2f7ca);
+if ("text" in o1) lf(o1["text"], p + '/' + i0 + "/text", e, L_446a505861);
+if ("state" in o1) lf(o1["state"], p + '/' + i0 + "/state", e, L_c9d87e9ded);
+if ("detail" in o1) lf(o1["detail"], p + '/' + i0 + "/detail", e, L_446a505861);
+}
+}
+}
+}
 }
 }
 }
@@ -2611,6 +2613,68 @@ if ("messageId" in o0) lf(o0["messageId"], p + "/messageId", e, L_6ce47f2800);
 }
 }
 
+function c_chat$folder$trust_v1_in(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("threadId" in o0)) e.push(p + "/threadId" + ': required');
+if (!("folderId" in o0)) e.push(p + "/folderId" + ': required');
+if (!("agentId" in o0)) e.push(p + "/agentId" + ': required');
+if (!("items" in o0)) e.push(p + "/items" + ': required');
+if ("threadId" in o0) lf(o0["threadId"], p + "/threadId", e, L_f25dbcf559);
+if ("folderId" in o0) lf(o0["folderId"], p + "/folderId", e, L_6c66a6f3fa);
+if ("agentId" in o0) lf(o0["agentId"], p + "/agentId", e, L_af6a3acc3a);
+if ("items" in o0) {
+{
+const x1 = o0["items"];
+const g1 = typeOf(x1);
+const b1: string[] = []; lf(x1, p + "/items", b1, L_ede80168e0); if (b1.length) e.push(...b1);
+if (g1 === "array") {
+if (g1 === 'array') { const a1 = x1 as unknown[];
+if (a1.length > 100) e.push(p + "/items" + ': too many items');
+for (let i1 = 0; i1 < a1.length; i1++) {
+{
+const x2 = a1[i1];
+const g2 = typeOf(x2);
+const b2: string[] = []; lf(x2, p + "/items" + '/' + i1, b2, L_941f74a340); if (b2.length) e.push(...b2);
+if (g2 === "object") {
+if (g2 === 'object') { const o2 = x2 as Record<string, unknown>;
+if (!("kind" in o2)) e.push(p + "/items" + '/' + i1 + "/kind" + ': required');
+if (!("name" in o2)) e.push(p + "/items" + '/' + i1 + "/name" + ': required');
+if ("kind" in o2) lf(o2["kind"], p + "/items" + '/' + i1 + "/kind", e, L_881c0b48fb);
+if ("name" in o2) lf(o2["name"], p + "/items" + '/' + i1 + "/name", e, L_8a04390db3);
+if ("detail" in o2) lf(o2["detail"], p + "/items" + '/' + i1 + "/detail", e, L_963477fc43);
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+
+function c_chat$folder$trust_v1_out(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("trusted" in o0)) e.push(p + "/trusted" + ': required');
+if ("trusted" in o0) lf(o0["trusted"], p + "/trusted", e, L_d2db619344);
+if ("tooMany" in o0) lf(o0["tooMany"], p + "/tooMany", e, L_d2db619344);
+}
+}
+}
+}
+
 function c_chat$fork_v1_in(v: unknown, p: string, e: string[]): void {
 {
 const x0 = v;
@@ -2638,7 +2702,7 @@ if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("thread" in o0)) e.push(p + "/thread" + ': required');
 if (!("copied" in o0)) e.push(p + "/copied" + ': required');
-if ("thread" in o0) d_s_b6c893acf5(o0["thread"], p + "/thread", e);
+if ("thread" in o0) d_s_9688f15bbf(o0["thread"], p + "/thread", e);
 if ("copied" in o0) lf(o0["copied"], p + "/copied", e, L_ded8065fe9);
 }
 }
@@ -2672,7 +2736,7 @@ if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("thread" in o0)) e.push(p + "/thread" + ': required');
 if (!("depth" in o0)) e.push(p + "/depth" + ': required');
-if ("thread" in o0) d_s_b6c893acf5(o0["thread"], p + "/thread", e);
+if ("thread" in o0) d_s_9688f15bbf(o0["thread"], p + "/thread", e);
 if ("depth" in o0) lf(o0["depth"], p + "/depth", e, L_5585f7c65b);
 }
 }
@@ -2918,7 +2982,7 @@ if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("helper" in o0)) e.push(p + "/helper" + ': required');
 if (!("blockId" in o0)) e.push(p + "/blockId" + ': required');
-if ("helper" in o0) d_s_b6c893acf5(o0["helper"], p + "/helper", e);
+if ("helper" in o0) d_s_9688f15bbf(o0["helper"], p + "/helper", e);
 if ("blockId" in o0) lf(o0["blockId"], p + "/blockId", e, L_312c0b2dff);
 }
 }
@@ -3870,6 +3934,7 @@ if (!("planId" in o0)) e.push(p + "/planId" + ': required');
 if ("threadId" in o0) lf(o0["threadId"], p + "/threadId", e, L_f25dbcf559);
 if ("planId" in o0) lf(o0["planId"], p + "/planId", e, L_b4b5c74e17);
 if ("note" in o0) lf(o0["note"], p + "/note", e, L_446a505861);
+if ("byReviewer" in o0) lf(o0["byReviewer"], p + "/byReviewer", e, L_d2db619344);
 }
 }
 }
@@ -4027,6 +4092,7 @@ if ("prompt" in o0) lf(o0["prompt"], p + "/prompt", e, L_446a505861);
 if ("mode" in o0) lf(o0["mode"], p + "/mode", e, L_d3a44ead0b);
 if ("options" in o0) d_s_1d32907513(o0["options"], p + "/options", e);
 if ("allowOther" in o0) lf(o0["allowOther"], p + "/allowOther", e, L_d2db619344);
+if ("suggested" in o0) lf(o0["suggested"], p + "/suggested", e, L_446a505861);
 if ("offer" in o0) lf(o0["offer"], p + "/offer", e, L_d2db619344);
 if ("card" in o0) {
 {
@@ -4377,6 +4443,35 @@ if ("secs" in o8) lf(o8["secs"], p + "/details" + "/steps" + '/' + i7 + "/secs",
 }
 }
 
+function c_chat$reviewer$check_v1_in(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("threadId" in o0)) e.push(p + "/threadId" + ': required');
+if ("threadId" in o0) lf(o0["threadId"], p + "/threadId", e, L_f25dbcf559);
+}
+}
+}
+}
+
+function c_chat$reviewer$check_v1_out(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("started" in o0)) e.push(p + "/started" + ': required');
+if ("started" in o0) lf(o0["started"], p + "/started", e, L_d2db619344);
+if ("helperThreadId" in o0) lf(o0["helperThreadId"], p + "/helperThreadId", e, L_f25dbcf559);
+}
+}
+}
+}
+
 function c_chat$rewind_v1_in(v: unknown, p: string, e: string[]): void {
 {
 const x0 = v;
@@ -4579,8 +4674,8 @@ const g0 = typeOf(x0);
 const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
 if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
-if (!("q" in o0)) e.push(p + "/q" + ': required');
 if ("q" in o0) lf(o0["q"], p + "/q", e, L_446a505861);
+if ("person" in o0) lf(o0["person"], p + "/person", e, L_446a505861);
 if ("mode" in o0) lf(o0["mode"], p + "/mode", e, L_3b8cedbcae);
 if ("threadId" in o0) lf(o0["threadId"], p + "/threadId", e, L_f25dbcf559);
 if ("limit" in o0) lf(o0["limit"], p + "/limit", e, L_0595bfd12d);
@@ -4676,6 +4771,32 @@ lf(a5[i5], p + "/hits" + '/' + i1 + "/thread" + "/memberIds" + '/' + i5, e, L_44
 }
 }
 }
+}
+}
+}
+}
+}
+}
+}
+}
+if ("people" in o0) {
+{
+const x6 = o0["people"];
+const g6 = typeOf(x6);
+const b6: string[] = []; lf(x6, p + "/people", b6, L_ede80168e0); if (b6.length) e.push(...b6);
+if (g6 === "array") {
+if (g6 === 'array') { const a6 = x6 as unknown[];
+for (let i6 = 0; i6 < a6.length; i6++) {
+{
+const x7 = a6[i6];
+const g7 = typeOf(x7);
+const b7: string[] = []; lf(x7, p + "/people" + '/' + i6, b7, L_941f74a340); if (b7.length) e.push(...b7);
+if (g7 === "object") {
+if (g7 === 'object') { const o7 = x7 as Record<string, unknown>;
+if (!("id" in o7)) e.push(p + "/people" + '/' + i6 + "/id" + ': required');
+if (!("name" in o7)) e.push(p + "/people" + '/' + i6 + "/name" + ': required');
+if ("id" in o7) lf(o7["id"], p + "/people" + '/' + i6 + "/id", e, L_446a505861);
+if ("name" in o7) lf(o7["name"], p + "/people" + '/' + i6 + "/name", e, L_446a505861);
 }
 }
 }
@@ -5557,7 +5678,7 @@ if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("thread" in o0)) e.push(p + "/thread" + ': required');
 if (!("agentId" in o0)) e.push(p + "/agentId" + ': required');
-if ("thread" in o0) d_s_b6c893acf5(o0["thread"], p + "/thread", e);
+if ("thread" in o0) d_s_9688f15bbf(o0["thread"], p + "/thread", e);
 if ("agentId" in o0) lf(o0["agentId"], p + "/agentId", e, L_af6a3acc3a);
 }
 }
@@ -5888,7 +6009,7 @@ const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b
 if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("thread" in o0)) e.push(p + "/thread" + ': required');
-if ("thread" in o0) d_s_b6c893acf5(o0["thread"], p + "/thread", e);
+if ("thread" in o0) d_s_9688f15bbf(o0["thread"], p + "/thread", e);
 if ("foldedInto" in o0) lf(o0["foldedInto"], p + "/foldedInto", e, L_f25dbcf559);
 }
 }
@@ -6122,7 +6243,7 @@ const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b
 if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("threads" in o0)) e.push(p + "/threads" + ': required');
-if ("threads" in o0) d_s_9985b4dcaf(o0["threads"], p + "/threads", e);
+if ("threads" in o0) d_s_94e4c5d7d2(o0["threads"], p + "/threads", e);
 if ("next" in o0) lf(o0["next"], p + "/next", e, L_446a505861);
 if ("total" in o0) lf(o0["total"], p + "/total", e, L_5585f7c65b);
 if ("main" in o0) lf(o0["main"], p + "/main", e, L_f25dbcf559);
@@ -6253,7 +6374,7 @@ const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b
 if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("thread" in o0)) e.push(p + "/thread" + ': required');
-if ("thread" in o0) d_s_b6c893acf5(o0["thread"], p + "/thread", e);
+if ("thread" in o0) d_s_9688f15bbf(o0["thread"], p + "/thread", e);
 if ("note" in o0) lf(o0["note"], p + "/note", e, L_446a505861);
 }
 }
@@ -6357,7 +6478,7 @@ if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("thread" in o0)) e.push(p + "/thread" + ': required');
 if (!("granted" in o0)) e.push(p + "/granted" + ': required');
-if ("thread" in o0) d_s_b6c893acf5(o0["thread"], p + "/thread", e);
+if ("thread" in o0) d_s_9688f15bbf(o0["thread"], p + "/thread", e);
 if ("granted" in o0) {
 {
 const x1 = o0["granted"];
@@ -6400,7 +6521,7 @@ if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("thread" in o0)) e.push(p + "/thread" + ': required');
 if (!("revoked" in o0)) e.push(p + "/revoked" + ': required');
-if ("thread" in o0) d_s_b6c893acf5(o0["thread"], p + "/thread", e);
+if ("thread" in o0) d_s_9688f15bbf(o0["thread"], p + "/thread", e);
 if ("revoked" in o0) lf(o0["revoked"], p + "/revoked", e, L_ded8065fe9);
 }
 }
@@ -6561,6 +6682,22 @@ if ("mode" in o0) lf(o0["mode"], p + "/mode", e, L_71607671cc);
 }
 }
 
+function c_threads$set_pick_who_v1_in(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("threadId" in o0)) e.push(p + "/threadId" + ': required');
+if (!("on" in o0)) e.push(p + "/on" + ': required');
+if ("threadId" in o0) lf(o0["threadId"], p + "/threadId", e, L_f25dbcf559);
+if ("on" in o0) lf(o0["on"], p + "/on", e, L_d2db619344);
+}
+}
+}
+}
+
 function c_threads$set_plan_mode_v1_in(v: unknown, p: string, e: string[]): void {
 {
 const x0 = v;
@@ -6619,7 +6756,7 @@ if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("thread" in o0)) e.push(p + "/thread" + ': required');
 if (!("enforced" in o0)) e.push(p + "/enforced" + ': required');
-if ("thread" in o0) d_s_b6c893acf5(o0["thread"], p + "/thread", e);
+if ("thread" in o0) d_s_9688f15bbf(o0["thread"], p + "/thread", e);
 if ("enforced" in o0) lf(o0["enforced"], p + "/enforced", e, L_d2db619344);
 }
 }
@@ -7179,6 +7316,7 @@ if ("row" in o1) lf(o1["row"], p + "/writtenIn" + "/row", e, L_5585f7c65b);
 }
 if ("pressed" in o0) lf(o0["pressed"], p + "/pressed", e, L_d2db619344);
 if ("ownAnswer" in o0) lf(o0["ownAnswer"], p + "/ownAnswer", e, L_d2db619344);
+if ("card" in o0) lf(o0["card"], p + "/card", e, L_d2db619344);
 if ("word" in o0) {
 {
 const x2 = o0["word"];
@@ -7324,6 +7462,36 @@ if ("threadId" in o0) lf(o0["threadId"], p + "/threadId", e, L_f25dbcf559);
 if ("by" in o0) lf(o0["by"], p + "/by", e, L_446a505861);
 if ("how" in o0) lf(o0["how"], p + "/how", e, L_f3dcfb6f65);
 if ("foldedInto" in o0) lf(o0["foldedInto"], p + "/foldedInto", e, L_446a505861);
+}
+}
+}
+}
+
+function e_thread$deleted_payload(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("person" in o0)) e.push(p + "/person" + ': required');
+if (!("threadId" in o0)) e.push(p + "/threadId" + ': required');
+if ("person" in o0) lf(o0["person"], p + "/person", e, L_7a2209e13f);
+if ("threadId" in o0) lf(o0["threadId"], p + "/threadId", e, L_f25dbcf559);
+if ("threads" in o0) {
+{
+const x1 = o0["threads"];
+const g1 = typeOf(x1);
+const b1: string[] = []; lf(x1, p + "/threads", b1, L_ede80168e0); if (b1.length) e.push(...b1);
+if (g1 === "array") {
+if (g1 === 'array') { const a1 = x1 as unknown[];
+for (let i1 = 0; i1 < a1.length; i1++) {
+lf(a1[i1], p + "/threads" + '/' + i1, e, L_f25dbcf559);
+}
+}
+}
+}
+}
 }
 }
 }
@@ -7542,7 +7710,7 @@ export const validators: Record<string, { in: Check; out: Check }> = {
   "chat.aside_keep@1": { in: c_chat$aside_keep_v1_in, out: c_chat$aside_keep_v1_out },
   "chat.ask_level@1": { in: c_chat$ask_level_v1_in, out: c_chat$ask_level_v1_out },
   "chat.ask_suggest@1": { in: c_chat$ask_suggest_v1_in, out: c_chat$ask_suggest_v1_out },
-  "chat.asks_of@1": { in: c_chat$asks_of_v1_in, out: d_s_40ddf03dee },
+  "chat.asks_of@1": { in: c_chat$asks_of_v1_in, out: d_s_9d1568dc19 },
   "chat.beside@1": { in: c_chat$beside_v1_in, out: c_chat$beside_v1_out },
   "chat.board_line@1": { in: d_s_885756ef1f, out: c_chat$board_line_v1_out },
   "chat.catch_up@1": { in: c_chat$catch_up_v1_in, out: c_chat$catch_up_v1_out },
@@ -7554,6 +7722,7 @@ export const validators: Record<string, { in: Check; out: Check }> = {
   "chat.delete_message@1": { in: d_s_1e7d706a53, out: c_chat$delete_message_v1_out },
   "chat.edit@1": { in: c_chat$edit_v1_in, out: d_s_e6e8450552 },
   "chat.flow_card@1": { in: c_chat$flow_card_v1_in, out: c_chat$flow_card_v1_out },
+  "chat.folder.trust@1": { in: c_chat$folder$trust_v1_in, out: c_chat$folder$trust_v1_out },
   "chat.fork@1": { in: c_chat$fork_v1_in, out: c_chat$fork_v1_out },
   "chat.handoff@1": { in: c_chat$handoff_v1_in, out: c_chat$handoff_v1_out },
   "chat.helper.note@1": { in: c_chat$helper$note_v1_in, out: c_chat$helper$note_v1_out },
@@ -7576,7 +7745,7 @@ export const validators: Record<string, { in: Check; out: Check }> = {
   "chat.note_offer.answer@1": { in: c_chat$note_offer$answer_v1_in, out: c_chat$note_offer$answer_v1_out },
   "chat.note_offer.make@1": { in: c_chat$note_offer$make_v1_in, out: c_chat$note_offer$make_v1_out },
   "chat.noted@1": { in: c_chat$noted_v1_in, out: c_chat$noted_v1_out },
-  "chat.open_as_chat@1": { in: c_chat$open_as_chat_v1_in, out: d_s_28255d3e7b },
+  "chat.open_as_chat@1": { in: c_chat$open_as_chat_v1_in, out: d_s_996f941972 },
   "chat.open_tab@1": { in: c_chat$open_tab_v1_in, out: d_s_a888d91a71 },
   "chat.own_thread@1": { in: c_chat$own_thread_v1_in, out: c_chat$own_thread_v1_out },
   "chat.pace_of@1": { in: c_chat$pace_of_v1_in, out: c_chat$pace_of_v1_out },
@@ -7595,6 +7764,7 @@ export const validators: Record<string, { in: Check; out: Check }> = {
   "chat.recent@1": { in: c_chat$recent_v1_in, out: c_chat$recent_v1_out },
   "chat.remember@1": { in: c_chat$remember_v1_in, out: c_chat$remember_v1_out },
   "chat.reply_details@1": { in: d_s_da0a8cbea6, out: c_chat$reply_details_v1_out },
+  "chat.reviewer.check@1": { in: c_chat$reviewer$check_v1_in, out: c_chat$reviewer$check_v1_out },
   "chat.rewind@1": { in: c_chat$rewind_v1_in, out: c_chat$rewind_v1_out },
   "chat.round.decide@1": { in: c_chat$round$decide_v1_in, out: c_chat$round$decide_v1_out },
   "chat.round.discuss@1": { in: c_chat$round$discuss_v1_in, out: c_chat$round$discuss_v1_out },
@@ -7602,9 +7772,9 @@ export const validators: Record<string, { in: Check; out: Check }> = {
   "chat.screen.get@1": { in: d_s_a02beb108e, out: c_chat$screen$get_v1_out },
   "chat.search@1": { in: c_chat$search_v1_in, out: c_chat$search_v1_out },
   "chat.share@1": { in: c_chat$share_v1_in, out: c_chat$share_v1_out },
-  "chat.start@1": { in: c_chat$start_v1_in, out: d_s_28255d3e7b },
+  "chat.start@1": { in: c_chat$start_v1_in, out: d_s_996f941972 },
   "chat.talk@1": { in: d_s_a02beb108e, out: c_chat$talk_v1_out },
-  "chat.thread@1": { in: d_s_da0a8cbea6, out: d_s_28255d3e7b },
+  "chat.thread@1": { in: d_s_da0a8cbea6, out: d_s_996f941972 },
   "chat.title_make@1": { in: c_chat$title_make_v1_in, out: c_chat$title_make_v1_out },
   "chat.to_assistant@1": { in: c_chat$to_assistant_v1_in, out: c_chat$to_assistant_v1_out },
   "chat.transcript.append@1": { in: c_chat$transcript$append_v1_in, out: c_chat$transcript$append_v1_out },
@@ -7619,15 +7789,15 @@ export const validators: Record<string, { in: Check; out: Check }> = {
   "chat.waiting_line@1": { in: c_chat$waiting_line_v1_in, out: c_chat$waiting_line_v1_out },
   "chats.presence@1": { in: c_chats$presence_v1_in, out: c_chats$presence_v1_out },
   "chats.sidebar@1": { in: c_chats$sidebar_v1_in, out: c_chats$sidebar_v1_out },
-  "threads.add_agent@1": { in: c_threads$add_agent_v1_in, out: d_s_28255d3e7b },
-  "threads.agent.configure@1": { in: c_threads$agent$configure_v1_in, out: d_s_28255d3e7b },
+  "threads.add_agent@1": { in: c_threads$add_agent_v1_in, out: d_s_996f941972 },
+  "threads.agent.configure@1": { in: c_threads$agent$configure_v1_in, out: d_s_996f941972 },
   "threads.agent.create@1": { in: c_threads$agent$create_v1_in, out: c_threads$agent$create_v1_out },
-  "threads.agent_settings.set@1": { in: c_threads$agent_settings$set_v1_in, out: d_s_28255d3e7b },
+  "threads.agent_settings.set@1": { in: c_threads$agent_settings$set_v1_in, out: d_s_996f941972 },
   "threads.answers_at@1": { in: d_s_21762a4164, out: c_threads$answers_at_v1_out },
   "threads.archive@1": { in: c_threads$archive_v1_in, out: c_threads$archive_v1_out },
   "threads.assign_project@1": { in: c_threads$assign_project_v1_in, out: c_threads$assign_project_v1_out },
-  "threads.close@1": { in: c_threads$close_v1_in, out: d_s_28255d3e7b },
-  "threads.continue_from@1": { in: c_threads$continue_from_v1_in, out: d_s_28255d3e7b },
+  "threads.close@1": { in: c_threads$close_v1_in, out: d_s_996f941972 },
+  "threads.continue_from@1": { in: c_threads$continue_from_v1_in, out: d_s_996f941972 },
   "threads.delete@1": { in: c_threads$delete_v1_in, out: c_threads$delete_v1_out },
   "threads.erase@1": { in: d_s_885756ef1f, out: c_threads$erase_v1_out },
   "threads.fold@1": { in: d_s_bf0a996924, out: d_s_0ad6ce166f },
@@ -7638,33 +7808,34 @@ export const validators: Record<string, { in: Check; out: Check }> = {
   "threads.hiding_set@1": { in: c_threads$hiding_set_v1_in, out: d_s_30edeb6a64 },
   "threads.invite_guest@1": { in: c_threads$invite_guest_v1_in, out: c_threads$invite_guest_v1_out },
   "threads.leave@1": { in: c_threads$leave_v1_in, out: c_threads$leave_v1_out },
-  "threads.list@1": { in: c_threads$list_v1_in, out: d_s_40ddf03dee },
+  "threads.list@1": { in: c_threads$list_v1_in, out: d_s_9d1568dc19 },
   "threads.list_with_state@1": { in: c_threads$list_with_state_v1_in, out: c_threads$list_with_state_v1_out },
-  "threads.main@1": { in: c_threads$main_v1_in, out: d_s_28255d3e7b },
+  "threads.main@1": { in: c_threads$main_v1_in, out: d_s_996f941972 },
   "threads.make_channel@1": { in: c_threads$make_channel_v1_in, out: d_s_fa55aa199d },
   "threads.mark_read@1": { in: c_threads$mark_read_v1_in, out: c_threads$mark_read_v1_out },
   "threads.mark_unread_from@1": { in: c_threads$mark_unread_from_v1_in, out: c_threads$mark_unread_from_v1_out },
   "threads.members.add@1": { in: c_threads$members$add_v1_in, out: c_threads$members$add_v1_out },
-  "threads.members.remove@1": { in: c_threads$members$remove_v1_in, out: d_s_28255d3e7b },
-  "threads.move@1": { in: c_threads$move_v1_in, out: d_s_28255d3e7b },
+  "threads.members.remove@1": { in: c_threads$members$remove_v1_in, out: d_s_996f941972 },
+  "threads.move@1": { in: c_threads$move_v1_in, out: d_s_996f941972 },
   "threads.open_state@1": { in: c_threads$open_state_v1_in, out: c_threads$open_state_v1_out },
   "threads.outside_agent.add@1": { in: c_threads$outside_agent$add_v1_in, out: c_threads$outside_agent$add_v1_out },
   "threads.outside_agent.remove@1": { in: d_s_21762a4164, out: c_threads$outside_agent$remove_v1_out },
   "threads.poke@1": { in: c_threads$poke_v1_in, out: c_threads$poke_v1_out },
   "threads.promote@1": { in: d_s_bf0a996924, out: d_s_0ad6ce166f },
   "threads.read_summary@1": { in: c_threads$read_summary_v1_in, out: c_threads$read_summary_v1_out },
-  "threads.remove_agent@1": { in: d_s_21762a4164, out: d_s_28255d3e7b },
-  "threads.reopen@1": { in: c_threads$reopen_v1_in, out: d_s_28255d3e7b },
-  "threads.restore@1": { in: c_threads$restore_v1_in, out: d_s_28255d3e7b },
-  "threads.set_agent_replies@1": { in: c_threads$set_agent_replies_v1_in, out: d_s_28255d3e7b },
-  "threads.set_folder@1": { in: c_threads$set_folder_v1_in, out: d_s_28255d3e7b },
-  "threads.set_mode@1": { in: c_threads$set_mode_v1_in, out: d_s_28255d3e7b },
-  "threads.set_plan_mode@1": { in: c_threads$set_plan_mode_v1_in, out: d_s_28255d3e7b },
+  "threads.remove_agent@1": { in: d_s_21762a4164, out: d_s_996f941972 },
+  "threads.reopen@1": { in: c_threads$reopen_v1_in, out: d_s_996f941972 },
+  "threads.restore@1": { in: c_threads$restore_v1_in, out: d_s_996f941972 },
+  "threads.set_agent_replies@1": { in: c_threads$set_agent_replies_v1_in, out: d_s_996f941972 },
+  "threads.set_folder@1": { in: c_threads$set_folder_v1_in, out: d_s_996f941972 },
+  "threads.set_mode@1": { in: c_threads$set_mode_v1_in, out: d_s_996f941972 },
+  "threads.set_pick_who@1": { in: c_threads$set_pick_who_v1_in, out: d_s_996f941972 },
+  "threads.set_plan_mode@1": { in: c_threads$set_plan_mode_v1_in, out: d_s_996f941972 },
   "threads.set_reach@1": { in: c_threads$set_reach_v1_in, out: c_threads$set_reach_v1_out },
   "threads.settle_replies@1": { in: c_threads$settle_replies_v1_in, out: c_threads$settle_replies_v1_out },
-  "threads.start@1": { in: c_threads$start_v1_in, out: d_s_28255d3e7b },
+  "threads.start@1": { in: c_threads$start_v1_in, out: d_s_996f941972 },
   "threads.unarchive@1": { in: c_threads$unarchive_v1_in, out: c_threads$unarchive_v1_out },
-  "threads.update@1": { in: c_threads$update_v1_in, out: d_s_28255d3e7b },
+  "threads.update@1": { in: c_threads$update_v1_in, out: d_s_996f941972 },
 };
 
 export const eventValidators: Record<string, Check> = {
@@ -7700,7 +7871,7 @@ export const eventValidators: Record<string, Check> = {
   "tab.opened": e_tab$opened_payload,
   "thread.archived": d_s_f86fc4b1fa,
   "thread.closed": e_thread$closed_payload,
-  "thread.deleted": d_s_f86fc4b1fa,
+  "thread.deleted": e_thread$deleted_payload,
   "thread.erased": e_thread$erased_payload,
   "thread.plan_mode_changed": e_thread$plan_mode_changed_payload,
   "thread.promoted": e_thread$promoted_payload,

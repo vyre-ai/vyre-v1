@@ -5390,6 +5390,13 @@
     },
     "on": false
   },
+  "start_swarm": {
+    "title": "Quarterly planning",
+    "instruction": "Here is the summary you asked for.",
+    "items": [
+      "Quarterly planning"
+    ]
+  },
   "state_counts": {},
   "state_get": {
     "things": [
@@ -6028,6 +6035,9 @@
     "ref": "main",
     "title": "Quarterly planning"
   },
+  "terminal_app": {
+    "name": "Calendar"
+  },
   "terminal_ask_signin": {
     "terminalId": "trm_a1b2c3",
     "why": "Quarterly planning"
@@ -6280,6 +6290,7 @@
     "to": "1.0.0"
   },
   "updates_status": {},
+  "updates_whats_new": {},
   "vault_connect": {
     "service": "Quarterly planning"
   },

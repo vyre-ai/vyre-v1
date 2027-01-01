@@ -61,6 +61,8 @@ export interface Ask {
   by?: string | undefined;
   /** The agent's own choices: pressing one is the answer. */
   choices?: Array<Answer & { detail?: string | undefined }> | undefined;
+  /** The key of the choice the agent said it would take. */
+  suggested?: string | undefined;
   /** More than one of the choices can be picked. */
   multi?: boolean | undefined;
   /** Why it is asked, when that says more than the line under the question. Behind "Why am I seeing this". */

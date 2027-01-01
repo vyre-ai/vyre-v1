@@ -4,7 +4,7 @@
 //   chat.helper.start / chat.helpers.list / chat.handoff   sub-task threads and agent-to-agent threads
 // No handler here calls a model. transcript.summarize writes the plain extract of agent/src/transcript (the floor every switch and rollover already uses) and marks the thread as wanting a
 // model refresh; search is lexical, because the module holds no embedding index.
-import { REVIEW_TITLE } from "./reviewer-call.ts";
+import { REVIEW_TITLE, reviewerCheck } from "./reviewer-call.ts";
 import { linkReads } from "../../../host/src/seams/answer-reads.ts";
 import { hasOwnPlace } from "../../../lib/asker-place.ts";
 import { stepClass, stepWords } from "../../../lib/plain-words.ts";
@@ -563,7 +563,7 @@ export async function transcriptSummarize(ctx: ChatCtx, input: { threadId: strin
 
 // ---- question and plan blocks -----------------------------------------------------------------------------------------------------------------------
 
-const MAX_PROMPT = 4_000;
+export const MAX_PROMPT = 4_000;
 const MAX_OPTIONS = 20;
 const MAX_STEPS = 50;
 const MAX_STEP = 2_000;
@@ -641,6 +641,7 @@ export async function questionAsk(
     mode: "single" | "multi" | "free";
     options?: Array<{ key: string; label: string; detail?: string }>;
     allowOther?: boolean;
+    suggested?: string;
     card?: ChatCard;
     offer?: boolean;
     idempotencyKey?: string;
@@ -659,10 +660,11 @@ export async function questionIn(
     mode: "single" | "multi" | "free";
     options?: Array<{ key: string; label: string; detail?: string }>;
     allowOther?: boolean;
+    suggested?: string;
     card?: ChatCard;
     offer?: boolean;
   },
-  by?: { id: string; kind: "agent" | "text"; extra?: Record<string, unknown> },
+  by?: { id: string; kind: "agent" | "text"; extra?: Record<string, unknown>; gate?: true },
 ): Promise<Asked> {
   const prompt = input.prompt.trim();
   if (input.card?.kind === "terminal" && (input.card.command ?? "") === "")
@@ -693,7 +695,8 @@ export async function questionIn(
     }
   }
   // only a person can sign in, so that card stays; a command is kept for the person, every other question the agent answers itself
-  if (input.card?.kind !== "signin" && (await neverAsks(ctx, t)))
+  // (`gate`: Vyre itself asks before it does something, so a Never ask chat is asked too)
+  if (input.card?.kind !== "signin" && !by?.gate && (await neverAsks(ctx, t)))
     return keepForLater(
       ctx,
       t,
@@ -710,6 +713,8 @@ export async function questionIn(
     mode: input.mode,
     options,
     allowOther: input.allowOther ?? false,
+    // a mark for one of the offered choices; a key that names none of them is dropped, and "pick several" has no single suggestion
+    ...(input.mode === "single" && options.some((o) => o.key === input.suggested) ? { suggested: input.suggested } : {}),
     ...(offer ? { offer: true } : {}),
     ...(input.card ? { card: input.card } : {}),
     ...(by?.extra ?? {}),
@@ -879,7 +884,7 @@ function planOf(ctx: ChatCtx, threadId: string, planId: string) {
 
 export async function planReject(
   ctx: ChatCtx,
-  input: { threadId: string; planId: string; note?: string; idempotencyKey?: string },
+  input: { threadId: string; planId: string; note?: string; byReviewer?: boolean; idempotencyKey?: string },
 ) {
   ensure(ctx.db);
   const open = () => {
@@ -919,7 +924,7 @@ export async function planReject(
   }
   ctx.emit("plan.rejected", t.id, { planId: plan.id, threadId: t.id, by });
   ctx.emit("block.answered", t.id, { threadId: t.id, blockId: plan.block, by });
-  if (block) await tellAgent(ctx, t, block, note !== undefined ? `Plan sent back: ${note}` : "Plan sent back.", note !== undefined);
+  if (block) await tellAgent(ctx, t, block, note !== undefined ? `Plan sent back: ${note}` : input.byReviewer ? "The reviewer sent this plan back. Read what it found above, fix it and put the plan up again." : "Plan sent back.", note !== undefined);
   return { ok: true };
 }
 
@@ -1230,7 +1235,14 @@ export async function helperStart(
   // Helpers and teammates count against the chat's one budget of agent turns (owner ruling, 3 Nov 2026): an agent's brief is one turn past whatever the chat holds now, and at
   // the limit no helper starts until a person replies or presses Continue. A person starting a helper starts the count again.
   let depth = 0;
-  if (ctx.principal.kind === "agent") {
+  // only the server knows whether a running swarm covers this start (engine.swarm.claim, which no agent can call): the helper it is starting, or a member's own helper
+  const swarm =
+    ctx.principal.kind === "agent" && ctx.call && (above !== null || input.idempotencyKey?.startsWith("swarm:"))
+      ? ((await ctx.call("engine.swarm.claim", { threadId: parent.id, title, instruction, ...(input.idempotencyKey ? { key: input.idempotencyKey } : {}) }).catch(() => null)) as { covered: boolean; refused?: string } | null)
+      : null;
+  if (swarm?.refused !== undefined) raise(ctx, "validation.bad_input", swarm.refused);
+  if (swarm?.covered) depth = lastCounted(ctx.db, parent.id)?.depth ?? 0;
+  else if (ctx.principal.kind === "agent") {
     const prev = lastCounted(ctx.db, parent.id);
     depth = (prev?.depth ?? 0) + 1;
     const limit = await hopLimit(ctx);
@@ -1312,7 +1324,7 @@ export async function helperStart(
       author: ctx.principal.id,
       kind: authorKind(ctx),
       body: instruction,
-      depth,
+      depth: swarm?.covered ? Math.max(1, depth) : depth,
     });
     ctx.emit("helper.started", helper.id, {
       helperThreadId: helper.id,
@@ -1924,6 +1936,7 @@ export const g24dHandlers = {
   "chat.question.ask": questionAsk,
   "chat.question.withdraw": questionWithdraw,
   "chat.helper.start": helperStart,
+  "chat.reviewer.check": reviewerCheck,
   "chat.helpers.list": helpersList,
   "chat.helper.steer": helperSteer,
   "chat.helper.note": helperNote,

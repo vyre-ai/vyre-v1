@@ -1,6 +1,6 @@
 // What the Team screens hold and how it is read. A read that fails leaves that part out; only the list and the profile itself can fail the screen.
 import type { SurfaceData } from "../surface.ts";
-import type { Chat, Line, Member, Model, Named, Profile, Skill, Standing, Waiting } from "./queries.ts";
+import type { Chat, Line, Member, Model, Named, Presence, Profile, Skill, Standing, Waiting } from "./queries.ts";
 
 export interface Person {
   id: string;
@@ -8,6 +8,8 @@ export interface Person {
   suspended?: boolean;
   /** the owner of the Space, who cannot be suspended */
   owner?: boolean;
+  /** absent: it could not be read, so nothing is said about whether they are here */
+  presence?: Presence;
 }
 export interface Everyone {
   members: Member[];
@@ -39,7 +41,7 @@ const orElse = async <T>(read: Promise<unknown>, none: T): Promise<T> => {
 };
 
 export async function loadEveryone(data: SurfaceData): Promise<Everyone> {
-  const [list, me, account, active, suspended, asks, busy, principals] = await Promise.all([
+  const [list, me, account, active, suspended, asks, busy, presence, principals] = await Promise.all([
     data.get("team.list", {}),
     orElse<{ id?: string }>(data.get("session.me"), {}),
     orElse<{ role?: string }>(data.get("team.account"), {}),
@@ -47,6 +49,7 @@ export async function loadEveryone(data: SurfaceData): Promise<Everyone> {
     orElse<{ people?: Standing[] }>(data.get("team.suspended", {}), {}),
     orElse<{ asks?: Waiting[] } | null>(data.get("team.asks", {}), null),
     orElse<{ chats?: Everyone["busy"] }>(data.get("team.busy", {}), {}),
+    orElse<{ people?: Presence[] }>(data.get("team.presence", {}), {}),
     orElse<{ id: string; name: string; kind?: string }[]>(data.get("session.principals"), []),
   ]);
   const members = (list as { members?: Member[] } | null)?.members;
@@ -56,7 +59,10 @@ export async function loadEveryone(data: SurfaceData): Promise<Everyone> {
   const out = suspended.people ?? [];
   const people: Person[] = principals
     .filter((p) => (p.kind ?? "person") === "person" && !agents.has(p.id) && !out.some((x) => x.id === p.id))
-    .map((p) => ({ id: p.id, name: p.name, ...(owners.has(p.id) ? { owner: true } : {}) }))
+    .map((p) => {
+      const seen = presence.people?.find((x) => x.personId === p.id);
+      return { id: p.id, name: p.name, ...(owners.has(p.id) ? { owner: true } : {}), ...(seen ? { presence: seen } : {}) };
+    })
     .concat(out.map((p) => ({ id: p.id, name: p.name, suspended: true })));
   return { members, people, me: me.id ?? "", admin: /^(owner|admin)$/i.test(account.role ?? ""), asks: asks?.asks ?? null, busy: busy.chats ?? [] };
 }

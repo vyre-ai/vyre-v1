@@ -115,7 +115,7 @@ export function mountFile(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint()
     const t = ctx.start ?? [];
     const st: FState = {
       id: file.id, sg: {}, vers: file.vers.map((v) => ({ ...v })), vopen: t.includes("versions"), older: false, look: null, popen: false, note: "", marked: "", sent: null, work: null, tab: 0, cell: null,
-      zoom: 1, px: 0, py: 0, fitMode: true, slide: 2, t: 0, playing: false, cropped: false, more: false, reveal: t.includes("suggest") ? ".sg" : null, shown: new Set(),
+      zoom: 1, px: 0, py: 0, fitMode: true, slide: file.lead ? 0 : 2, t: 0, playing: false, cropped: false, more: false, reveal: t.includes("suggest") ? ".sg" : null, shown: new Set(),
     };
     file.sg.forEach((g) => {
       st.sg[g.n] = "open";

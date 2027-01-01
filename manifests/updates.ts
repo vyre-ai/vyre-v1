@@ -29,7 +29,7 @@ export default defineManifest({
     }),
   ],
   capabilities: [
-    read("updates.status", "Current version, channel, available version and last update result", {
+    read("updates.status", "Version, channel, newer version, last update", {
       out: {
         current: t.opt(version),
         managedElsewhere: t.opt(
@@ -58,7 +58,7 @@ export default defineManifest({
       audit: "always",
       tool: "engineer",
     }),
-    read("updates.check", "Check for a newer server version and the apps it supports", {
+    read("updates.check", "Check for a newer version", {
       out: { available: t.opt(version), notes: t.opt(t.str()), supportedApps: t.arr(t.str()) },
       perm: "server.update",
       tool: "engineer",
@@ -89,7 +89,7 @@ export default defineManifest({
       team: true,
       tool: "engineer",
     }),
-    read("updates.history", "List past updates with result and duration", {
+    read("updates.history", "Past updates and results", {
       out: {
         updates: t.arr(
           t.obj({
@@ -106,10 +106,15 @@ export default defineManifest({
     }),
     read(
       "updates.app_compat",
-      "Which app versions this server supports (within 2 minor versions); older apps read-only",
+      "App versions supported (within 2 minor); older apps read-only",
       { out: { min: version, max: version, updateRequiredBelow: version } },
     ),
-    read("updates.health", "Update health probe: pending security update or failed last update", {
+    read("updates.whats_new", "What is new in Vyre", {
+      out: { version: t.opt(t.str()), lines: t.arr(t.str()) },
+      tool: "meta",
+      deferred: true,
+    }),
+    read("updates.health", "Pending security update or failed update", {
       out: { state: t.enm("healthy", "degraded", "down"), detail: t.opt(t.str()), latencyMs: t.opt(t.int()) },
     }),
   ],

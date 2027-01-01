@@ -18,6 +18,14 @@ export const switchToast = (on: boolean): string => (on ? "Agents reply in threa
 /** A chat or channel chooses where its agents reply; any other kind of thread has no such choice. */
 export const hasSwitch = (t: { kind: string }): boolean => t.kind === "channel" || t.kind === "chat";
 
+export const PICK_TITLE = "Let Vyre pick who answers";
+export const PICK_NOTE = "For messages that name nobody";
+export const pickToast = (on: boolean): string => (on ? "Vyre picks who answers" : "Vyre no longer picks who answers");
+
+/** The pick only happens where several agents are in a chat or channel and none of them answers by itself (a lead, or one watching the chat), so the switch shows only there. */
+export const hasPickSwitch = (t: { kind: string; agents: readonly { mode?: string | undefined; watches?: unknown }[] }): boolean =>
+  hasSwitch(t) && t.agents.length > 1 && !t.agents.some(a => a.mode === "lead" || (a.watches !== undefined && a.watches !== false));
+
 /** m:ss for a running turn. */
 export function mmss(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000));

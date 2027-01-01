@@ -71,6 +71,18 @@ export function devicesFrom(out: DevicesOut, now: number, person?: string): Plac
   return rows;
 }
 
+/** The names people gave these computers on the Computers page, by machine id (a computer is device:<id>, a server its id). Best effort: no answer, and each keeps its own name. */
+export async function givenNames(ctx: CallCtx, ids: readonly string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  // no answer: each keeps its own name
+  const got = await ctx.call("machines.rooms", { ids: [...ids] }).then(
+    (r) => r as { rooms?: Array<{ machineId: string; nickname?: string }> },
+    () => ({ rooms: [] }),
+  );
+  for (const m of got.rooms ?? []) if (m.nickname) out.set(m.machineId, m.nickname);
+  return out;
+}
+
 interface MyServer {
   serverId: string;
   name: string;

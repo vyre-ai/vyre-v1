@@ -16,6 +16,8 @@ test("an agent that another agent asks works on the person's computer when the p
     const make = async (name: string): Promise<string> =>
       (await ok(d, token, "agents.create", { name, role: "You help." })).agent.agentId as string;
     const [ada, bo] = [await make("Ada"), await make("Bo")];
+    // only the person's own Assistants work on their computer
+    for (const agentId of [ada, bo]) await ok(d, token, "agents.set_chief", { agentId });
     const threadId = (await ok(d, token, "chat.start", { kind: "chat", agentIds: [ada, bo] })).thread
       .threadId as string;
     await ok(d, token, "threads.set_mode", { threadId, mode: "auto" });

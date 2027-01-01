@@ -311,6 +311,7 @@ const SYSTEM_CALLS: readonly string[] = [
   "members.invites.guest",
   "memory.archive_sweep",
   "memory.capture",
+  "memory.hearts.learn",
   "memory.index_graph",
   "memory.key.resolve",
   "memory.maintain",
@@ -655,6 +656,7 @@ export const NO_TOOL: ReadonlyArray<readonly [RegExp, string]> = [
   [/\.receive_(webhook|push|inbound|notification)$|\.hook$/, SYSTEM],
   [exact(SYSTEM_CALLS), SYSTEM],
   [exact(CREDENTIAL_CALLS), CREDENTIAL],
+  [/^chat\.reviewer\.check$/, "Vyre asks this itself, for the person, after they switched the reviewer on in the chat; an agent is refused"],
   [/^gate\.links\.known$/, SYSTEM],
   [/^gate\.hold_time\.(list|set)$/, "How long a person holds their own ask bar is theirs to set and see; an agent has nothing to call"],
   [/^gate\.allow\.used$/, "The quiet line in the chat, for the person: what ran under their rules. An agent sees what it ran and has nothing to look up"],
@@ -678,6 +680,7 @@ export const NO_TOOL: ReadonlyArray<readonly [RegExp, string]> = [
   [/^computers\.act\.apply$/, "Done by the acting browser and screen tools after the act is judged; not a tool of its own."],
   [/^automations\.key_hosts\.pending|^access\.(automation_senders|tv_lists)$/, PRESS],
   [/^threads\.main$/, "The person's own button into their main chat with an agent; an agent writes in a chat with chat_post, or to a teammate with crew_message"],
+  [/^chat\.folder\.trust$/, "Vyre asks this itself before it loads what a chat folder brings: the person says yes on the card, and an agent has nothing to call"],
   [/^notes\.image$/, "The picture would reach an agent as a wall of code it can not look at; it reads the note with notes_get"],
   [
     /^(engine\.spend\.by_(project|space)|connectors\.check_key|runs\.purge|goals\.number\.set|browser\.cards\.post|chat\.round\.discuss|chat\.question\.(withdraw|put_away)|conflicts\.assist|plugins\.hooks\.list|plugins\.connections\.policy|threads\.given_to|threads\.start|threads\.continue_from|threads\.read_summary|members\.list)$/,

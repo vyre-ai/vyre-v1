@@ -16,7 +16,7 @@ export function deviceShellFor(own: DeviceShell | undefined, dataDir: string) {
             shell: {
               run: machineShell(commandEnv(process.env)),
               home: os.homedir(),
-              allowed: (person) => computerAccess.allowed(l.address, l.name, person),
+              allowed: (person, justAsked) => computerAccess.allowed(l.address, l.name, person, justAsked),
             },
           };
 }

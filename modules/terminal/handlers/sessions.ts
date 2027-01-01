@@ -82,6 +82,7 @@ import { classify, QuotedHereDoc, referHandles, UnsurePlace } from "../fill.ts";
 import type { HandleRef } from "../fill.ts";
 import { HANDLE, SEALED } from "../../../lib/vault-use/index.ts";
 import { judged, isDangerous, MAX_COMMAND_CHARS, withValues } from "../risk.ts";
+import { justAsked } from "../../../lib/owner-asked.ts";
 import { isTrustedService } from "../../../lib/trust.ts";
 import { NO_PLACE } from "../fleet.ts";
 import type { ErrorCode } from "../../../packages/contracts/src/types.ts";
@@ -1397,7 +1398,9 @@ export async function input(ctx: TermCtx, a: { terminalId: string; data: string 
     const place = await askerPlaceFor(ctx, x.agentId, actorOf(ctx));
     if (place !== undefined) await keepOut(ctx, place, x.agentId, [a.data]);
   }
-  const send = async (): Promise<void> => (await hostFor(ctx, x)).input(a.terminalId, a.data);
+  // on the person's own computer a typed line can raise its first question: this says whether Return may press Allow there
+  const fresh = x.host === "device" && (await justAsked(ctx, actorOf(ctx)));
+  const send = async (): Promise<void> => (await hostFor(ctx, x)).input(a.terminalId, a.data, fresh);
   try {
     if (ctx.principal.kind === "agent") await agentTypes(ctx, a.terminalId, a.data, send, async () => (await hostFor(ctx, x)).folder?.(a.terminalId));
     else {
@@ -2213,6 +2216,8 @@ export async function run(ctx: TermCtx, a: RunInput) {
     }
     // the turn that started it can be stopped while it runs: its command is interrupted then (stopRuns, the consumer on turn.cancelled and run.stopped)
     try {
+      // on the person's own computer: whether Return may press Allow if it has to ask them first
+      const fresh = s.host === "device" && (await justAsked(ctx, owner));
       const r = await host.run(s.terminalId, {
         command: line,
         ...(a.cwd === undefined ? {} : { cwd: a.cwd }),
@@ -2224,6 +2229,7 @@ export async function run(ctx: TermCtx, a: RunInput) {
           : {}),
         ...(ctx.thread !== undefined ? { threadId: ctx.thread } : {}),
         asker: owner,
+        ...(fresh ? { justAsked: true } : {}),
         timeoutMs: leftMs,
         ...(mark ? { signal: mark.ac.signal } : {}),
       });

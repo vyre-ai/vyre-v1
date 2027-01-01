@@ -69,6 +69,8 @@ export const REQUESTS: readonly Request[] = [
   ["text the courier that we are ready", "telephony_send_sms"],
   ["get us a new phone number", "telephony_number_search telephony_number_buy"],
   // numbers, dashboard, tv
+  ["how many active clients do we have", "numbers_get numbers_list numbers_value"],
+  ["who are our active clients", "numbers_get numbers_list"],
   ["put revenue for this month on the dashboard", "numbers_suggest numbers_value numbers_list dashboard_get dashboard_save"],
   ["what was our churn last month", "numbers_value numbers_get numbers_list"],
   ["type in this week's cash balance", "numbers_type"],

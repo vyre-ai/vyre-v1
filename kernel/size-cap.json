@@ -1,5 +1,5 @@
 {
-  "code": 7508,
+  "code": 7512,
   "measuredOn": "2027-01-01",
   "history": [
     { "code": 6307, "reason": "baseline measured on v2 at 08de8e6709, before the kernel gains the door" },
@@ -70,6 +70,9 @@
     { "code": 7499, "reason": "a key a person names in a chat is lent to their agent there, to use and no more, never to a helper an agent made (authorize/lent.ts namesKey, index.ts, types.ts Req.named)" },
     { "code": 7500, "reason": "chat.beside is classified never for guests (one line in authorize/guest-caps.ts): a guest never reads or closes what is open on a person's screen" },
     { "code": 7502, "reason": "the two hiding actions on a chat need a rule for guests (authorize/guest-caps.ts): a guest may see whether hiding is off and never turn it off" },
-    { "code": 7508, "reason": "a person's own Assistant may ask to add somebody to a project that person leads and did not make, and they press the yes (authorize/index.ts ASKS_FOR_LEAD, asksForLead)" }
+    { "code": 7508, "reason": "a person's own Assistant may ask to add somebody to a project that person leads and did not make, and they press the yes (authorize/index.ts ASKS_FOR_LEAD, asksForLead)" },
+    { "code": 7510, "reason": "a guest never reads or starts a swarm (engine.swarm.get, engine.swarm.start): two lines in the guest table, authorize/guest-caps.ts" },
+    { "code": 7511, "reason": "one line on the guest list: chat.reviewer.check is never a guest's to call, it spends money" },
+    { "code": 7512, "reason": "one line in the guest table: a guest can never turn on Let Vyre pick who answers (threads.set_pick_who)" }
   ]
 }

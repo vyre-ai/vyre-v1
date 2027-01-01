@@ -17,13 +17,14 @@ const L_0d12abe0f1: Leaf = { "t":["string"],"en":["\"healthy\"","\"degraded\"","
 const L_11fcebbcb9: Leaf = { "t":["string"],"xl":2000 };
 const L_12933f1940: Leaf = { "t":["string"], re: new RegExp("^prv_[a-z0-9]+$") };
 const L_1845247e85: Leaf = { "t":["string"],"en":["\"running\"","\"passing\"","\"failing\""] };
+const L_1979644b61: Leaf = { "t":["string"],"en":["\"agent\"","\"person\"","\"auto\""] };
 const L_19eff6aca7: Leaf = { "t":["string"],"en":["\"read\"","\"not_readable\""] };
 const L_1ae7a10fac: Leaf = { "t":["string"],"en":["\"space\"","\"person\"","\"agent\""] };
+const L_1b14e8e168: Leaf = { "t":["string"],"xl":100000 };
 const L_1daa93a69c: Leaf = { "t":["string"],"en":["\"any\"","\"company\""] };
 const L_1f5bc99148: Leaf = { "t":["string"],"en":["\"completed\"","\"failed\"","\"cancelled\""] };
 const L_2158f47a4c: Leaf = { "t":["string"],"en":["\"signin\"","\"answer\"","\"approval\""] };
 const L_22545c252d: Leaf = { "t":["string"],"en":["\"run\"","\"day\"","\"month\"","\"turns\"","\"time\""] };
-const L_2fc784662a: Leaf = { "t":["string"],"en":["\"agent\"","\"person\""] };
 const L_2fce042a93: Leaf = { "t":["string"],"en":["\"message\"","\"interrupt\"","\"wake\"","\"handoff\""] };
 const L_312c0b2dff: Leaf = { "t":["string"], re: new RegExp("^blk_[a-z0-9]+$") };
 const L_320d1d7a76: Leaf = { "t":["string"], re: new RegExp("^rec_[a-z0-9]+$") };
@@ -97,6 +98,7 @@ const L_cd860dc1a0: Leaf = { "t":["string"],"ml":1,"xl":200 };
 const L_d238cfffa6: Leaf = { "t":["string"],"en":["\"ok\"","\"expired\"","\"failed\"","\"untested\""] };
 const L_d2db619344: Leaf = { "t":["boolean"] };
 const L_d663e96d42: Leaf = { "t":["string"],"en":["\"person\"","\"guest\"","\"agent\"","\"system\""] };
+const L_ddbc8d1051: Leaf = { "t":["string"],"xl":500 };
 const L_ded8065fe9: Leaf = { "t":["integer"],"mn":0 };
 const L_df1680f5fd: Leaf = { "t":["integer"],"mn":1,"mx":500 };
 const L_e1caa7d545: Leaf = { "t":["string"],"en":["\"working\"","\"waiting\"","\"replied\"","\"stopped\""] };
@@ -111,6 +113,7 @@ const L_f25dbcf559: Leaf = { "t":["string"], re: new RegExp("^thr_[a-z0-9]+$") }
 const L_f26afc5b35: Leaf = { "t":["string"],"en":["\"engine\"","\"vyre\""] };
 const L_f299fa461f: Leaf = { "t":["string"],"en":["\"checks\""] };
 const L_f85c0d20c2: Leaf = { "t":["string"],"en":["\"once\"","\"permanent\""] };
+const L_f9222adb8d: Leaf = { "t":["string"],"xl":20000 };
 const L_fa469bced9: Leaf = { "t":["number"],"mn":0,"mx":100 };
 const L_fd2a59aaf1: Leaf = { "t":["string"],"en":["\"space\"","\"computer\"","\"server\""] };
 const L_fe672695b1: Leaf = { "t":["string"],"en":["\"api_key\"","\"subscription\""] };
@@ -233,41 +236,6 @@ if (!("jobId" in o0)) e.push(p + "/jobId" + ': required');
 if (!("idempotencyKey" in o0)) e.push(p + "/idempotencyKey" + ': required');
 if ("jobId" in o0) lf(o0["jobId"], p + "/jobId", e, L_446a505861);
 if ("idempotencyKey" in o0) lf(o0["idempotencyKey"], p + "/idempotencyKey", e, L_f1ecce1def);
-}
-}
-}
-}
-
-function d_s_3d8cb64d6b(v: unknown, p: string, e: string[]): void {
-{
-const x0 = v;
-const g0 = typeOf(x0);
-const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
-if (g0 === "object") {
-if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
-if (!("reviewer" in o0)) e.push(p + "/reviewer" + ': required');
-if ("reviewer" in o0) {
-{
-const x1 = o0["reviewer"];
-const t1_0: string[] = [];
-{
-const x2 = x1;
-const g2 = typeOf(x2);
-const b2: string[] = []; lf(x2, p + "/reviewer", b2, L_941f74a340); if (b2.length) t1_0.push(...b2);
-if (g2 === "object") {
-if (g2 === 'object') { const o2 = x2 as Record<string, unknown>;
-if (!("kind" in o2)) t1_0.push(p + "/reviewer" + "/kind" + ': required');
-if (!("id" in o2)) t1_0.push(p + "/reviewer" + "/id" + ': required');
-if ("kind" in o2) lf(o2["kind"], p + "/reviewer" + "/kind", t1_0, L_2fc784662a);
-if ("id" in o2) lf(o2["id"], p + "/reviewer" + "/id", t1_0, L_446a505861);
-}
-}
-}
-const t1_1: string[] = [];
-lf(x1, p + "/reviewer", t1_1, L_7b09ceb759);
-if (![t1_0, t1_1].some((x) => x.length === 0)) e.push(p + "/reviewer" + ': matches none of anyOf');
-}
-}
 }
 }
 }
@@ -655,6 +623,29 @@ if ("costMicros" in o0) lf(o0["costMicros"], p + "/costMicros", e, L_5585f7c65b)
 }
 }
 
+function d_s_ce5ffac1d1(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const t0_0: string[] = [];
+{
+const x1 = x0;
+const g1 = typeOf(x1);
+const b1: string[] = []; lf(x1, p, b1, L_941f74a340); if (b1.length) t0_0.push(...b1);
+if (g1 === "object") {
+if (g1 === 'object') { const o1 = x1 as Record<string, unknown>;
+if (!("kind" in o1)) t0_0.push(p + "/kind" + ': required');
+if (!("id" in o1)) t0_0.push(p + "/id" + ': required');
+if ("kind" in o1) lf(o1["kind"], p + "/kind", t0_0, L_1979644b61);
+if ("id" in o1) lf(o1["id"], p + "/id", t0_0, L_446a505861);
+}
+}
+}
+const t0_1: string[] = [];
+lf(x0, p, t0_1, L_7b09ceb759);
+if (![t0_0, t0_1].some((x) => x.length === 0)) e.push(p + ': matches none of anyOf');
+}
+}
+
 function d_s_d1e703d7ac(v: unknown, p: string, e: string[]): void {
 {
 const x0 = v;
@@ -797,6 +788,20 @@ if (!("personId" in o0)) e.push(p + "/personId" + ': required');
 if (!("enabled" in o0)) e.push(p + "/enabled" + ': required');
 if ("personId" in o0) lf(o0["personId"], p + "/personId", e, L_7a2209e13f);
 if ("enabled" in o0) lf(o0["enabled"], p + "/enabled", e, L_d2db619344);
+}
+}
+}
+}
+
+function d_s_ff6afcf849(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("reviewer" in o0)) e.push(p + "/reviewer" + ': required');
+if ("reviewer" in o0) d_s_ce5ffac1d1(o0["reviewer"], p + "/reviewer", e);
 }
 }
 }
@@ -3995,7 +4000,7 @@ if (g2 === "object") {
 if (g2 === 'object') { const o2 = x2 as Record<string, unknown>;
 if (!("kind" in o2)) t1_0.push(p + "/reviewer" + "/kind" + ': required');
 if (!("id" in o2)) t1_0.push(p + "/reviewer" + "/id" + ': required');
-if ("kind" in o2) lf(o2["kind"], p + "/reviewer" + "/kind", t1_0, L_2fc784662a);
+if ("kind" in o2) lf(o2["kind"], p + "/reviewer" + "/kind", t1_0, L_1979644b61);
 if ("id" in o2) lf(o2["id"], p + "/reviewer" + "/id", t1_0, L_446a505861);
 }
 }
@@ -5380,6 +5385,171 @@ if (!("enabled" in o0)) e.push(p + "/enabled" + ': required');
 if (!("sandboxStopped" in o0)) e.push(p + "/sandboxStopped" + ': required');
 if ("enabled" in o0) lf(o0["enabled"], p + "/enabled", e, L_d2db619344);
 if ("sandboxStopped" in o0) lf(o0["sandboxStopped"], p + "/sandboxStopped", e, L_d2db619344);
+}
+}
+}
+}
+
+function c_engine$swarm$claim_v1_in(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("threadId" in o0)) e.push(p + "/threadId" + ': required');
+if (!("title" in o0)) e.push(p + "/title" + ': required');
+if (!("instruction" in o0)) e.push(p + "/instruction" + ': required');
+if ("threadId" in o0) lf(o0["threadId"], p + "/threadId", e, L_f25dbcf559);
+if ("title" in o0) lf(o0["title"], p + "/title", e, L_82e9624439);
+if ("instruction" in o0) lf(o0["instruction"], p + "/instruction", e, L_1b14e8e168);
+if ("key" in o0) lf(o0["key"], p + "/key", e, L_82e9624439);
+}
+}
+}
+}
+
+function c_engine$swarm$claim_v1_out(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("covered" in o0)) e.push(p + "/covered" + ': required');
+if ("covered" in o0) lf(o0["covered"], p + "/covered", e, L_d2db619344);
+if ("refused" in o0) lf(o0["refused"], p + "/refused", e, L_446a505861);
+}
+}
+}
+}
+
+function c_engine$swarm$get_v1_in(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("threadId" in o0)) e.push(p + "/threadId" + ': required');
+if ("threadId" in o0) lf(o0["threadId"], p + "/threadId", e, L_f25dbcf559);
+}
+}
+}
+}
+
+function c_engine$swarm$get_v1_out(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("swarms" in o0)) e.push(p + "/swarms" + ': required');
+if ("swarms" in o0) {
+{
+const x1 = o0["swarms"];
+const g1 = typeOf(x1);
+const b1: string[] = []; lf(x1, p + "/swarms", b1, L_ede80168e0); if (b1.length) e.push(...b1);
+if (g1 === "array") {
+if (g1 === 'array') { const a1 = x1 as unknown[];
+for (let i1 = 0; i1 < a1.length; i1++) {
+{
+const x2 = a1[i1];
+const g2 = typeOf(x2);
+const b2: string[] = []; lf(x2, p + "/swarms" + '/' + i1, b2, L_941f74a340); if (b2.length) e.push(...b2);
+if (g2 === "object") {
+if (g2 === 'object') { const o2 = x2 as Record<string, unknown>;
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+
+function c_engine$swarm$start_v1_in(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("threadId" in o0)) e.push(p + "/threadId" + ': required');
+if (!("title" in o0)) e.push(p + "/title" + ': required');
+if (!("instruction" in o0)) e.push(p + "/instruction" + ': required');
+if (!("items" in o0)) e.push(p + "/items" + ': required');
+if ("threadId" in o0) lf(o0["threadId"], p + "/threadId", e, L_f25dbcf559);
+if ("title" in o0) lf(o0["title"], p + "/title", e, L_b55959359e);
+if ("instruction" in o0) lf(o0["instruction"], p + "/instruction", e, L_f9222adb8d);
+if ("items" in o0) {
+{
+const x1 = o0["items"];
+const g1 = typeOf(x1);
+const b1: string[] = []; lf(x1, p + "/items", b1, L_ede80168e0); if (b1.length) e.push(...b1);
+if (g1 === "array") {
+if (g1 === 'array') { const a1 = x1 as unknown[];
+for (let i1 = 0; i1 < a1.length; i1++) {
+lf(a1[i1], p + "/items" + '/' + i1, e, L_ddbc8d1051);
+}
+}
+}
+}
+}
+if ("perHelper" in o0) lf(o0["perHelper"], p + "/perHelper", e, L_5585f7c65b);
+if ("atOnce" in o0) lf(o0["atOnce"], p + "/atOnce", e, L_5585f7c65b);
+if ("maxUsd" in o0) lf(o0["maxUsd"], p + "/maxUsd", e, L_00feb7eb79);
+}
+}
+}
+}
+
+function c_engine$swarm$start_v1_out(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("swarmId" in o0)) e.push(p + "/swarmId" + ': required');
+if (!("taskId" in o0)) e.push(p + "/taskId" + ': required');
+if (!("helpers" in o0)) e.push(p + "/helpers" + ': required');
+if ("swarmId" in o0) lf(o0["swarmId"], p + "/swarmId", e, L_446a505861);
+if ("taskId" in o0) lf(o0["taskId"], p + "/taskId", e, L_6142a229ee);
+if ("helpers" in o0) lf(o0["helpers"], p + "/helpers", e, L_5585f7c65b);
+}
+}
+}
+}
+
+function c_engine$swarm$stop_v1_in(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("swarmId" in o0)) e.push(p + "/swarmId" + ': required');
+if ("swarmId" in o0) lf(o0["swarmId"], p + "/swarmId", e, L_91f6e2a9e9);
+}
+}
+}
+}
+
+function c_engine$swarm$stop_v1_out(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("stopped" in o0)) e.push(p + "/stopped" + ': required');
+if ("stopped" in o0) lf(o0["stopped"], p + "/stopped", e, L_d2db619344);
 }
 }
 }
@@ -7374,28 +7544,7 @@ if (!("threadId" in o0)) e.push(p + "/threadId" + ': required');
 if (!("reviewer" in o0)) e.push(p + "/reviewer" + ': required');
 if (!("by" in o0)) e.push(p + "/by" + ': required');
 if ("threadId" in o0) lf(o0["threadId"], p + "/threadId", e, L_f25dbcf559);
-if ("reviewer" in o0) {
-{
-const x1 = o0["reviewer"];
-const t1_0: string[] = [];
-{
-const x2 = x1;
-const g2 = typeOf(x2);
-const b2: string[] = []; lf(x2, p + "/reviewer", b2, L_941f74a340); if (b2.length) t1_0.push(...b2);
-if (g2 === "object") {
-if (g2 === 'object') { const o2 = x2 as Record<string, unknown>;
-if (!("kind" in o2)) t1_0.push(p + "/reviewer" + "/kind" + ': required');
-if (!("id" in o2)) t1_0.push(p + "/reviewer" + "/id" + ': required');
-if ("kind" in o2) lf(o2["kind"], p + "/reviewer" + "/kind", t1_0, L_2fc784662a);
-if ("id" in o2) lf(o2["id"], p + "/reviewer" + "/id", t1_0, L_446a505861);
-}
-}
-}
-const t1_1: string[] = [];
-lf(x1, p + "/reviewer", t1_1, L_7b09ceb759);
-if (![t1_0, t1_1].some((x) => x.length === 0)) e.push(p + "/reviewer" + ': matches none of anyOf');
-}
-}
+if ("reviewer" in o0) d_s_ce5ffac1d1(o0["reviewer"], p + "/reviewer", e);
 if ("by" in o0) lf(o0["by"], p + "/by", e, L_446a505861);
 }
 }
@@ -7713,8 +7862,8 @@ export const validators: Record<string, { in: Check; out: Check }> = {
   "engine.resume_paused@1": { in: c_engine$resume_paused_v1_in, out: c_engine$resume_paused_v1_out },
   "engine.review.list@1": { in: c_engine$review$list_v1_in, out: c_engine$review$list_v1_out },
   "engine.review.mark@1": { in: c_engine$review$mark_v1_in, out: c_engine$review$mark_v1_out },
-  "engine.reviewer.get@1": { in: c_engine$reviewer$get_v1_in, out: d_s_3d8cb64d6b },
-  "engine.reviewer.set@1": { in: c_engine$reviewer$set_v1_in, out: d_s_3d8cb64d6b },
+  "engine.reviewer.get@1": { in: c_engine$reviewer$get_v1_in, out: d_s_ff6afcf849 },
+  "engine.reviewer.set@1": { in: c_engine$reviewer$set_v1_in, out: d_s_ff6afcf849 },
   "engine.rewind.points@1": { in: c_engine$rewind$points_v1_in, out: c_engine$rewind$points_v1_out },
   "engine.rewind.to@1": { in: c_engine$rewind$to_v1_in, out: c_engine$rewind$to_v1_out },
   "engine.round.get@1": { in: c_engine$round$get_v1_in, out: c_engine$round$get_v1_out },
@@ -7743,6 +7892,10 @@ export const validators: Record<string, { in: Check; out: Check }> = {
   "engine.stop_all@1": { in: c_engine$stop_all_v1_in, out: c_engine$stop_all_v1_out },
   "engine.subagent.stop@1": { in: c_engine$subagent$stop_v1_in, out: c_engine$subagent$stop_v1_out },
   "engine.subscription_share.set@1": { in: c_engine$subscription_share$set_v1_in, out: c_engine$subscription_share$set_v1_out },
+  "engine.swarm.claim@1": { in: c_engine$swarm$claim_v1_in, out: c_engine$swarm$claim_v1_out },
+  "engine.swarm.get@1": { in: c_engine$swarm$get_v1_in, out: c_engine$swarm$get_v1_out },
+  "engine.swarm.start@1": { in: c_engine$swarm$start_v1_in, out: c_engine$swarm$start_v1_out },
+  "engine.swarm.stop@1": { in: c_engine$swarm$stop_v1_in, out: c_engine$swarm$stop_v1_out },
   "engine.switch@1": { in: c_engine$switch_v1_in, out: c_engine$switch_v1_out },
   "engine.thread_states@1": { in: c_engine$thread_states_v1_in, out: c_engine$thread_states_v1_out },
   "engine.time_convert@1": { in: c_engine$time_convert_v1_in, out: c_engine$time_convert_v1_out },

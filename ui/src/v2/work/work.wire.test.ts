@@ -90,6 +90,8 @@ test.before(async () => {
         return { agent: { agentId: "agt_sage", name: "Sage" } };
       case "terminal.list":
         return { terminals: [term, other].filter((x) => x) };
+      case "terminal.workspace_list":
+        return { rows: [{ kind: "terminal", id: term?.terminalId, closesAt: Date.now() + 5 * 60_000 }] };
       case "terminal.read":
         return { text: reads };
       case "terminal.stream":
@@ -430,6 +432,7 @@ test("after the hand on a terminal, what is typed goes to the terminal, also whe
   await page.evaluate(() => window.__bootLive({ id: "agt_sage", me: "usr_me" }));
   await page.locator(".w-tab").nth(1).click();
   await page.waitForSelector(".g-term");
+  assert.equal(await page.locator(".w-tab").nth(1).getAttribute("title"), "check list. Closes in 5 minutes", "a terminal tab says when it closes");
   await page.click("[data-a=whand]");
   await page.waitForSelector("[data-in=term]");
   await page.keyboard.type("who");

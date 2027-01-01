@@ -42,7 +42,7 @@ Requires: nothing.
 - [mail.message.erase](../capabilities/mail.message.erase.md): Erase one mail message for good (governance erase)
 - [mail.message.get](../capabilities/mail.message.get.md): Read one message with attachments, provider id, DNS check state and trace id
 - [mail.message.list](../capabilities/mail.message.list.md): List messages of a mailbox, thread or contact
-- [mail.message.search](../capabilities/mail.message.search.md): Search mail by text, sender, date and mailbox
+- [mail.message.search](../capabilities/mail.message.search.md): Search mail, newest first
 - [mail.message.set_private](../capabilities/mail.message.set_private.md): Mark a message private so it stays out of the record, or clear the mark (inbox owner only)
 - [mail.route.list](../capabilities/mail.route.list.md): List inbound routes (address on a Space domain to a mailbox)
 - [mail.route.remove](../capabilities/mail.route.remove.md): Remove an inbound route

@@ -61,6 +61,24 @@ export async function setAgentReplies(ctx: ChatCtx, input: { threadId: string; i
   return out(ctx, t.id);
 }
 
+/** "Let Vyre pick who answers" for one chat, off until a person turns it on. Who may change the chat agents may change it, with their own press; never an agent. */
+export async function setPickWho(ctx: ChatCtx, input: { threadId: string; on: boolean }) {
+  const t = load(ctx, input.threadId);
+  if (!pressed(ctx))
+    raise(ctx, "permission.role_lacks_permission", "Only a person can choose whether Vyre picks who answers.", { reason: "press_only" });
+  if (t.kind !== "channel" && t.kind !== "chat")
+    raise(ctx, "validation.bad_input", "Only a chat or a channel can let Vyre pick who answers.");
+  if (typeof input.on !== "boolean") raise(ctx, "validation.bad_input", "Say whether Vyre picks who answers.");
+  if (t.closedAt !== undefined) raise(ctx, "validation.precondition_failed", "This chat is closed. Reopen it first.");
+  const had = ctx.db.all("SELECT thread FROM chat_pick_who WHERE thread = ?", t.id).length > 0;
+  if (had !== input.on) {
+    if (input.on) ctx.db.run("INSERT INTO chat_pick_who (thread, person, at) VALUES (?, ?, ?)", t.id, askerOf(ctx), ctx.now());
+    else ctx.db.run("DELETE FROM chat_pick_who WHERE thread = ?", t.id);
+    ctx.emit("thread.updated", t.id, { threadId: t.id, fields: ["pickWhoAnswers"] });
+  }
+  return out(ctx, t.id);
+}
+
 const EFFORTS: readonly string[] = ["low", "medium", "high", "max"];
 const HANDLE = /^#[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)?$/;
 
@@ -145,4 +163,5 @@ export const modesHandlers = {
   "threads.set_mode": setThreadMode,
   "threads.agent.configure": configureAgent,
   "threads.set_agent_replies": setAgentReplies,
+  "threads.set_pick_who": setPickWho,
 };

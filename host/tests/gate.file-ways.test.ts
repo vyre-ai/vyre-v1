@@ -61,6 +61,7 @@ const REASON: Record<string, string> = {
   "automations.templates.use": NAMES,
   "channels.create": NAMES,
   "chat.start": NAMES,
+  "chat.folder.trust": "puts a card with the caller's own list in their chat, a person only; it opens no file and reads nothing from the folder",
   "threads.start": NAMES,
   "git.branch": GIT,
   "git.commit": GIT,

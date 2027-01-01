@@ -8,8 +8,9 @@ import type { Everyone, Sheet } from "./model.ts";
 /** The team as saved, and this agent's page if that was saved too. `known` is a team the Space has already answered with. */
 export async function fromDevice(data: SurfaceData, id: string, known: Everyone | null): Promise<{ everyone: Everyone; sheet: Sheet | null } | null> {
   const peek = data.peek;
+  // who is here is left out: a saved answer is old, and "Here" from it would be a guess
   if (!peek) return null;
-  const device: SurfaceData = { ...data, get: async (q, input) => (await peek(q, input)) ?? null };
+  const device: SurfaceData = { ...data, get: async (q, input) => (q === "team.presence" ? null : ((await peek(q, input)) ?? null)) };
   const everyone = known ?? (await loadEveryone(device).catch(() => null)); // standard-ok: with no saved list there is nothing to draw early
   if (!everyone) return null;
   const listed = everyone.members.some((m) => m.id === id);

@@ -20,6 +20,8 @@ export interface ChatFacts {
   muted?: boolean;
   /** Set only when I may change it: whether passwords written in this chat are hidden from the AI. */
   hiding?: 'on' | 'off';
+  /** "Let Vyre pick who answers": set only where the pick can happen (two agents or more, none leading or watching). */
+  pickWho?: 'on' | 'off';
   /** The other people in it. */
   people: Who[];
   /** People who could be added. */
@@ -38,7 +40,7 @@ export interface Pick {
   how?: 'all';
 }
 
-export type ChatAct = 'rename' | 'add' | 'remove' | 'archive' | 'delete' | 'leave' | 'join' | 'closechannel' | 'renameproject' | 'archiveproject' | 'removeproject' | 'mute' | 'unmute' | 'makeagent' | 'showai' | 'hideai';
+export type ChatAct = 'rename' | 'add' | 'remove' | 'archive' | 'delete' | 'leave' | 'join' | 'closechannel' | 'renameproject' | 'archiveproject' | 'removeproject' | 'mute' | 'unmute' | 'makeagent' | 'showai' | 'hideai' | 'pickon' | 'pickoff';
 
 export interface MenuItem {
   k: ChatAct;
@@ -63,8 +65,11 @@ export function factsOf(row: unknown, who: { me: string; names: Record<string, s
   // a project takes agents too; a private or hidden one is not offered
   const agents = Object.keys(who.names).filter((id) => id.startsWith('agt_') && !who.closed?.includes(id));
   const outside = (ids: string[]): Who[] => listed(ids.filter((id) => !p?.members.includes(id)));
+  const pick = row as { agents?: { mode?: string; watches?: unknown }[]; pickWhoAnswers?: boolean } | null;
+  const picks = (t.kind === 'chat' || t.kind === 'channel') && (pick?.agents?.length ?? 0) > 1 && !pick!.agents!.some((a) => a.mode === 'lead' || (a.watches !== undefined && a.watches !== false));
   return {
     threadId: String(t.threadId ?? ''),
+    ...(picks ? { pickWho: pick!.pickWhoAnswers === true ? 'on' as const : 'off' as const } : {}),
     ...(t.kind === 'channel' && t.channelId ? { channelId: t.channelId } : {}),
     name: t.title ?? '',
     joined: members.includes(who.me),
@@ -92,6 +97,7 @@ export function actsFor(f: ChatFacts): MenuItem[] {
   const own = item('rename', whole.length ? 'Rename chat' : 'Rename');
   const mute = f.muted ? item('unmute', 'Unmute') : item('mute', 'Mute');
   const ai = f.hiding === 'on' ? [item('showai', 'Stop hiding passwords here')] : f.hiding === 'off' ? [item('hideai', 'Hide passwords here again')] : [];
+  ai.unshift(...(f.pickWho === 'on' ? [item('pickoff', 'Stop letting Vyre pick')] : f.pickWho === 'off' ? [item('pickon', 'Let Vyre pick who answers')] : []));
   if (f.channelId && !f.mayManage) return [...(f.project ? add : []), mute, ...ai, last('leave', 'Leave'), ...whole];
   if (f.channelId) return [own, ...add, ...remove, mute, ...ai, last('leave', 'Leave'), last('closechannel', shut), ...whole];
   return [...(f.oneChat ? [] : [own]), ...add, ...remove, mute, ...ai, item('makeagent', 'Make this an agent'), item('archive', shut), f.people.length ? last('leave', 'Leave chat') : last('delete', 'Delete chat'), ...whole];
@@ -124,6 +130,9 @@ export function callFor(k: ChatAct, f: ChatFacts, value = '', how = ''): Call {
     case 'showai':
     case 'hideai':
       return call('hiding', { ...thread, off: k === 'showai' });
+    case 'pickon':
+    case 'pickoff':
+      return call('pick', { ...thread, on: k === 'pickon' });
     case 'rename':
       return ch ? call('renameChannel', { ...ch, name: value }) : call('rename', { ...thread, title: value });
     case 'add':
@@ -206,6 +215,10 @@ export function doneFor(k: ChatAct, f: ChatFacts, value = '', answer?: unknown):
       return { words: 'Muted.', closes: false, undo: callFor('unmute', f) };
     case 'unmute':
       return { words: 'Notifications are on again.', closes: false };
+    case 'pickon':
+      return { words: 'Vyre now picks who answers a message that names nobody.', closes: false, undo: callFor('pickoff', f) };
+    case 'pickoff':
+      return { words: 'Vyre no longer picks who answers.', closes: false, undo: callFor('pickon', f) };
     case 'showai':
       return { words: 'Passwords are no longer hidden in this chat.', closes: false, undo: callFor('hideai', f) };
     case 'hideai':

@@ -1,6 +1,6 @@
 # forum.choose
 
-Pick a choice on a question, or take it back
+Pick or unpick a choice on a question
 
 | | |
 |---|---|
@@ -54,7 +54,7 @@ type Out = {
     model?: string;
     engine?: string;
     threadId?: string;
-    mark?: "idea" | "fun";
+    mark?: "idea" | "fun" | "work" | "incident";
     mentions?: Array<{
         kind: "person" | "agent";
         id: string;

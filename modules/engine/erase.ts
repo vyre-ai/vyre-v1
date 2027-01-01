@@ -85,6 +85,22 @@ export const CONTENT: Readonly<Record<string, Entry>> = {
       void run(db, "DELETE FROM engine_wait_held WHERE thread_id = ? AND agent_id = ?", w.threadId, w.agentId),
     chat: (db, threadId) => void run(db, "DELETE FROM engine_wait_held WHERE thread_id = ?", threadId),
   },
+  engine_thread_acted: {
+    holds: "which chats had an agent change something, so a failed helper is not run again",
+    chat: (db, threadId) => void run(db, "DELETE FROM engine_thread_acted WHERE thread_id = ?", threadId),
+  },
+  // before engine_swarm: its rows are found through it
+  engine_swarm_helper: {
+    holds: "what each helper of a swarm reported, in its own words",
+    chat: (db, threadId) => {
+      run(db, "DELETE FROM engine_swarm_helper WHERE swarm_id IN (SELECT id FROM engine_swarm WHERE thread_id = ?)", threadId);
+      run(db, "UPDATE engine_swarm_helper SET words = NULL, word_json = NULL WHERE thread_id = ?", threadId);
+    },
+  },
+  engine_swarm: {
+    holds: "a job over a list a person was asked to start: its title, instruction and items",
+    chat: (db, threadId) => void run(db, "DELETE FROM engine_swarm WHERE thread_id = ?", threadId),
+  },
   engine_messages: {
     holds: "the engine's copy of every chat message",
     message: (db, id) => void run(db, "DELETE FROM engine_messages WHERE id = ?", id),
@@ -94,6 +110,11 @@ export const CONTENT: Readonly<Record<string, Entry>> = {
     holds: "an agent's answer until the chat has it",
     message: (db, id) => void run(db, "DELETE FROM engine_reply_outbox WHERE message_id = ?", id),
     chat: (db, threadId) => void run(db, "DELETE FROM engine_reply_outbox WHERE thread_id = ?", threadId),
+  },
+  engine_pick_wait: {
+    holds: "the event of a message waiting for an agent to be picked: ids, never its words",
+    message: (db, id) => void run(db, "DELETE FROM engine_pick_wait WHERE message_id = ?", id),
+    chat: (db, threadId) => void run(db, "DELETE FROM engine_pick_wait WHERE thread_id = ?", threadId),
   },
   engine_checkpoint_asks: {
     holds: "ids of the questions the engine asked when a turn reached its ceiling, and who they were put to (no words)",
@@ -149,6 +170,7 @@ export const NO_CONTENT: Readonly<Record<string, string>> = {
   engine_defaults: "a person's default model choice",
   engine_slim: "byte counts of chats made smaller",
   engine_egress: "network verdicts: host, port, verdict",
+  engine_hearts: "who gave a heart to which answer until memory has read it: ids and times",
   engine_helper_tests: "counts of passed and failed checks",
   engine_incident_notes: "notes people write about an incident, not chat words",
   engine_incidents: "incident records: titles and states set by people",
@@ -177,6 +199,9 @@ export const NO_CONTENT: Readonly<Record<string, string>> = {
   engine_forum_posted: "ids and a time",
   engine_forum_wakes: "ids of posts and of the agents started for them, a count and a time",
   engine_reviewer: "ids",
+  engine_reviewed: "ids of chats, and of the card a reviewer was started for",
+  engine_review_job: "ids of chats and of the cards a running check is about, no words",
+  engine_review_tries: "a chat id, a count and a time, no words",
   engine_rewind: "sequence numbers",
   engine_routine_chats: "ids",
   engine_routine_own: "ids and a time",

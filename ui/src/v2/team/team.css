@@ -46,8 +46,8 @@
 .v2-team .ag.needs .do { color:var(--amber); font-weight:600; }
 .v2-team .ag.nu { box-shadow:inset 0 0 0 1px var(--line2); background:none; }
 .v2-team .seat { display:grid; place-items:center; flex:none; width:84px; height:84px; border-radius:50%; background:var(--field); color:var(--ink3); font-size:26px; font-weight:300; }
-.v2-team .ppl { display:flex; flex-wrap:wrap; align-items:center; gap:14px 26px; margin-top:52px; font-size:15px; }
-.v2-team .ppl button { display:flex; align-items:center; gap:9px; min-width:0; max-width:100%; border-radius:var(--r-pill); }
+.v2-team .ppl { display:flex; flex-wrap:wrap; align-items:center; gap:14px 32px; margin-top:52px; font-size:15px; }
+.v2-team .ppl button { display:flex; align-items:center; gap:12px; min-width:0; max-width:100%; border-radius:var(--r-pill); }
 .v2-team .ppl .tx { display:grid; min-width:0; line-height:1.35; text-align:left; }
 .v2-team .ppl .pp { width:40px; height:40px; background:var(--sel); color:var(--ink2); }
 .v2-team .ppl b { max-width:200px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }

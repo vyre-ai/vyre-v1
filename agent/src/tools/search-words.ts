@@ -17,14 +17,16 @@ export const SEARCH_WORDS: Readonly<Record<string, string>> = {
   goals_list: "target targets how close quarter goals",
   goals_checkin_post: "log report progress update week goal",
   // chat
-  chat_search: "find where talked said discussed message conversation",
+  chat_search: "find where talked said discussed message conversation last latest newest from person say wrote check",
   chat_catch_up: "missed summary what happened",
   chat_react: "thumbs up emoji reaction",
   threads_update: "rename title name conversation chat",
   chats_presence: "who online here now office",
   // files, documents, signing
+  vault_connect: "slack notion fathom outside app service not connected",
+  files_folder_create: "make new folder directory",
   sheets_create: "new spreadsheet make sheet table budget excel",
-  search_query: "find file look for document where is",
+  search_query: "find file look for document where is pdf contract paper",
   files_share: "send link people outside open document give",
   files_restore: "deleted mistake get back recover undelete bring file",
   files_restore_version: "bring back earlier old yesterday version",
@@ -44,7 +46,7 @@ export const SEARCH_WORDS: Readonly<Record<string, string>> = {
   import_parse_excel: "import spreadsheet upload contacts file",
   // mail, contacts
   mail_connect: "connect add work mailbox email account",
-  mail_message_search: "email inbox new mail from find come received",
+  mail_message_search: "email inbox new mail from find come received last latest newest sender",
   contacts_suppression_add: "stop sending emails unsubscribe block person",
   email_builder_create: "newsletter design campaign",
   // calendar, meetings, phone
@@ -59,8 +61,9 @@ export const SEARCH_WORDS: Readonly<Record<string, string>> = {
   telephony_number_buy: "get new phone number",
   // numbers
   numbers_value: "what was revenue churn sales month figure metric",
-  numbers_list: "revenue churn metrics figures dashboard month",
-  numbers_suggest: "add new figure metric chart dashboard",
+  numbers_list: "revenue churn metrics figures dashboard month what mean word definition active qualified client customer lead",
+  numbers_get: "what mean word definition active qualified client customer lead how many",
+  numbers_suggest: "add new figure metric chart dashboard means word definition is one that active qualified",
   // automations, sites
   automations_create: "when then every automatically each weekly schedule whenever new comes signs up send welcome",
   automations_set_enabled: "pause stop switch off turn on automation",
@@ -120,7 +123,7 @@ export const SEARCH_WORDS: Readonly<Record<string, string>> = {
   mail_message_list: "email inbox newest latest unread messages read",
   chat_post: "tell say message team room channel announce post everyone",
   calendar_list_events: "what meetings schedule agenda today tomorrow week diary",
-  memory_search: "know recall remember about",
+  memory_search: "know recall remember about decide decided agreed",
   agents_list: "which who list bots assistants we have",
   files_save: "upload store put keep drive document",
 };

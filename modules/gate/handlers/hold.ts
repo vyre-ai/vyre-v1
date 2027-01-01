@@ -12,8 +12,7 @@ import { standsFor } from "../stands.ts";
 import { matterLine } from "./matter.ts";
 import { onlyChanges } from "../stands-moves.ts";
 import { asWritten, rehash } from "../stands-mail.ts";
-const CLOSED_WORDS = "It may contain words from something not everyone can open. Allow it only if whoever will see it may read them.";
-const closedNote = (facts: readonly string[] = []): string => [CLOSED_WORDS, ...(facts.length > 0 ? ["From memory:", ...facts] : [])].join("\n");
+import { closedNote } from "../closed-note.ts";
 const CHANGED_LATER = "This changed while it waited, so nothing was sent. Read it again, then allow it.";
 import { isOutsideTrigger, readAutomationMark, triggerWords } from "../../../lib/automation-content.ts";
 import { holdSentence, holdShort, holdTitle } from "../../../lib/hold-words.ts";
@@ -489,6 +488,14 @@ export async function park(ctx: GateCtx, input: In): Promise<unknown> {
   const routineAgent = (input.input as { agentId?: unknown } | null)?.agentId;
   if (agentSays && input.capName === "agents.routine.save" && typeof routineAgent === "string" && routineAgent !== principal.id)
     names.routineFor = await nameOf(ctx, { kind: "agent", id: routineAgent }, "another agent");
+  const machineId = (input.input as { machineId?: unknown } | null)?.machineId;
+  if (input.capName === "machines.set" && typeof machineId === "string") {
+    const got = (await ctx.call?.("machines.list", {}).catch(() => null)) as { machines?: Array<{ machineId: string; name: string }> } | null | undefined;
+    const found = got?.machines?.find((x) => x.machineId === machineId);
+    if (found) names.computer = visibleText(found.name, 40);
+    const pinned = (input.input as { pinAgent?: { agentId?: unknown } }).pinAgent?.agentId;
+    if (typeof pinned === "string") names.computerAgent = await nameOf(ctx, { kind: "agent", id: pinned }, "an agent");
+  }
   const page = input.page as { name?: string; seenBy: { kind: string; id: string }[] } | undefined;
   if (page?.name) names.page = { name: visibleText(page.name, 40), seenBy: await readerNames(ctx, page.seenBy) };
   const opens = input.opens as { name: string; seenBy: { kind: string; id: string }[] } | undefined;
@@ -536,7 +543,7 @@ export async function park(ctx: GateCtx, input: In): Promise<unknown> {
   const sentence = rest
     ? cut(`${agentSays || "An agent"} wants to delete the rest in this job. ${await soFar(ctx, rest)}`, 160)
     : agentSays
-    ? cut(holdSentence(agentSays, told.capName, told.input, names), routine ? 600 : names.sends ? SENDS_SHOWN + 200 : names.tables ? 1000 : told.capName === "members.invites.create" || names.place?.chat ? 240 : 120 - whenSaid.length) + whenSaid
+    ? cut(holdSentence(agentSays, told.capName, told.input, names), routine ? 600 : names.sends ? SENDS_SHOWN + 200 : names.tables ? 1000 : names.computer ? 320 : told.capName === "members.invites.create" || names.place?.chat ? 240 : 120 - whenSaid.length) + whenSaid
     : ask && names.setting
     ? cut(holdSentence(agentName, told.capName, told.input, names), 160 - whenSaid.length) + whenSaid
     : names.site || names.raise || names.budget
@@ -587,7 +594,7 @@ export async function park(ctx: GateCtx, input: In): Promise<unknown> {
         ? askBlocks({ act: a.key, what: plain.what, agentName, capName: input.capName, input: input.input, calls: isWords(input.capName) ? await calledNames(ctx, input.input) : undefined, ...(input.closedWords === true ? { unused: input.capName === "tasks.create" && input.threadId !== undefined ? ["source"] : [], readers: readers && fewNames(readers.names), names: await givenTo(ctx, input.input) } : {}) })
         : cardBlocks(a, input.capName, input.input, undefined, holdId, names, false, input.step ? unnamedReceiver(input.input, input.capName, input.step.filled === true) : undefined),
       stands.about,
-      [changed, input.note as string | undefined, input.closedWords === true ? closedNote(input.closedFacts) : input.changed === true ? CHANGED_LATER : undefined].filter(Boolean).join("\n") || undefined,
+      [changed, input.note as string | undefined, input.closedWords === true ? closedNote(agentName || (await nameOf(ctx, principal)), readers?.names, input.closedFacts) : input.changed === true ? CHANGED_LATER : undefined].filter(Boolean).join("\n") || undefined,
     );
   // asked again before it was answered: the request that waits takes the new words
   const waits = rest || input.changed === true ? undefined : await intoWaiting(ctx, hold, draw);

@@ -8,7 +8,7 @@ export interface BrowserDoorTicket {
 
 export type BrowserDoorTicketFn = (a: { agentId: string; wsBase: string }) => Promise<BrowserDoorTicket | null>;
 
-/** Off unless VYRE_BROWSER_DIRECT is "1": the gate still lets nested DevTools messages, script-read cookies and local file paths through, so a hidden sign-in could be read. Read at each command. */
+/** Off unless VYRE_BROWSER_DIRECT is "1": a script on this line can send from a signed-in page with no approval card (guard, 1 Jan 2027). A switch a person can see must say so; only Ivan or the lead turns it on by default. Read at each command. */
 export function browserDoorOn(): boolean {
   return process.env["VYRE_BROWSER_DIRECT"] === "1";
 }

@@ -82,7 +82,7 @@ async function populatedFor(cap: string): Promise<World> {
 afterEach(() => configureUpdates(null));
 
 test("a real handler exists for exactly the capabilities the registry declares for updates", () => {
-  assert.equal(caps.length, 8);
+  assert.equal(caps.length, 9);
   assert.deepEqual(Object.keys(handlers).sort(), caps.map((c) => c.name).sort());
 });
 

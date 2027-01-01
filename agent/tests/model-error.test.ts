@@ -287,3 +287,9 @@ test("a message that names a tool or a field reaches the model in the sentence i
   const no = modelError({ code: "permission.no_grant", message: own, traceId: "t" } as never).say;
   assert.equal(no, `${own} ${GO_ON}`, "a no keeps its line");
 });
+
+test("a role refusal says it is about who may do what, and that no safety check ran", () => {
+  const { say } = modelError({ code: "permission.role_lacks_permission", message: "This agent's own roles do not include this. An owner or admin can give the agent a role that does.", details: { cap: "terminal.run", reason: "role_lacks_permission" } } as never);
+  assert.ok(say.startsWith("This agent's own roles do not include this."), say);
+  assert.ok(say.includes("No safety check ran"), say);
+});

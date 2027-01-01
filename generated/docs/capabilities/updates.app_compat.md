@@ -1,6 +1,6 @@
 # updates.app_compat
 
-Which app versions this server supports (within 2 minor versions); older apps read-only
+App versions supported (within 2 minor); older apps read-only
 
 | | |
 |---|---|

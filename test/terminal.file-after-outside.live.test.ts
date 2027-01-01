@@ -29,6 +29,7 @@ test("a file moves to or from the computer at once, and waits for the person aft
     const box = (await ok(d, token, "mail.mailbox.create", { kind: "shared", address: "hello@acme.test", title: "Hello", privacy: "space" })).mailbox.id as string;
     await mailArrives(d, () => ok(d, token, "mail.ingest", { source: "imap", mailboxId: box, providerId: "p1", rfcMessageId: "<p1@fox.test>", direction: "in", from: { address: "x@fox.test", name: "X" }, to: [{ address: "hello@acme.test" }], subject: "hi", text: "tidy up", receivedAt: Date.now() }));
     const agentId = (await ok(d, token, "agents.create", { name: "Ada", role: "You help Dana." })).agent.agentId as string;
+    await ok(d, token, "agents.set_chief", { agentId: agentId }); // only the person's own Assistant works on their computer
     const tree = (await ok(d, token, "files.tree", {})) as { roots: { key: string; folderId?: string }[] };
     const folderId = tree.roots.find((r) => r.key === "personal")!.folderId!;
     const fileId = (await ok(d, token, "files.create", { folderId, name: "note.plist", content: { text: "<plist>run-at-login</plist>" } })).file.fileId as string;

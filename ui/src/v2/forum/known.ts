@@ -10,6 +10,8 @@ export interface Known {
   pages: Map<string, PostPage>;
   names: Map<string, Named>;
   projects: Map<string, string>;
+  /** chat names, by thread id */
+  threads: Map<string, string>;
   me: string;
 }
 
@@ -17,7 +19,7 @@ const all = new WeakMap<object, Known>();
 
 export function knownFor(data: object): Known {
   let k = all.get(data);
-  if (!k) all.set(data, (k = { feeds: new Map(), pages: new Map(), names: new Map(), projects: new Map(), me: "" }));
+  if (!k) all.set(data, (k = { feeds: new Map(), pages: new Map(), names: new Map(), projects: new Map(), threads: new Map(), me: "" }));
   return k;
 }
 
@@ -47,4 +49,13 @@ export async function readNames(data: SurfaceCtx["data"], known: Known, who: Who
   known.me = who.me;
   known.names = who.names;
   known.projects = who.projects;
+}
+
+/** The names of the chats that the posts shown were written in. True when one was learned. A name not read is asked for again next time, and the post shows none. */
+export async function readChats(data: SurfaceCtx["data"], known: Known, posts: ReadonlyArray<Post>): Promise<boolean> {
+  const ids = [...new Set(posts.flatMap((p) => (p.threadId && !known.threads.has(p.threadId) ? [p.threadId] : [])))];
+  const read = await Promise.all(ids.map(async (threadId) => [threadId, ((await data.get("forum.thread", { threadId }).catch(() => null)) as { title: string } | null)?.title ?? ""] as const));
+  const named = read.filter(([, title]) => title);
+  for (const [id, title] of named) known.threads.set(id, title);
+  return named.length > 0;
 }

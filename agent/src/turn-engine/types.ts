@@ -551,6 +551,8 @@ export interface SessionSpec {
   threadId: string;
   /** The folder on the person's own computer this chat works in (modules/engine/folder-chat.ts). Set only for a turn placed on that computer. */
   folder?: string;
+  /** What that folder brings, set only once its person has trusted it (modules/engine/folder-computer.ts). */
+  brought?: { fingerprint: string; plugin: boolean; servers: Record<string, { command: string; args: string[]; env: Record<string, string> }> };
   agent: EngineAgent;
   asker: string;
   turnId: string;

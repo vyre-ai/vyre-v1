@@ -1,5 +1,5 @@
 // The apps a person's own chats can come from: the name shown, the mark beside it and the name the server keeps.
-export type SessionApp = "claude" | "codex" | "cowork" | "grok" | "opencode";
+export type SessionApp = "claude" | "codex" | "cowork" | "grok" | "opencode" | "pi" | "hermes" | "chatgpt" | "claude_ai";
 
 const APPS: Record<SessionApp, { name: string; mark: string; kept: string }> = {
   claude: { name: "Claude Code", mark: "claude", kept: "claude_code" },
@@ -7,6 +7,11 @@ const APPS: Record<SessionApp, { name: string; mark: string; kept: string }> = {
   cowork: { name: "Cowork", mark: "claude", kept: "cowork" },
   grok: { name: "Grok", mark: "grok", kept: "grok" },
   opencode: { name: "OpenCode", mark: "opencode", kept: "opencode" },
+  pi: { name: "Pi", mark: "pi", kept: "pi" },
+  hermes: { name: "Hermes", mark: "hermes", kept: "hermes" },
+  // from the file a person downloads on chatgpt.com or claude.ai (export.ts)
+  chatgpt: { name: "ChatGPT", mark: "openai", kept: "chatgpt" },
+  claude_ai: { name: "Claude", mark: "claude", kept: "claude_ai" },
 };
 
 /** By the app's own id or by the name the server keeps. */

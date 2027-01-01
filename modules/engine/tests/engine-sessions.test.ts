@@ -319,9 +319,9 @@ test("a Claude chat begun before the tool list changed starts fresh once, and is
 test("no tool leaves the list a Claude chat was begun with unless old chats are started fresh", () => {
   const since = [
     "tool_search", "load_skill", "ask_question", "tasks_list", "tasks_create", "tasks_my_work", "tasks_needs_you", "schema_describe", "schema_apply", "records_query", "records_create",
-    "memory_search", "memory_remember", "calendar_list_events", "files_tree", "files_create", "files_folder_create", "files_list", "files_read", "files_write", "tasks_get", "tasks_update",
+    "memory_search", "memory_remember", "calendar_list_events", "files_tree", "files_create", "files_list", "files_read", "files_write", "tasks_get", "tasks_update",
     "projects_list", "mail_message_search", "mail_message_get", "run_script", "artifact_publish", "search_query", "vault_connect", "message_person", "people_status", "task_submit", "task_ask",
-    "models_for_helpers", "helper_note",
+    "models_for_helpers", "helper_note", "steps_keep", "chat_search",
   ];
   assert.deepEqual(since.filter((name) => !ENGINE_LISTED.includes(name)), [], "a name left the list: raise CLAUDE_SHAPE in cli-sessions.ts, then take the name out here");
 });

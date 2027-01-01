@@ -100,8 +100,8 @@ withSpace(
       ["Asked by", "Simba (Claude Code)"],
     );
     assert.deepEqual(
-      pairs.find((p) => p[0] === "Runs as"),
-      ["Runs as", "You, once, exactly as shown"],
+      pairs.find((p) => p[0] === "If you allow it"),
+      ["If you allow it", "It is done in your name, one time, exactly as shown"],
     );
     const rows = task.blocks.find((b: Json) => b.type === "table").data.rows as string[][];
     assert.deepEqual(

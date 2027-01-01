@@ -9,7 +9,7 @@ import { id, pageIn, pageOut, runStarted } from "./_common.ts";
 const importId = t.id("imp");
 const fieldKey = t.str({ pattern: "^[a-z][a-z0-9_]*$", examples: ["email"] });
 const sourceKind = t.enm("csv", "excel", "airtable", "notion", "google_sheets");
-const sessionProvider = t.enm("codex", "claude_code", "cowork", "grok", "opencode");
+const sessionProvider = t.enm("codex", "claude_code", "cowork", "grok", "opencode", "pi", "hermes", "chatgpt", "claude_ai");
 const importedTool = t.obj({
   id: t.str(),
   name: t.str(),
@@ -391,7 +391,7 @@ export default defineManifest({
     }),
     write(
       "sessions.import",
-      "Copy previewed local Claude Code, Codex, Cowork, Grok or OpenCode chats into immutable owner-private Vyre conversations: the visible words, and each tool call of a reply with a one-line summary and the start of its result (credentials removed)",
+      "Copy previewed chats of other AI apps into immutable owner-private Vyre conversations: the visible words, and each tool call of a reply with a one-line summary and the start of its result (credentials removed)",
       {
         in: {
           provider: sessionProvider,

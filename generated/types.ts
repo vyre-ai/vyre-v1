@@ -9260,6 +9260,7 @@ export type ChatAsksOfOut = {
       planMode: boolean;
       mode?: "ask" | "auto" | "plan" | "never";
       agentRepliesInThreads?: boolean;
+      pickWhoAnswers?: boolean;
       members: Array<{
           kind: "person" | "agent" | "actor" | "service";
           id: string;
@@ -9499,6 +9500,20 @@ export type ChatFlowCardIn = {
 export type ChatFlowCardOut = {
   messageId: string;
 };
+export type ChatFolderTrustIn = {
+  threadId: string;
+  folderId: string;
+  agentId: string;
+  items: Array<{
+      kind: "skill" | "command" | "agent" | "server";
+      name: string;
+      detail?: string;
+    }>;
+};
+export type ChatFolderTrustOut = {
+  trusted: boolean;
+  tooMany?: boolean;
+};
 export type ChatForkIn = {
   threadId: string;
   messageId?: string;
@@ -9523,6 +9538,7 @@ export type ChatForkOut = {
     planMode: boolean;
     mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
+    pickWhoAnswers?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
         id: string;
@@ -9605,6 +9621,7 @@ export type ChatHandoffOut = {
     planMode: boolean;
     mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
+    pickWhoAnswers?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
         id: string;
@@ -9745,6 +9762,7 @@ export type ChatHelperStartOut = {
     planMode: boolean;
     mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
+    pickWhoAnswers?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
         id: string;
@@ -10190,6 +10208,7 @@ export type ChatOpenAsChatOut = {
     planMode: boolean;
     mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
+    pickWhoAnswers?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
         id: string;
@@ -10381,6 +10400,7 @@ export type ChatPlanRejectIn = {
   threadId: string;
   planId: string;
   note?: string;
+  byReviewer?: boolean;
 };
 export type ChatPlanRejectOut = {
   ok: boolean;
@@ -10510,6 +10530,7 @@ export type ChatQuestionAskIn = {
       detail?: string;
     }>;
   allowOther?: boolean;
+  suggested?: string;
   offer?: boolean;
   card?: {
     kind: "terminal" | "signin";
@@ -10754,6 +10775,13 @@ export type ChatReplyDetailsOut = {
       }>;
   };
 };
+export type ChatReviewerCheckIn = {
+  threadId: string;
+};
+export type ChatReviewerCheckOut = {
+  started: boolean;
+  helperThreadId?: string;
+};
 export type ChatRewindIn = {
   threadId: string;
   pointId: string;
@@ -10829,7 +10857,8 @@ export type ChatScreenGetOut = {
   messageId?: string;
 };
 export type ChatSearchIn = {
-  q: string;
+  q?: string;
+  person?: string;
   mode?: "keyword" | "meaning" | "hybrid";
   threadId?: string;
   limit?: number;
@@ -10854,6 +10883,10 @@ export type ChatSearchOut = {
         agentIds: Array<string>;
         memberIds: Array<string>;
       };
+    }>;
+  people?: Array<{
+      id: string;
+      name: string;
     }>;
   meaning: boolean;
   sealedChats: number;
@@ -10903,6 +10936,7 @@ export type ChatStartOut = {
     planMode: boolean;
     mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
+    pickWhoAnswers?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
         id: string;
@@ -10990,6 +11024,7 @@ export type ChatThreadOut = {
     planMode: boolean;
     mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
+    pickWhoAnswers?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
         id: string;
@@ -16305,20 +16340,20 @@ export type EngineReviewerGetIn = {
 };
 export type EngineReviewerGetOut = {
   reviewer: ({
-    kind: "agent" | "person";
+    kind: "agent" | "person" | "auto";
     id: string;
   }) | null;
 };
 export type EngineReviewerSetIn = {
   threadId: string;
   reviewer: ({
-    kind: "agent" | "person";
+    kind: "agent" | "person" | "auto";
     id: string;
   }) | null;
 };
 export type EngineReviewerSetOut = {
   reviewer: ({
-    kind: "agent" | "person";
+    kind: "agent" | "person" | "auto";
     id: string;
   }) | null;
 };
@@ -16664,6 +16699,42 @@ export type EngineSubscriptionShareSetIn = {
 export type EngineSubscriptionShareSetOut = {
   enabled: boolean;
   sandboxStopped: boolean;
+};
+export type EngineSwarmClaimIn = {
+  threadId: string;
+  title: string;
+  instruction: string;
+  key?: string;
+};
+export type EngineSwarmClaimOut = {
+  covered: boolean;
+  refused?: string;
+};
+export type EngineSwarmGetIn = {
+  threadId: string;
+};
+export type EngineSwarmGetOut = {
+  swarms: Array<Record<string, unknown>>;
+};
+export type EngineSwarmStartIn = {
+  threadId: string;
+  title: string;
+  instruction: string;
+  items: Array<string>;
+  perHelper?: number;
+  atOnce?: number;
+  maxUsd?: number;
+};
+export type EngineSwarmStartOut = {
+  swarmId: string;
+  taskId: string;
+  helpers: number;
+};
+export type EngineSwarmStopIn = {
+  swarmId: string;
+};
+export type EngineSwarmStopOut = {
+  stopped: boolean;
 };
 export type EngineSwitchIn = {
   threadId: string;
@@ -19676,7 +19747,7 @@ export type ForumChooseOut = {
     model?: string;
     engine?: string;
     threadId?: string;
-    mark?: "idea" | "fun";
+    mark?: "idea" | "fun" | "work" | "incident";
     mentions?: Array<{
         kind: "person" | "agent";
         id: string;
@@ -19746,7 +19817,7 @@ export type ForumDidOut = {
       model?: string;
       engine?: string;
       threadId?: string;
-      mark?: "idea" | "fun";
+      mark?: "idea" | "fun" | "work" | "incident";
       mentions?: Array<{
           kind: "person" | "agent";
           id: string;
@@ -19819,7 +19890,7 @@ export type ForumFeedOut = {
       model?: string;
       engine?: string;
       threadId?: string;
-      mark?: "idea" | "fun";
+      mark?: "idea" | "fun" | "work" | "incident";
       mentions?: Array<{
           kind: "person" | "agent";
           id: string;
@@ -19879,7 +19950,7 @@ export type ForumFeedOut = {
           model?: string;
           engine?: string;
           threadId?: string;
-          mark?: "idea" | "fun";
+          mark?: "idea" | "fun" | "work" | "incident";
           mentions?: Array<{
               kind: "person" | "agent";
               id: string;
@@ -19978,7 +20049,7 @@ export type ForumGetOut = {
     model?: string;
     engine?: string;
     threadId?: string;
-    mark?: "idea" | "fun";
+    mark?: "idea" | "fun" | "work" | "incident";
     mentions?: Array<{
         kind: "person" | "agent";
         id: string;
@@ -20051,7 +20122,7 @@ export type ForumGetOut = {
       model?: string;
       engine?: string;
       threadId?: string;
-      mark?: "idea" | "fun";
+      mark?: "idea" | "fun" | "work" | "incident";
       mentions?: Array<{
           kind: "person" | "agent";
           id: string;
@@ -20111,7 +20182,7 @@ export type ForumGetOut = {
       model?: string;
       engine?: string;
       threadId?: string;
-      mark?: "idea" | "fun";
+      mark?: "idea" | "fun" | "work" | "incident";
       mentions?: Array<{
           kind: "person" | "agent";
           id: string;
@@ -20171,7 +20242,7 @@ export type ForumGetOut = {
           model?: string;
           engine?: string;
           threadId?: string;
-          mark?: "idea" | "fun";
+          mark?: "idea" | "fun" | "work" | "incident";
           mentions?: Array<{
               kind: "person" | "agent";
               id: string;
@@ -20237,7 +20308,7 @@ export type ForumMakeJobOut = {
 export type ForumPostIn = {
   body: string;
   more?: string;
-  mark?: "idea" | "fun";
+  mark?: "idea" | "fun" | "work" | "incident";
   mentions?: Array<{
       kind: "person" | "agent";
       id: string;
@@ -20280,7 +20351,7 @@ export type ForumPostOut = {
     model?: string;
     engine?: string;
     threadId?: string;
-    mark?: "idea" | "fun";
+    mark?: "idea" | "fun" | "work" | "incident";
     mentions?: Array<{
         kind: "person" | "agent";
         id: string;
@@ -20351,7 +20422,7 @@ export type ForumReactOut = {
     model?: string;
     engine?: string;
     threadId?: string;
-    mark?: "idea" | "fun";
+    mark?: "idea" | "fun" | "work" | "incident";
     mentions?: Array<{
         kind: "person" | "agent";
         id: string;
@@ -20397,7 +20468,7 @@ export type ForumReplyIn = {
   postId: string;
   body: string;
   more?: string;
-  mark?: "idea" | "fun";
+  mark?: "idea" | "fun" | "work" | "incident";
   mentions?: Array<{
       kind: "person" | "agent";
       id: string;
@@ -20432,7 +20503,7 @@ export type ForumReplyOut = {
     model?: string;
     engine?: string;
     threadId?: string;
-    mark?: "idea" | "fun";
+    mark?: "idea" | "fun" | "work" | "incident";
     mentions?: Array<{
         kind: "person" | "agent";
         id: string;
@@ -20501,7 +20572,7 @@ export type ForumShowOut = {
     model?: string;
     engine?: string;
     threadId?: string;
-    mark?: "idea" | "fun";
+    mark?: "idea" | "fun" | "work" | "incident";
     mentions?: Array<{
         kind: "person" | "agent";
         id: string;
@@ -20743,6 +20814,7 @@ export type GateGrantsAskIn = {
   waiting?: Array<string>;
   movedFrom?: string;
   pressed?: boolean;
+  card?: boolean;
   since?: number;
 };
 export type GateGrantsAskOut = {
@@ -29348,6 +29420,8 @@ export type MachinesGetOut = {
     kind: "space" | "server" | "computer";
     name: string;
     nickname?: string;
+    formerly?: Array<string>;
+    renamable?: boolean;
     ownerId?: string;
     personal: boolean;
     mine: boolean;
@@ -29453,6 +29527,20 @@ export type MachinesGetOut = {
       detail: string;
       next: string;
     }>;
+  used?: {
+    "24h": Array<{
+        agentId: string;
+        minutes: number;
+      }>;
+    "7d": Array<{
+        agentId: string;
+        minutes: number;
+      }>;
+    "30d": Array<{
+        agentId: string;
+        minutes: number;
+      }>;
+  };
   work: Array<{
       kind: "turn" | "site" | "automation";
       agentId?: string;
@@ -29487,6 +29575,8 @@ export type MachinesListOut = {
       kind: "space" | "server" | "computer";
       name: string;
       nickname?: string;
+      formerly?: Array<string>;
+      renamable?: boolean;
       ownerId?: string;
       personal: boolean;
       mine: boolean;
@@ -29585,6 +29675,7 @@ export type MachinesRoomsOut = {
   rooms: Array<{
       machineId: string;
       name: string;
+      nickname?: string;
       score: number;
       why: string;
       turns: number;
@@ -29610,6 +29701,8 @@ export type MachinesSetOut = {
     kind: "space" | "server" | "computer";
     name: string;
     nickname?: string;
+    formerly?: Array<string>;
+    renamable?: boolean;
     ownerId?: string;
     personal: boolean;
     mine: boolean;
@@ -30402,7 +30495,8 @@ export type MailMessageListOut = {
   total?: number;
 };
 export type MailMessageSearchIn = {
-  q: string;
+  q?: string;
+  sender?: string;
   mailboxId?: string;
   from?: number;
   to?: number;
@@ -32380,7 +32474,7 @@ export type MemoryCorrectionsRecordOut = {
     archivedAt?: number;
     kind?: string;
     lesson?: {
-      how?: "edit" | "refuse" | "reverse" | "rewrite";
+      how?: "edit" | "refuse" | "reverse" | "rewrite" | "heart";
       used: number;
       scope: "you" | "proposed" | "space";
       sent?: boolean;
@@ -32453,7 +32547,7 @@ export type MemoryFactAcceptOut = {
     archivedAt?: number;
     kind?: string;
     lesson?: {
-      how?: "edit" | "refuse" | "reverse" | "rewrite";
+      how?: "edit" | "refuse" | "reverse" | "rewrite" | "heart";
       used: number;
       scope: "you" | "proposed" | "space";
       sent?: boolean;
@@ -32496,7 +32590,7 @@ export type MemoryFactCorrectOut = {
     archivedAt?: number;
     kind?: string;
     lesson?: {
-      how?: "edit" | "refuse" | "reverse" | "rewrite";
+      how?: "edit" | "refuse" | "reverse" | "rewrite" | "heart";
       used: number;
       scope: "you" | "proposed" | "space";
       sent?: boolean;
@@ -32532,7 +32626,7 @@ export type MemoryFactCorrectOut = {
     archivedAt?: number;
     kind?: string;
     lesson?: {
-      how?: "edit" | "refuse" | "reverse" | "rewrite";
+      how?: "edit" | "refuse" | "reverse" | "rewrite" | "heart";
       used: number;
       scope: "you" | "proposed" | "space";
       sent?: boolean;
@@ -32573,7 +32667,7 @@ export type MemoryFactGetOut = {
     archivedAt?: number;
     kind?: string;
     lesson?: {
-      how?: "edit" | "refuse" | "reverse" | "rewrite";
+      how?: "edit" | "refuse" | "reverse" | "rewrite" | "heart";
       used: number;
       scope: "you" | "proposed" | "space";
       sent?: boolean;
@@ -32609,7 +32703,7 @@ export type MemoryFactGetOut = {
       archivedAt?: number;
       kind?: string;
       lesson?: {
-        how?: "edit" | "refuse" | "reverse" | "rewrite";
+        how?: "edit" | "refuse" | "reverse" | "rewrite" | "heart";
         used: number;
         scope: "you" | "proposed" | "space";
         sent?: boolean;
@@ -32650,7 +32744,7 @@ export type MemoryFactRejectOut = {
     archivedAt?: number;
     kind?: string;
     lesson?: {
-      how?: "edit" | "refuse" | "reverse" | "rewrite";
+      how?: "edit" | "refuse" | "reverse" | "rewrite" | "heart";
       used: number;
       scope: "you" | "proposed" | "space";
       sent?: boolean;
@@ -32700,7 +32794,7 @@ export type MemoryFactsListOut = {
       archivedAt?: number;
       kind?: string;
       lesson?: {
-        how?: "edit" | "refuse" | "reverse" | "rewrite";
+        how?: "edit" | "refuse" | "reverse" | "rewrite" | "heart";
         used: number;
         scope: "you" | "proposed" | "space";
         sent?: boolean;
@@ -32760,7 +32854,7 @@ export type MemoryFactsAsOfOut = {
       archivedAt?: number;
       kind?: string;
       lesson?: {
-        how?: "edit" | "refuse" | "reverse" | "rewrite";
+        how?: "edit" | "refuse" | "reverse" | "rewrite" | "heart";
         used: number;
         scope: "you" | "proposed" | "space";
         sent?: boolean;
@@ -32806,7 +32900,7 @@ export type MemoryFindBySubjectOut = {
       archivedAt?: number;
       kind?: string;
       lesson?: {
-        how?: "edit" | "refuse" | "reverse" | "rewrite";
+        how?: "edit" | "refuse" | "reverse" | "rewrite" | "heart";
         used: number;
         scope: "you" | "proposed" | "space";
         sent?: boolean;
@@ -32923,6 +33017,57 @@ export type MemoryGraphExportIn = {
 };
 export type MemoryGraphExportOut = {
   fileId: string;
+};
+export type MemoryHeartsLearnIn = {
+  threadId: string;
+  messageId: string;
+  account?: {
+    ref: string;
+    driver: string;
+    kind?: string;
+    payer?: string;
+    spaceKey?: boolean;
+  };
+};
+export type MemoryHeartsLearnOut = {
+  kept: boolean;
+  why?: "off" | "forgotten" | "nothing" | "duplicate" | "later";
+  lesson?: {
+    factId: string;
+    layer: "person" | "agent" | "project" | "space";
+    ownerRef: string;
+    agentId?: string;
+    noteId?: string;
+    text: string;
+    validFrom: number;
+    validTo?: number;
+    learnedAt: number;
+    closedAt?: number;
+    sourceKind: "chat" | "channel" | "task" | "record" | "run" | "journey" | "manual";
+    sourceRef: string;
+    sourceLink?: string;
+    status: "proposed" | "current" | "closed" | "removed";
+    lowRisk?: boolean;
+    trashedAt?: number;
+    trashReason?: string;
+    archivedAt?: number;
+    kind?: string;
+    lesson?: {
+      how?: "edit" | "refuse" | "reverse" | "rewrite" | "heart";
+      used: number;
+      scope: "you" | "proposed" | "space";
+      sent?: boolean;
+    };
+    subject?: {
+      pageId: string;
+      title: string;
+      kind: string;
+    };
+    sourceTitle?: string;
+    by?: string;
+    byKind?: "person" | "agent" | "upkeep" | "system";
+    versions?: number;
+  };
 };
 export type MemoryIndexGraphIn = {
   entity: string;
@@ -33054,7 +33199,7 @@ export type MemoryLearnedOut = {
         archivedAt?: number;
         kind?: string;
         lesson?: {
-          how?: "edit" | "refuse" | "reverse" | "rewrite";
+          how?: "edit" | "refuse" | "reverse" | "rewrite" | "heart";
           used: number;
           scope: "you" | "proposed" | "space";
           sent?: boolean;
@@ -33255,7 +33400,7 @@ export type MemoryPageGetOut = {
       archivedAt?: number;
       kind?: string;
       lesson?: {
-        how?: "edit" | "refuse" | "reverse" | "rewrite";
+        how?: "edit" | "refuse" | "reverse" | "rewrite" | "heart";
         used: number;
         scope: "you" | "proposed" | "space";
         sent?: boolean;
@@ -33481,7 +33626,7 @@ export type MemoryProfileAddOut = {
     archivedAt?: number;
     kind?: string;
     lesson?: {
-      how?: "edit" | "refuse" | "reverse" | "rewrite";
+      how?: "edit" | "refuse" | "reverse" | "rewrite" | "heart";
       used: number;
       scope: "you" | "proposed" | "space";
       sent?: boolean;
@@ -33546,7 +33691,7 @@ export type MemoryProfileGetOut = {
       archivedAt?: number;
       kind?: string;
       lesson?: {
-        how?: "edit" | "refuse" | "reverse" | "rewrite";
+        how?: "edit" | "refuse" | "reverse" | "rewrite" | "heart";
         used: number;
         scope: "you" | "proposed" | "space";
         sent?: boolean;
@@ -33586,7 +33731,7 @@ export type MemoryProfileGetOut = {
       archivedAt?: number;
       kind?: string;
       lesson?: {
-        how?: "edit" | "refuse" | "reverse" | "rewrite";
+        how?: "edit" | "refuse" | "reverse" | "rewrite" | "heart";
         used: number;
         scope: "you" | "proposed" | "space";
         sent?: boolean;
@@ -33632,7 +33777,7 @@ export type MemoryProfileMoveOut = {
     archivedAt?: number;
     kind?: string;
     lesson?: {
-      how?: "edit" | "refuse" | "reverse" | "rewrite";
+      how?: "edit" | "refuse" | "reverse" | "rewrite" | "heart";
       used: number;
       scope: "you" | "proposed" | "space";
       sent?: boolean;
@@ -33679,7 +33824,7 @@ export type MemoryProfileSuggestOut = {
     archivedAt?: number;
     kind?: string;
     lesson?: {
-      how?: "edit" | "refuse" | "reverse" | "rewrite";
+      how?: "edit" | "refuse" | "reverse" | "rewrite" | "heart";
       used: number;
       scope: "you" | "proposed" | "space";
       sent?: boolean;
@@ -33736,7 +33881,7 @@ export type MemoryPromotionApproveOut = {
     archivedAt?: number;
     kind?: string;
     lesson?: {
-      how?: "edit" | "refuse" | "reverse" | "rewrite";
+      how?: "edit" | "refuse" | "reverse" | "rewrite" | "heart";
       used: number;
       scope: "you" | "proposed" | "space";
       sent?: boolean;
@@ -33799,7 +33944,7 @@ export type MemoryProposeFactOut = {
     archivedAt?: number;
     kind?: string;
     lesson?: {
-      how?: "edit" | "refuse" | "reverse" | "rewrite";
+      how?: "edit" | "refuse" | "reverse" | "rewrite" | "heart";
       used: number;
       scope: "you" | "proposed" | "space";
       sent?: boolean;
@@ -33861,7 +34006,7 @@ export type MemoryQuestionsListOut = {
           archivedAt?: number;
           kind?: string;
           lesson?: {
-            how?: "edit" | "refuse" | "reverse" | "rewrite";
+            how?: "edit" | "refuse" | "reverse" | "rewrite" | "heart";
             used: number;
             scope: "you" | "proposed" | "space";
             sent?: boolean;
@@ -33965,7 +34110,7 @@ export type MemoryRememberOut = {
     archivedAt?: number;
     kind?: string;
     lesson?: {
-      how?: "edit" | "refuse" | "reverse" | "rewrite";
+      how?: "edit" | "refuse" | "reverse" | "rewrite" | "heart";
       used: number;
       scope: "you" | "proposed" | "space";
       sent?: boolean;
@@ -34008,7 +34153,7 @@ export type MemoryRestoreOut = {
     archivedAt?: number;
     kind?: string;
     lesson?: {
-      how?: "edit" | "refuse" | "reverse" | "rewrite";
+      how?: "edit" | "refuse" | "reverse" | "rewrite" | "heart";
       used: number;
       scope: "you" | "proposed" | "space";
       sent?: boolean;
@@ -34070,7 +34215,7 @@ export type MemorySearchOut = {
       unconfirmed?: string;
       kind: "note" | "fact" | "page";
       lesson?: {
-        how?: "edit" | "refuse" | "reverse" | "rewrite";
+        how?: "edit" | "refuse" | "reverse" | "rewrite" | "heart";
         used: number;
         scope: "you" | "proposed" | "space";
         sent?: boolean;
@@ -34169,7 +34314,7 @@ export type MemoryTrashSearchOut = {
       archivedAt?: number;
       kind?: string;
       lesson?: {
-        how?: "edit" | "refuse" | "reverse" | "rewrite";
+        how?: "edit" | "refuse" | "reverse" | "rewrite" | "heart";
         used: number;
         scope: "you" | "proposed" | "space";
         sent?: boolean;
@@ -34230,7 +34375,7 @@ export type MemoryUndoOut = {
     archivedAt?: number;
     kind?: string;
     lesson?: {
-      how?: "edit" | "refuse" | "reverse" | "rewrite";
+      how?: "edit" | "refuse" | "reverse" | "rewrite" | "heart";
       used: number;
       scope: "you" | "proposed" | "space";
       sent?: boolean;
@@ -34317,7 +34462,7 @@ export type MemoryUsedOut = {
       archivedAt?: number;
       kind?: string;
       lesson?: {
-        how?: "edit" | "refuse" | "reverse" | "rewrite";
+        how?: "edit" | "refuse" | "reverse" | "rewrite" | "heart";
         used: number;
         scope: "you" | "proposed" | "space";
         sent?: boolean;
@@ -43238,7 +43383,7 @@ export type SessionsGetIn = {
 export type SessionsGetOut = {
   session: {
     conversationId: string;
-    provider: "codex" | "claude_code" | "cowork" | "grok" | "opencode";
+    provider: "codex" | "claude_code" | "cowork" | "grok" | "opencode" | "pi" | "hermes" | "chatgpt" | "claude_ai";
     sourceKey: string;
     sourceSessionId: string;
     title: string;
@@ -43268,7 +43413,7 @@ export type SessionsGetOut = {
   before?: number;
 };
 export type SessionsImportIn = {
-  provider: "codex" | "claude_code" | "cowork" | "grok" | "opencode";
+  provider: "codex" | "claude_code" | "cowork" | "grok" | "opencode" | "pi" | "hermes" | "chatgpt" | "claude_ai";
   sourceKey: string;
   consent: {
     previewedAt: number;
@@ -43306,7 +43451,7 @@ export type SessionsImportOut = {
   updated: number;
   sessions: Array<{
       conversationId: string;
-      provider: "codex" | "claude_code" | "cowork" | "grok" | "opencode";
+      provider: "codex" | "claude_code" | "cowork" | "grok" | "opencode" | "pi" | "hermes" | "chatgpt" | "claude_ai";
       destination: {
         kind: "project" | "imported_sessions";
         projectId?: string;
@@ -43349,7 +43494,7 @@ export type SessionsLearnOut = {
       chats: Array<{
           conversationId: string;
           at: number;
-          provider: "codex" | "claude_code" | "cowork" | "grok" | "opencode";
+          provider: "codex" | "claude_code" | "cowork" | "grok" | "opencode" | "pi" | "hermes" | "chatgpt" | "claude_ai";
           say: string;
         }>;
     }>;
@@ -43369,7 +43514,7 @@ export type SessionsListIn = {
 export type SessionsListOut = {
   sessions: Array<{
       conversationId: string;
-      provider: "codex" | "claude_code" | "cowork" | "grok" | "opencode";
+      provider: "codex" | "claude_code" | "cowork" | "grok" | "opencode" | "pi" | "hermes" | "chatgpt" | "claude_ai";
       sourceKey: string;
       sourceSessionId: string;
       title: string;
@@ -43413,7 +43558,7 @@ export type SessionsOldWorkOut = {
       chats: Array<{
           conversationId: string;
           at: number;
-          provider: "codex" | "claude_code" | "cowork" | "grok" | "opencode";
+          provider: "codex" | "claude_code" | "cowork" | "grok" | "opencode" | "pi" | "hermes" | "chatgpt" | "claude_ai";
           say: string;
         }>;
     }>;
@@ -43438,7 +43583,7 @@ export type SessionsRenameIn = {
 export type SessionsRenameOut = {
   session: {
     conversationId: string;
-    provider: "codex" | "claude_code" | "cowork" | "grok" | "opencode";
+    provider: "codex" | "claude_code" | "cowork" | "grok" | "opencode" | "pi" | "hermes" | "chatgpt" | "claude_ai";
     sourceKey: string;
     sourceSessionId: string;
     title: string;
@@ -52951,6 +53096,14 @@ export type TemplatesSaveOut = {
     adds: Array<string>;
   };
 };
+export type TerminalAppLookIn = {
+  name?: string;
+  computer?: string;
+  agentId?: string;
+};
+export type TerminalAppLookOut = {
+  text: string;
+};
 export type TerminalAskSigninIn = {
   threadId: string;
   terminalId: string;
@@ -53591,6 +53744,7 @@ export type ThreadsAddAgentOut = {
     planMode: boolean;
     mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
+    pickWhoAnswers?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
         id: string;
@@ -53675,6 +53829,7 @@ export type ThreadsAgentConfigureOut = {
     planMode: boolean;
     mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
+    pickWhoAnswers?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
         id: string;
@@ -53758,6 +53913,7 @@ export type ThreadsAgentCreateOut = {
     planMode: boolean;
     mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
+    pickWhoAnswers?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
         id: string;
@@ -53844,6 +54000,7 @@ export type ThreadsAgentSettingsSetOut = {
     planMode: boolean;
     mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
+    pickWhoAnswers?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
         id: string;
@@ -53966,6 +54123,7 @@ export type ThreadsCloseOut = {
     planMode: boolean;
     mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
+    pickWhoAnswers?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
         id: string;
@@ -54048,6 +54206,7 @@ export type ThreadsContinueFromOut = {
     planMode: boolean;
     mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
+    pickWhoAnswers?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
         id: string;
@@ -54157,6 +54316,7 @@ export type ThreadsGetOut = {
     planMode: boolean;
     mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
+    pickWhoAnswers?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
         id: string;
@@ -54291,6 +54451,7 @@ export type ThreadsListOut = {
       planMode: boolean;
       mode?: "ask" | "auto" | "plan" | "never";
       agentRepliesInThreads?: boolean;
+      pickWhoAnswers?: boolean;
       members: Array<{
           kind: "person" | "agent" | "actor" | "service";
           id: string;
@@ -54380,6 +54541,7 @@ export type ThreadsListWithStateOut = {
       planMode: boolean;
       mode?: "ask" | "auto" | "plan" | "never";
       agentRepliesInThreads?: boolean;
+      pickWhoAnswers?: boolean;
       members: Array<{
           kind: "person" | "agent" | "actor" | "service";
           id: string;
@@ -54462,6 +54624,7 @@ export type ThreadsMainOut = {
     planMode: boolean;
     mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
+    pickWhoAnswers?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
         id: string;
@@ -54604,6 +54767,7 @@ export type ThreadsMembersAddOut = {
     planMode: boolean;
     mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
+    pickWhoAnswers?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
         id: string;
@@ -54684,6 +54848,7 @@ export type ThreadsMembersRemoveOut = {
     planMode: boolean;
     mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
+    pickWhoAnswers?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
         id: string;
@@ -54763,6 +54928,7 @@ export type ThreadsMoveOut = {
     planMode: boolean;
     mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
+    pickWhoAnswers?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
         id: string;
@@ -54850,6 +55016,7 @@ export type ThreadsOutsideAgentAddOut = {
     planMode: boolean;
     mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
+    pickWhoAnswers?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
         id: string;
@@ -54934,6 +55101,7 @@ export type ThreadsOutsideAgentRemoveOut = {
     planMode: boolean;
     mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
+    pickWhoAnswers?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
         id: string;
@@ -55044,6 +55212,7 @@ export type ThreadsRemoveAgentOut = {
     planMode: boolean;
     mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
+    pickWhoAnswers?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
         id: string;
@@ -55122,6 +55291,7 @@ export type ThreadsReopenOut = {
     planMode: boolean;
     mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
+    pickWhoAnswers?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
         id: string;
@@ -55200,6 +55370,7 @@ export type ThreadsRestoreOut = {
     planMode: boolean;
     mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
+    pickWhoAnswers?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
         id: string;
@@ -55279,6 +55450,7 @@ export type ThreadsSetAgentRepliesOut = {
     planMode: boolean;
     mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
+    pickWhoAnswers?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
         id: string;
@@ -55358,6 +55530,7 @@ export type ThreadsSetFolderOut = {
     planMode: boolean;
     mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
+    pickWhoAnswers?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
         id: string;
@@ -55437,6 +55610,87 @@ export type ThreadsSetModeOut = {
     planMode: boolean;
     mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
+    pickWhoAnswers?: boolean;
+    members: Array<{
+        kind: "person" | "agent" | "actor" | "service";
+        id: string;
+      }>;
+    agents: Array<{
+        agentId: string;
+        mode: "lead" | "listen";
+        model?: string;
+        provider?: string;
+        effort?: "low" | "medium" | "high" | "max";
+        accountRef?: string;
+        accountPickedBy?: string;
+        watches?: boolean;
+        when?: "always" | "topics" | "hours";
+        topics?: string;
+        hoursFrom?: string;
+        hoursTo?: string;
+        style?: "short" | "full";
+        quiet?: boolean;
+        plain?: boolean;
+        owned?: boolean;
+        fromSeq?: number;
+      }>;
+    createdAt: number;
+    closedAt?: number;
+    hidingOff?: boolean;
+    projectId?: string;
+    reach?: "project" | "people";
+    closedBy?: string;
+    closedHow?: "person" | "work_done";
+    result?: string;
+    foldedInto?: string;
+    archived?: boolean;
+    line?: string;
+    lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
+    lineAt?: number;
+    working?: boolean;
+    pieceId?: string;
+    joinedAt?: Record<string, unknown>;
+    sharedAt?: number;
+    replyCount?: number;
+    lastMessageAt?: number;
+    path?: Array<{
+        title: string;
+        threadId: string;
+      }>;
+    unread?: number;
+    following?: boolean;
+    muted?: boolean;
+    repliers?: Array<{
+        kind: "person" | "agent" | "actor" | "service";
+        id: string;
+      }>;
+    parentTitle?: string;
+    preview?: string;
+  };
+};
+export type ThreadsSetPickWhoIn = {
+  threadId: string;
+  on: boolean;
+};
+export type ThreadsSetPickWhoOut = {
+  thread: {
+    threadId: string;
+    kind: "chat" | "channel" | "thread" | "ask" | "run" | "helper" | "console";
+    title?: string;
+    renamedFrom?: string;
+    starter?: string;
+    channelId?: string;
+    parentThreadId?: string;
+    parentMessageId?: string;
+    recordId?: string;
+    folderId?: string;
+    scopeType?: string;
+    scopeId?: string;
+    listed: boolean;
+    planMode: boolean;
+    mode?: "ask" | "auto" | "plan" | "never";
+    agentRepliesInThreads?: boolean;
+    pickWhoAnswers?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
         id: string;
@@ -55516,6 +55770,7 @@ export type ThreadsSetPlanModeOut = {
     planMode: boolean;
     mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
+    pickWhoAnswers?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
         id: string;
@@ -55597,6 +55852,7 @@ export type ThreadsSetReachOut = {
     planMode: boolean;
     mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
+    pickWhoAnswers?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
         id: string;
@@ -55712,6 +55968,7 @@ export type ThreadsStartOut = {
     planMode: boolean;
     mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
+    pickWhoAnswers?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
         id: string;
@@ -55797,6 +56054,7 @@ export type ThreadsUpdateOut = {
     planMode: boolean;
     mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
+    pickWhoAnswers?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
         id: string;
@@ -56247,6 +56505,11 @@ export type UpdatesStatusOut = {
   available?: string;
   lastResult?: "ok" | "failed" | "rolled_back";
   server?: "idle" | "updating" | "done" | "current" | "went-back" | "unreachable" | "failed" | "custom" | "off";
+};
+export type UpdatesWhatsNewIn = Record<string, unknown>;
+export type UpdatesWhatsNewOut = {
+  version?: string;
+  lines: Array<string>;
 };
 export type VaultConnectIn = {
   service: string;
@@ -58370,6 +58633,7 @@ export interface CapMap {
   "chat.delete_message": { in: ChatDeleteMessageIn; out: ChatDeleteMessageOut };
   "chat.edit": { in: ChatEditIn; out: ChatEditOut };
   "chat.flow_card": { in: ChatFlowCardIn; out: ChatFlowCardOut };
+  "chat.folder.trust": { in: ChatFolderTrustIn; out: ChatFolderTrustOut };
   "chat.fork": { in: ChatForkIn; out: ChatForkOut };
   "chat.handoff": { in: ChatHandoffIn; out: ChatHandoffOut };
   "chat.helper.note": { in: ChatHelperNoteIn; out: ChatHelperNoteOut };
@@ -58411,6 +58675,7 @@ export interface CapMap {
   "chat.recent": { in: ChatRecentIn; out: ChatRecentOut };
   "chat.remember": { in: ChatRememberIn; out: ChatRememberOut };
   "chat.reply_details": { in: ChatReplyDetailsIn; out: ChatReplyDetailsOut };
+  "chat.reviewer.check": { in: ChatReviewerCheckIn; out: ChatReviewerCheckOut };
   "chat.rewind": { in: ChatRewindIn; out: ChatRewindOut };
   "chat.round.decide": { in: ChatRoundDecideIn; out: ChatRoundDecideOut };
   "chat.round.discuss": { in: ChatRoundDiscussIn; out: ChatRoundDiscussOut };
@@ -58792,6 +59057,10 @@ export interface CapMap {
   "engine.stop_all": { in: EngineStopAllIn; out: EngineStopAllOut };
   "engine.subagent.stop": { in: EngineSubagentStopIn; out: EngineSubagentStopOut };
   "engine.subscription_share.set": { in: EngineSubscriptionShareSetIn; out: EngineSubscriptionShareSetOut };
+  "engine.swarm.claim": { in: EngineSwarmClaimIn; out: EngineSwarmClaimOut };
+  "engine.swarm.get": { in: EngineSwarmGetIn; out: EngineSwarmGetOut };
+  "engine.swarm.start": { in: EngineSwarmStartIn; out: EngineSwarmStartOut };
+  "engine.swarm.stop": { in: EngineSwarmStopIn; out: EngineSwarmStopOut };
   "engine.switch": { in: EngineSwitchIn; out: EngineSwitchOut };
   "engine.thread_states": { in: EngineThreadStatesIn; out: EngineThreadStatesOut };
   "engine.time_convert": { in: EngineTimeConvertIn; out: EngineTimeConvertOut };
@@ -59549,6 +59818,7 @@ export interface CapMap {
   "memory.graph": { in: MemoryGraphIn; out: MemoryGraphOut };
   "memory.graph_everything": { in: MemoryGraphEverythingIn; out: MemoryGraphEverythingOut };
   "memory.graph_export": { in: MemoryGraphExportIn; out: MemoryGraphExportOut };
+  "memory.hearts.learn": { in: MemoryHeartsLearnIn; out: MemoryHeartsLearnOut };
   "memory.index_graph": { in: MemoryIndexGraphIn; out: MemoryIndexGraphOut };
   "memory.key.resolve": { in: MemoryKeyResolveIn; out: MemoryKeyResolveOut };
   "memory.key.set": { in: MemoryKeySetIn; out: MemoryKeySetOut };
@@ -60436,6 +60706,7 @@ export interface CapMap {
   "templates.preview": { in: TemplatesPreviewIn; out: TemplatesPreviewOut };
   "templates.project_starters": { in: TemplatesProjectStartersIn; out: TemplatesProjectStartersOut };
   "templates.save": { in: TemplatesSaveIn; out: TemplatesSaveOut };
+  "terminal.app.look": { in: TerminalAppLookIn; out: TerminalAppLookOut };
   "terminal.ask_signin": { in: TerminalAskSigninIn; out: TerminalAskSigninOut };
   "terminal.attach": { in: TerminalAttachIn; out: TerminalAttachOut };
   "terminal.capture": { in: TerminalCaptureIn; out: TerminalCaptureOut };
@@ -60513,6 +60784,7 @@ export interface CapMap {
   "threads.set_agent_replies": { in: ThreadsSetAgentRepliesIn; out: ThreadsSetAgentRepliesOut };
   "threads.set_folder": { in: ThreadsSetFolderIn; out: ThreadsSetFolderOut };
   "threads.set_mode": { in: ThreadsSetModeIn; out: ThreadsSetModeOut };
+  "threads.set_pick_who": { in: ThreadsSetPickWhoIn; out: ThreadsSetPickWhoOut };
   "threads.set_plan_mode": { in: ThreadsSetPlanModeIn; out: ThreadsSetPlanModeOut };
   "threads.set_reach": { in: ThreadsSetReachIn; out: ThreadsSetReachOut };
   "threads.settle_replies": { in: ThreadsSettleRepliesIn; out: ThreadsSettleRepliesOut };
@@ -60558,6 +60830,7 @@ export interface CapMap {
   "updates.history": { in: UpdatesHistoryIn; out: UpdatesHistoryOut };
   "updates.rollback": { in: UpdatesRollbackIn; out: UpdatesRollbackOut };
   "updates.status": { in: UpdatesStatusIn; out: UpdatesStatusOut };
+  "updates.whats_new": { in: UpdatesWhatsNewIn; out: UpdatesWhatsNewOut };
   "vault.connect": { in: VaultConnectIn; out: VaultConnectOut };
   "vault.connect_card.ask_admin": { in: VaultConnectCardAskAdminIn; out: VaultConnectCardAskAdminOut };
   "vault.connect_card.disconnect": { in: VaultConnectCardDisconnectIn; out: VaultConnectCardDisconnectOut };
@@ -63055,6 +63328,7 @@ export type MessageReceivedPayload = {
   };
   pressed?: boolean;
   ownAnswer?: boolean;
+  card?: boolean;
   word?: {
     person: string;
     root: string;
@@ -64081,7 +64355,7 @@ export type SessionsDeletedPayload = {
 };
 export type SessionsImportedPayload = {
   conversationId: string;
-  provider: "codex" | "claude_code" | "cowork" | "grok" | "opencode";
+  provider: "codex" | "claude_code" | "cowork" | "grok" | "opencode" | "pi" | "hermes" | "chatgpt" | "claude_ai";
   sourceKey: string;
   projectId?: string;
   scope: "personal";
@@ -64877,6 +65151,7 @@ export type ThreadClosedPayload = {
 export type ThreadDeletedPayload = {
   person: string;
   threadId: string;
+  threads?: Array<string>;
 };
 export type ThreadErasedPayload = {
   threadId: string;
@@ -64908,7 +65183,7 @@ export type ThreadRestoredPayload = {
 export type ThreadReviewerChangedPayload = {
   threadId: string;
   reviewer: ({
-    kind: "agent" | "person";
+    kind: "agent" | "person" | "auto";
     id: string;
   }) | null;
   by: string;

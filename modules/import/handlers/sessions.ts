@@ -7,7 +7,7 @@ import { boundTo, identity, titleFor, type Identity } from "../session-project.t
 import type { Repo } from "../session-project.ts";
 import { oldChatText, startOf } from "../../../lib/old-chat.ts";
 
-const PROVIDERS = ["codex", "claude_code", "cowork", "grok", "opencode"] as const;
+const PROVIDERS = ["codex", "claude_code", "cowork", "grok", "opencode", "pi", "hermes", "chatgpt", "claude_ai"] as const;
 type Provider = (typeof PROVIDERS)[number];
 type Role = "user" | "assistant";
 interface SourceTool {

@@ -229,6 +229,14 @@ export const model: OpenSession = async (spec) => {
         yield { type: "done" };
         return;
       }
+      // an agent reads what is new in Vyre, by the tool it is offered (test/updates.whats-new.live.test.ts)
+      if (/\bWHATSNEW\b/.test(body)) {
+        await (yield* run("tool_search", { query: "what is new in this version of Vyre" }));
+        const r = yield* run("updates_whats_new", {});
+        yield { type: "text", text: `NEWS ${JSON.stringify(r.ok ? r.content : { refused: JSON.stringify(r.content).slice(0, 300) })}` };
+        yield { type: "done" };
+        return;
+      }
       const stopIt = /\bSTOP (agt_[A-Za-z0-9]+)/.exec(body);
       if (stopIt) {
         const found = yield* run("tool_search", { query: "engine stop" });

@@ -10,6 +10,7 @@ type EraseDb = { run(sql: string, ...a: unknown[]): { changes: number }; all(sql
 import { handlers as table } from "./handlers/index.ts";
 import { followSchemaChange } from "./handlers/graph.ts";
 import { followDeletedMessage } from "./handlers/taken-back.ts";
+import { heartConsumers } from "./handlers/hearts.ts";
 import type { MemCtx } from "./projections.ts";
 import { handedWords } from "./handed-words.ts";
 import { memoryReaders } from "./readers.ts";
@@ -38,6 +39,7 @@ export type { UpkeepAction, UpkeepModel, UpkeepRequest, UpkeepResult, UpkeepScop
 export { periodic } from "./hooks.ts";
 /** A field dropped or retyped rewrites rows without a record event: the graph reads the type's record nodes again (handlers/graph.ts followSchemaChange). */
 export const consumers = {
+  ...heartConsumers,
   "memory.graph_schema": {
     on: ["schema.changed", "schema.type_dropped"],
     run: async (
@@ -132,6 +134,7 @@ export const hostCalls = {
       tryRun(db, `DELETE FROM memory_promotions WHERE fact_id = ? OR new_fact_id = ?`, id, id);
       tryRun(db, `DELETE FROM memory_read WHERE kind = 'fact' AND id = ?`, id);
       forgetTold(db, id);
+      tryRun(db, `DELETE FROM memory_hearts WHERE fact_id = ?`, id);
       tryRun(db, `DELETE FROM memory_facts WHERE id = ?`, id);
     }
     forgetToldAgent(db, i.agentId);
@@ -191,6 +194,7 @@ export const hostCalls = {
   ): number => {
     if (i.kind !== "memory_from_you" || (i.action !== "keep" && i.action !== "delete")) return 0;
     const now = ctx.now();
+    tryRun(ctx.db, `DELETE FROM memory_hearts WHERE "person" = ?`, i.person);
     const own = tryRun(
       ctx.db,
       `UPDATE memory_facts SET "status" = 'removed', "closed_at" = ?, "text" = '', "sealed" = NULL WHERE "layer" = 'person' AND "owner_ref" = ? AND "status" IN ('proposed', 'current')`,

@@ -76,6 +76,25 @@ export async function ownWord(
 }
 
 /**
+ * Did this person ask for this just now: their own press, their yes on a card, or a turn a message they typed started? A routine, a long job that woke, and anything an agent began are not.
+ */
+export async function justAsked(
+  ctx: AskCtx & { approvedBy?: string | undefined },
+  person: string,
+): Promise<boolean> {
+  if (isOwnPress(ctx)) return ctx.principal.id === person;
+  if (ctx.principal.kind !== "agent" || ctx.actingFor !== person || !ctx.call) return false;
+  // a yes on a card counts only from the person whose computer it is
+  if (ctx.approvedBy === person) return true;
+  try {
+    const r = (await ctx.call("engine.turn.asked_by", {})) as { askedBy?: AskedBy } | null;
+    return r?.askedBy?.person === person && r.askedBy.messageIds.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Whose say this call carries: the person pressing, or the person whose own message started the turn their agent is in. A yes on a card is a press too.
  * The agent gets that person's say and no more, so whoever asks this checks the person named here. A routine, an outside tool and an agent working for nobody are nobody.
  */

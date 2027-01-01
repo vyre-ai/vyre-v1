@@ -7,6 +7,8 @@ export interface MachineRoom {
   score: number;
   why: string;
   name: string;
+  /** What a person renamed it to. */
+  nickname?: string;
   turns: number;
   maxTurns: number;
   draining: boolean;
@@ -52,6 +54,7 @@ export async function roomsFor(ctx: MachinesCtx): Promise<Record<string, Machine
       score: room.score,
       why: room.why,
       name: r.nickname ?? r.name,
+      ...(r.nickname ? { nickname: r.nickname } : {}),
       turns,
       maxTurns: maxTurnsOf(r),
       draining: r.drain,

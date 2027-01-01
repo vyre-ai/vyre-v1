@@ -1,6 +1,7 @@
 // AI spend (spec 3.10, 4.14; ARCH 7.10): caps by scope (Space, person, agent), pause-all, "Raise once or for good", usage by day, person, agent or model,
 // and the meter the turn worker calls while a turn runs (engine.turn.record_usage). A turn over a limit is stopped, agent.limit_hit is raised and a
 // Needs you card "<agent> hit its daily limit: Raise once or Stop" is created for the person who pays. Money is in micros of a dollar.
+import { swarmMeter } from "./swarm.ts";
 import { isEngineCall, isHostOwnService } from "../../../lib/trust.ts";
 import { actorOf, boundEngine, dayStart, ensure, raise } from "../projections.ts";
 import type { EngineCtx } from "../projections.ts";
@@ -310,6 +311,7 @@ export async function recordUsage(
     projectId,
     toolOf(account),
   );
+  swarmMeter(ctx);
   // the Vault item this turn ran on, as the turn worker got it from engine.account.resolve; the first one seen for a turn stays
   if (input.itemId !== undefined)
     ctx.db.run("INSERT OR IGNORE INTO engine_usage_item (turn_id, item_id) VALUES (?, ?)", turn.id, input.itemId);

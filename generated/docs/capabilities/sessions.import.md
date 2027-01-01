@@ -1,6 +1,6 @@
 # sessions.import
 
-Copy previewed local Claude Code, Codex, Cowork, Grok or OpenCode chats into immutable owner-private Vyre conversations: the visible words, and each tool call of a reply with a one-line summary and the start of its result (credentials removed)
+Copy previewed chats of other AI apps into immutable owner-private Vyre conversations: the visible words, and each tool call of a reply with a one-line summary and the start of its result (credentials removed)
 
 | | |
 |---|---|
@@ -25,7 +25,7 @@ Copy previewed local Claude Code, Codex, Cowork, Grok or OpenCode chats into imm
 
 ```ts
 type In = {
-  provider: "codex" | "claude_code" | "cowork" | "grok" | "opencode";
+  provider: "codex" | "claude_code" | "cowork" | "grok" | "opencode" | "pi" | "hermes" | "chatgpt" | "claude_ai";
   sourceKey: string;
   consent: {
     previewedAt: number;
@@ -68,7 +68,7 @@ type Out = {
   updated: number;
   sessions: Array<{
       conversationId: string;
-      provider: "codex" | "claude_code" | "cowork" | "grok" | "opencode";
+      provider: "codex" | "claude_code" | "cowork" | "grok" | "opencode" | "pi" | "hermes" | "chatgpt" | "claude_ai";
       destination: {
         kind: "project" | "imported_sessions";
         projectId?: string;

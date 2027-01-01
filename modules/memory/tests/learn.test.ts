@@ -204,6 +204,17 @@ test("someone else's account never pays; a turn on the Space AI key learns on it
   );
 });
 
+test("a turn that names an account the person does not have learns by the rules and changes nothing for that account", async () => {
+  const seen: Seen = { complete: [], listed: 0 };
+  const s: Script = { messages: [say(1, "I prefer invoices in euros.")], models: priced };
+  const h = harness({ respond: chat(s, seen) });
+  const { payer: _, ...unsaid } = ACCOUNT;
+  const out = await capture(h.ctx, turn({ ...unsaid, ref: "#Omar_Key" }));
+  assert.equal(out.via, "rules");
+  assert.deepEqual([seen.listed, seen.complete.length], [0, 0]);
+  assert.deepEqual(h.rows("SELECT * FROM memory_learn_accounts"), []);
+});
+
 test("add, update and close: the old fact closes with an end date and stays in the history, and every fact links to its chat line", async () => {
   const seen: Seen = { complete: [], listed: 0 };
   const s: Script = {

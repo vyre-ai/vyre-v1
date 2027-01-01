@@ -414,8 +414,8 @@ test("an outside agent asking its person (docs/ask-the-person.md): who asks, wha
   );
   const text = textOf(root);
   assert.match(text, /Simba \(Claude Code\) asks you to: add or change an OIDC provider/);
-  assert.match(text, /Runs as/);
-  assert.match(text, /You, once, exactly as shown/);
+  assert.match(text, /If you allow it/);
+  assert.match(text, /It is done in your name, one time, exactly as shown/);
   assert.match(text, /#Google_Client_Secret/, "the secret as its handle");
   assert.equal(find(root, "approval-always-tsk_ask"), null, "an ask is never a standing rule");
   await press(find(root, "approval-allow-tsk_ask"));

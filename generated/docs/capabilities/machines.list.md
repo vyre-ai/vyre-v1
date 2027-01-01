@@ -1,6 +1,6 @@
 # machines.list
 
-Every machine you may see: load, what Vyre runs on it, what it can run, room left; agent computers under their host. An admin sees all, a member their own; on a member's computer an admin sees only name, online, capacity and Vyre's work
+Every computer you may see, by given name: load, what Vyre runs and can run, room left; agent computers under their host. Admins see all, members their own; on a member's computer an admin sees only name, online, capacity and Vyre's work
 
 | | |
 |---|---|
@@ -17,7 +17,7 @@ Every machine you may see: load, what Vyre runs on it, what it can run, room lef
 | Audit | none |
 | Team Space only | no |
 | HTTP | POST /v1/machines/list |
-| MCP tool | machines_list (engineer) |
+| MCP tool | machines_list (computer) |
 | CLI | none |
 | Emits | none |
 
@@ -36,6 +36,8 @@ type Out = {
       kind: "space" | "server" | "computer";
       name: string;
       nickname?: string;
+      formerly?: Array<string>;
+      renamable?: boolean;
       ownerId?: string;
       personal: boolean;
       mine: boolean;
@@ -133,6 +135,9 @@ type Out = {
         "cores": 1,
         "diskBytes": 1,
         "draining": true,
+        "formerly": [
+          "example"
+        ],
         "gpu": "example",
         "kind": "space",
         "lastSeenAt": 1760000000000,
@@ -162,6 +167,7 @@ type Out = {
             "agentId": "agt_a1b2c3"
           }
         ],
+        "renamable": true,
         "restricted": true,
         "room": {
           "score": 1,

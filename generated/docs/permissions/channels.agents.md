@@ -21,3 +21,4 @@ Area: chats. Risk: low. Applies to: channel.
 - threads.outside_agent.add
 - threads.outside_agent.remove
 - threads.remove_agent
+- threads.set_pick_who

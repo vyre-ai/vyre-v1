@@ -15,6 +15,8 @@ export interface ShellSpec {
   cwd: string;
   env: Readonly<Record<string, string>>;
   clean?: boolean;
+  /** The person asked for this themselves just now (lib/owner-asked.ts justAsked). */
+  justAsked?: boolean;
   onData(text: string): void;
   signal: AbortSignal;
 }
@@ -74,8 +76,8 @@ export function createShellRelay(nodes: ReadonlyMap<string, ShellNode>, newId: (
           exit: (exitCode) => (done(), ok({ exitCode })),
           failed: (reason) => (done(), no(new Error(reason))),
         });
-        const { command, cwd, env, person, clean } = spec;
-        n.peer.send(JSON.stringify({ t: "sh_run", id, person, command, cwd, env, ...(clean ? { clean: true } : {}) }));
+        const { command, cwd, env, person, clean, justAsked } = spec;
+        n.peer.send(JSON.stringify({ t: "sh_run", id, person, command, cwd, env, ...(clean ? { clean: true } : {}), ...(justAsked ? { justAsked: true } : {}) }));
         if (spec.signal.aborted) stop();
         else spec.signal.addEventListener("abort", stop, { once: true });
       });

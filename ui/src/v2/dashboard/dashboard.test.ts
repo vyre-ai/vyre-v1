@@ -65,12 +65,12 @@ test("a number nobody defined is asked about, never made up", async () => {
 
 test("a suggested meaning shows dashed and counts only after an admin accepts it", async () => {
   const s = await open();
-  await s.waitFor(`${node("partners")}.sug`);
-  assert.doesNotMatch(await s.text(node("partners")), /\d/);
-  await s.click(node("partners"));
-  assert.match(await s.text(".db-cap"), /Leads agent suggests: A customer who sends us other customers\./);
+  await s.waitFor(`${node("active customers")}.sug`);
+  assert.doesNotMatch(await s.text(node("active customers")), /\d/);
+  await s.click(node("active customers"));
+  assert.match(await s.text(".db-cap"), /Leads agent suggests: A customer whose status is active\./);
   await s.click('.db-cap [data-a="accept"]');
-  await s.waitFor(`${node("partners")}:not(.sug)`);
+  await s.waitFor(`${node("active customers")}:not(.sug)`);
   assert.ok((await s.calls()).some((c) => c.name === "numbers.approve"));
   await s.close();
 });

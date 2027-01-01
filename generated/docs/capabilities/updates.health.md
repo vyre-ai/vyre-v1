@@ -1,6 +1,6 @@
 # updates.health
 
-Update health probe: pending security update or failed last update
+Pending security update or failed update
 
 | | |
 |---|---|

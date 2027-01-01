@@ -1,7 +1,7 @@
 // Which plain sentences call the reviewer, and which only talk about one.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PLAIN_ASK } from "../../../lib/reviewer.ts";
+import { AUTO_OFF, AUTO_ON, PLAIN_ASK } from "../../../lib/reviewer.ts";
 import { namedAfterReviewer, reviewerModel } from "../handlers/reviewer-model.ts";
 import type { ChatCtx } from "../projections.ts";
 
@@ -38,4 +38,13 @@ test("a named model runs on the chat's account, else your own, and only then on 
   assert.equal(await pick(all, "space"), "space");
   assert.equal(await pick([["space", false], ["own", true], ["work", true]], "work"), "work");
   assert.equal(await pick([["space", false]]), "space");
+});
+
+test("only a whole sentence about plans or things going out switches the automatic reviewer", () => {
+  for (const said of ["have a reviewer check plans and anything going out", "Have a reviewer check my plans and sends please.", "from now on have the reviewer check every plan before I say yes", "can you get a reviewer to check everything going out?"])
+    assert.ok(AUTO_ON.test(said), said);
+  for (const said of ["get a reviewer for this", "do not have a reviewer check plans", "have a reviewer check the plans for the London office", "how do I have a reviewer check plans"])
+    assert.ok(!AUTO_ON.test(said), said);
+  for (const said of ["stop the reviewer", "turn off the reviewer, please", "stop the reviewer checking plans"]) assert.ok(AUTO_OFF.test(said), said);
+  for (const said of ["stop the reviewer from editing the file", "do not stop the reviewer", "stop"]) assert.ok(!AUTO_OFF.test(said), said);
 });

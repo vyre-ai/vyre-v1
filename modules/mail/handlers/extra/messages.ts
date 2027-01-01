@@ -309,17 +309,18 @@ export async function messageList(
 
 export async function messageSearch(
   ctx: MailCtx,
-  input: PageIn & { q: string; mailboxId?: string; from?: number; to?: number },
+  input: PageIn & { q?: string; sender?: string; mailboxId?: string; from?: number; to?: number },
 ): Promise<MessageList> {
   ensureAll(ctx);
-  if (typeof input.q !== "string" || input.q.trim().length === 0) bad(ctx, "Search text is required.");
+  const sender = (input.sender ?? "").toLowerCase().trim().replace(/['\u2019]s$/u, "").split(/\s+/).filter(Boolean);
+  if ((input.q ?? "").trim().length === 0 && sender.length === 0) bad(ctx, "Search text or a sender is required.");
   if (input.mailboxId !== undefined && !isId("mbx", input.mailboxId)) bad(ctx, "Mailbox id is not valid.");
   for (const t of [input.from, input.to])
     if (t !== undefined && !Number.isSafeInteger(t)) bad(ctx, "Dates must be timestamps.");
   if (input.from !== undefined && input.to !== undefined && input.from > input.to)
     bad(ctx, "The start date is after the end date.");
   const { offset, limit } = parsePage(ctx, input);
-  const words = input.q.toLowerCase().split(/\s+/).filter(Boolean);
+  const words = (input.q ?? "").toLowerCase().split(/\s+/).filter(Boolean);
   const viewer = new Viewer(ctx);
   const where = [`deleted_at IS NULL`];
   const args: unknown[] = [];
@@ -327,6 +328,11 @@ export async function messageSearch(
     where.push(`"inboxIds" LIKE ?`);
     args.push(`%"${input.mailboxId}"%`);
   }
+  // the name a sender goes by is kept beside the text, not in the row
+  const names = new Map<string, string>();
+  if (sender.length > 0)
+    for (const r of rowsOf(ctx.db.all(`SELECT "messageId", "fromName" FROM mail_body WHERE "fromName" IS NOT NULL`)))
+      names.set(str(r, "messageId"), str(r, "fromName"));
   const rows = rowsOf(ctx.db.all(`SELECT * FROM mail_message WHERE ${where.join(" AND ")}`, ...args)).filter((r) => {
     if (str(r, "status") === "draft") return false;
     if (input.mailboxId && !inboxesOf(r).includes(input.mailboxId)) return false;
@@ -334,6 +340,8 @@ export async function messageSearch(
     if (input.from !== undefined && at < input.from) return false;
     if (input.to !== undefined && at > input.to) return false;
     if (viewer.door(r) === null) return false;
+    const who = `${names.get(str(r, "id")) ?? ""} ${str(r, "fromAddress")}`.toLowerCase();
+    if (!sender.every((w) => who.includes(w))) return false;
     const hay = [
       str(r, "subject"),
       str(r, "snippet"),

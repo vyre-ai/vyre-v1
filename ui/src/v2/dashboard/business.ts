@@ -5,6 +5,7 @@ import { shape } from "../shape.ts";
 import { addAppView } from "./addapp.ts";
 import type { AddApp } from "./addapp.ts";
 import { figure, title } from "./model.ts";
+import { counting } from "./counting.ts";
 import type { NumberInfo, Page, Thing } from "./queries.ts";
 
 /** More than this and the picture can not be read, so the best connected are drawn and the rest said. */
@@ -124,17 +125,37 @@ function node(v: MapView, t: Thing, near: boolean): string {
   // the list's own name is not said twice
   const words = t.kinds.filter((k) => k.name.toLowerCase() !== t.many.toLowerCase()).map((k) => title(k.name)).join(", ");
   const to = joined(v, t).map((k) => nameOf(v, k));
-  return `<button class="db-nd db-th${near ? "" : " lo"}" data-a="thing" data-v="${esc(t.list)}" aria-pressed="${v.selected === t.list}"><span class="db-c">${esc(amount(v, t.list))}</span><span class="db-t">${esc(title(t.many))}</span>${words ? `<span class="db-d">${esc(words)}</span>` : ""}${to.length ? `<span class="db-to">Joined to ${esc(to.join(", "))}</span>` : ""}</button>`;
+  const asked = waitingWords(v.numbers, t.list).length;
+  return `<button class="db-nd db-th${near ? "" : " lo"}" data-a="thing" data-v="${esc(t.list)}" aria-pressed="${v.selected === t.list}"><span class="db-c">${esc(amount(v, t.list))}</span><span class="db-t">${esc(title(t.many))}</span>${words ? `<span class="db-d">${esc(words)}</span>` : ""}${asked && v.canPublish ? `<span class="db-ask">${asked === 1 ? "1 word to check" : `${asked} words to check`}</span>` : ""}${to.length ? `<span class="db-to">Joined to ${esc(to.join(", "))}</span>` : ""}</button>`;
+}
+
+/** The words waiting for an admin's yes that are counted from this list. */
+export const waitingWords = (numbers: NumberInfo[], list: string): NumberInfo[] =>
+  numbers.filter((n) => n.suggested?.rule.kind === "records" && n.suggested.rule.type === list);
+
+/** A meaning somebody suggested: the words, exactly what would be counted, and the admin's two answers. */
+function suggested(v: MapView, t: Thing, n: NumberInfo): string {
+  const s = n.suggested!;
+  const answers = v.canPublish
+    ? `<div class="db-acts"><button class="db-b1" data-a="use-word" data-v="${esc(n.name)}">Use for everyone</button><button class="db-w2" data-a="drop-word" data-v="${esc(n.name)}">No</button></div>`
+    : `<p class="db-mu">An admin decides if this is what it means.</p>`;
+  // words that narrow nothing are easy to say yes to by mistake
+  const every = s.rule.kind === "records" && !s.rule.filter && !s.rule.sum && !s.rule.by ? ` Every ${t.one.toLowerCase()} is counted, so if the words mean fewer, press No.` : "";
+  return `<div class="db-wait"><p>Suggested meaning of <b>${esc(title(n.name))}</b>${n.meaning ? " (a change)" : ""}: ${esc(s.sentence)}</p><p class="db-mu">${esc(counting(s.rule, t.many) + every)}</p>${answers}</div>`;
 }
 
 function about(v: MapView, t: Thing): string {
   const c = v.counts.get(t.list);
-  const out = t.links.filter((l) => v.things.some((o) => o.list === l.to)).map((l) => `${l.via}: ${title(nameOf(v, l.to))}`);
+  const out = t.links.filter((l) => v.things.some((o) => o.list === l.to)).map((l) => title(nameOf(v, l.to)));
   const back = v.things.filter((o) => o.list !== t.list && o.links.some((l) => l.to === t.list)).map((o) => title(o.many));
   const counted = v.numbers.filter((n) => n.meaning?.rule.kind === "records" && n.meaning.rule.type === t.list);
+  const rule = (name: string): string => {
+    const r = v.numbers.find((n) => n.name === name)?.meaning?.rule;
+    return r ? `<span class="db-how">${esc(counting(r, t.many))}</span>` : "";
+  };
   const rows = [
-    ...t.kinds.map((k) => `<div class="db-row"><dt>${esc(k.name.toLowerCase() === t.many.toLowerCase() ? "Means" : title(k.name))}</dt><dd>${esc(k.sentence)}</dd></div>`),
-    out.length ? `<div class="db-row"><dt>Connects to</dt><dd>${esc(out.join(", "))}</dd></div>` : "",
+    ...t.kinds.map((k) => `<div class="db-row"><dt>${esc(k.name.toLowerCase() === t.many.toLowerCase() ? "Means" : title(k.name))}</dt><dd>${esc(k.sentence)}${rule(k.name)}</dd></div>`),
+    out.length ? `<div class="db-row"><dt>Connects to</dt><dd>${esc([...new Set(out)].join(", "))}</dd></div>` : "",
     back.length ? `<div class="db-row"><dt>Used by</dt><dd>${esc(back.join(", "))}</dd></div>` : "",
     counted.some((n) => !t.kinds.some((k) => k.name === n.name)) ? `<div class="db-row"><dt>Counted from it</dt><dd>${esc(counted.filter((n) => !t.kinds.some((k) => k.name === n.name)).map((n) => title(n.name)).join(", "))}</dd></div>` : "",
   ].join("");
@@ -143,9 +164,9 @@ function about(v: MapView, t: Thing): string {
     : "";
   const others = v.things.filter((o) => o.list !== t.list && !connected(v.things, t.list, o.list));
   const shape_ = v.canShape
-    ? `<div class="db-shape"><button class="db-w2" data-a="rename" data-v="${esc(t.list)}">Rename</button>${others.length ? `<label>Connect to <select class="db-connect" data-v="${esc(t.list)}"><option value="">Pick one</option>${others.map((o) => `<option value="${esc(o.list)}">${esc(title(o.many))}</option>`).join("")}</select></label>` : ""}</div>`
+    ? `<div class="db-shape"><button class="db-w2" data-a="rename" data-v="${esc(t.list)}">Rename</button>${others.length ? `<details class="db-connect"><summary class="db-w2">Connect to</summary><div>${others.map((o) => `<button class="db-opt" data-a="connectto" data-v="${esc(o.list)}">${esc(title(o.many))}</button>`).join("")}</div></details>` : ""}</div>`
     : "";
-  return `<div class="db-about" role="region" aria-label="${esc(title(t.many))}"><div class="db-ah"><h2>${esc(title(t.many))}</h2><span class="db-mu">${esc(c ? `${figure(c.n)} now${c.part ? " that you can see" : ""}` : "")}</span><button class="db-w2" data-a="list" data-v="${esc(t.list)}">Open the list</button></div>${rows ? `<dl>${rows}</dl>` : `<p class="db-mu">No words for it yet, and it is not joined to anything.</p>`}${shape_}${teach}</div>`;
+  return `<div class="db-about" role="region" aria-label="${esc(title(t.many))}"><div class="db-ah"><h2>${esc(title(t.many))}</h2><span class="db-mu">${esc(c ? `${figure(c.n)} now${c.part ? " that you can see" : ""}` : "")}</span><button class="db-w2" data-a="list" data-v="${esc(t.list)}">Open the list</button></div>${rows ? `<dl>${rows}</dl>` : `<p class="db-mu">No words for it yet, and it is not joined to anything.</p>`}${waitingWords(v.numbers, t.list).map((n) => suggested(v, t, n)).join("")}${shape_}${teach}</div>`;
 }
 
 /** The change asked about, in words, with its yes and no. */

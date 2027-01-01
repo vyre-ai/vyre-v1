@@ -16,7 +16,10 @@ import { cliSandboxGap, defaultSandbox } from "./sandbox-default.ts";
 import type { DefaultSandbox } from "./sandbox-default.ts";
 import { workFolder } from "./sandbox.ts";
 import type { SandboxPlan } from "./sandbox.ts";
-import { ownedArgv, spawnCli } from "./session.ts";
+import { folderHere, ownedArgv, spawnCli } from "./session.ts";
+import { addedFolder } from "../../sandbox/src/engine-access.ts";
+import type { EngineAccess } from "../../sandbox/src/engine-access.ts";
+import { answerBrings } from "./folder-computer.ts";
 
 /** The engines the report checks for. Grok is left out: current images bake it, and a server without it installs it the first time a turn needs it (engine-install.ts), as it would any of these. */
 export const NODE_ENGINES = ["claude", "codex"] as const;
@@ -179,4 +182,11 @@ export function containedPlan(dataDir: string, programRead?: readonly string[]):
     ));
     return (await p).plan;
   };
+}
+
+/** What a folder this person added on this computer brings (folder-computer.ts). Only inside one of their added folders, checked here as a turn checks it. */
+export async function nodeFolderBrings(input: unknown, dataDir: string): Promise<ReturnType<typeof answerBrings>> {
+  const folders = (input as { folders?: unknown } | null)?.folders;
+  const added = (Array.isArray(folders) ? folders : []).map((f) => addedFolder(String(f), dataDir)).filter((f): f is string => f !== null);
+  return answerBrings(input, (at) => folderHere(at, { where: "own", added } as unknown as EngineAccess));
 }

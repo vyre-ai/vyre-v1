@@ -112,6 +112,8 @@ test("agent-optout is exactly the automation plumbing and the provider check, an
     "engine.spend.record_tool",
     "engine.spend.used",
     "engine.step_turn",
+    "engine.swarm.claim", // chat.helper.start asks it whether a running swarm covers the start
+    "engine.swarm.stop", // stopping a swarm is the press of the person who started it, or an admin
     "files.agent_access.set",
     "files.agent_states",
     "files.agent_view",
@@ -166,6 +168,8 @@ test("agent-optout is exactly the automation plumbing and the provider check, an
     // a person's one main chat with an agent is opened by that person; threads.main refuses everybody else
     "threads.main",
     "threads.promote",
+    // a person turns it on in their own chat; it can cost a model call, and no agent ever does
+    "threads.set_pick_who",
     "threads.set_reach",
     "threads.settle_replies",
     "vault.connect_card.ask_admin",

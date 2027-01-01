@@ -1,6 +1,7 @@
 // @reads /modules/memory/migrations/0001_init.sql
 // @reads /modules/memory/migrations/0003_trail.sql
 // @reads /modules/memory/migrations/0005_read.sql
+// @reads /modules/memory/migrations/0006_hearts.sql
 // Person-layer text is sealed under the person's own key (personal.ts): sealText and openText below are that file's.
 // Durable rows and shared helpers of the memory module (spec 2.15, 4.15; ARCH 6.10): the context type the handlers use, the schema bootstrap, fact rows and their
 // contract shape, the sealing of person-layer text, layer access, and the local ranking (BM25 over words, trigram similarity, recency) that search and the pointer block share.
@@ -99,7 +100,7 @@ export const actorOf = (ctx: Pick<MemCtx, "principal" | "actingFor">): string =>
 
 // ---- schema
 
-const SCHEMA = ["0001_init.sql", "0003_trail.sql", "0005_read.sql"]
+const SCHEMA = ["0001_init.sql", "0003_trail.sql", "0005_read.sql", "0006_hearts.sql"]
   .map((f) => readFileSync(new URL(`./migrations/${f}`, import.meta.url), "utf8"))
   .join("\n")
   .split("\n")
@@ -153,6 +154,7 @@ export function ensure(db: Db): void {
     for (const [table, col] of LATER_COLUMNS) db.all(`SELECT ${col.split(" ")[0]} FROM ${table} LIMIT 0`);
     db.all("SELECT stopped FROM memory_upkeep_runs WHERE id = ?", "probe");
     db.all("SELECT id FROM memory_read LIMIT 0");
+    db.all("SELECT person FROM memory_hearts LIMIT 0");
   } catch {
     for (const stmt of SCHEMA) db.run(stmt);
     // SQLite has no ADD COLUMN IF NOT EXISTS: a column that is already there raises and is skipped.

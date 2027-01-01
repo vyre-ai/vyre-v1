@@ -52,6 +52,7 @@ type Payload = {
   };
   pressed?: boolean;
   ownAnswer?: boolean;
+  card?: boolean;
   word?: {
     person: string;
     root: string;

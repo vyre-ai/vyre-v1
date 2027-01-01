@@ -49,6 +49,7 @@ const STEPS: Record<string, Step> = {
   "engine.server_off": ["wait", "Send it when your server is on"],
   "engine.device_off": onServer,
   "engine.device_gone": onServer,
+  "engine.shared_agent": ["try_another_way", "Ask your own Assistant"],
   "engine.folder_theirs": ["try_another_way", "Ask the folder's owner to run it"],
   "engine.folder_gone": folder,
   "engine.folder_missing": folder,

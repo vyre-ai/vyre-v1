@@ -127,8 +127,8 @@ import { notInChatLine } from "./notinchat.ts";
 import { NotInChatBar } from "./NotInChatBar.tsx";
 import { DeleteAsk } from "./DeleteAsk.tsx";
 import { MemorySwitch, SWITCH_LABEL, chatMemory, flipChatMemory } from "./memory-switch.tsx";
-import { SWITCH_NOTE, SWITCH_TITLE, hasSwitch, repliesOf } from "../thread-replies/model.ts";
-import { useReplySwitch } from "../thread-replies/ThreadSwitch.tsx";
+import { PICK_NOTE, PICK_TITLE, SWITCH_NOTE, SWITCH_TITLE, hasPickSwitch, hasSwitch, repliesOf } from "../thread-replies/model.ts";
+import { usePickSwitch, useReplySwitch } from "../thread-replies/ThreadSwitch.tsx";
 import type { AgentMeta } from "./askagent.ts";
 import { useMobileBack } from "../../../mobile/shell/back.ts";
 import { offlineLine } from "../agentpage/model.ts";
@@ -551,6 +551,8 @@ function ConversationView(): ReactElement {
     data.threadId,
     threadQ.status === "ready" ? repliesOf(threadQ.data.thread) : undefined,
   );
+  // the row leaves the field out when it is off
+  const pickSwitch = usePickSwitch(data, data.threadId, threadQ.status === "ready" ? threadQ.data.thread.pickWhoAnswers === true : undefined);
   const helpersQ = useScreenQuery<HelpersOut>(CONVERSATION_SCREEN, "helpers", { threadId: data.threadId });
   const [shown, setShown] = useState(WINDOW);
   const delegates = useRef(newDelegates());
@@ -1489,6 +1491,13 @@ function ConversationView(): ReactElement {
             },
           ]
         : [];
+    if (hasPickSwitch(thread) && pickSwitch.on !== null)
+      switchEntry.push({
+        label: PICK_TITLE,
+        checked: pickSwitch.on,
+        ...(pickSwitch.on ? { hint: PICK_NOTE } : {}),
+        onSelect: () => pickSwitch.set(!pickSwitch.on),
+      });
     const zoneNote: MenuEntry[] = sharedChat
       ? [
           {

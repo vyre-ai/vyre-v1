@@ -654,6 +654,9 @@ export const claudeCode: CliAdapter = {
     const tools = o.noTools !== true;
     // Only a chat mode narrows the folder tools; the older planMode flag alone changes the permission mode and nothing else, as before.
     const folderTools = o.mode === "ask" || o.mode === "plan" ? READ_ONLY_FOLDER_TOOLS : WORK_FOLDER_TOOLS;
+    // A chat folder's own tool server (folder_, folder-brings.ts) is a program Vyre cannot ask about call by call, and starting it already runs the folder's files: on Ask first and Plan it is not handed over
+    const auto = claudePermission(o) === "acceptEdits";
+    const plugins = o.plugins && { ...o.plugins, mcpServers: Object.fromEntries(Object.entries(o.plugins.mcpServers).filter(([n]) => auto || !n.startsWith("folder_"))) };
     // WebSearch runs on the vendor's side. WebFetch goes out through the sandbox's wall, which applies the Space's internet setting (owner ruling 3 Nov: anything public by default); under
     // "Only the AI providers" the wall refuses the page and the tool says so.
     // Skill opens one of the skills Vyre wrote for this chat or a plugin brought: it only reads instructions, so every mode allows it; what the skill then does goes through the other tools
@@ -662,7 +665,7 @@ export const claudeCode: CliAdapter = {
           "mcp__vyre__*",
           "WebSearch",
           "WebFetch",
-          ...Object.keys(o.plugins?.mcpServers ?? {}).map((n) => `mcp__plugin_${n}__*`),
+          ...Object.keys(plugins?.mcpServers ?? {}).map((n) => `mcp__plugin_${n}__*`),
           ...(o.workFolder !== null ? [...folderTools, "Skill"] : []),
         ]
       : [];
@@ -677,7 +680,7 @@ export const claudeCode: CliAdapter = {
       "--verbose",
       "--include-partial-messages",
       "--replay-user-messages",
-      ...(tools ? ["--mcp-config", mcpConfigJson(o.mcpUrl, o.mcpStdio, o.plugins)] : []),
+      ...(tools ? ["--mcp-config", mcpConfigJson(o.mcpUrl, o.mcpStdio, plugins)] : []),
       "--strict-mcp-config",
       // The work folder can carry .claude/settings.json that sends the sign-in to another server, runs a command or switches Vyre's checks off, and `-p` obeys it without asking whether the folder is
       // trusted. A program the agent runs can write one too, in Vyre's own work folder as well as in a person's.

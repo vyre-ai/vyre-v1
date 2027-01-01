@@ -21,6 +21,12 @@ export const placesMap: LiveMap = {
   input: (i) => ({ threadId: str(obj(i)["thread"]), ...(str(obj(i)["agent"]) ? { agentId: str(obj(i)["agent"]) } : {}) }),
   out: (raw) => raw,
 };
+/** The Space's own name: its server is called by it before any answer was written here. */
+export const spaceNameMap: LiveMap = {
+  cap: "spaces.get",
+  input: () => ({}),
+  out: (raw) => ({ name: str(obj(obj(raw)["space"])["name"]) }),
+};
 export const placeSetMap: LiveMap = {
   cap: "engine.placement.set",
   input: (i) => ({
@@ -51,10 +57,13 @@ export async function readPlaces(data: SurfaceData, state: RoomState, redraw: ()
   if (!thread || state.guest) return;
   const mine = (latest.get(state) ?? 0) + 1;
   latest.set(state, mine);
-  const got = (await data.get("room.places", { thread, agent: agentOf(state) }).catch(() => null)) as Places | null;
+  const [got, space] = (await Promise.all([
+    data.get("room.places", { thread, agent: agentOf(state) }).catch(() => null),
+    data.get("room.space", {}).catch(() => null),
+  ])) as [Places | null, { name: string } | null];
   // another chat was opened, or a later read is on its way
   if (state.view?.thread.id !== thread || latest.get(state) !== mine) return;
-  const next = { thread, read: got && Array.isArray(got.options) ? got : null };
+  const next = { thread, read: got && Array.isArray(got.options) ? got : null, space: str(space?.name) };
   if (JSON.stringify(next) === JSON.stringify(state.places)) return;
   state.places = next;
   redraw();
@@ -73,9 +82,15 @@ export async function choosePlace(data: SurfaceData, state: RoomState, at: { tar
 
 const placesOf = (s: RoomState): Places | null => (s.places && s.places.thread === s.view?.thread.id ? s.places.read : null);
 
-/** An option as the line says it. The newest answer may already carry the Space's own name ("the Harbor Co server"). */
-const wordOf = (o: Option, wrote: string): string =>
-  o.target === "space" ? (/^the .+ server$/.test(wrote) ? wrote : "the Space") : o.name === "This computer" ? "this computer" : o.name;
+/** The Space as a place, in the words its answers carry ("the Harbor Co server"); when its name could not be read, as the newest answer says it. */
+const spaceWord = (name: string | undefined, wrote: string): string => {
+  if (name) return `the ${name} server`;
+  return /^the .+ server$/.test(wrote) ? wrote : "the Space";
+};
+
+/** An option as the line says it. */
+const wordOf = (space: string | undefined, o: Option, wrote: string): string =>
+  o.target === "space" ? spaceWord(space, wrote) : o.name === "This computer" ? "this computer" : o.name;
 
 const capital = (x: string): string => x.charAt(0).toUpperCase() + x.slice(1);
 
@@ -83,7 +98,7 @@ const capital = (x: string): string => x.charAt(0).toUpperCase() + x.slice(1);
 export function placeName(s: RoomState, wrote: string): string {
   const p = placesOf(s);
   const now = p?.private ? p.options.find((o) => same(o, p.effective)) : undefined;
-  return now ? wordOf(now, wrote) : wrote;
+  return now ? wordOf(s.places?.space, now, wrote) : wrote;
 }
 
 /** "Runs on Studio", the name being the button that opens the menu. */
@@ -105,6 +120,26 @@ function row(name: string, note: string, on: boolean, off: boolean, data: Record
   );
 }
 
+/** The choices as a menu lists them, on a computer and on a phone. */
+export function placeRows(p: Places, space: string | undefined, wrote: string): { name: string; note: string; on: boolean; off: boolean; pick: { target: PlacePick; server?: string; device?: string } }[] {
+  const lands = p.automatic ?? (p.pinned ? undefined : p.effective);
+  const auto = lands && p.options.find((o) => same(o, lands));
+  return [
+    { name: "Automatic", note: auto ? "Now: " + wordOf(space, auto, wrote) : "Vyre picks the computer", on: !p.pinned, off: false, pick: { target: "auto" as const } },
+    ...p.options.map((o) => {
+      const why = o.online ? "" : WHY[o.reason ?? ""] ?? o.reason ?? "Off";
+      const what = o.target === "server" ? "Your server" : o.target === "device" && o.deviceId && !o.current ? "Your computer" : "";
+      return {
+        name: capital(wordOf(space, o, wrote)),
+        note: [what, why].filter(Boolean).join(" \u00b7 "),
+        on: p.pinned && same(o, p.effective),
+        off: !o.online,
+        pick: { target: o.target, ...(o.serverId ? { server: o.serverId } : {}), ...(o.deviceId ? { device: o.deviceId } : {}) },
+      };
+    }),
+  ];
+}
+
 export function runsMenu(s: RoomState, wrote: string): VNode | null {
   if (s.pop !== "runs") return null;
   const menu = (...inside: (VNode | VNode[] | null)[]): VNode => h("div", { cls: "rm-pop left runs", attrs: { role: "menu", "aria-label": "Runs on" } }, ...inside);
@@ -112,19 +147,8 @@ export function runsMenu(s: RoomState, wrote: string): VNode | null {
   const p = placesOf(s);
   if (!p) return menu(say(s.places?.thread === s.view?.thread.id ? "Your computers could not be read. Close this and press again." : "Looking for your computers\u2026"));
   if (!p.private) return menu(say("Chats with other people always run on the Space."));
-  const lands = p.automatic ?? (p.pinned ? undefined : p.effective);
-  const auto = lands && p.options.find((o) => same(o, lands));
   return menu(
-    row("Automatic", auto ? "Now: " + wordOf(auto, wrote) : "Vyre picks the computer", !p.pinned, false, { target: "auto" }),
-    p.options.map((o) => {
-      const why = o.online ? "" : WHY[o.reason ?? ""] ?? o.reason ?? "Off";
-      const what = o.target === "server" ? "Your server" : o.target === "device" && o.deviceId && !o.current ? "Your computer" : "";
-      return row(capital(wordOf(o, wrote)), [what, why].filter(Boolean).join(" \u00b7 "), p.pinned && same(o, p.effective), !o.online, {
-        target: o.target,
-        ...(o.serverId ? { server: o.serverId } : {}),
-        ...(o.deviceId ? { device: o.deviceId } : {}),
-      });
-    }),
+    placeRows(p, s.places?.space, wrote).map((r) => row(r.name, r.note, r.on, r.off, r.pick)),
     p.options.length < 2 ? say("There is no other computer to choose yet.") : null,
   );
 }

@@ -121,6 +121,7 @@ export function mountFrame(el: HTMLElement, start: SurfaceCtx, env: Env, parts: 
     const show = (state: Parameters<StepCtx["who"]>[0], play?: "pop" | "wake", face?: string): void => who.show(state, face ?? facts.agent?.face ?? FIRST_FACE, play);
     show(facts.awake || to === "chats" || to === "knows" ? "awake" : "resting");
     const c: StepCtx = {
+      now: () => ctx.now(),
       floor: o.floor,
       under: o.under,
       head: (t, s) => here(() => head(t, s)),

@@ -33,7 +33,7 @@ import {
   workspace,
 } from "./sessions.ts";
 import { commandAllow, commandCheck } from "../command-allow.ts";
-import { fileGet, filePut, fileAllow } from "./files.ts";
+import { appLook, fileGet, filePut, fileAllow } from "./files.ts";
 
 export const handlers = {
   "terminal.list": list,
@@ -55,6 +55,7 @@ export const handlers = {
   "terminal.read": read,
   "terminal.attach": attach,
   "terminal.run": run,
+  "terminal.app.look": appLook,
   "terminal.file.get": fileGet,
   "terminal.file.put": filePut,
   "terminal.file.allow": fileAllow,

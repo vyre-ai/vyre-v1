@@ -51,6 +51,15 @@
 .v2-computers .cm-empty,.v2-computers .cm-note{color:var(--ink3);margin:22px 0 0}
 .v2-computers .cm-refused{margin:18px 0 0;color:var(--red)}
 .v2-computers .cm-again{margin-top:12px;height:36px;padding:0 16px;border-radius:12px;box-shadow:0 0 0 1px var(--line2);font-weight:600}
+.v2-computers .cm-set{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.v2-computers .cm-once{display:flex;align-items:center;gap:8px;margin-top:12px}
+.v2-computers .cm-once .cm-again{margin:0;width:36px;padding:0;display:grid;place-items:center}
+.v2-computers .cm-once b{min-width:2ch;text-align:center}
+.v2-computers .cm-again:disabled{opacity:.5}
+.v2-computers .cm-person{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:12px 0;border-bottom:1px solid var(--line2)}
+.v2-computers .cm-person .cm-head{display:flex;flex-direction:column}
+.v2-computers .cm-form{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px}
+.v2-computers .cm-form input{height:36px;min-width:0;width:260px;padding:0 12px;border-radius:12px;border:0;box-shadow:0 0 0 1px var(--line2);background:transparent;color:var(--ink);font:inherit}
 .v2-computers .cm-job{display:flex;align-items:center;gap:12px;min-height:58px;border-bottom:1px solid var(--line)}
 .v2-computers .cm-go,.v2-computers .cm-go-off{flex:1;min-width:0;display:grid;grid-template-columns:36px minmax(0,1.6fr) minmax(0,1fr) 104px;align-items:center;column-gap:14px;text-align:left;min-height:52px}
 .v2-computers .cm-go-off{margin-right:44px}
@@ -65,6 +74,8 @@
 .v2-computers .cm-page{display:grid;grid-template-columns:36px minmax(0,1.6fr) minmax(0,1fr) 104px;align-items:center;column-gap:14px;min-height:52px;padding-right:44px;border-bottom:1px solid var(--line)}
 .v2-computers .cm-page b{grid-column:2}
 .v2-computers .cm-page b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.v2-computers .cm-add{align-self:center;display:grid;place-items:center;padding:0;width:56px;height:56px;border:1px dashed var(--line);border-radius:50%;background:none;color:var(--ink3);font:inherit;font-size:28px;line-height:1;cursor:pointer}
+.v2-computers .cm-add:hover{color:var(--ink);border-color:var(--ink3)}
 .v2-computers .cm-off{margin-top:18px;color:var(--ink3);font-size:14px}
 
 .v2-computers .cm-chart{display:grid;grid-template-columns:48px minmax(0,1fr) minmax(0,140px);grid-template-rows:236px 24px;column-gap:8px}
@@ -89,6 +100,11 @@
 .v2-computers .cm-names{grid-column:3;grid-row:1;position:relative;font-size:13px}
 .v2-computers .cm-names span{position:absolute;left:0;max-width:100%;transform:translateY(-50%);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .v2-computers .cm-names span.off{color:var(--ink3)}
+.v2-computers .cm-use{margin-top:18px}
+.v2-computers .cm-used{display:grid;grid-template-columns:minmax(0,1.4fr) repeat(3,minmax(0,1fr));gap:4px 14px;padding:10px 0;border-bottom:1px solid var(--line2)}
+.v2-computers .cm-used span{color:var(--ink3)}
+.v2-computers .cm-used .cm-by{grid-column:1/-1}
+.v2-computers .cm-use .cm-again{margin-top:14px}
 .v2-computers .cm-chart.many{grid-template-rows:236px 24px auto}
 .v2-computers .cm-chart.many .cm-names{grid-column:2;grid-row:3;display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:8px}
 .v2-computers .cm-chart.many .cm-names span{position:static;transform:none}
@@ -104,4 +120,5 @@
   .v2-computers .cm-names{grid-column:2;grid-row:3;display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:8px}
   .v2-computers .cm-names span{position:static;transform:none}
   .v2-computers .cm-axis span:nth-child(even){display:none}
+  .v2-computers .cm-used{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 }

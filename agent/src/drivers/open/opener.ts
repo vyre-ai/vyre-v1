@@ -27,6 +27,7 @@ import { claudeSigninSlot, cliCredential } from "./credentials.ts";
 import type { CredentialKind } from "./credentials.ts";
 import { createFillAuthorizer } from "./fill-authorizer.ts";
 import { createFillLauncher } from "./fill-launcher.ts";
+import { BRINGS_ENV, PLUGIN_AT } from "../../../../lib/folder-brought.ts";
 import { createLastRan } from "./last-ran.ts";
 import { signedInHere } from "../../../../lib/claude-signin.ts";
 import { createGuardedFetch } from "../../../../lib/net-guard.ts";
@@ -210,8 +211,17 @@ export function createSessionOpener(d: SessionOpenerDeps): SessionOpener {
         spec.lean !== true && (id === "claude_code" || id === "codex")
           ? ((await d.nativePlugins?.(spec, id)) ?? null)
           : null;
+      // what the chat folder on the person's computer brings, trusted: the computer puts its copy where PLUGIN_AT stands and checks the list as the program starts
+      const brought = id === "claude_code" && spec.tools !== "none" && spec.lean !== true && spec.folder !== undefined ? spec.brought : undefined;
+      const plugins = brought
+        ? {
+            ...(native ?? { secrets: {} }),
+            dirs: [...(native?.dirs ?? []), ...(brought.plugin ? [PLUGIN_AT] : [])],
+            mcpServers: { ...native?.mcpServers, ...brought.servers },
+          }
+        : native;
       const launcher = createFillLauncher({
-        inner: d.launcher,
+        inner: brought ? { ...d.launcher, spawn: (s) => d.launcher.spawn({ ...s, env: { ...s.env, [BRINGS_ENV]: brought.fingerprint } }) } : d.launcher,
         source: d.source,
         reportMiss: d.reportMiss,
         who: whoOf(spec),
@@ -225,7 +235,7 @@ export function createSessionOpener(d: SessionOpenerDeps): SessionOpener {
       const driver = createCliDriver(CLI_ADAPTERS[id], {
         ...d.cli,
         launcher,
-        ...(native ? { plugins: () => native } : {}),
+        ...(plugins ? { plugins: () => plugins } : {}),
         mcp: () => mcpFor(spec),
         mcpClose: (_s, endpoint) => mcpRevoke(endpoint),
       });
@@ -322,7 +332,7 @@ export function createSessionOpener(d: SessionOpenerDeps): SessionOpener {
         accountRef: s.account.ref,
         model: s.agent.model ?? "",
         // a program started in one folder never answers for another
-        sandboxId: s.folder ?? null,
+        sandboxId: s.folder === undefined ? null : s.brought ? `${s.folder}\u0000${s.brought.fingerprint}` : s.folder,
         mcpProfile: `${s.agent.id}|${s.asker}${s.tools === "none" ? "|none" : ""}${s.mode !== undefined ? `|mode:${s.mode}` : ""}${s.agent.effort !== undefined ? `|effort:${s.agent.effort}` : ""}${s.builtinsOff?.length ? `|off:${s.builtinsOff.join(",")}` : ""}`,
       },
       threadId: s.threadId,

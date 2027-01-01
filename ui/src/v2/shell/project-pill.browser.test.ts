@@ -32,3 +32,21 @@ test("the pill says who and how far, and the thread list hides and comes back", 
   await s.click(".rm-show");
   await page.waitForSelector(".rm-side .rm-lst");
 });
+
+test("the pill starts where the message box starts, with the arrow before it and, in a chat with one agent, without", async () => {
+  const s = await openSurface("shell", { size: { width: 1440, height: 900 }, now: "2026-12-17T09:00:00Z" });
+  const page = s.page as unknown as Page;
+  page.setDefaultTimeout(5000);
+  await page.waitForSelector(".x7-scrn");
+  await s.click(".x7-panel[data-id=\"web\"] .x7-pn");
+  await page.waitForSelector(".rm-side .rm-lst");
+  const off = () =>
+    page.$eval(".tw-pillpath > .tw-cap", (e) => Math.round(e.getBoundingClientRect().left - document.querySelector(".rm-comp")!.getBoundingClientRect().left));
+  assert.ok(Math.abs(await off()) <= 2, `with the arrow: ${await off()}px off`);
+  // the sample has no chat with one agent, whose path is the pill alone
+  await page.$eval(".tw-pillpath", (e) => {
+    while (e.firstElementChild && !e.firstElementChild.classList.contains("tw-cap")) e.firstElementChild.remove();
+  });
+  assert.ok(Math.abs(await off()) <= 2, `without the arrow: ${await off()}px off`);
+  await s.close();
+});

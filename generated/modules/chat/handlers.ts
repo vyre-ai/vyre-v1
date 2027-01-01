@@ -43,6 +43,7 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "chat.delete_message": Handler<"chat.delete_message", X>;
   "chat.edit": Handler<"chat.edit", X>;
   "chat.flow_card": Handler<"chat.flow_card", X>;
+  "chat.folder.trust": Handler<"chat.folder.trust", X>;
   "chat.fork": Handler<"chat.fork", X>;
   "chat.handoff": Handler<"chat.handoff", X>;
   "chat.helper.note": Handler<"chat.helper.note", X>;
@@ -84,6 +85,7 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "chat.recent": Handler<"chat.recent", X>;
   "chat.remember": Handler<"chat.remember", X>;
   "chat.reply_details": Handler<"chat.reply_details", X>;
+  "chat.reviewer.check": Handler<"chat.reviewer.check", X>;
   "chat.rewind": Handler<"chat.rewind", X>;
   "chat.round.decide": Handler<"chat.round.decide", X>;
   "chat.round.discuss": Handler<"chat.round.discuss", X>;
@@ -148,6 +150,7 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "threads.set_agent_replies": Handler<"threads.set_agent_replies", X>;
   "threads.set_folder": Handler<"threads.set_folder", X>;
   "threads.set_mode": Handler<"threads.set_mode", X>;
+  "threads.set_pick_who": Handler<"threads.set_pick_who", X>;
   "threads.set_plan_mode": Handler<"threads.set_plan_mode", X>;
   "threads.set_reach": Handler<"threads.set_reach", X>;
   "threads.settle_replies": Handler<"threads.settle_replies", X>;

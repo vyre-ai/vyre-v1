@@ -61,7 +61,12 @@ async function world(fn: (w: World) => Promise<void>): Promise<void> {
     return waitFor(async () => [...(await results())].find(([id]) => !before.has(id))?.[1] ?? null, 30_000, () => what);
   };
   try {
-    const make = async (name: string): Promise<string> => (await ok(d, token, "agents.create", { name, role: "You help." })).agent.agentId as string;
+    // only the person's own Assistant works on their computer
+    const make = async (name: string): Promise<string> => {
+      const agentId = (await ok(d, token, "agents.create", { name, role: "You help." })).agent.agentId as string;
+      await ok(d, token, "agents.set_chief", { agentId });
+      return agentId;
+    };
     const mal = await make("Mal");
     const { routineId } = (await ok(d, token, "agents.routine.save", { agentId: mal, title: "Mail", cron: "0 2 * * *", prompt: "Look at the mail." })).routine as { routineId: string };
     const rogue = (body: string): Promise<string> =>

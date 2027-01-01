@@ -332,6 +332,35 @@ lf(a5[i5], p + "/rules" + "/folders" + '/' + i5, e, L_6c66a6f3fa);
 }
 }
 
+function c_terminal$app$look_v1_in(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if ("name" in o0) lf(o0["name"], p + "/name", e, L_0a9f6c79c1);
+if ("computer" in o0) lf(o0["computer"], p + "/computer", e, L_b55959359e);
+if ("agentId" in o0) lf(o0["agentId"], p + "/agentId", e, L_af6a3acc3a);
+}
+}
+}
+}
+
+function c_terminal$app$look_v1_out(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("text" in o0)) e.push(p + "/text" + ': required');
+if ("text" in o0) lf(o0["text"], p + "/text", e, L_446a505861);
+}
+}
+}
+}
+
 function c_terminal$ask_signin_v1_in(v: unknown, p: string, e: string[]): void {
 {
 const x0 = v;
@@ -1787,6 +1816,7 @@ if ("agentOwner" in o0) lf(o0["agentOwner"], p + "/agentOwner", e, L_446a505861)
 }
 
 export const validators: Record<string, { in: Check; out: Check }> = {
+  "terminal.app.look@1": { in: c_terminal$app$look_v1_in, out: c_terminal$app$look_v1_out },
   "terminal.ask_signin@1": { in: c_terminal$ask_signin_v1_in, out: d_s_4e30f81d76 },
   "terminal.attach@1": { in: c_terminal$attach_v1_in, out: c_terminal$attach_v1_out },
   "terminal.capture@1": { in: c_terminal$capture_v1_in, out: d_s_a575f72efb },

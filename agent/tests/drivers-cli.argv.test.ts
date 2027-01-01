@@ -221,3 +221,21 @@ test("prompt: a chat brought in from another tool goes along whole, whatever was
   assert.ok(later.includes("The code is heron."));
   assert.ok(later.length < body.length + 20_200, "the rest is still held to its own limit");
 });
+
+test("claude: a chat folder\x27s own tool server is started on Auto only, not on Ask first or Plan", () => {
+  const plugins = { dirs: [], secrets: {}, mcpServers: { folder_notes: { command: "node", args: [], env: {} }, installed: { command: "node", args: [], env: {} } } };
+  const allowed = (mode: "ask" | "plan" | "auto"): string[] => {
+    const argv = CLI_ADAPTERS.claude_code.command({ ...BASE, workFolder: "/work/acme", mode, plugins });
+    return argv.slice(argv.indexOf("--allowedTools") + 1, argv.indexOf("--add-dir")).filter((a) => a.startsWith("mcp__plugin_"));
+  };
+  const started = (mode: "ask" | "plan" | "auto"): string[] => {
+    const argv = CLI_ADAPTERS.claude_code.command({ ...BASE, workFolder: "/work/acme", mode, plugins });
+    return Object.keys(JSON.parse(argv[argv.indexOf("--mcp-config") + 1]!).mcpServers).filter((n) => n.startsWith("plugin_"));
+  };
+  assert.deepEqual(started("auto"), ["plugin_folder_notes", "plugin_installed"]);
+  assert.deepEqual(started("ask"), ["plugin_installed"]);
+  assert.deepEqual(started("plan"), ["plugin_installed"]);
+  assert.deepEqual(allowed("auto"), ["mcp__plugin_folder_notes__*", "mcp__plugin_installed__*"]);
+  assert.deepEqual(allowed("ask"), ["mcp__plugin_installed__*"]);
+  assert.deepEqual(allowed("plan"), ["mcp__plugin_installed__*"]);
+});

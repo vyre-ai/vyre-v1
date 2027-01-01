@@ -1,14 +1,15 @@
 {
   "module": "updates",
   "capabilities": {
-    "updates.app_compat@1": "036b47ba2320d5fd89346d32906666ce5a1a8f80f5fb555bd418a32d9ed49029",
+    "updates.app_compat@1": "8ebd000c23cc86a3debd58190fbef2ed7a210d55e0beb7d4eaa32ce01afac2fd",
     "updates.apply@1": "be55804d6e7861eb20a550372efb1400c22c5ae8d5435f787ad02ce2ea1c719b",
     "updates.channel_set@1": "d32b35d457caad9be3653ac8bf2fb7afa467a9398ac584915bab7d3e99d1016b",
-    "updates.check@1": "0b2e368b5f082a7435a985cd1707bb2d648b19b88fc647c0c2c7f18b2e6573f2",
-    "updates.health@1": "1654646a46bccb25888a1c0f074fb4f82e4ebe891269971e9625451ec123f256",
-    "updates.history@1": "db6af5ca0a709fbb515571aa2a3c212f785ec85070216beff88b83c2ba02d24f",
+    "updates.check@1": "58351754e9834ac6235607aa681b3bce771454021c3c96d09abc67712e8088f5",
+    "updates.health@1": "941d245f8c966df869de87ddaf815de7fedee78711226e3b877bb86390cb2f63",
+    "updates.history@1": "e428505c2dec8bfa54ad4e9d199d58ac9552faff51647053bd7451215809a780",
     "updates.rollback@1": "02dc8e707fcbe92157de0e72840cfa31fd82de40735af8eed68f95b0944eb6e7",
-    "updates.status@1": "7b444caf051e6fcb2d6916505f33d154cc9bd3d91a959bdf0f4d5a6b0455920f"
+    "updates.status@1": "dfb7579906b755394d27970b1a35e93dfc6aea9c4485d060fbf78c0d3a2ee507",
+    "updates.whats_new@1": "1d9772b77c2af7b5b5d6fadb755c73cfd3e35b91895b5e930af447f603bbcf53"
   },
   "events": {
     "update.completed": "669c1bdc203cdc7dd73c3045654191e4c307b53b165ea60151f4b29f311ddf16",

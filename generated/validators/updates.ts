@@ -275,6 +275,44 @@ if ("server" in o0) lf(o0["server"], p + "/server", e, L_7de05b4d56);
 }
 }
 
+function c_updates$whats_new_v1_in(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+}
+}
+}
+
+function c_updates$whats_new_v1_out(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("lines" in o0)) e.push(p + "/lines" + ': required');
+if ("version" in o0) lf(o0["version"], p + "/version", e, L_446a505861);
+if ("lines" in o0) {
+{
+const x1 = o0["lines"];
+const g1 = typeOf(x1);
+const b1: string[] = []; lf(x1, p + "/lines", b1, L_ede80168e0); if (b1.length) e.push(...b1);
+if (g1 === "array") {
+if (g1 === 'array') { const a1 = x1 as unknown[];
+for (let i1 = 0; i1 < a1.length; i1++) {
+lf(a1[i1], p + "/lines" + '/' + i1, e, L_446a505861);
+}
+}
+}
+}
+}
+}
+}
+}
+}
+
 function e_update$failed_payload(v: unknown, p: string, e: string[]): void {
 {
 const x0 = v;
@@ -300,6 +338,7 @@ export const validators: Record<string, { in: Check; out: Check }> = {
   "updates.history@1": { in: c_updates$history_v1_in, out: c_updates$history_v1_out },
   "updates.rollback@1": { in: c_updates$rollback_v1_in, out: c_updates$rollback_v1_out },
   "updates.status@1": { in: c_updates$status_v1_in, out: c_updates$status_v1_out },
+  "updates.whats_new@1": { in: c_updates$whats_new_v1_in, out: c_updates$whats_new_v1_out },
 };
 
 export const eventValidators: Record<string, Check> = {

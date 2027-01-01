@@ -633,7 +633,7 @@
     {
       "deferred": false,
       "name": "ask_question",
-      "summary": "Ask the person a question (single, multi or free text) and wait for the answer; offer true (or Want me to) waits on nothing; under three words or only a test is refused",
+      "summary": "Ask the person a question and wait for the answer; offer true (or Want me to) waits on nothing; under three words or only a test is refused",
       "toolset": "chats"
     },
     {
@@ -1731,7 +1731,7 @@
     {
       "deferred": false,
       "name": "chat_reply_details",
-      "summary": "How one agent reply was made, for its hover card and Details tab: its turn, what the agent knew, and its own steps when no turn was kept. Account, cost and tool arguments are for the asker and AI-spend managers only",
+      "summary": "How one agent reply was made: its turn, what the agent knew, and its own steps when no turn was kept. Account, cost and tool arguments are for the asker and AI-spend managers only",
       "toolset": "chats"
     },
     {
@@ -1755,7 +1755,7 @@
     {
       "deferred": false,
       "name": "chat_search",
-      "summary": "Search the messages of every chat and channel you are in, by the words and by meaning; each hit names its message so a screen can jump to it",
+      "summary": "Search the messages of every chat and channel you are in, by words and meaning, or one person's newest",
       "toolset": "chats"
     },
     {
@@ -1791,7 +1791,7 @@
     {
       "deferred": false,
       "name": "chats_presence",
-      "summary": "Who is around (online or away; offline people are left out) and which agents are working now, with the chat when the asker may read it: the sidebar's dots and rings",
+      "summary": "Who is around (online or away; offline people are left out) and which agents are working now, with the chat when the asker may read it",
       "toolset": "chats"
     },
     {
@@ -3165,7 +3165,7 @@
     {
       "deferred": false,
       "name": "engine_reviewer_set",
-      "summary": "Give a chat a reviewer, an agent or a person, who checks the lead agent's work before it counts; none clears the seat. An agent is asked in the chat after each lead turn, a person gets a Review task",
+      "summary": "Give a chat a reviewer for the lead agent's work; none clears it. An agent is asked after each lead turn, a person gets a task, auto checks a waiting plan or send",
       "toolset": "chats"
     },
     {
@@ -3867,7 +3867,7 @@
     {
       "deferred": true,
       "name": "forum_choose",
-      "summary": "Pick a choice on a question, or take it back",
+      "summary": "Pick or unpick a choice on a question",
       "toolset": "chats"
     },
     {
@@ -5589,8 +5589,8 @@
     {
       "deferred": false,
       "name": "machines_list",
-      "summary": "Every machine you may see: load, what Vyre runs on it, what it can run, room left; agent computers under their host. An admin sees all, a member their own; on a member's computer an admin sees only name, online, capacity and Vyre's work",
-      "toolset": "engineer"
+      "summary": "Every computer you may see, by given name: load, what Vyre runs and can run, room left; agent computers under their host. Admins see all, members their own; on a member's computer an admin sees only name, online, capacity and Vyre's work",
+      "toolset": "computer"
     },
     {
       "deferred": false,
@@ -5614,7 +5614,7 @@
       "deferred": false,
       "name": "machines_set",
       "summary": "Name a machine, set the most turns or agent computers it takes at once, drain it (no new work, what runs finishes) or pin an agent to it. A server is an admin's (and its owner's); a person's own computer is theirs, and an admin may only drain it",
-      "toolset": "engineer"
+      "toolset": "computer"
     },
     {
       "deferred": false,
@@ -5769,7 +5769,7 @@
     {
       "deferred": false,
       "name": "mail_message_search",
-      "summary": "Search mail by text, sender, date and mailbox",
+      "summary": "Search mail, newest first",
       "toolset": "inbox"
     },
     {
@@ -8823,7 +8823,7 @@
     {
       "deferred": false,
       "name": "sessions_import",
-      "summary": "Copy previewed local Claude Code, Codex, Cowork, Grok or OpenCode chats into immutable owner-private Vyre conversations: the visible words, and each tool call of a reply with a one-line summary and the start of its result (credentials removed)",
+      "summary": "Copy previewed chats of other AI apps into immutable owner-private Vyre conversations: the visible words, and each tool call of a reply with a one-line summary and the start of its result (credentials removed)",
       "toolset": "chats"
     },
     {
@@ -9617,6 +9617,12 @@
       "name": "stars_toggle",
       "summary": "Star or unstar anything; starring a person or company offers Also follow",
       "toolset": "meta"
+    },
+    {
+      "deferred": false,
+      "name": "start_swarm",
+      "summary": "Do one job over a long list with many helpers; a person presses Start",
+      "toolset": "chats"
     },
     {
       "deferred": true,
@@ -10454,6 +10460,12 @@
     },
     {
       "deferred": false,
+      "name": "terminal_app",
+      "summary": "What an app on the person's computer offers: commands, script words, files, links; no name lists all. Look first, then terminal_run",
+      "toolset": "terminal"
+    },
+    {
+      "deferred": false,
       "name": "terminal_ask_signin",
       "summary": "Ask the person to finish a login in your terminal (gh auth login, a vendor CLI): one sign-in card in the chat; people who may take over see Open terminal and Done, others see who you wait for; your turn waits for Done",
       "toolset": "terminal"
@@ -10791,7 +10803,7 @@
     {
       "deferred": true,
       "name": "threads_state",
-      "summary": "The threads of a project, or of your chat with an agent, newest talk first, each with one line of state: done, waiting for you or someone, stopped and why, who is working on what, or when anyone last spoke. A thread you may not read is left out and not counted. threads.list stays as it was",
+      "summary": "The threads of a project, or of your chat with an agent, newest talk first, each with one line of state: done, waiting for you or someone, stopped and why, who is working on what, or when anyone last spoke. A thread you may not read is left out and not counted",
       "toolset": "chats"
     },
     {
@@ -10893,13 +10905,13 @@
     {
       "deferred": false,
       "name": "updates_check",
-      "summary": "Check for a newer server version and the apps it supports",
+      "summary": "Check for a newer version",
       "toolset": "engineer"
     },
     {
       "deferred": false,
       "name": "updates_history",
-      "summary": "List past updates with result and duration",
+      "summary": "Past updates and results",
       "toolset": "engineer"
     },
     {
@@ -10911,8 +10923,14 @@
     {
       "deferred": false,
       "name": "updates_status",
-      "summary": "Current version, channel, available version and last update result",
+      "summary": "Version, channel, newer version, last update",
       "toolset": "engineer"
+    },
+    {
+      "deferred": true,
+      "name": "updates_whats_new",
+      "summary": "What is new in Vyre",
+      "toolset": "meta"
     },
     {
       "deferred": false,

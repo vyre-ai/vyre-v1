@@ -1,6 +1,6 @@
 # chat.search
 
-Search the messages of every chat and channel you are in, by the words and by meaning; each hit names its message so a screen can jump to it
+Search the messages of every chat and channel you are in, by words and meaning, or one person's newest
 
 | | |
 |---|---|
@@ -25,7 +25,8 @@ Search the messages of every chat and channel you are in, by the words and by me
 
 ```ts
 type In = {
-  q: string;
+  q?: string;
+  person?: string;
   mode?: "keyword" | "meaning" | "hybrid";
   threadId?: string;
   limit?: number;
@@ -56,6 +57,10 @@ type Out = {
         memberIds: Array<string>;
       };
     }>;
+  people?: Array<{
+      id: string;
+      name: string;
+    }>;
   meaning: boolean;
   sealedChats: number;
   tookMs: number;
@@ -77,6 +82,7 @@ type Out = {
   "input": {
     "limit": 1,
     "mode": "keyword",
+    "person": "example",
     "q": "example",
     "threadId": "thr_a1b2c3"
   },
@@ -108,6 +114,12 @@ type Out = {
       }
     ],
     "meaning": true,
+    "people": [
+      {
+        "id": "example",
+        "name": "example"
+      }
+    ],
     "sealedChats": 1,
     "tookMs": 1
   }

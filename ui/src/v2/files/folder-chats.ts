@@ -11,6 +11,15 @@ import { PLUS } from "./view.ts";
 import { createTerminalChats } from "./folder-terminal.ts";
 
 const FEW = 5;
+/** What the Assistant is asked when a folder becomes a project. */
+export const READ_FIRST = "Read everything in this folder. Then tell me what you think should happen next, the most important first, and ask me one question to get started.";
+const SYSTEM_TOPS = new Set(["Agents", "People", "Channels", "Deployments", "GitHub", "Agent template", "Shared knowledge"]);
+
+/** Whether a project can be made from the open folder: not one that is a project's already, and not one of the top shelves. */
+export function canBeProject(path: ReadonlyArray<{ id: string; name?: string }>): boolean {
+  const last = path[path.length - 1]?.name ?? "";
+  return !!last && !path.some((p) => p.name === "Projects") && !(path.length === 1 && SYSTEM_TOPS.has(last));
+}
 const MORE = 50;
 
 export interface FolderChat {
@@ -162,7 +171,7 @@ export function createFolderChats(o: { ctx: () => SurfaceCtx; name: () => string
   function build(doc: Document): { head: HTMLElement; foot: HTMLElement } {
     const head = doc.createElement("div");
     head.className = "fchats";
-    head.innerHTML = `<p class="ds7 fcw" data-where></p><div data-list></div><div data-term></div>`; // standard-ok: fixed markup
+    head.innerHTML = `<p class="ds7 fcw" data-where></p><p class="ds7" data-proj hidden><button class="lk" data-c="project">Make a project from this folder</button> <span role="status" data-said></span></p><div data-list></div><div data-term></div>`; // standard-ok: fixed markup
     head.addEventListener("click", press);
     const el = doc.createElement("div");
     el.className = "fchats fcdock";
@@ -243,6 +252,7 @@ export function createFolderChats(o: { ctx: () => SurfaceCtx; name: () => string
     }
     else if (b.dataset["c"] === "open") o.ctx().onOpen({ kind: "chat", id: b.dataset["id"] ?? "" });
     else if (b.dataset["c"] === "retry") void load();
+    else if (b.dataset["c"] === "project") void makeProject();
     else {
       shown += MORE;
       paintList();
@@ -277,6 +287,35 @@ export function createFolderChats(o: { ctx: () => SurfaceCtx; name: () => string
       // the words stay in the box
       said = (e as { sentence?: string }).sentence ?? "That did not go. Try again.";
       paintSend();
+    }
+  }
+
+  /** A project with this folder's name, and one private chat in it where the Assistant reads the folder. The same keys on a second press, so nothing is made twice. */
+  let making = false;
+  async function makeProject(): Promise<void> {
+    const folderId = id;
+    const name = trail[trail.length - 1]?.name ?? "";
+    if (making || !name) return;
+    const say = (words: string): void => {
+      const at = box?.querySelector("[data-said]");
+      if (at && folderId === id) at.textContent = words;
+    };
+    making = true;
+    say("Making the project");
+    try {
+      const made = (await o.ctx().data.act("files.place.makeProject", { name, key: `folder-project:${folderId}` })) as { projectId?: string } | null;
+      if (!made?.projectId) throw new Error("no project was made");
+      const chat = (await o.ctx().data.act("files.place.projectChat", { folderId, projectId: made.projectId, key: `folder-read:${folderId}` })) as { thread?: { threadId?: string } } | null;
+      const threadId = chat?.thread?.threadId;
+      if (!threadId) throw new Error("no chat was made");
+      // said the ordinary way, so the Assistant is the one who answers (a chat's first words given at its start call nobody)
+      await o.ctx().data.act("files.place.projectAsk", { threadId, text: READ_FIRST, key: `folder-ask:${folderId}` });
+      say("");
+      if (folderId === id) o.ctx().onOpen({ kind: "chat", id: threadId });
+    } catch (e) {
+      say((e as { sentence?: string }).sentence ?? "Couldn't make the project. Try again.");
+    } finally {
+      making = false;
     }
   }
 
@@ -344,6 +383,8 @@ export function createFolderChats(o: { ctx: () => SurfaceCtx; name: () => string
       if (!slot || !foot || !folderId) return;
       const fresh = !box;
       if (!box || !dock) ({ head: box, foot: dock } = build(slot.ownerDocument));
+      const proj = box.querySelector<HTMLElement>("[data-proj]");
+      if (proj) proj.hidden = !canBeProject(path);
       const active = slot.ownerDocument.activeElement;
       slot.append(box);
       foot.append(dock);

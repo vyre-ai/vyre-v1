@@ -5,13 +5,13 @@ import type { Check, Leaf } from './core.ts';
 
 const L_019dd6db6c: Leaf = { "t":["string"],"en":["\"everyone\"","\"people\"","\"me\""] };
 const L_0a9f6c79c1: Leaf = { "t":["string"],"xl":100 };
+const L_0f7bde796f: Leaf = { "t":["string"],"en":["\"idea\"","\"fun\"","\"work\"","\"incident\""] };
 const L_11fcebbcb9: Leaf = { "t":["string"],"xl":2000 };
 const L_446a505861: Leaf = { "t":["string"] };
 const L_4e5de93d34: Leaf = { "t":["string"],"xl":4000 };
 const L_4fc2681ca4: Leaf = { "t":["string"], re: new RegExp("^ffl_[a-z0-9]+$") };
 const L_6142a229ee: Leaf = { "t":["string"], re: new RegExp("^tsk_[a-z0-9]+$") };
 const L_626a23daf7: Leaf = { "t":["string"], re: new RegExp("^(usr|agt)_[a-z0-9]+$") };
-const L_66a176c41f: Leaf = { "t":["string"],"en":["\"idea\"","\"fun\""] };
 const L_7591ddd608: Leaf = { "t":["string"],"xl":11200000 };
 const L_7a2209e13f: Leaf = { "t":["string"], re: new RegExp("^usr_[a-z0-9]+$") };
 const L_7df0f5b085: Leaf = { "t":["string"],"en":["\"follow\"","\"mute\""] };
@@ -38,6 +38,21 @@ const L_f25dbcf559: Leaf = { "t":["string"], re: new RegExp("^thr_[a-z0-9]+$") }
 const L_f56d6ff408: Leaf = { "t":["string"],"en":["\"everyone\"","\"project\"","\"me\"","\"topic\""] };
 const L_fbdb0297a7: Leaf = { "t":["string"],"en":["\"thanks\"","\"agree\"","\"got_it\"","\"funny\""] };
 
+function d_s_0b1969800b(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_ede80168e0); if (b0.length) e.push(...b0);
+if (g0 === "array") {
+if (g0 === 'array') { const a0 = x0 as unknown[];
+for (let i0 = 0; i0 < a0.length; i0++) {
+d_s_fb0c57afeb(a0[i0], p + '/' + i0, e);
+}
+}
+}
+}
+}
+
 function d_s_0ec22b044b(v: unknown, p: string, e: string[]): void {
 {
 const x0 = v;
@@ -49,6 +64,22 @@ if (!("kind" in o0)) e.push(p + "/kind" + ': required');
 if (!("id" in o0)) e.push(p + "/id" + ': required');
 if ("kind" in o0) lf(o0["kind"], p + "/kind", e, L_822d4d3815);
 if ("id" in o0) lf(o0["id"], p + "/id", e, L_626a23daf7);
+}
+}
+}
+}
+
+function d_s_2c53f15a82(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_ede80168e0); if (b0.length) e.push(...b0);
+if (g0 === "array") {
+if (g0 === 'array') { const a0 = x0 as unknown[];
+if (a0.length > 20) e.push(p + ': too many items');
+for (let i0 = 0; i0 < a0.length; i0++) {
+d_s_0ec22b044b(a0[i0], p + '/' + i0, e);
+}
 }
 }
 }
@@ -104,21 +135,6 @@ if ("image" in o1) lf(o1["image"], p + '/' + i0 + "/image", e, L_d2db619344);
 }
 }
 
-function d_s_88a4045087(v: unknown, p: string, e: string[]): void {
-{
-const x0 = v;
-const g0 = typeOf(x0);
-const b0: string[] = []; lf(x0, p, b0, L_ede80168e0); if (b0.length) e.push(...b0);
-if (g0 === "array") {
-if (g0 === 'array') { const a0 = x0 as unknown[];
-for (let i0 = 0; i0 < a0.length; i0++) {
-d_s_b8da9712fe(a0[i0], p + '/' + i0, e);
-}
-}
-}
-}
-}
-
 function d_s_8e9f1c5928(v: unknown, p: string, e: string[]): void {
 {
 const x0 = v;
@@ -168,6 +184,34 @@ if ("failed" in o2) lf(o2["failed"], p + "/results" + '/' + i1 + "/failed", e, L
 }
 }
 
+function d_s_923f2e1654(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("post" in o0)) e.push(p + "/post" + ': required');
+if ("post" in o0) d_s_fb0c57afeb(o0["post"], p + "/post", e);
+if ("notTold" in o0) {
+{
+const x1 = o0["notTold"];
+const g1 = typeOf(x1);
+const b1: string[] = []; lf(x1, p + "/notTold", b1, L_ede80168e0); if (b1.length) e.push(...b1);
+if (g1 === "array") {
+if (g1 === 'array') { const a1 = x1 as unknown[];
+for (let i1 = 0; i1 < a1.length; i1++) {
+d_s_0ec22b044b(a1[i1], p + "/notTold" + '/' + i1, e);
+}
+}
+}
+}
+}
+}
+}
+}
+}
+
 function d_s_9890893ffc(v: unknown, p: string, e: string[]): void {
 {
 const x0 = v;
@@ -196,55 +240,14 @@ if ("data" in o1) lf(o1["data"], p + '/' + i0 + "/data", e, L_7591ddd608);
 }
 }
 
-function d_s_b8da9712fe(v: unknown, p: string, e: string[]): void {
+function d_s_be966d20bb(v: unknown, p: string, e: string[]): void {
 {
 const x0 = v;
 const g0 = typeOf(x0);
 const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
 if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
-if (!("postId" in o0)) e.push(p + "/postId" + ': required');
-if (!("rootId" in o0)) e.push(p + "/rootId" + ': required');
-if (!("place" in o0)) e.push(p + "/place" + ': required');
-if (!("by" in o0)) e.push(p + "/by" + ': required');
-if (!("body" in o0)) e.push(p + "/body" + ': required');
-if (!("createdAt" in o0)) e.push(p + "/createdAt" + ': required');
-if (!("reactions" in o0)) e.push(p + "/reactions" + ': required');
-if ("postId" in o0) lf(o0["postId"], p + "/postId", e, L_9ed957370e);
-if ("rootId" in o0) lf(o0["rootId"], p + "/rootId", e, L_9ed957370e);
-if ("parentId" in o0) lf(o0["parentId"], p + "/parentId", e, L_9ed957370e);
-if ("place" in o0) lf(o0["place"], p + "/place", e, L_f56d6ff408);
-if ("projectId" in o0) lf(o0["projectId"], p + "/projectId", e, L_e9c9fd02b4);
-if ("topic" in o0) d_s_f655bb0329(o0["topic"], p + "/topic", e);
-if ("by" in o0) {
-{
-const x1 = o0["by"];
-const g1 = typeOf(x1);
-const b1: string[] = []; lf(x1, p + "/by", b1, L_941f74a340); if (b1.length) e.push(...b1);
-if (g1 === "object") {
-if (g1 === 'object') { const o1 = x1 as Record<string, unknown>;
-if (!("kind" in o1)) e.push(p + "/by" + "/kind" + ': required');
-if (!("id" in o1)) e.push(p + "/by" + "/id" + ': required');
-if ("kind" in o1) lf(o1["kind"], p + "/by" + "/kind", e, L_822d4d3815);
-if ("id" in o1) lf(o1["id"], p + "/by" + "/id", e, L_446a505861);
-}
-}
-}
-}
-if ("forPerson" in o0) lf(o0["forPerson"], p + "/forPerson", e, L_7a2209e13f);
-if ("model" in o0) lf(o0["model"], p + "/model", e, L_446a505861);
-if ("engine" in o0) lf(o0["engine"], p + "/engine", e, L_446a505861);
-if ("threadId" in o0) lf(o0["threadId"], p + "/threadId", e, L_f25dbcf559);
-if ("mark" in o0) lf(o0["mark"], p + "/mark", e, L_66a176c41f);
-if ("mentions" in o0) d_s_cd21a859a0(o0["mentions"], p + "/mentions", e);
-if ("body" in o0) lf(o0["body"], p + "/body", e, L_446a505861);
-if ("more" in o0) lf(o0["more"], p + "/more", e, L_446a505861);
-if ("mayShow" in o0) lf(o0["mayShow"], p + "/mayShow", e, L_d2db619344);
-if ("createdAt" in o0) lf(o0["createdAt"], p + "/createdAt", e, L_ded8065fe9);
-if ("files" in o0) d_s_68cb6238ed(o0["files"], p + "/files", e);
-if ("skill" in o0) d_s_8e9f1c5928(o0["skill"], p + "/skill", e);
-if ("choices" in o0) d_s_d6225d0f1b(o0["choices"], p + "/choices", e);
-if ("reactions" in o0) d_s_e346f57510(o0["reactions"], p + "/reactions", e);
+if ("post" in o0) d_s_fb0c57afeb(o0["post"], p + "/post", e);
 }
 }
 }
@@ -272,22 +275,6 @@ if ("ok" in o1) lf(o1["ok"], p + '/' + i0 + "/ok", e, L_d2db619344);
 }
 }
 }
-}
-}
-}
-}
-}
-
-function d_s_c40302b06f(v: unknown, p: string, e: string[]): void {
-{
-const x0 = v;
-const g0 = typeOf(x0);
-const b0: string[] = []; lf(x0, p, b0, L_ede80168e0); if (b0.length) e.push(...b0);
-if (g0 === "array") {
-if (g0 === 'array') { const a0 = x0 as unknown[];
-if (a0.length > 20) e.push(p + ': too many items');
-for (let i0 = 0; i0 < a0.length; i0++) {
-d_s_0ec22b044b(a0[i0], p + '/' + i0, e);
 }
 }
 }
@@ -402,47 +389,6 @@ if ("id" in o2) lf(o2["id"], p + "/checker" + "/id", e, L_446a505861);
 }
 }
 
-function d_s_dba1b4a9da(v: unknown, p: string, e: string[]): void {
-{
-const x0 = v;
-const g0 = typeOf(x0);
-const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
-if (g0 === "object") {
-if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
-if ("post" in o0) d_s_b8da9712fe(o0["post"], p + "/post", e);
-}
-}
-}
-}
-
-function d_s_e0ab385539(v: unknown, p: string, e: string[]): void {
-{
-const x0 = v;
-const g0 = typeOf(x0);
-const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
-if (g0 === "object") {
-if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
-if (!("post" in o0)) e.push(p + "/post" + ': required');
-if ("post" in o0) d_s_b8da9712fe(o0["post"], p + "/post", e);
-if ("notTold" in o0) {
-{
-const x1 = o0["notTold"];
-const g1 = typeOf(x1);
-const b1: string[] = []; lf(x1, p + "/notTold", b1, L_ede80168e0); if (b1.length) e.push(...b1);
-if (g1 === "array") {
-if (g1 === 'array') { const a1 = x1 as unknown[];
-for (let i1 = 0; i1 < a1.length; i1++) {
-d_s_0ec22b044b(a1[i1], p + "/notTold" + '/' + i1, e);
-}
-}
-}
-}
-}
-}
-}
-}
-}
-
 function d_s_e346f57510(v: unknown, p: string, e: string[]): void {
 {
 const x0 = v;
@@ -505,6 +451,60 @@ if ("for" in o0) lf(o0["for"], p + "/for", e, L_019dd6db6c);
 }
 }
 
+function d_s_fb0c57afeb(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("postId" in o0)) e.push(p + "/postId" + ': required');
+if (!("rootId" in o0)) e.push(p + "/rootId" + ': required');
+if (!("place" in o0)) e.push(p + "/place" + ': required');
+if (!("by" in o0)) e.push(p + "/by" + ': required');
+if (!("body" in o0)) e.push(p + "/body" + ': required');
+if (!("createdAt" in o0)) e.push(p + "/createdAt" + ': required');
+if (!("reactions" in o0)) e.push(p + "/reactions" + ': required');
+if ("postId" in o0) lf(o0["postId"], p + "/postId", e, L_9ed957370e);
+if ("rootId" in o0) lf(o0["rootId"], p + "/rootId", e, L_9ed957370e);
+if ("parentId" in o0) lf(o0["parentId"], p + "/parentId", e, L_9ed957370e);
+if ("place" in o0) lf(o0["place"], p + "/place", e, L_f56d6ff408);
+if ("projectId" in o0) lf(o0["projectId"], p + "/projectId", e, L_e9c9fd02b4);
+if ("topic" in o0) d_s_f655bb0329(o0["topic"], p + "/topic", e);
+if ("by" in o0) {
+{
+const x1 = o0["by"];
+const g1 = typeOf(x1);
+const b1: string[] = []; lf(x1, p + "/by", b1, L_941f74a340); if (b1.length) e.push(...b1);
+if (g1 === "object") {
+if (g1 === 'object') { const o1 = x1 as Record<string, unknown>;
+if (!("kind" in o1)) e.push(p + "/by" + "/kind" + ': required');
+if (!("id" in o1)) e.push(p + "/by" + "/id" + ': required');
+if ("kind" in o1) lf(o1["kind"], p + "/by" + "/kind", e, L_822d4d3815);
+if ("id" in o1) lf(o1["id"], p + "/by" + "/id", e, L_446a505861);
+}
+}
+}
+}
+if ("forPerson" in o0) lf(o0["forPerson"], p + "/forPerson", e, L_7a2209e13f);
+if ("model" in o0) lf(o0["model"], p + "/model", e, L_446a505861);
+if ("engine" in o0) lf(o0["engine"], p + "/engine", e, L_446a505861);
+if ("threadId" in o0) lf(o0["threadId"], p + "/threadId", e, L_f25dbcf559);
+if ("mark" in o0) lf(o0["mark"], p + "/mark", e, L_0f7bde796f);
+if ("mentions" in o0) d_s_cd21a859a0(o0["mentions"], p + "/mentions", e);
+if ("body" in o0) lf(o0["body"], p + "/body", e, L_446a505861);
+if ("more" in o0) lf(o0["more"], p + "/more", e, L_446a505861);
+if ("mayShow" in o0) lf(o0["mayShow"], p + "/mayShow", e, L_d2db619344);
+if ("createdAt" in o0) lf(o0["createdAt"], p + "/createdAt", e, L_ded8065fe9);
+if ("files" in o0) d_s_68cb6238ed(o0["files"], p + "/files", e);
+if ("skill" in o0) d_s_8e9f1c5928(o0["skill"], p + "/skill", e);
+if ("choices" in o0) d_s_d6225d0f1b(o0["choices"], p + "/choices", e);
+if ("reactions" in o0) d_s_e346f57510(o0["reactions"], p + "/reactions", e);
+}
+}
+}
+}
+
 function c_forum$choose_v1_in(v: unknown, p: string, e: string[]): void {
 {
 const x0 = v;
@@ -536,7 +536,7 @@ if (!("did" in o0)) e.push(p + "/did" + ': required');
 if ("posts" in o0) lf(o0["posts"], p + "/posts", e, L_ded8065fe9);
 if ("answers" in o0) lf(o0["answers"], p + "/answers", e, L_ded8065fe9);
 if ("thanks" in o0) lf(o0["thanks"], p + "/thanks", e, L_ded8065fe9);
-if ("did" in o0) d_s_88a4045087(o0["did"], p + "/did", e);
+if ("did" in o0) d_s_0b1969800b(o0["did"], p + "/did", e);
 if ("next" in o0) lf(o0["next"], p + "/next", e, L_446a505861);
 }
 }
@@ -633,7 +633,7 @@ if ("forPerson" in o2) lf(o2["forPerson"], p + "/posts" + '/' + i1 + "/forPerson
 if ("model" in o2) lf(o2["model"], p + "/posts" + '/' + i1 + "/model", e, L_446a505861);
 if ("engine" in o2) lf(o2["engine"], p + "/posts" + '/' + i1 + "/engine", e, L_446a505861);
 if ("threadId" in o2) lf(o2["threadId"], p + "/posts" + '/' + i1 + "/threadId", e, L_f25dbcf559);
-if ("mark" in o2) lf(o2["mark"], p + "/posts" + '/' + i1 + "/mark", e, L_66a176c41f);
+if ("mark" in o2) lf(o2["mark"], p + "/posts" + '/' + i1 + "/mark", e, L_0f7bde796f);
 if ("mentions" in o2) d_s_cd21a859a0(o2["mentions"], p + "/posts" + '/' + i1 + "/mentions", e);
 if ("body" in o2) lf(o2["body"], p + "/posts" + '/' + i1 + "/body", e, L_446a505861);
 if ("more" in o2) lf(o2["more"], p + "/posts" + '/' + i1 + "/more", e, L_446a505861);
@@ -644,7 +644,7 @@ if ("skill" in o2) d_s_8e9f1c5928(o2["skill"], p + "/posts" + '/' + i1 + "/skill
 if ("choices" in o2) d_s_d6225d0f1b(o2["choices"], p + "/posts" + '/' + i1 + "/choices", e);
 if ("reactions" in o2) d_s_e346f57510(o2["reactions"], p + "/posts" + '/' + i1 + "/reactions", e);
 if ("replies" in o2) lf(o2["replies"], p + "/posts" + '/' + i1 + "/replies", e, L_ded8065fe9);
-if ("latest" in o2) d_s_88a4045087(o2["latest"], p + "/posts" + '/' + i1 + "/latest", e);
+if ("latest" in o2) d_s_0b1969800b(o2["latest"], p + "/posts" + '/' + i1 + "/latest", e);
 }
 }
 }
@@ -810,9 +810,9 @@ if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("post" in o0)) e.push(p + "/post" + ': required');
 if (!("above" in o0)) e.push(p + "/above" + ': required');
 if (!("replies" in o0)) e.push(p + "/replies" + ': required');
-if ("post" in o0) d_s_b8da9712fe(o0["post"], p + "/post", e);
+if ("post" in o0) d_s_fb0c57afeb(o0["post"], p + "/post", e);
 if ("job" in o0) d_s_d806d3b005(o0["job"], p + "/job", e);
-if ("above" in o0) d_s_88a4045087(o0["above"], p + "/above", e);
+if ("above" in o0) d_s_0b1969800b(o0["above"], p + "/above", e);
 if ("replies" in o0) {
 {
 const x1 = o0["replies"];
@@ -861,7 +861,7 @@ if ("forPerson" in o2) lf(o2["forPerson"], p + "/replies" + '/' + i1 + "/forPers
 if ("model" in o2) lf(o2["model"], p + "/replies" + '/' + i1 + "/model", e, L_446a505861);
 if ("engine" in o2) lf(o2["engine"], p + "/replies" + '/' + i1 + "/engine", e, L_446a505861);
 if ("threadId" in o2) lf(o2["threadId"], p + "/replies" + '/' + i1 + "/threadId", e, L_f25dbcf559);
-if ("mark" in o2) lf(o2["mark"], p + "/replies" + '/' + i1 + "/mark", e, L_66a176c41f);
+if ("mark" in o2) lf(o2["mark"], p + "/replies" + '/' + i1 + "/mark", e, L_0f7bde796f);
 if ("mentions" in o2) d_s_cd21a859a0(o2["mentions"], p + "/replies" + '/' + i1 + "/mentions", e);
 if ("body" in o2) lf(o2["body"], p + "/replies" + '/' + i1 + "/body", e, L_446a505861);
 if ("more" in o2) lf(o2["more"], p + "/replies" + '/' + i1 + "/more", e, L_446a505861);
@@ -872,7 +872,7 @@ if ("skill" in o2) d_s_8e9f1c5928(o2["skill"], p + "/replies" + '/' + i1 + "/ski
 if ("choices" in o2) d_s_d6225d0f1b(o2["choices"], p + "/replies" + '/' + i1 + "/choices", e);
 if ("reactions" in o2) d_s_e346f57510(o2["reactions"], p + "/replies" + '/' + i1 + "/reactions", e);
 if ("replies" in o2) lf(o2["replies"], p + "/replies" + '/' + i1 + "/replies", e, L_ded8065fe9);
-if ("then" in o2) d_s_88a4045087(o2["then"], p + "/replies" + '/' + i1 + "/then", e);
+if ("then" in o2) d_s_0b1969800b(o2["then"], p + "/replies" + '/' + i1 + "/then", e);
 }
 }
 }
@@ -927,8 +927,8 @@ if (!("body" in o0)) e.push(p + "/body" + ': required');
 if (!("idempotencyKey" in o0)) e.push(p + "/idempotencyKey" + ': required');
 if ("body" in o0) lf(o0["body"], p + "/body", e, L_4e5de93d34);
 if ("more" in o0) lf(o0["more"], p + "/more", e, L_a0f1bc0925);
-if ("mark" in o0) lf(o0["mark"], p + "/mark", e, L_66a176c41f);
-if ("mentions" in o0) d_s_c40302b06f(o0["mentions"], p + "/mentions", e);
+if ("mark" in o0) lf(o0["mark"], p + "/mark", e, L_0f7bde796f);
+if ("mentions" in o0) d_s_2c53f15a82(o0["mentions"], p + "/mentions", e);
 if ("place" in o0) lf(o0["place"], p + "/place", e, L_f56d6ff408);
 if ("projectId" in o0) lf(o0["projectId"], p + "/projectId", e, L_e9c9fd02b4);
 if ("topicId" in o0) lf(o0["topicId"], p + "/topicId", e, L_c3dbb92d8a);
@@ -1004,8 +1004,8 @@ if (!("idempotencyKey" in o0)) e.push(p + "/idempotencyKey" + ': required');
 if ("postId" in o0) lf(o0["postId"], p + "/postId", e, L_9ed957370e);
 if ("body" in o0) lf(o0["body"], p + "/body", e, L_4e5de93d34);
 if ("more" in o0) lf(o0["more"], p + "/more", e, L_a0f1bc0925);
-if ("mark" in o0) lf(o0["mark"], p + "/mark", e, L_66a176c41f);
-if ("mentions" in o0) d_s_c40302b06f(o0["mentions"], p + "/mentions", e);
+if ("mark" in o0) lf(o0["mark"], p + "/mark", e, L_0f7bde796f);
+if ("mentions" in o0) d_s_2c53f15a82(o0["mentions"], p + "/mentions", e);
 if ("files" in o0) d_s_9890893ffc(o0["files"], p + "/files", e);
 if ("jobs" in o0) d_s_c3ef014f60(o0["jobs"], p + "/jobs", e);
 if ("idempotencyKey" in o0) lf(o0["idempotencyKey"], p + "/idempotencyKey", e, L_f1ecce1def);
@@ -1036,7 +1036,7 @@ const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b
 if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("post" in o0)) e.push(p + "/post" + ': required');
-if ("post" in o0) d_s_b8da9712fe(o0["post"], p + "/post", e);
+if ("post" in o0) d_s_fb0c57afeb(o0["post"], p + "/post", e);
 }
 }
 }
@@ -1168,7 +1168,7 @@ if ("yours" in o2) lf(o2["yours"], p + "/topics" + '/' + i1 + "/yours", e, L_7df
 }
 
 export const validators: Record<string, { in: Check; out: Check }> = {
-  "forum.choose@1": { in: c_forum$choose_v1_in, out: d_s_dba1b4a9da },
+  "forum.choose@1": { in: c_forum$choose_v1_in, out: d_s_be966d20bb },
   "forum.did@1": { in: d_s_950f361f84, out: c_forum$did_v1_out },
   "forum.feed@1": { in: c_forum$feed_v1_in, out: c_forum$feed_v1_out },
   "forum.file@1": { in: c_forum$file_v1_in, out: c_forum$file_v1_out },
@@ -1176,9 +1176,9 @@ export const validators: Record<string, { in: Check; out: Check }> = {
   "forum.from_chat@1": { in: c_forum$from_chat_v1_in, out: c_forum$from_chat_v1_out },
   "forum.get@1": { in: c_forum$get_v1_in, out: c_forum$get_v1_out },
   "forum.make_job@1": { in: c_forum$make_job_v1_in, out: c_forum$make_job_v1_out },
-  "forum.post@1": { in: c_forum$post_v1_in, out: d_s_e0ab385539 },
-  "forum.react@1": { in: c_forum$react_v1_in, out: d_s_dba1b4a9da },
-  "forum.reply@1": { in: c_forum$reply_v1_in, out: d_s_e0ab385539 },
+  "forum.post@1": { in: c_forum$post_v1_in, out: d_s_923f2e1654 },
+  "forum.react@1": { in: c_forum$react_v1_in, out: d_s_be966d20bb },
+  "forum.reply@1": { in: c_forum$reply_v1_in, out: d_s_923f2e1654 },
   "forum.show@1": { in: c_forum$show_v1_in, out: c_forum$show_v1_out },
   "forum.take_back@1": { in: c_forum$take_back_v1_in, out: c_forum$take_back_v1_out },
   "forum.take_skill@1": { in: c_forum$take_skill_v1_in, out: c_forum$take_skill_v1_out },

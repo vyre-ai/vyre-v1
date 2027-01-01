@@ -20,7 +20,7 @@ import type { At, Mention } from "./told.ts";
 export interface Words {
   body: string;
   more?: string;
-  mark?: "idea" | "fun";
+  mark?: "idea" | "fun" | "work" | "incident";
   files?: FileIn[];
   mentions?: Mention[];
   choices?: string[];

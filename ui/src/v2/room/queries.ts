@@ -283,6 +283,8 @@ export interface Queries {
   "room.folder_notes": { in: { thread: string }; out: FollowedFile[] };
   /** the computers this chat can run on (runs-on.ts) */
   "room.places": { in: { thread: string; agent: string }; out: import("./runs-on.ts").Places };
+  /** the Space's own name, which its server is called by */
+  "room.space": { in: Record<string, never>; out: { name: string } };
   "room.full": { in: { thread: string; agent: string }; out: { pct: number } | null };
   /** who answers this person here, as the AI menu needs it: "" when nobody who is here does */
   "room.answering": { in: { thread: string; agent: string }; out: string };
@@ -343,6 +345,7 @@ export interface Running { id: string; /** the agent, "" when the viewer is not 
 export interface Moved { how: "moved" | "cut_in" | "nothing"; moved: number }
 
 export interface Actions {
+  "room.offer.answer": { in: { thread: string; agent: string; act: string; target: string; sender?: string; keep?: boolean }; out: { ok: boolean } };
   "room.allow.set": { in: { thread: string; agent: string; act: string; target: string; sender?: string; here?: boolean }; out: { ok: boolean } };
   "room.ask-again": { in: { rule: string }; out: { ok: boolean } };
   "room.unkeep": { in: { id: string }; out: { ok: boolean } };
@@ -432,6 +435,8 @@ export interface Actions {
 
 /** A held approval as its task says it: the title and summary, and the blocks the Gate wrote (the held capability, its input, the message in a person's words). */
 export interface RawHold {
+  /** after this yes, the server offers that the next ones go by themselves */
+  offer?: import("./send-offer.ts").SendOffer;
   title: string;
   /** the request is already decided (allowed, denied or called off): there is nothing left to ask */
   closed?: boolean;

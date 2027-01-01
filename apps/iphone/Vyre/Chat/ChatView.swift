@@ -39,6 +39,7 @@ struct ChatView: View {
                     if !Opening.isPlace(row.threadId) { Helpers(threadId: row.threadId) }
                 }
                 .padding(.horizontal, 18).padding(.vertical, 12)
+                .environment(\.mineWash, wash)
             }
             .modifier(FollowTheEnd(sent: lastSent, away: marked))
             .scrollDismissesKeyboard(.interactively)
@@ -149,9 +150,16 @@ struct ChatView: View {
         Waits.all(chat?.rows ?? [], needs: needs.json, thread: row.threadId).filter { !cards.gone.contains($0.id) }
     }
 
+    /// One agent and only you.
+    private var solo: Bool { row.agents.count == 1 && row.others(model.me).isEmpty && row.kind != "channel" }
+
+    private var wash: Color? {
+        guard solo, let id = row.agents.first, let faces = model.faces else { return nil }
+        return FaceColour.all[FaceRecipe(id: faces[id] ?? id).colour]?.body.color
+    }
+
     private func boxed(_ waits: [Waits]) -> Waiting? {
         let asked = waits.compactMap { one -> Waiting? in if case .asked(let waiting) = one { waiting } else { nil } }
-        let solo = row.agents.count == 1 && row.others(model.me).isEmpty && row.kind != "channel"
         return Waiting.box(asked, others: waits.count - asked.count, solo: solo)
     }
 

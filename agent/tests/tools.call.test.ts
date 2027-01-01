@@ -52,7 +52,7 @@ test("catalog: a tool whose capability is missing, or a duplicate name, is a bui
   assert.equal(buildCatalog([{ ...cap, effects: "outward" }], [tool]).all[0]?.effects, "outward");
 });
 
-test("the default listed set loads every turn (about 60); the rest are found with tool_search and then callable", async () => {
+test("the default listed set loads every turn (about 60); the rest are found with tool_search, and run when named without a search", async () => {
   const { session, loaded } = makeSession();
   const set = session.toolsFor(ctx());
   assert.equal(
@@ -67,8 +67,8 @@ test("the default listed set loads every turn (about 60); the rest are found wit
   );
   assert.ok(notDefault);
   const early = await session.call(ctx(), notDefault.name, {});
-  assert.equal(early.kind === "error" && early.error.code, "validation.precondition_failed");
-  assert.equal(early.kind === "error" && early.error.details?.["reason"], "not_loaded");
+  assert.equal(early.kind, "result", "a right call runs the first time, with no search before it");
+  assert.ok(session.loaded("T1").has(notDefault.name));
 
   const found = await session.call(ctx(), "tool_search", { query: notDefault.name });
   assert.equal(found.kind, "result");
@@ -81,11 +81,23 @@ test("the default listed set loads every turn (about 60); the rest are found wit
   }
   assert.equal((await session.call(ctx(), notDefault.name, {})).kind, "result");
   session.forget("T1");
-  assert.equal(
-    (await session.call(ctx(), notDefault.name, {})).kind,
-    "error",
-    "a new thread session starts with nothing loaded",
+  assert.ok(!session.loaded("T1").has(notDefault.name), "a new thread session starts with nothing loaded");
+  assert.equal((await session.call(ctx(), notDefault.name, {})).kind, "result");
+});
+
+test("a tool named without a search still meets every refusal, and nothing runs", async () => {
+  const { session, calls, loaded } = makeSession();
+  const open = loaded.catalog.all.find(
+    (t) => !loaded.defaults.has(t.name) && t.effects === "read" && t.toolset !== "engineer",
   );
+  const engineer = loaded.catalog.all.find((t) => !loaded.defaults.has(t.name) && t.toolset === "engineer");
+  assert.ok(open && engineer);
+  const denied = await session.call(ctx({ rules: { deny: [open.name] } }), open.name, {});
+  assert.equal(denied.kind, "error", "a denied tool stays denied");
+  const names = new Set([...session.toolsFor(ctx()).listed, ...session.toolsFor(ctx()).searchable].map((t) => t.name));
+  assert.ok(!names.has(engineer.name));
+  assert.equal((await session.call(ctx(), engineer.name, {})).kind, "error", "a tool the search hides does not run");
+  assert.equal(calls.length, 0);
 });
 
 test("tool_search is scoped to what the asker may use, and needs a query", async () => {

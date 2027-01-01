@@ -11,6 +11,7 @@ import type { EngineCtx } from "../projections.ts";
 
 const NOT_IN_FRONT: Record<string, string> = {
   "engine.live_turns": "asks threads.get itself",
+  "engine.swarm.claim": "only chat.helper.start, which has checked the caller, checked inside",
   "engine.route.preview": "asks threads.get itself",
   "engine.account.resolve": "asks threads.get itself",
   "engine.warm": "asks threads.get itself, and answers the same either way",
@@ -70,6 +71,7 @@ const FOR_READERS = [
   "engine.reviewer.get",
   "engine.rewind.points",
   "engine.round.get",
+  "engine.swarm.get",
   "engine.turn.of_message",
   "engine.turns.list",
   "engine.usage.get",

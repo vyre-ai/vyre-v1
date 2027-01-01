@@ -1,6 +1,6 @@
 # engine.reviewer.set
 
-Give a chat a reviewer, an agent or a person, who checks the lead agent's work before it counts; none clears the seat. An agent is asked in the chat after each lead turn, a person gets a Review task
+Give a chat a reviewer for the lead agent's work; none clears it. An agent is asked after each lead turn, a person gets a task, auto checks a waiting plan or send
 
 | | |
 |---|---|
@@ -27,7 +27,7 @@ Give a chat a reviewer, an agent or a person, who checks the lead agent's work b
 type In = {
   threadId: string;
   reviewer: ({
-    kind: "agent" | "person";
+    kind: "agent" | "person" | "auto";
     id: string;
   }) | null;
 };
@@ -38,7 +38,7 @@ type In = {
 ```ts
 type Out = {
   reviewer: ({
-    kind: "agent" | "person";
+    kind: "agent" | "person" | "auto";
     id: string;
   }) | null;
 };

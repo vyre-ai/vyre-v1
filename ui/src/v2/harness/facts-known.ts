@@ -16,7 +16,7 @@ export const LIMITS: Record<string, string[]> = {
   // the time spans a person can choose there, sent to the server as they stand
   "settings/speed.ts": ["15 minutes"],
   // the biggest photo the screen sends: PHOTO_MAX_BYTES in the same file
-  "settings/photo.ts": ["2 MB"],
+  "settings/photo.ts": ["2 MB", "20 MB"],
   // how long an invite link may be asked to work: the choices the screen offers and sends
   "settings/people.ts": ["1 day", "7 days", "30 days"],
   // Google's own rule, not ours: an app left in Testing signs its people out after this long

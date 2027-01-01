@@ -1,6 +1,6 @@
 # chats.presence
 
-Who is around (online or away; offline people are left out) and which agents are working now, with the chat when the asker may read it: the sidebar's dots and rings
+Who is around (online or away; offline people are left out) and which agents are working now, with the chat when the asker may read it
 
 | | |
 |---|---|

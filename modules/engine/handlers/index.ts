@@ -61,6 +61,7 @@ import { timeConvert } from "./time-convert.ts";
 import { workView } from "./work-view.ts";
 import { hello } from "./hello.ts";
 import { chatsSize } from "./chat-size.ts";
+import { swarmClaim, swarmGet, swarmStart, swarmStopCall, withSwarms } from "./swarm.ts";
 
 export const handlers = {
   "engine.hello": hello,
@@ -77,7 +78,11 @@ export const handlers = {
   "engine.pause": pause,
   "engine.subagent.stop": subagentStop,
   "engine.resume_paused": resumePaused,
-  "engine.stop_all": inTheChatOrInside(stopAll),
+  "engine.stop_all": inTheChatOrInside(withSwarms(stopAll)),
+  "engine.swarm.start": inTheChat("use", swarmStart),
+  "engine.swarm.stop": swarmStopCall,
+  "engine.swarm.get": inTheChat("view", swarmGet),
+  "engine.swarm.claim": swarmClaim,
   "engine.live_turns": liveTurns,
   "engine.helpers.status": inTheChat("view", helpersStatus),
   "engine.crew.status": inTheChat("view", crewStatus),

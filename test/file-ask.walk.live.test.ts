@@ -16,7 +16,8 @@ for (const size of [{ width: 1440, height: 900 }, { width: 420, height: 900 }]) 
       await page.goto(`${origin}/v2`);
       if (size.width < 600) await page.getByText("Bring in your files").click();
       else await seen("[data-act=open-tool][data-k=files]").click();
-      const [picker] = await Promise.all([page.waitForEvent("filechooser"), seen('[data-a=add][title="Add files"]').click()]);
+      await seen('summary[aria-label="Add"]').click();
+      const [picker] = await Promise.all([page.waitForEvent("filechooser"), seen("[data-a=add]").click()]);
       await picker.setFiles([{ name: "plan.md", mimeType: "text/markdown", buffer: Buffer.from("Call Dana on Friday.\n") }]);
       const row = seen('[data-a=open][data-name="plan.md"]');
       const id = await row.getAttribute("data-id");

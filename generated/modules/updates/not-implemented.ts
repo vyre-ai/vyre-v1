@@ -13,4 +13,5 @@ export const handlers: Handlers<HandlerCtx> = {
   "updates.history": async (ctx) => { throw new VyreErr(notImplemented("updates.history", ctx.trace)); },
   "updates.rollback": async (ctx) => { throw new VyreErr(notImplemented("updates.rollback", ctx.trace)); },
   "updates.status": async (ctx) => { throw new VyreErr(notImplemented("updates.status", ctx.trace)); },
+  "updates.whats_new": async (ctx) => { throw new VyreErr(notImplemented("updates.whats_new", ctx.trace)); },
 };

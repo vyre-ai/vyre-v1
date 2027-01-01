@@ -4,7 +4,7 @@ Lane L2. Kind module. Version 0.1.0.
 
 Requires: nothing.
 
-## Capabilities (119)
+## Capabilities (123)
 
 - [engine.account.resolve](../capabilities/engine.account.resolve.md): Resolve the account that pays for a turn: a pin (the chat's account, the agent's key, the step's key), the person's own, the Space AI accounts whose uses cover the turn (cheapest that fits, not capped), the backups, else an Unblock
 - [engine.accounts.list](../capabilities/engine.accounts.list.md): Accounts the caller can run on: API keys by handle and subscription sign-ins (Mine), with status. With a place (chat, automation, agent, space) each says if it can run there and why not
@@ -74,7 +74,7 @@ Requires: nothing.
 - [engine.review.list](../capabilities/engine.review.list.md): Sampled turns waiting for human review
 - [engine.review.mark](../capabilities/engine.review.mark.md): Mark a sampled turn reviewed: fine, or flagged (which opens an incident)
 - [engine.reviewer.get](../capabilities/engine.reviewer.get.md): The reviewer of a chat, if one is set
-- [engine.reviewer.set](../capabilities/engine.reviewer.set.md): Give a chat a reviewer, an agent or a person, who checks the lead agent's work before it counts; none clears the seat. An agent is asked in the chat after each lead turn, a person gets a Review task
+- [engine.reviewer.set](../capabilities/engine.reviewer.set.md): Give a chat a reviewer for the lead agent's work; none clears it. An agent is asked after each lead turn, a person gets a task, auto checks a waiting plan or send
 - [engine.rewind.points](../capabilities/engine.rewind.points.md): The points a person can go back to in a chat with an agent (one per turn that worked in a folder for them, newest first) and the rewinds in force: messages folded, who went back, the point that undoes it
 - [engine.rewind.to](../capabilities/engine.rewind.to.md): Put your own agent work folder back to one of your points and fold the chat's messages from that point on out of what the agents read. Never while that agent works. chat.rewind also leaves the line
 - [engine.round.get](../capabilities/engine.round.get.md): Who is on each message now, for the row under a message that asked several agents: each agent asked with its state (working, waiting behind its own earlier turn, replied, stopped). Read from the queue
@@ -103,6 +103,10 @@ Requires: nothing.
 - [engine.stop_all](../capabilities/engine.stop_all.md): Stop every agent working in a thread (Stop all in the conversation header)
 - [engine.subagent.stop](../capabilities/engine.subagent.stop.md): Ask one subagent of a command-line engine to stop: its next call is refused and it ends (the node that stands for it in the run tree)
 - [engine.subscription_share.set](../capabilities/engine.subscription_share.set.md): Let the Space run work on my subscription (server runs for my chats, routines and personal automations); off kills my sandbox
+- [engine.swarm.claim](../capabilities/engine.swarm.claim.md): May this helper start go past the chat's turn limit because a running swarm covers it (chat.helper.start's own call)
+- [engine.swarm.get](../capabilities/engine.swarm.get.md): The swarms of a chat: how far each has got
+- [engine.swarm.start](../capabilities/engine.swarm.start.md): Do one job over a long list with many helpers; a person presses Start
+- [engine.swarm.stop](../capabilities/engine.swarm.stop.md): Stop a swarm: its working helpers stop and no more start. Only the person who pressed Start, or an admin
 - [engine.switch](../capabilities/engine.switch.md): Switch engine mid-chat: the new engine starts from the rolling summary, the last turns and a pointer to the transcript
 - [engine.thread_states](../capabilities/engine.thread_states.md): The latest turn of up to 200 chats in one call: running, waiting, failed or done, with the words why for a failed one; chats the asker may not open are left out
 - [engine.time_convert](../capabilities/engine.time_convert.md): Convert a time between time zones, or turn "tomorrow 2pm" into a time. Use it for any time not already in the person's zone; never work out zones, dates or epoch numbers yourself

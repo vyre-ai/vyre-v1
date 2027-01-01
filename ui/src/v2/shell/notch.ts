@@ -245,6 +245,7 @@ export function createNotch(host: NotchHost): Notch {
   /** Which element is the window under the mark: one the host named (data-notch-win), the first pane, or the real window whose own top-left corner lands under the mark
       (so a project that fills the stage gets the scoop whatever its wrapper). Null when there is none: the pocket then comes off. */
   function pickWindow(sg: HTMLElement): HTMLElement | null {
+    if (sg.classList.contains("x7-page")) return null; // a page is flat, as Home is
     const named = sg.querySelector<HTMLElement>("[data-notch-win]");
     if (named) return named;
     const first = sg.querySelector<HTMLElement>(".sg-panes > .sg-pane");
@@ -261,7 +262,7 @@ export function createNotch(host: NotchHost): Notch {
   }
   /* anything that redraws the frame without a full render */
   const mo = new MutationObserver(() => {
-    const b = root.querySelector(".sg .x7-home"), p = root.querySelector(".sg-panes > .sg-pane");
+    const b = root.querySelector(".sg .x7-home"), p = root.querySelector(".sg:not(.x7-page) .sg-panes > .sg-pane");
     if ((b && mark.parentNode !== b) || (p && !p.classList.contains("vn-cut"))) fit();
   });
   mo.observe(root, { childList: true, subtree: true });

@@ -5,6 +5,7 @@ import type { Follows } from "./folder-notes.ts";
 import { factView } from "./fact.ts";
 import { HIDDEN_LINE, MODEL_SAW, sentForLine } from "./sent-for.ts";
 import { jobView } from "./job.ts";
+import { agentMain } from "./agent-side.ts";
 import { HUDDLE_PATHS } from "../faces/huddle.ts";
 import { said, unsent, type Unsent } from "../outbox.ts";
 import { nameAbove } from "../fresh.ts";
@@ -220,6 +221,8 @@ export interface RoomState {
   making?: Making | null;
   /** the links of the invitations this person allowed here (invited.ts) */
   links?: InvitedLinks;
+  /** what this person is offered to let go by itself, after their yes (send-offer.ts) */
+  sendOffers?: import("./send-offer.ts").SendOffers;
   /** set when a folder can be connected from the chat (folder.ts) */
   folders?: { computer: boolean };
   /** requests being read for the first time */
@@ -238,8 +241,8 @@ export interface RoomState {
   full?: number | null;
   /** the notes files of the folders the open chat is in */
   follows?: { thread: string } & Follows;
-  /** the computers this chat can run on (runs-on.ts); `read` is null when they could not be read */
-  places?: { thread: string; read: import("./runs-on.ts").Places | null };
+  /** the computers this chat can run on (runs-on.ts); `read` is null when they could not be read, `space` is the Space's own name */
+  places?: { thread: string; read: import("./runs-on.ts").Places | null; space?: string };
   /** the chats being compacted now */
   compacting?: Set<string>;
   project: ProjectInfo | null;
@@ -323,7 +326,7 @@ export function iconButton(act: string, label: string, name: string, extra?: { c
 
 /** A name for an id, never the id: an id the room has no name for reads as a plain word ("Someone", "An agent"). Short names such as the sample's stay as they are. */
 /** What a card reads of the room: enough for another screen to draw the same card. */
-export type CardState = Pick<RoomState, "me" | "people" | "holds" | "checking" | "unfolded" | "picked" | "typed" | "edits" | "signin" | "secrets" | "links" | "commands" | "plans" | "folders" | "boxed" | "left" | "opened" | "seen" | "failed" | "docked">;
+export type CardState = Pick<RoomState, "me" | "people" | "holds" | "checking" | "unfolded" | "picked" | "typed" | "edits" | "signin" | "secrets" | "links" | "sendOffers" | "commands" | "plans" | "folders" | "boxed" | "left" | "opened" | "seen" | "failed" | "docked">;
 
 export const nameOf = (s: CardState, id: string): string => (id === "" ? "Someone" : id === s.me ? "You" : whoName(id, s.people.get(id)?.name));
 /** What a person is called in a line: a person by their first name. An agent's name is whole, since half of it is another name ("Ivan's Assistant"). */
@@ -397,11 +400,15 @@ export function headView(s: RoomState): VNode {
     fit.state && hd.state ? h("span", { cls: "rm-state" }, hd.state) : null,
     fit.number && hd.number ? h("span", { cls: "rm-num" }, hd.number) : null,
     ),
-    h("div", { cls: "rm-right" }, s.sideFits && s.listOff ? iconButton("list-toggle", "Show threads", "side", { cls: "rm-lst rm-show", attrs: { title: "Show threads (" + LIST_KEY + ")" } }) : null, s.view && !s.gone ? iconButton("cmopen", "Chat options", "more", { attrs: { "aria-expanded": String(!!s.chat) } }) : null, chatPanel(s.chat, narrowRows(s)), s.pause?.may && s.pause.live ? h("button", { cls: "rm-hud", act: "pause", attrs: { type: "button", title: "Nothing new starts until it carries on" } }, "Pause") : null, s.view ? h("button", { cls: "rm-hud", act: "huddle", attrs: { type: "button", "aria-label": "Huddle", title: "Huddle" } }, huddleSign()) : null, s.head?.solo && s.composer?.lead ? chatsWith(s, s.composer.lead) : null, s.view && (s.hosted || !s.crowded) ? sideNew(s, sideRing(s, iconButton("work-side", s.hosted?.fresh ? "Work in this chat, something new" : "Work in this chat", "tasks", { attrs: { "aria-pressed": String(sideOpen(s)) } }))) : null, s.head ? iconButton("copyctx", "Copy context", "copy", { cls: "rm-copy" }) : null),
+    h("div", { cls: "rm-right" }, s.sideFits && s.listOff ? iconButton("list-toggle", "Show threads", "side", { cls: "rm-lst rm-show", attrs: { title: "Show threads (" + LIST_KEY + ")" } }) : null, s.view && !s.gone && !underName(s) ? iconButton("cmopen", "Chat options", "more", { attrs: { "aria-expanded": String(!!s.chat) } }) : null, chatPanel(s.chat, narrowRows(s), underName(s) ? nameRows() : []), s.pause?.may && s.pause.live ? h("button", { cls: "rm-hud", act: "pause", attrs: { type: "button", title: "Nothing new starts until it carries on" } }, "Pause") : null, s.view && !underName(s) ? h("button", { cls: "rm-hud", act: "huddle", attrs: { type: "button", "aria-label": "Huddle", title: "Huddle" } }, huddleSign()) : null, s.head?.solo && s.composer?.lead ? chatsWith(s, s.composer.lead) : null, s.view && (s.hosted || !s.crowded) ? sideNew(s, sideRing(s, iconButton("work-side", s.hosted?.fresh ? "Work in this chat, something new" : "Work in this chat", "tasks", { attrs: { "aria-pressed": String(sideOpen(s)) } }))) : null, s.head ? iconButton("copyctx", "Copy context", "copy", { cls: "rm-copy" }) : null),
     s.menu.open ? menuView(s) : null,
     markPicker(s),
   );
 }
+
+/** A one-to-one chat on a wide screen: its name (a rename, or the list under an agent's pill) is the way to the chat's options, so the head carries no button for them. */
+const underName = (s: RoomState): boolean => !!s.head?.solo && !!s.sideFits && (s.renamable === s.head.thread.id || agentMain(s.mate, s.threads, s.head.thread.id));
+const nameRows = (): VNode[] => ([["huddle", "Huddle"], ["findopen", "Find in this chat"], ["cmlink", "Copy link"], ["cmexport", "Export"], ["cmreport", "Report a problem"]] as const).map(([act, label]) => h("button", { cls: "opt", act, attrs: { type: "button" } }, label));
 
 /* ---------------- the thread menu ---------------- */
 function threadRow(s: RoomState, t: Thread): VNode {

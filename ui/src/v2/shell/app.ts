@@ -96,7 +96,7 @@ export interface ShellState {
   /** What the windows menu reads when it opens: the chats, and which of them an agent is working in. */
   winLive: { chats: ChatRow[]; working: string[] };
   /** The account menu, the windows menu, a history list, or a window's "More" is open. */
-  menu: "me" | "windows" | { hist: { x: number; y: number } } | { more: { key: string; x: number; y: number } } | { add: { x: number; y: number } } | { unread: { rows: Array<{ threadId: string; title: string; unread: number }>; x: number; y: number } } | { nav: { x: number; y: number } } | { folders: { x: number; y: number; up: boolean } } | { path: PathMenu } | null;
+  menu: "me" | "windows" | { hist: { x: number; y: number } } | { more: { key: string; x: number; y: number } } | { add: { x: number; y: number } } | { unread: { rows: Array<{ threadId: string; title: string; unread: number }>; x: number; y: number } } | { nav: { x: number; y: number } } | { folders: { x: number; y: number; up: boolean; box?: boolean } } | { path: PathMenu } | null;
   /** Reminders that went off and are not closed yet (reminders.ts). */
   reminders: Reminders;
   /** Search. `only`: opened from "Chats", so it lists and searches chats alone; `failed`: they could not be read. */

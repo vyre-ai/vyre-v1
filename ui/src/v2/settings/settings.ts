@@ -4,7 +4,7 @@ import type { Surface, SurfaceCtx } from "../surface.ts";
 import { makePartsIcons } from "./parts-icons.ts";
 import { makePartsPages } from "./parts-pages.ts";
 import { waySayer } from "../shell/path-say.ts";
-import { olderLine, openOld, type OlderId } from "../older.ts";
+import { personalSpace } from "../older.ts";
 import { makePeople } from "./people.ts";
 import { makeRoles } from "./roles.ts";
 import { makeTeams } from "./teams.ts";
@@ -13,6 +13,7 @@ import { makeNotify } from "./notify.ts";
 import { makeSpend } from "./spend.ts";
 import { makeNetwork } from "./network.ts";
 import { makePrivacy } from "./privacy.ts";
+import { makeMessaging } from "./messaging.ts";
 import { makeSpeed } from "./speed.ts";
 import { makeGeneral } from "./general.ts";
 import { makeAppearance } from "./appearance.ts";
@@ -23,6 +24,7 @@ import { makeChats } from "./chats.ts";
 import { makeOwnParts } from "./own-parts.ts";
 import { OWN_PARTS } from "./own-list.ts";
 import { makeComputers } from "./computers.ts";
+import { makeServices } from "./services.ts";
 import { makeThisComputer } from "./this-computer.ts";
 import { makeOutside } from "./outside.ts";
 import { makeGithub } from "./github.ts";
@@ -93,7 +95,9 @@ export function mountSettings(el: Dyn, ctx0: SurfaceCtx): Surface {
   let idemN = 0; const idem = (): string => 'set-' + clock.now() + '-' + (idemN++);
   const opts: Dyn = {};
   const sayWay = waySayer((a) => ctx.onAction(a));
-  const sync = () => { opts.view = 'settings'; opts.theme = ctx.theme; const asked = ctx.view === 'team' || ctx.view === 'members' ? 'members' : ctx.view === 'general' ? 'general' : ctx.view === 'network' ? 'network' : ctx.view === 'speed' ? 'speed' : ctx.view === 'spend' ? 'spend' : ctx.view === 'audit' ? 'audit' : ''; opts.start = asked && !(ctx.start || []).some((t: Dyn) => String(t).startsWith('page=')) ? [...(ctx.start || []), 'page=' + asked] : ctx.start || []; opts.onAction = (a: Dyn) => ctx.onAction(a); opts.onOpen = (o: Dyn) => ctx.onOpen(o); };
+  /* views that open on one page of Settings; "backups" and "machines" because "storage" and "install" are system views */
+  const PAGE_OF: Record<string, string> = { team: 'members', members: 'members', general: 'general', network: 'network', speed: 'speed', spend: 'spend', audit: 'audit', backups: 'storage', machines: 'servers' };
+  const sync = () => { opts.view = 'settings'; opts.theme = ctx.theme; const asked = PAGE_OF[ctx.view] ?? ''; opts.start = asked && !(ctx.start || []).some((t: Dyn) => String(t).startsWith('page=')) ? [...(ctx.start || []), 'page=' + asked] : ctx.start || []; opts.onAction = (a: Dyn) => ctx.onAction(a); opts.onOpen = (o: Dyn) => ctx.onOpen(o); };
   sync();
   const on = (type: string, fn: (e: Dyn) => void) => el.addEventListener(type, fn, { signal: ac.signal });
   const clock = clockOf(ctx0); const later = (fn: () => void, ms: number) => void clock.after(ms, fn);
@@ -149,8 +153,6 @@ const mword = (id: Dyn, o: Dyn = {}) => {
   return `<span class="vg-mw"><button class="vs-w" data-a="menu" data-m="${id}" aria-haspopup="menu" aria-expanded="${S.menu === id}">${E(shown)}</button>${pop}</span>`;
 };
 const inp = (k: Dyn, ph: Dyn, v: Dyn, type = 'text') => `<input class="vs-in" type="${type}" data-in="${k}" placeholder="${E(ph)}" value="${type === 'password' ? '' : E(v)}" spellcheck="false" autocomplete="off">`;
-const oldLine = (id: OlderId, label: string, onPhone?: string): string => olderLine(ctx.older, id, label, onPhone);
-const lacks = (id: OlderId): boolean => ctx.older?.(id) === 'absent';
 const cancelW = (a: Dyn) => ` ${pw('Cancel', a, '', 'q')}`;
 const meter = (pct: Dyn, warn?: Dyn) => `<span class="vg-bar vs-meter${warn ? ' warn' : ''}"><i style="width:${pct}%"></i></span>`;
 function setAwayFromSettings(on: Dyn) {
@@ -281,7 +283,7 @@ function waitOwn() {
 /** Everything the person does is told to the shell (onAction, as in the prototype) and then done through the data door: act('settings.<type>'). */
 function emit(opts: Dyn, a: Dyn) { if (opts.onAction) opts.onAction(a); ctx.data.act('settings.' + a.type, a).catch(failed); }
 const people = makePeople({ ask, act: (a: string, i: unknown) => ctx.data.act(a, i), redraw: () => { if (!gone && cur) render(cur.el, cur.opts); }, menuOpen: (k: string) => S.menu === k, closeMenu: () => { S.menu = null; }, after: (ms: number, fn: () => void) => clock.after(ms, fn), now: () => clock.now(), copied: (k: string) => S.copied === k,
-  tell: (a: Dyn) => { if (opts.onAction) opts.onAction(a); }, reload: () => { void roles.load(); void teams.load(); void backups.load(); void spend.load(); void general.load(); void network.load(); void privacy.load(); void speed.load(); void look.load(); void zip.load(); void keeping.load(); void erasing.load(); void chats.load(); void computers.load(); void mine.load(); void outside.load(); }, nonce: idem, space: () => SPACE, L: (t: string, cls?: string) => L(t, cls), pw: (...x: Dyn[]) => pw(x[0], x[1], x[2], x[3]), btn: (...x: Dyn[]) => btn(x[0], x[1], x[2], x[3]), inp: (...x: Dyn[]) => inp(x[0], x[1], x[2]), fmtAt, PEOPLE });
+  tell: (a: Dyn) => { if (opts.onAction) opts.onAction(a); }, reload: () => { void roles.load(); void teams.load(); void backups.load(); void spend.load(); void general.load(); void network.load(); void privacy.load(); void speed.load(); void look.load(); void zip.load(); void keeping.load(); void erasing.load(); void chats.load(); void computers.load(); void services.load(); void messaging.load(); void mine.load(); void outside.load(); }, nonce: idem, space: () => SPACE, L: (t: string, cls?: string) => L(t, cls), pw: (...x: Dyn[]) => pw(x[0], x[1], x[2], x[3]), btn: (...x: Dyn[]) => btn(x[0], x[1], x[2], x[3]), inp: (...x: Dyn[]) => inp(x[0], x[1], x[2]), fmtAt, PEOPLE });
 const redrawNow = (): void => { if (!gone && cur) render(cur.el, cur.opts); };
 const aiUsage = makeAiUsage({ get: (q) => ctx.data.get(q), ai: () => S.ai, redraw: redrawNow });
 let diskFree = '', diskAsked = false;
@@ -310,7 +312,7 @@ const adding = makeAddAccount({
 endAdding = adding.close;
 const roles = makeRoles({ ask, act: (a: string, i: unknown) => ctx.data.act(a, i), redraw: () => { if (!gone && cur) render(cur.el, cur.opts); }, nonce: idem, L: (t: string, cls?: string) => L(t, cls), pw: (...x: Dyn[]) => pw(x[0], x[1], x[2], x[3]), btn: (...x: Dyn[]) => btn(x[0], x[1], x[2], x[3]), inp: (...x: Dyn[]) => inp(x[0], x[1], x[2]) });
 const teams = makeTeams({ ask, act: (a: string, i: unknown) => ctx.data.act(a, i), redraw: () => { if (!gone && cur) render(cur.el, cur.opts); }, nonce: idem, L: (t: string, cls?: string) => L(t, cls), pw: (...x: Dyn[]) => pw(x[0], x[1], x[2], x[3]), btn: (...x: Dyn[]) => btn(x[0], x[1], x[2], x[3]), inp: (...x: Dyn[]) => inp(x[0], x[1], x[2]) });
-const chats = makeChats({ ask, act: (a: string, i: unknown) => ctx.data.act(a, i), redraw: () => { if (!gone && cur) render(cur.el, cur.opts); }, L: (t: string, cls?: string) => L(t, cls), btn: (...x: Dyn[]) => btn(x[0], x[1], x[2], x[3]) });
+const chats = makeChats({ ask, now: () => clock.now(), act: (a: string, i: unknown) => ctx.data.act(a, i), redraw: () => { if (!gone && cur) render(cur.el, cur.opts); }, L: (t: string, cls?: string) => L(t, cls), btn: (...x: Dyn[]) => btn(x[0], x[1], x[2], x[3]) });
 const zip = makeExport({ ask, later, gone: () => gone, host: () => cur?.el, act: (a: string, i: unknown) => ctx.data.act(a, i), redraw: () => { if (!gone && cur) render(cur.el, cur.opts); }, nonce: idem, L: (t: string, cls?: string) => L(t, cls), pw: (...x: Dyn[]) => pw(x[0], x[1], x[2], x[3]), btn: (...x: Dyn[]) => btn(x[0], x[1], x[2], x[3]) });
 const draw = { ask, act: (a: string, i: unknown) => ctx.data.act(a, i), redraw: () => { if (!gone && cur) render(cur.el, cur.opts); }, nonce: idem, fmtAt, L: (t: string, cls?: string) => L(t, cls), pw: (...x: Dyn[]) => pw(x[0], x[1], x[2], x[3]), btn: (...x: Dyn[]) => btn(x[0], x[1], x[2], x[3]), inp: (...x: Dyn[]) => inp(x[0], x[1], x[2]) };
 const keeping = makeKeeping(draw);
@@ -320,15 +322,17 @@ const look = makeAppearance({ ask, tell: (a: Dyn) => { if (opts.onAction) opts.o
 const spend = makeSpend({ ask, act: (a: string, i: unknown) => ctx.data.act(a, i), redraw: () => { if (!gone && cur) render(cur.el, cur.opts); }, L: (t: string, cls?: string) => L(t, cls), pw: (...x: Dyn[]) => pw(x[0], x[1], x[2], x[3]), btn: (...x: Dyn[]) => btn(x[0], x[1], x[2], x[3]), inp: (...x: Dyn[]) => inp(x[0], x[1], x[2]) });
 const general = makeGeneral({ ask, now: () => clock.now(), act: (a: string, i: unknown) => ctx.data.act(a, i), copy: (t: string) => (ctx.copy ? ctx.copy(t) : ctx.data.act("settings.clipboard", { text: t })), redraw: () => { if (!gone && cur) render(cur.el, cur.opts); }, L: (t: string, cls?: string) => L(t, cls), pw: (...x: Dyn[]) => pw(x[0], x[1], x[2], x[3]), btn: (...x: Dyn[]) => btn(x[0], x[1], x[2], x[3]), inp: (...x: Dyn[]) => inp(x[0], x[1], x[2]) });
 const network = makeNetwork({ ask, act: (a: string, i: unknown) => ctx.data.act(a, i), redraw: () => { if (!gone && cur) render(cur.el, cur.opts); }, L: (t: string, cls?: string) => L(t, cls), pw: (...x: Dyn[]) => pw(x[0], x[1], x[2], x[3]), btn: (...x: Dyn[]) => btn(x[0], x[1], x[2], x[3]), inp: (...x: Dyn[]) => inp(x[0], x[1], x[2]) });
+const messaging = makeMessaging({ ask, act: (a: string, i: unknown) => ctx.data.act(a, i), redraw: () => { if (!gone && cur) render(cur.el, cur.opts); }, pw: (...x: Dyn[]) => pw(x[0], x[1], x[2], x[3]) });
 const privacy = makePrivacy({ ask, act: (a: string, i: unknown) => ctx.data.act(a, i), redraw: () => { if (!gone && cur) render(cur.el, cur.opts); }, pw: (...x: Dyn[]) => pw(x[0], x[1], x[2], x[3]) });
 const speed = makeSpeed({ ask, redraw: () => { if (!gone && cur) render(cur.el, cur.opts); }, L: (t: string, cls?: string) => L(t, cls), pw: (...x: Dyn[]) => pw(x[0], x[1], x[2], x[3]) });
 const notify = makeNotify({ ask, act: (a: string, i: unknown) => ctx.data.act(a, i), redraw: () => { if (!gone && cur) render(cur.el, cur.opts); }, L: (t: string, cls?: string) => L(t, cls), pw: (...x: Dyn[]) => pw(x[0], x[1], x[2], x[3]) });
 const own = makeOwnParts({ ask, act: (a: string, i: unknown) => ctx.data.act(a, i), redraw: () => { if (!gone && cur) render(cur.el, cur.opts); }, nonce: idem, fmtAt, L: (t: string, cls?: string) => L(t, cls), pw: (...x: Dyn[]) => pw(x[0], x[1], x[2], x[3]), btn: (...x: Dyn[]) => btn(x[0], x[1], x[2], x[3]), inp: (...x: Dyn[]) => inp(x[0], x[1], x[2], x[3]) }, OWN_PARTS);
 const computers = makeComputers({ ask, act: (a: string, i: unknown) => ctx.data.act(a, i), redraw: () => { if (!gone && cur) render(cur.el, cur.opts); }, nonce: idem, now: () => clock.now(), later, still, copied: (k: string) => S.copied === k, L: (t: string, cls?: string) => L(t, cls), pw: (...x: Dyn[]) => pw(x[0], x[1], x[2], x[3]), btn: (...x: Dyn[]) => btn(x[0], x[1], x[2], x[3]), inp: (...x: Dyn[]) => inp(x[0], x[1], x[2]) });
+const services = makeServices({ get: (q: string, i?: unknown) => ctx.data.get(q, i), act: (a: string, i: unknown) => ctx.data.act(a, i), redraw: () => { if (!gone && cur) render(cur.el, cur.opts); }, nonce: idem, L: (t: string, cls?: string) => L(t, cls), pw: (...x: Dyn[]) => pw(x[0], x[1], x[2], x[3]), btn: (...x: Dyn[]) => btn(x[0], x[1], x[2], x[3]), inp: (...x: Dyn[]) => inp(x[0], x[1], x[2]) });
 const mine = makeThisComputer({ look: (q: string, x: unknown) => ctx.data.get(q, x), act: (a: string, x: unknown) => ctx.data.act(a, x), redraw: () => { if (!gone && cur) render(cur.el, cur.opts); }, nonce: idem, space: () => SPACE, later, still, shown: () => S.part === 'servers', gone: () => gone, copied: (k: string) => S.copied === k, L: (t: string, cls?: string) => L(t, cls), pw: (...x: Dyn[]) => pw(x[0], x[1], x[2], x[3]), btn: (...x: Dyn[]) => btn(x[0], x[1], x[2], x[3]), inp: (...x: Dyn[]) => inp(x[0], x[1], x[2]) });
 const outside = makeOutside({ ask, act: (a: string, i: unknown) => ctx.data.act(a, i), redraw: () => { if (!gone && cur) render(cur.el, cur.opts); }, fmtAt: (t: number) => fmtAt(t), copied: (k: string) => S.copied === k, L: (t: string, cls?: string) => L(t, cls), pw: (...x: Dyn[]) => pw(x[0], x[1], x[2], x[3]), btn: (...x: Dyn[]) => btn(x[0], x[1], x[2], x[3]) });
 const github = makeGithub({ get: (q) => ctx.data.get(q), act: (a, i) => ctx.data.act(a, i), redraw: () => { if (!gone && cur) render(cur.el, cur.opts); }, space: () => SPACE, fmtAt: (at) => fmtAt(at), L: (t, cls) => L(t, cls), pw: (t, a, attrs, cls) => pw(t, a, attrs, cls), btn: (t, a, attrs, cls) => btn(t, a, attrs, cls), row: (o) => row(o), list: (r) => list(r), sec: (t, b, n) => sec(t, b, n), menu: (id, items, cur, act) => mword(id, { items, cur, act }) });
-const { pServers, addBody, setupBlock, exportBlock, pStorage, addTBody, INTLINE, FIRST, undoW, ordered, toolsBlock, githubBlock, keysBlock, pIntegrations, policyBlock, GRIP, addAcct, moveFirst, ntPanel, pAI, rmBlock, teamsBlock, pMembers, pPerms, pShort, interpret, PAGES } = makePartsPages({ own, github, mine, network, speed, general, notify, spend, look, outside, computers, people, roles, teams, backups, zip, chats, keeping, erasing, oldLine, lacks, AGENTS: (D as Dyn).AGENTS, AGENT_NAMES: (D as Dyn).AGENT_NAMES, CHAT_NAMES: (D as Dyn).CHAT_NAMES, AIREAD: (D as Dyn).AIREAD, SPACE, LICENSE, ME, MEID, TOOLS, clock, fmtAt, LONG_PROJECTS, AG, AGROLE, AIPROV, DEF, DIAL, I, INTEG, L, MCPS, MENUS, NAME, NT_RULES, ORDER, P, PART, PARTNAME, PEOPLE, POL, PROVIDERS, REPOS, RMDATA, ROLES, ROLEVAL, S, SAMPLE, SETUP_LINES, SIZES, VAULT_KEYS, btn, cancelW, face, inp, joinAnd, list, meter, mword, on, pw, setAwayFromSettings, svr, ticks });
+const { pServers, addBody, setupBlock, exportBlock, pStorage, addTBody, INTLINE, FIRST, undoW, ordered, toolsBlock, githubBlock, keysBlock, pIntegrations, policyBlock, GRIP, addAcct, moveFirst, ntPanel, pAI, rmBlock, teamsBlock, pMembers, pPerms, pShort, interpret, PAGES } = makePartsPages({ own, github, mine, network, speed, general, notify, spend, look, outside, computers, services, messaging, people, roles, teams, backups, zip, chats, keeping, erasing, mayManage: () => ctx.may?.("console.access") ?? true, personal: () => personalSpace(ctx.older), AGENTS: (D as Dyn).AGENTS, AGENT_NAMES: (D as Dyn).AGENT_NAMES, CHAT_NAMES: (D as Dyn).CHAT_NAMES, AIREAD: (D as Dyn).AIREAD, SPACE, LICENSE, ME, MEID, TOOLS, clock, fmtAt, LONG_PROJECTS, AG, AGROLE, AIPROV, DEF, DIAL, I, INTEG, L, MCPS, MENUS, NAME, NT_RULES, ORDER, P, PART, PARTNAME, PEOPLE, POL, PROVIDERS, REPOS, RMDATA, ROLES, ROLEVAL, S, SAMPLE, SETUP_LINES, SIZES, VAULT_KEYS, btn, cancelW, face, inp, joinAnd, list, meter, mword, on, pw, setAwayFromSettings, svr, ticks });
 const { reveal, ICONS, iconize } = makePartsIcons({ P });
 const lastKey = { v: '' };
 {
@@ -434,6 +438,7 @@ const lastKey = { v: '' };
     if (a.startsWith('bk-')) { backups.press(a.slice(3), String(id ?? '')); return; }
     if (a.startsWith('gn-')) { general.press(a.slice(3), String(id ?? '')); return; }
     if (a.startsWith('nw-')) { network.press(a.slice(3), String(id ?? '')); return; }
+    if (a.startsWith('msg-')) { messaging.press(a.slice(4)); return; }
     if (a.startsWith('pv-')) { privacy.press(a.slice(3)); return; }
     if (a.startsWith('spd-')) { speed.press(a.slice(4), String(id ?? '')); return; }
     if (a.startsWith('tc-')) { mine.press(a.slice(3)); return; }
@@ -444,6 +449,7 @@ const lastKey = { v: '' };
     if (a.startsWith('zip-')) { zip.press(a.slice(4)); return; }
     if (a.startsWith('oc-')) { chats.press(a.slice(3), String(id ?? '')); return; }
     if (a.startsWith('ot-')) { outside.press(a.slice(3), String(id ?? '')); return; }
+    if (a.startsWith('cn-')) { services.press(a.slice(3), String(id ?? '')); return; }
     if (a.startsWith('sv-')) { computers.press(a.slice(3), String(id ?? '')); return; }
     if (a.startsWith('gh-')) { S.menu = null; github.press(a.slice(3), String(b.dataset.m ?? id ?? ''), String(b.dataset.v ?? '')); R(); return; }
     if (a.startsWith('tg-')) { teams.press(a.slice(3), String(id ?? '')); return; }
@@ -475,7 +481,6 @@ const lastKey = { v: '' };
     else if (a === 'addbucket') { if (!S.bucket.name.trim()) S.bucket.name = 'northwind-backups'; S.storeDone = `Tested. Vyre wrote one small file to ${S.bucket.name.trim()} and read it back.`; R(); emit(o, { type: 'tested', id: 'bucket' }); }
     else if (a === 'addother') { S.storeDone = b.dataset.msg; R(); emit(o, { type: 'tested', id: S.addT }); }
     else if (a === 'storedone') { if (S.addT === 'bucket') { S.usedBucket = true; MENUS['k-back'].unshift(S.bucket.name); S.vals['k-back'] = S.bucket.name; } S.addT = null; S.storeDone = null; R(); emit(o, { type: 'added', id: 'storage' }); }
-    else if (a === 'older') { if (openOld(ctx.older, b.dataset.id as OlderId, S.part || undefined)) R(); }
     else if (a === 'mounts') { if (o.onOpen) o.onOpen({ kind: 'data', id: 'mounts' }); }
     else if (a === 'review') { S.say = false; S.q = ''; S.addT = 'bucket'; S.storeDone = null; S.part = 'storage'; R(); emit(o, { type: 'page', id: 'storage' }); }
     else if (a === 'integadd') { S.integAdd = true; R(); const i = el.querySelector('[data-in=integq]'); i && i.focus(); }
@@ -614,7 +619,7 @@ const lastKey = { v: '' };
     const k = e.target.dataset && e.target.dataset.in; if (!k) return;
     const v = e.target.value;
     if (k === 'q') { S.q = v; S.say = false; const m = el.querySelector('.vg-fieldwrap'); const pos = e.target.selectionStart; R(); const i = el.querySelector('[data-in=q]'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } }
-    else if (k === 'tmmail') people.input(k, v); else if (own.input(k, v)) return; else if (k === 'rlname') roles.input(k, v); else if (k === 'tgname') teams.input(k, v); else if (k.startsWith('bk')) backups.input(k, v); else if (k.startsWith('kp')) keeping.input(k, v); else if (k.startsWith('wp')) erasing.input(k, v); else if (k.startsWith('gn')) general.input(k, v); else if (k === 'tcname') mine.input(k, v); else if (k.startsWith('nw')) network.input(k, v); else if (k.startsWith('nf')) notify.input(k, v); else if (k.startsWith('sp')) spend.input(k, v); else if (k === 'svname') computers.input(k, v); else if (k === 'aikey') S.ai.key = v; else if (k === 'aiaddr') S.ai.addr = v; else if (k === 'ainewkey') S.ai.nkey = v; else if (k === 'ainewaddr') S.ai.naddr = v; else if (k === 'ainame') S.ai.renVal = v; else if (k === 'signcode') { if (S.ai.sign) S.ai.sign.code = v; }
+    else if (k === 'tmmail') people.input(k, v); else if (own.input(k, v)) return; else if (k === 'rlname') roles.input(k, v); else if (k === 'tgname') teams.input(k, v); else if (k.startsWith('bk')) backups.input(k, v); else if (k.startsWith('kp')) keeping.input(k, v); else if (k.startsWith('wp')) erasing.input(k, v); else if (k.startsWith('gn')) general.input(k, v); else if (k === 'tcname') mine.input(k, v); else if (k.startsWith('nw')) network.input(k, v); else if (k.startsWith('nf')) notify.input(k, v); else if (k.startsWith('sp')) spend.input(k, v); else if (k === 'svname' || k === 'svcnick') computers.input(k, v); else if (k.startsWith('cn')) services.input(k, v); else if (k === 'aikey') S.ai.key = v; else if (k === 'aiaddr') S.ai.addr = v; else if (k === 'ainewkey') S.ai.nkey = v; else if (k === 'ainewaddr') S.ai.naddr = v; else if (k === 'ainame') S.ai.renVal = v; else if (k === 'signcode') { if (S.ai.sign) S.ai.sign.code = v; }
     else if (k === 'liccode') S.x.lic.code = v; else if (k === 'keyname') S.x.keyName = v; else if (k === 'teamname') S.x.teamName = v; else if (k === 'rentaddr') S.rent.addr = v; else if (k === 'bname') S.bucket.name = v; else if (k === 'netf') S.netf = v;
     else if (k === 'integq') { S.integQ = v; const h = el.querySelector('[data-hint]'); if (h) { const q = v.trim(); h.textContent = !q ? 'Vyre finds it, asks for what it needs, and tests it.' : /^sk-|^[a-z0-9_-]{24,}$/i.test(q) ? 'This looks like a key. Vyre will work out whose it is and what it is for.' : `Vyre will look for ${q} and connect it.`; } }
   });
@@ -661,7 +666,7 @@ api = {
   };
   Promise.all([ask('settings.load'), ask('settings.providers'), ask('settings.people'), ask('settings.roles'), ask('settings.checkpoint'), ask('settings.projects'), ask('session.me'), ask('settings.tools'), ask('settings.license'), ask('session.space'), ask('settings.agents'), ask('settings.away'), ask('settings.chats'), mayShareKey(ctx.data, 'settings.may-share')]).then(([load, providers, people, roles, checkpoint, projects, me, tools, license, space, agents, away, chats, may]) => {
     if (!gone) run(applyOverlay(cleanDeep(load ?? emptySettings()), cleanDeep({ me, providers, people, roles, checkpoint, projects, tools, license, space, agents, away, chats })), may);
-    if (!gone && api && ctx.id) api.part(ctx.id);
+    if (!gone && api && ctx.id && ctx.id !== ctx.view) api.part(ctx.id); /* a system view is named by its id: that is not an account to open */
   });
-  return { way: (id) => { if (!id && api) api.closePart(); }, update(c) { ctx = { ...ctx, ...c } as SurfaceCtx; sync(); if (api) { api.update(); if (typeof c.id === 'string') api.part(c.id); /* asked for Team again: the key is the same, so say the page */ if (c.view === 'team' || c.view === 'members') api.part('members'); } }, say: (t) => !!api && api.say(t), hint: () => (api ? api.hint() : 'Ask or change Settings'), unmount() { gone = true; endAdding(); ac.abort(); el.innerHTML = ''; el.classList.remove('v2', 'v2-settings'); } };
+  return { way: (id) => { if (!id && api) api.closePart(); }, update(c) { ctx = { ...ctx, ...c } as SurfaceCtx; sync(); if (api) { api.update(); if (typeof c.id === 'string' && c.id !== ctx.view) api.part(c.id); /* asked for Team again: the key is the same, so say the page */ if (c.view === 'team' || c.view === 'members') api.part('members'); } }, say: (t) => !!api && api.say(t), hint: () => (api ? api.hint() : 'Ask or change Settings'), unmount() { gone = true; endAdding(); ac.abort(); el.innerHTML = ''; el.classList.remove('v2', 'v2-settings'); } };
 }

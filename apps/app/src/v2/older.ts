@@ -11,8 +11,6 @@ import type { PhoneScreen } from "./phone-nav.ts";
 interface Where {
   /** The Console page in a Team Space. */
   console?: string;
-  /** The old Settings page: everyone's own, or where a Personal Space does the job a Team Space does in the Console. None there means a Personal Space has no such thing. */
-  settings?: string;
   /** An old page anybody signed in may ask for; the page itself refuses what they may not do. */
   page?: string;
   /** The job itself needs one of these rights: without any of them there is no line. */
@@ -22,14 +20,6 @@ interface Where {
 type Page1 = Exclude<OlderId, `${string}:${string}`>;
 
 const WHERE: Record<Page1, Where> = {
-  computers: { console: "machines", settings: "computer" },
-  backups: { console: "backups" },
-  services: { console: "apps" },
-  email: { settings: "apps" },
-  general: { console: "space" },
-  approvals: { console: "gate", settings: "signin" },
-  network: { console: "network" },
-  speed: { console: "speed" },
   dial: { page: "/mail" },
   "record-types": { page: "/records#screen=records.types", needs: ["schema.manage"] },
   "automations-all": { page: "/automations" },
@@ -79,7 +69,7 @@ export function olderAddress(id: OlderId, who: Who): string | null {
     const may = who.permissions ? who.permissions.has("console.access") && page !== undefined && who.permissions.has(page.needs) : who.plain !== true;
     return may && page ? `/console#screen=console.page&page=${page.id}` : null;
   }
-  return w.settings === undefined ? null : `/settings#page=${w.settings}`;
+  return null;
 }
 
 export const BACK_KEY = "vyre.v2.back";

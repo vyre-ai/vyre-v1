@@ -65,6 +65,9 @@ export interface TermInfo {
   held?: boolean;
   /** Somebody else opened it: only they type there, so there is no hand on it. */
   theirs?: true;
+  /** why it stays, or when it closes by itself: said when the tab is pointed at */
+  stays?: string;
+  closesAt?: number;
 }
 
 export interface WorkState {

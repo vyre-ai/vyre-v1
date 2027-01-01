@@ -171,12 +171,14 @@ export function liveLine(lead: WorkRow, look: RowLook): VNode {
   const open = look.open.has(lead.id);
   // while the server can not be reached nothing ticks: how long it has been at it is not known
   const working = lead.state === "working" && !look.away;
-  const time = look.away
+  // waiting for an answer, the line says only that: no clock and no count. Waiting for a sign-in it keeps both, standing still
+  const waits = lead.state === "needs_you" && lead.waitsFor?.kind !== "signin";
+  const time = look.away || waits
     ? null
     : lead.state === "needs_you"
-      ? lead.worked === undefined ? null : h("span", null, ticked(secs(0, lead.worked))) // it waits: the clock stands still
+      ? lead.worked === undefined ? null : h("span", null, ticked(secs(0, lead.worked)))
       : lead.startedAt === undefined ? null : h("span", { cls: "wk-time", data: { began: String(lead.startedAt), short: "1" } }, ticked(secs(lead.startedAt, look.now)));
-  const wrote = !look.away && lead.tokens ? `${short(lead.tokens)} tokens` : "";
+  const wrote = !look.away && !waits && lead.tokens ? `${short(lead.tokens)} tokens` : "";
   const said = look.away && going(lead) ? lead.name + ": not known" : saying(lead);
   const face = look.writing ? null : h("span", { cls: "wr-face", attrs: { "aria-hidden": "true" } }, look.face(lead));
   const press = { type: "button", "aria-expanded": String(open), };

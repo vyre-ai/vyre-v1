@@ -83,7 +83,7 @@ export function wantsLine(agent: string, cap: string, input: Obj = {}): string {
   const card = obj(input["card"]);
   if (cap === "install.apply" && text(card["name"])) return `${agent} wants to install ${text(card["name"])}`;
   const parts = cap.split(".").filter(Boolean);
-  const own = HOLD_PHRASES[cap] ?? GONE_PHRASES[cap] ?? (cap === "" ? "do a step" : (parts[parts.length - 1] ?? cap).replace(/[_-]+/g, " "));
+  const own = HOLD_PHRASES[cap] ?? GONE_PHRASES[cap] ?? (cap === "" ? "do something Vyre can not describe" : (parts[parts.length - 1] ?? cap).replace(/[_-]+/g, " "));
   return `${agent} wants to ${own}`;
 }
 

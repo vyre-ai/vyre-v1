@@ -7,6 +7,8 @@ import type { Project } from "./types.ts";
 import { esc, ic } from "./util.ts";
 
 export interface HeadOpts {
+  /** Home's tab row, when the window is a page. */
+  row?: string | undefined;
   i: number;
   stage: Stage;
   project?: Project | undefined;
@@ -36,5 +38,8 @@ export function headHtml(p: Pane, o: HeadOpts): string {
     ? ""
     : way ? way
     : `<span class="sg-ic x7-ic">${ic(p.icon)}</span><div class="sg-pt"><b dir="auto">${esc(p.title)}</b>${p.state ? `<span>${esc(p.state)}</span>` : ""}</div>`;
-  return `<div class="sg-ph" data-act="focus" data-id="${o.i}">${title}${tabbed ? "" : `<span class="sp"></span>`}${forum}${work}${fs}${o.more ? btn("more", o.i, "more", "More", "x7-mb") : ""}${btn("shelve", o.i, "minus", "Minimise")}${tabbed ? "" : btn("close", o.i, "close", "Close")}</div>`;
+  const more = o.more ? btn("more", o.i, "more", "More", "x7-mb") : "";
+  /* a page carries Home's tab row in place of a window's name, and is not minimised or closed */
+  if (o.row) return `<div class="sg-ph x7-pagehead" data-act="focus" data-id="${o.i}"><div class="x7-pagein">${o.row}${way || more ? `<div class="x7-pageway${way ? "" : " only"}">${way}<span class="sp"></span>${more}</div>` : ""}</div></div>`;
+  return `<div class="sg-ph" data-act="focus" data-id="${o.i}">${title}${tabbed ? "" : `<span class="sp"></span>`}${forum}${work}${fs}${more}${btn("shelve", o.i, "minus", "Minimise")}${tabbed ? "" : btn("close", o.i, "close", "Close")}</div>`;
 }

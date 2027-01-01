@@ -23,6 +23,7 @@ type ShellRun = (a: {
   cwd: string;
   env: Readonly<Record<string, string>>;
   clean?: boolean;
+  justAsked?: boolean;
   onData(text: string): void;
   signal: AbortSignal;
 }) => Promise<{ exitCode: number | null }>;

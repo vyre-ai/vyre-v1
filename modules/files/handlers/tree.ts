@@ -263,14 +263,9 @@ async function sha256(bytes: Uint8Array): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+/** Native: built up as a string first, a big file held the whole server for half a minute. */
 export function bytesToB64(bytes: Uint8Array): string {
-  const chunk = 0x8000;
-  let bin = "";
-  for (let i = 0; i < bytes.length; i += chunk) {
-    const part = bytes.subarray(i, i + chunk);
-    bin += String.fromCharCode(...part);
-  }
-  return btoa(bin);
+  return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64");
 }
 
 function b64ToBytes(ctx: Ctx, value: string): Uint8Array {

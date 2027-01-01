@@ -20,7 +20,7 @@ A chat got a reviewer, or lost it
 type Payload = {
   threadId: string;
   reviewer: ({
-    kind: "agent" | "person";
+    kind: "agent" | "person" | "auto";
     id: string;
   }) | null;
   by: string;

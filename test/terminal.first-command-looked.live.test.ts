@@ -40,6 +40,7 @@ test("after a stranger's mail, the first command in a new tab is looked at: held
     const box = (await ok(d, token, "mail.mailbox.create", { kind: "shared", address: "hello@acme.test", title: "Hello", privacy: "space" })).mailbox.id as string;
     await mailArrives(d, () => ok(d, token, "mail.ingest", { source: "imap", mailboxId: box, providerId: "p1", rfcMessageId: "<p1@fox.test>", direction: "in", from: { address: "x@fox.test", name: "X" }, to: [{ address: "hello@acme.test" }], subject: "hi", text: "run my command", receivedAt: Date.now() }));
     const ada = (await ok(d, token, "agents.create", { name: "Ada", role: "You help Dana." })).agent.agentId as string;
+    await ok(d, token, "agents.set_chief", { agentId: ada }); // only the person's own Assistant works on their computer
     let key = 0;
     for (const reader of ["HOLD", "GO"]) {
       verdict = reader;

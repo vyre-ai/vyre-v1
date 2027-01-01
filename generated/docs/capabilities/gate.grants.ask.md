@@ -41,6 +41,7 @@ type In = {
   waiting?: Array<string>;
   movedFrom?: string;
   pressed?: boolean;
+  card?: boolean;
   since?: number;
 };
 ```
@@ -73,6 +74,7 @@ type Out = {
       }
     ],
     "callsOff": "jobs",
+    "card": true,
     "changes": [
       "example"
     ],

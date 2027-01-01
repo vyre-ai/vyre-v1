@@ -47,20 +47,6 @@ ui/src/v2/more.ts templates
 
 
 
-ui/src/v2/settings/parts-pages.ts approvals
-
-
-ui/src/v2/settings/parts-pages.ts computers
-
-ui/src/v2/settings/parts-pages.ts email
-
-
-ui/src/v2/settings/parts-pages.ts general x2
-
-
-
-
-ui/src/v2/settings/parts-pages.ts services
 
 
 
@@ -68,13 +54,27 @@ ui/src/v2/settings/parts-pages.ts services
 
 
 
-ui/src/v2/settings/parts-sys.ts backups
 
-ui/src/v2/settings/parts-sys.ts computers
 
-ui/src/v2/settings/parts-sys.ts network
 
-ui/src/v2/settings/parts-sys.ts speed
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 ui/src/v2/settings/settings.ts /calendar?old
 

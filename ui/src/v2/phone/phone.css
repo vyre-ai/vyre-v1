@@ -207,7 +207,7 @@ html[data-vf-still] .ak-gone:is(.v2-phone *){animation:none} .at:is(.v2-phone *)
 .hm-s:is(.v2-phone *) .hm-need{display:inline;margin-left:4px} .ev.rows.pr6:is(.v2-phone *)>div.sg{flex-wrap:wrap} .ev.rows.pr6:is(.v2-phone *)>div.sg>span{flex:1 0 100%;font-size:14px} .ev.rows.pr6:is(.v2-phone *)>div.sg>b{flex:1;min-width:0}
 .pg:is(.v2-phone *) .tabs:first-child{margin-top:4px} .hm-n:is(.v2-phone *) .hm-s{display:inline;gap:0} .hm-n:is(.v2-phone *) .hm-s button{display:inline;height:auto;padding:12px 0} .mt:is(.v2-phone *){margin:4px 0 8px}
 .dl1.dn:is(.v2-phone *){color:var(--ink3)} .dl1:is(.v2-phone *) .tm{width:48px;flex:none;color:var(--ink3);font-variant-numeric:tabular-nums} .sdp:is(.v2-phone *) .lab{display:block;font-size:13px;color:var(--ink3)} .sdb:is(.v2-phone *) .ms{margin:14px 0}
-.sdb:is(.v2-phone *) .ms.me{margin:14px 0} .sdc:is(.v2-phone *) .snd{display:grid;width:44px;height:44px;border-radius:50%;place-items:center;background:var(--act);color:var(--act-ink);flex:none} .rvw:is(.v2-phone *) .lab{font-size:13px;color:var(--ink3)} .dp:is(.v2-phone *){padding:10px 0;border-top:1px solid var(--line)}
+.chat[data-tint]:is(.v2-phone *) .ms.me .ms-t:not(.big){background:color-mix(in srgb,var(--c) 22%,var(--main))} .sdb:is(.v2-phone *) .ms.me{margin:14px 0} .sdc:is(.v2-phone *) .snd{display:grid;width:44px;height:44px;border-radius:50%;place-items:center;background:var(--act);color:var(--act-ink);flex:none} .rvw:is(.v2-phone *) .lab{font-size:13px;color:var(--ink3)} .dp:is(.v2-phone *){padding:10px 0;border-top:1px solid var(--line)}
 .dp:is(.v2-phone *) b{font-size:16px} .dp:is(.v2-phone *) span{font-size:14px;color:var(--ink3);margin-left:8px} .dp:is(.v2-phone *) p{margin:2px 0;font-size:15px} .dp:is(.v2-phone *) em{font-style:normal;font-size:14px;color:var(--ink3)}
 .am:is(.v2-phone *){color:var(--amber)} .stx:is(.v2-phone *){display:flex;gap:12px;margin:0;padding:9px 0;font-size:17px;line-height:1.4;border-top:1px solid var(--line)} .stx:is(.v2-phone *) span{width:24px;height:24px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--ink4);display:grid;place-items:center;font-size:13px;font-weight:600;flex:none;margin-top:1px} .bs:is(.v2-phone *){transition:transform .24s ease-out}
 .scrim2:is(.v2-phone *){transition:opacity .24s ease-out} .bs.big:is(.v2-phone *){height:90%;max-height:90%} .tabs.st:is(.v2-phone *){margin:18px 0 4px;gap:20px;overflow-x:auto;scrollbar-width:none} .tabs.st:is(.v2-phone *)::-webkit-scrollbar{display:none}
@@ -275,6 +275,7 @@ html[data-vf-still] .ak-gone:is(.v2-phone *){animation:none} .at:is(.v2-phone *)
 .v2-phone .mdraft .whom{margin:0 0 8px;font-size:13px;color:var(--ink3);overflow-wrap:anywhere}
 .hm-lic:is(.v2-phone *){display:block;width:100%;margin:0;padding:6px 24px;text-align:left;font-size:15px;line-height:1.45;color:var(--ink)} button.hm-lic:is(.v2-phone *){text-decoration:underline;text-decoration-color:var(--ink4);text-underline-offset:3px}
 .rw.cm-bad:is(.v2-phone *){color:var(--red)}
+.rw:is(.v2-phone *):disabled{opacity:.45}
 .bs-body:is(.v2-phone *)>:is(.ak-go,.ak-else){width:calc(100% - 20px);margin:6px 10px 0}
 .at-top:is(.v2-phone *) .cap:has(~.rbtn~.rbtn){margin-right:0}
 /* a page that could not be read has no name to show: no empty pill */

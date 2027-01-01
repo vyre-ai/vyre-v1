@@ -29,6 +29,7 @@ import {
 import type { ChatCtx, MessageRec, ThreadRec } from "../projections.ts";
 import { startsWith } from "../../../host/src/seams/answer-reads.ts";
 import { canSpeak } from "./may-read.ts";
+import { nameOf } from "./notify.ts";
 import { lineWithoutKeys } from "./pasted.ts";
 import { sealedThread } from "./g26.ts";
 import { readFileSync } from "node:fs";
@@ -259,19 +260,49 @@ export function snippetOf(body: string, words: readonly string[]): string {
   return `${start > 0 ? "…" : ""}${cut}${start + SNIPPET < text.length ? "…" : ""}`;
 }
 
+/** How much of a message a person's newest messages show: enough that "what did Anton say last" needs no second read. */
+const NEWEST_SNIPPET = 1500;
+const NEWEST_LIMIT = 5;
+const CHUNK = 500;
+
+/** Who wrote in these chats and goes by this name ("anton", "Anton's", "@Anton Lee") or has this id. Only writers the asker can already read are looked at, so a name tells nothing new. */
+async function writersNamed(ctx: ChatCtx, threadIds: readonly string[], person: string): Promise<Array<{ id: string; name: string }>> {
+  const asked = person.trim().replace(/^@/, "").replace(/['\u2019]s$/iu, "");
+  const want = asked.toLowerCase().split(WORD).filter((w) => w !== "");
+  const ids = new Set<string>();
+  for (let i = 0; i < threadIds.length; i += CHUNK) {
+    const chunk = threadIds.slice(i, i + CHUNK);
+    for (const r of ctx.db.all(
+      `SELECT DISTINCT author FROM chat_message WHERE deleted_at IS NULL AND kind IN ('text', 'agent') AND thread IN (${chunk.map(() => "?").join(",")})`,
+      ...chunk,
+    ) as Row[])
+      ids.add(String(r["author"]));
+  }
+  if (ids.has(asked)) return [{ id: asked, name: await nameOf(ctx, asked) }];
+  if (want.length === 0) return [];
+  const named = await Promise.all([...ids].map(async (id) => ({ id, name: await nameOf(ctx, id) })));
+  return named.filter(({ name }) => {
+    const has = name.toLowerCase().split(WORD);
+    return want.every((w) => has.some((h) => h.startsWith(w)));
+  });
+}
+
 export async function search(
   ctx: ChatCtx,
-  input: { q: string; mode?: "keyword" | "meaning" | "hybrid"; threadId?: string; limit?: number },
+  input: { q?: string; person?: string; mode?: "keyword" | "meaning" | "hybrid"; threadId?: string; limit?: number },
 ) {
   ensure(ctx.db);
   ensurePrivate(ctx.db);
   ensureSearch(ctx.db);
   const t0 = ctx.now();
-  const query = input.q.trim().slice(0, 500);
+  const query = (input.q ?? "").trim().slice(0, 500);
   const words = wordsOf(query);
-  if (words.length === 0) raise(ctx, "validation.bad_input", "Search for at least one word.");
+  const person = (input.person ?? "").trim().slice(0, 200);
+  // a person and no words: what they wrote last
+  const newest = person !== "" && query === "";
+  if (words.length === 0 && !newest) raise(ctx, "validation.bad_input", "Search for at least one word, or name a person to get their newest messages.");
   const mode = input.mode ?? "hybrid";
-  const limit = Math.min(50, Math.max(1, input.limit ?? 20));
+  const limit = Math.min(50, Math.max(1, input.limit ?? (newest ? NEWEST_LIMIT : 20)));
   const asker = askerOf(ctx);
 
   // The chats this person is in, and the ones the server may not read.
@@ -292,6 +323,10 @@ export async function search(
   );
   const readable = threadIds.filter((id) => !sealed.has(id));
   const scope = new Set(readable);
+  const people = person === "" ? undefined : await writersNamed(ctx, readable, person);
+  if (people?.length === 0) return { hits: [], people, meaning: false, sealedChats: sealed.size, tookMs: Math.max(0, ctx.now() - t0) };
+  const by = people?.map((p) => p.id) ?? [];
+  const byThem = by.length > 0 ? ` AND author IN (${by.map(() => "?").join(",")})` : "";
 
   const found = new Map<string, { m: MessageRec; keyword: number; meaning: number; once?: string }>();
   const take = (m: MessageRec): { m: MessageRec; keyword: number; meaning: number; once?: string } => {
@@ -303,7 +338,18 @@ export async function search(
     return f;
   };
 
-  if (mode !== "meaning" && readable.length > 0) {
+  if (newest)
+    for (let i = 0; i < readable.length; i += CHUNK) {
+      const chunk = readable.slice(i, i + CHUNK);
+      for (const r of ctx.db.all(
+        `SELECT * FROM chat_message WHERE deleted_at IS NULL AND kind IN ('text', 'agent') AND body <> ''${byThem} AND thread IN (${chunk.map(() => "?").join(",")}) ORDER BY createdAt DESC LIMIT ?`,
+        ...by,
+        ...chunk,
+        MEANING_POOL,
+      ) as Row[])
+        take(messageOf(r)).keyword = 1;
+    }
+  if (!newest && mode !== "meaning" && readable.length > 0) {
     // every word must appear (a phrase of words in any order); when that finds little, any word counts and the share of words found is the score
     const run = (joiner: "AND" | "OR"): Row[] => {
       // of a line between two talks only the older talk's name is words to find
@@ -311,8 +357,9 @@ export async function search(
       const marks = words.map(() => `${said} LIKE ? ESCAPE '\\'`).join(` ${joiner} `);
       const chunk = readable.slice(0, 500);
       return ctx.db.all(
-        `SELECT m.* FROM chat_message m INDEXED BY "chat_message__created" WHERE m.deleted_at IS NULL AND (m.kind IN ('text', 'agent') OR (m.kind = 'system' AND m.author LIKE 'usr_%' AND m.body LIKE '${NAMED}%')) AND m.thread IN (${chunk.map(() => "?").join(",")}) AND (${marks}) ORDER BY m.createdAt DESC, m.rowid ASC LIMIT ?`,
+        `SELECT m.* FROM chat_message m INDEXED BY "chat_message__created" WHERE m.deleted_at IS NULL AND (m.kind IN ('text', 'agent') OR (m.kind = 'system' AND m.author LIKE 'usr_%' AND m.body LIKE '${NAMED}%')) AND m.thread IN (${chunk.map(() => "?").join(",")})${byThem.replace("author", "m.author")} AND (${marks}) ORDER BY m.createdAt DESC, m.rowid ASC LIMIT ?`,
         ...chunk,
+        ...by,
         ...words.map((w) => `%${esc(w)}%`),
         SCAN,
       ) as Row[];
@@ -337,14 +384,15 @@ export async function search(
     }
   }
   let usedMeaning = false;
-  if (mode !== "keyword" && meaning === null && readable.length > 0 && ctx.call) {
+  if (!newest && mode !== "keyword" && meaning === null && readable.length > 0 && ctx.call) {
     // meaning from the memory module's ranker: nothing is stored there, the words of messages this person may read are scored against the question and dropped
     try {
       const chunk = readable.slice(0, 500);
       const recent = (
         ctx.db.all(
-          `SELECT * FROM chat_message WHERE deleted_at IS NULL AND kind IN ('text', 'agent') AND body <> '' AND thread IN (${chunk.map(() => "?").join(",")}) ORDER BY createdAt DESC LIMIT ?`,
+          `SELECT * FROM chat_message WHERE deleted_at IS NULL AND kind IN ('text', 'agent') AND body <> '' AND thread IN (${chunk.map(() => "?").join(",")})${byThem} ORDER BY createdAt DESC LIMIT ?`,
           ...chunk,
+          ...by,
           MEANING_RECENT,
         ) as Row[]
       ).map(messageOf);
@@ -373,7 +421,7 @@ export async function search(
       });
     }
   }
-  if (mode !== "keyword" && meaning !== null && readable.length > 0) {
+  if (!newest && mode !== "keyword" && meaning !== null && readable.length > 0) {
     try {
       const near = await meaning({ query, threadIds: readable, limit: limit * 3 });
       usedMeaning = true;
@@ -405,7 +453,7 @@ export async function search(
     return f;
   };
   const scored = [...found.values()]
-    .filter((f) => f.m.createdAt >= floorOf(f.m.thread))
+    .filter((f) => f.m.createdAt >= floorOf(f.m.thread) && (by.length === 0 || by.includes(f.m.author)))
     .map((f) => ({
       ...f,
       score: usedMeaning
@@ -441,13 +489,13 @@ export async function search(
     threadId: f.m.thread,
     threadSeq: f.m.seq,
     author: refOf(f.m.author),
-    snippet: f.once ?? snippetOf(f.m.kind === "system" ? f.m.body.slice(NAMED.length) : f.m.body, words),
+    snippet: newest ? (f.m.body.length > NEWEST_SNIPPET ? `${f.m.body.slice(0, NEWEST_SNIPPET)}…` : f.m.body) : f.once ?? snippetOf(f.m.kind === "system" ? f.m.body.slice(NAMED.length) : f.m.body, words),
     at: f.m.createdAt,
     score: Math.round(Math.min(1, f.score) * 1000) / 1000,
     found: f.keyword > 0 && f.meaning > 0 ? "both" : f.meaning > 0 ? "meaning" : "keyword",
     thread: threadInfo(f.m.thread),
   }));
-  return { hits, meaning: usedMeaning, sealedChats: sealed.size, tookMs: Math.max(0, ctx.now() - t0) };
+  return { hits, ...(people ? { people } : {}), meaning: usedMeaning, sealedChats: sealed.size, tookMs: Math.max(0, ctx.now() - t0) };
 }
 
 export const g27Handlers = {

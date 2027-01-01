@@ -24,7 +24,7 @@ const ASKS: Ask[] = [
       { key: "forty", label: "Send to 40 first", detail: "Mira reports the replies on Monday and asks again" },
       { key: "hold", label: "Hold version 3", detail: "Mira keeps sending version 2" },
     ],
-    why: "Sending costs about $3, and it goes to people outside your company." },
+    why: "Sending costs about $3, and it goes to people outside your company.", suggested: "forty" },
   { id: "a-calls-2", kind: "approve", project: "calls", by: "mira", text: "Dana Kim at Tidewater Clinic asked the price for 40 seats. Send this answer?", action: "Send this answer", waited: "3 h",
     goes: { line: "The email that would go out, to Dana Kim", to: "dana@brightsmile.com", subject: "The number you asked about", body: "Hi Dana,\n\nFor 40 seats it is $4,312 a month. Would Tuesday at 10 work for a short call?" } },
   { id: "a-inv-1", kind: "approve", project: "calls", by: "mira", text: "Let Mira send follow-ups without asking?", detail: "Saves about 10 min a day.", action: "Yes, up to 40 a day", waited: "1 h" },
@@ -45,8 +45,7 @@ const PROJECTS: Project[] = [
   { id: "brand", short: "Brand refresh", title: "Brand refresh", team: [mira], num: "Exploring", of: "3 directions", word: "Exploring three directions", wordSub: "No measure yet", trend: "Moving", line: "Direction B board added. Priya is reacting to it.", spent: 18, running: 0, last: "2 h" },
 ];
 const SCREENS: Screen[] = [
-  { name: "Work", items: ["calls", "ads", "web", "ab", "support", "inv"] },
-  { name: "Today", items: ["partner", "brand"] },
+  { name: "Work", items: ["calls", "ads", "web", "ab", "support", "inv", "partner", "brand"] },
 ];
 const PLACES: Array<[string, string, string]> = [["mail", "Mail", "envelope"], ["files", "Files", "folder"], ["library", "Library", "lib"], ["settings", "Settings", "gear"]];
 
@@ -105,6 +104,7 @@ export const sample: SampleSet = {
   "chatmenu.archiveProject": () => ({ ok: true }),
   "chatmenu.unarchiveProject": () => ({ ok: true }),
   "shell.projects": (_i, h) => (st(h).own ? [] : PROJECTS.map((p) => ({ ...p, projectId: p.id }))),
+  "session.principals": () => [{ id: "agt_mira", name: "Mira", kind: "agent" }, { id: "agt_otto", name: "Otto", kind: "agent" }, { id: "agt_sage", name: "Sage", kind: "agent" }],
   "shell.screens": (_i, h) => (st(h).own ? [{ name: "Work", items: [] }] : st(h).screens),
   "shell.asks": (_i, h) => (st(h).own ? [] : st(h).asks),
   "shell.aside": (_i, h) => (st(h).own ? [] : st(h).aside),

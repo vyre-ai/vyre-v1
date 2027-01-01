@@ -37,6 +37,7 @@ async function open(o: Opts = {}) {
     ],
     prefs: { "engine.local_runs": true, "chat.agent_tabs": true, "notes.offers": true } as Record<string, boolean>,
     talk: o.talk,
+    space: { "engine.small_model": "", "engine.free_time": 5 } as Record<string, unknown>,
   };
   const models = () => ({ models: [
     { provider: "claude", model: "opus", title: "Opus", driver: "claude", allowed: true },
@@ -60,6 +61,7 @@ async function open(o: Opts = {}) {
       { driver: "codex", kind: "api", title: "Codex", connected: true, allowed: true },
     ] },
     "ai.policy": () => structuredClone(server.policy),
+    "ai.space-row": (input: unknown) => ({ row: { value: server.space[(input as { key: string }).key] } }),
     "ai.prefs": () => ({ rows: Object.entries(server.prefs).map(([key, value]) => ({ key, value })) }),
     "ai.usage": (input: unknown) => {
       usage.push(input);
@@ -73,6 +75,7 @@ async function open(o: Opts = {}) {
     if (o.forget) return undefined as never;
     if (a === "ai.defaults-set") Object.assign(server.defaults, sent);
     if (a === "ai.policy-set") Object.assign(server.policy, sent);
+    if (a === "ai.space-set") server.space[sent.key as string] = sent.value;
     if (a === "ai.pref-set") server.prefs[sent.key as string] = sent.value as boolean;
     if (a === "ai.keeps") for (const x of server.accounts) if (x.providerId === sent.providerId) x.keepsNothing = sent.keepsNothing;
     if (a === "sys.talk-set") server.talk = { ...server.talk, ...sent };
@@ -252,4 +255,22 @@ test("the AI part of Settings leads to AI accounts, not to an older page", async
   await hit(el, "aimore");
   says(el, "All accounts");
   lacks(el, "on a computer");
+});
+
+test("the sorting model and the free time are shown to whoever may change Space settings, and each pick is saved", async () => {
+  lacks((await open()).el, "Model for sorting and watching");
+  const { el, acts } = await open({ perms: ["console.access", "ai.models", "policy.manage"] });
+  says(el, "Model for sorting and watching The cheapest one the paying account has.");
+  says(el, "Free time for agents 5% of what their own work used");
+  await hit(el, "ac-open", "work:model");
+  assert.equal(find(el, "ac-small", "old"), undefined, "a model that may not be used is not offered");
+  await hit(el, "ac-small", "haiku");
+  says(el, "Model for sorting and watching Haiku.");
+  await hit(el, "ac-open", "work:time");
+  await hit(el, "ac-free", "0");
+  says(el, "Free time for agents None.");
+  assert.deepEqual(acts(), [
+    { a: "ai.space-set", input: { key: "engine.small_model", value: "haiku" } },
+    { a: "ai.space-set", input: { key: "engine.free_time", value: 0 } },
+  ]);
 });

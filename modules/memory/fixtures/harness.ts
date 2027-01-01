@@ -56,6 +56,18 @@ export function openRaw(): RawDb {
   };
 }
 
+/** The AI accounts each person of the tests can run on, as engine.accounts.list answers them. */
+const ACCOUNTS: Record<string, string[]> = {
+  usr_dana: ["#Dana_OpenRouter", "#Dana", "#a", "#Space_AI", "#Dana_Claude", "#Team_AI"],
+  usr_omar: ["#Omar_Key", "#Team_AI"],
+};
+const accountsOf = (id: string) =>
+  (ACCOUNTS[id] ?? []).map((ref) =>
+    ref === "#Dana_Claude"
+      ? { ref, driver: "claude_code", kind: "subscription", mine: true }
+      : { ref, driver: "openrouter", kind: "api_key", mine: ref !== "#Team_AI" && ref !== "#Space_AI" },
+  );
+
 const SEAL = createCtxSeal({ key: "memory-test-seal-key-0123456789abcdef", keyId: "k1" });
 
 /** Who each approval task was given to, for every caller on one database. */
@@ -100,6 +112,7 @@ export function harness(o: HarnessOptions = {}) {
         const got = (await ctx.call("files.read", { fileId: body["fileId"], as: "text" })) as { text?: string };
         return { state: "clear", name: "", path: "", text: got.text ?? "" };
       }
+      if (cap === "engine.accounts.list") return { accounts: accountsOf(ctx.actingFor ?? ctx.principal.id) };
       // no turn is running unless a test says whose message is being answered
       if (cap === "engine.turn.asked_by") return { kind: "none", routine: false };
       if (cap === "gate.text.outside")

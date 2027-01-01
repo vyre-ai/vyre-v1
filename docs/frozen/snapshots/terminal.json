@@ -1,6 +1,7 @@
 {
   "module": "terminal",
   "capabilities": {
+    "terminal.app.look@1": "7649867681907571109ce4a0be8449a9ae59e69133b4448c5ef13e98017d75ea",
     "terminal.ask_signin@1": "d1b6256d594504839ca796e52199e66db3a2b0c1b9ca86cda5f5561b8e72c119",
     "terminal.attach@1": "67a2ce89ca8f56e796840e289d2ee3e479c71bef42192cf9a05f4343e39bbdc2",
     "terminal.capture@1": "db9298ef2e7748c72a6f643f13c3357ef92b1d8aab53947ec89046352654565a",

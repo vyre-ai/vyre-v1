@@ -423,14 +423,12 @@ export function terminalBar(i: BarIn): TermBar {
   if (i.mine && i.hidden)
     return {
       title: "The agent cannot see what you type here",
-      note: `${i.agentName} is told only that it finished.`,
       action: "give",
       tone: "mine",
     };
   if (i.mine)
     return {
-      title: "You have the keyboard",
-      note: `${i.agentName} cannot type here meanwhile. Anyone watching sees what you type.`,
+      title: "You have the keyboard, and watchers see your typing.",
       action: "give",
       tone: "mine",
     };

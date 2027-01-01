@@ -1,5 +1,6 @@
 // Computers in Settings, for a real company: what is connected, adding one (a name, one line to paste, its fingerprint to compare), allow or deny, remove.
-// The calls are the ones the older Machines page makes (network.*). A person who may not list computers gets "" and the page keeps its old line.
+// The calls are the ones the older Machines page makes (network.*). Looking after each one is computers-care.ts. A person who may not list them sees only their own, or "".
+import { makeComputerCare } from "./computers-care.ts";
 import { addressKind, factsLine, joinCommand, peerServerCommand, phaseOf, validNickname } from "./computers-model.ts";
 import type { ServerInfo, Sheet } from "./computers-model.ts";
 import type { Dyn } from "./dyn.ts";
@@ -20,12 +21,13 @@ export function makeComputers(c: Dyn) {
   const { ask, act, redraw, L, pw, btn, inp, nonce, now, later } = c;
   let list: Computer[] | null = null, read = false, licence: unknown = null, polling = false, removing = "";
   let sheet: Sheet | null = null, busy = false, note = "";
+  const care = makeComputerCare(c as Parameters<typeof makeComputerCare>[0]);
   // A Personal Space has no company server list: its computers copy it whole, and a server among them keeps the Chief of Staff on.
   let personal = false, peers: Peer[] | null = null, had = new Set<string>();
 
   async function load(): Promise<void> {
     personal = (await ask("session.space"))?.kind === "personal";
-    const [servers, lic] = await Promise.all([ask(personal ? "settings.peers" : "settings.computers"), ask("settings.license")]);
+    const [servers, lic] = await Promise.all([ask(personal ? "settings.peers" : "settings.computers"), ask("settings.license"), care.load()]);
     peers = personal && Array.isArray(servers?.computers) ? servers.computers : null;
     list = Array.isArray(servers?.servers) ? servers.servers.map((s: Dyn) => ({ ...s, enrollment: s.enrollment ?? "approved" })) : null;
     licence = lic?.state;
@@ -77,10 +79,10 @@ export function makeComputers(c: Dyn) {
     if (s.enrollment === "pending") {
       return L(`${E(s.name)} asks to join. Its fingerprint is <code class="vs-code">${E(s.fingerprint ?? "")}</code> ${btn("Allow", "sv-allow", `data-id="${E(s.serverId)}"`, "pri")} ${pw("Don't allow", "sv-deny", `data-id="${E(s.serverId)}"`, "q")}`);
     }
-    const head = `<b>${E(s.name)}</b>${s.role === "space" ? ", the main computer" : ""}. ${state(s)}.${facts ? ` ${E(facts)}.` : ""}`;
-    if (s.role === "space") return L(head);
+    const head = `<b>${E(care.title(s, s.name))}</b>${s.role === "space" ? ", the main computer" : ""}. ${state(s)}.${facts ? ` ${E(facts)}.` : ""}`;
+    if (s.role === "space") return L(head) + care.under(s);
     if (removing === s.serverId) return L(`${head} Removing it ends its access at once. ${pw("Remove it", "sv-removego", `data-id="${E(s.serverId)}"`)} ${pw("Cancel", "sv-removex", "", "q")}`);
-    return L(`${head} ${pw("Remove", "sv-remove", `data-id="${E(s.serverId)}"`, "q")}`);
+    return L(`${head} ${pw("Remove", "sv-remove", `data-id="${E(s.serverId)}"`, "q")}`) + care.under(s);
   }
 
   const joined = (): Peer | undefined => peers?.find((p) => p.kind === "server" && !had.has(p.peerId));
@@ -122,11 +124,12 @@ export function makeComputers(c: Dyn) {
   /** The computers part of the page, or "" when this person may not see it. */
   function html(): string {
     if (!read) return L("Reading the computers.", "g");
-    if (personal) return peerHtml();
-    if (!list) return "";
+    if (personal) return peerHtml() + care.rest([], "Looking after them");
+    if (!list) return care.rest([], "Your computers");
     // the one being added is shown in its own steps below, not twice
     const inSheet = sheet ? phaseOf(sheet, list).arrived?.serverId : null;
     let h = list.filter((s) => s.serverId !== inSheet).map(row).join("") || L("No computer is connected yet.", "g");
+    h += care.rest(list, "Other computers");
     h += sheet ? `<div class="vs-d">${adding(sheet)}</div>` : L(pw("Add a computer", "sv-add"), "g");
     if (note) h += L(E(note));
     return h;
@@ -144,8 +147,12 @@ export function makeComputers(c: Dyn) {
     });
   }
 
+  /** Whether this page adds computers itself; when not, it keeps the line to the older one. */
+  const adds = (): boolean => (personal ? !!peers : !!list);
+
   /** A press on a thing of this part (data-a starts "sv-", given without it). */
   function press(name: string, id: string): void {
+    if (name.startsWith("care-")) { care.press(name.slice(5), id); return; }
     if (busy) return;
     if (name === "add") { note = ""; sheet = { nickname: "", code: null, expiresAt: null, address: null, serverId: null, approved: false }; }
     else if (name === "close") { note = ""; sheet = null; void load(); }
@@ -159,7 +166,7 @@ export function makeComputers(c: Dyn) {
   }
 
   /** Typed into a field of this part. */
-  const input = (key: string, value: string): void => { if (key === "svname" && sheet) sheet = { ...sheet, nickname: value }; };
+  const input = (key: string, value: string): void => { care.input(key, value); if (key === "svname" && sheet) sheet = { ...sheet, nickname: value }; };
 
-  return { load, html, press, input };
+  return { load, html, adds, press, input };
 }

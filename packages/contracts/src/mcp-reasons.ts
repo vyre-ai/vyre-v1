@@ -175,6 +175,10 @@ const CHAT: ReadonlyArray<readonly [RegExp, string]> = [
 /** The engine's own controls on a chat. */
 const ENGINE: ReadonlyArray<readonly [RegExp, string]> = [
   [
+    only("engine.swarm.stop", "engine.swarm.get", "engine.swarm.claim"),
+    "Stopping a swarm is a person's press and its report arrives in this chat by itself. Ask them to press Stop on it.",
+  ],
+  [
     only("engine.compact"),
     "Freeing a chat's context is the person's call. If yours is nearly full, ask them to send /compact in this chat, with what to keep after it.",
   ],

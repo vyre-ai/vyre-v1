@@ -158,7 +158,7 @@ struct Ask: Identifiable, Sendable {
             card.canAllow = !held && isWholePlain(data)
         } else if isTool {
             let rows = blocks.first { $0["type"].text == "table" }?["data"]["rows"].list ?? []
-            card.facts = [Fact(label: "Runs as", value: "You, once, exactly as shown")]
+            card.facts = [Fact(label: "If you allow it", value: "It is done in your name, one time, exactly as shown")]
                 + rows.map { Fact(label: Self.readable($0.list.first?.text ?? ""), value: Self.readable($0.list.last?.text ?? "")) }
             hidden = hidden || rows.contains { row in row.list.contains { Self.hides($0.text) } }
             // the server ends a value it cut with "…", and a cut value was not read. Counting letters does not work: it counts them another way

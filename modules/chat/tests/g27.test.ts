@@ -290,3 +290,33 @@ test("two messages written in the same moment are found in the order they were s
   assert.equal(new Set(out.hits.map((h: { at: number }) => h.at)).size, 1, "both carry the same time");
   assert.deepEqual(out.hits.map((h: { messageId: string }) => h.messageId), [asked, answered]);
 });
+
+interface Hit {
+  messageId: string;
+}
+test("a person's newest messages: by name, newest first, only in chats the asker is in, and none for a name nobody has", async () => {
+  const names: Record<string, string> = { [DANA]: "Dana Reed", [MAYA]: "Maya Cole" };
+  const hn = harness({
+    calls: {
+      "access.principals.get": (i) => {
+        const id = (i["principal"] as { id: string }).id;
+        return { principal: { kind: "person", status: "active", id, ...(names[id] ? { name: names[id] } : {}) } };
+      },
+    },
+  });
+  const a = await chat(hn);
+  const first = await say(hn.ctx, a, "the lease is signed");
+  const long = `the keys are with Sam. ${"More about it. ".repeat(40)}`;
+  const last = await say(hn.ctx, a, long);
+  const theirs = await chat(hn, hn.person(MAYA));
+  await say(hn.person(MAYA), theirs, "Maya's own words");
+  const out = await run(hn, "chat.search", hn.ctx, { person: "dana's" });
+  assert.deepEqual(new Set(out.hits.map((h: Hit) => h.messageId)), new Set([first, last]));
+  assert.ok(out.hits[0].at >= out.hits[1].at);
+  assert.equal(out.hits.find((h: Hit) => h.messageId === last).snippet.trim(), long.trim(), "the whole message, so no second read is needed");
+  assert.deepEqual(out.people, [{ id: DANA, name: "Dana Reed" }]);
+  const worded = await run(hn, "chat.search", hn.ctx, { person: "Dana", q: "lease" });
+  assert.deepEqual(worded.hits.map((h: Hit) => h.messageId), [first]);
+  const other = await run(hn, "chat.search", hn.ctx, { person: "Maya" });
+  assert.deepEqual([other.hits, other.people], [[], []], "a chat Dana is not in tells nothing, not even the name");
+});

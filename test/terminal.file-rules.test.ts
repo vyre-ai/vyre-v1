@@ -18,7 +18,7 @@ const h = terminal as unknown as Record<string, (ctx: TermCtx, input: unknown) =
 const AGENT = { kind: "agent" as const, id: "agt_test" };
 const HOME = "/Users/dana";
 
-async function setup(rules: { ask?: string[]; deny?: string[] }) {
+async function setup(rules: { ask?: string[]; deny?: string[] }, whose: "assistant" | "team" = "assistant") {
   reset();
   const hn = harness();
   const host = fakeHost({});
@@ -41,6 +41,8 @@ async function setup(rules: { ask?: string[]; deny?: string[] }) {
   const asks: unknown[] = [];
   const other = asked("usr_dana");
   const call = async (cap: string, input: unknown): Promise<unknown> => {
+    // only Dana's own Assistant may touch her computer: a team agent can be changed by others
+    if (cap === "agents.get") return { agent: whose === "team" ? { kind: "team" } : { kind: "assistant", ownerId: "usr_dana" } };
     if (cap === "files.tree") return files["files.tree"](filesCtx, {});
     if (cap === "files.create") return files["files.create"](filesCtx, input as never);
     if (cap === "files.read") return files["files.read"](filesCtx, input as never);
@@ -62,6 +64,12 @@ test("with no folder named, the file lands in the person\x27s own files", async 
   assert.equal(got.name, "plan.txt");
   const file = (await files["files.get"](filesCtx, { fileId: got.fileId })).file;
   assert.equal(file.folderId, await own());
+});
+
+test("a team agent moves no file to or from her computer", async () => {
+  const { agent, ran } = await setup({}, "team");
+  await assert.rejects(h["terminal.file.get"]!(agent, { path: "~/Notes/plan.txt" }), /only your own Assistant may work/);
+  assert.deepEqual(ran, []);
 });
 
 test("a never rule stops a file moving, however the path is written, and nothing is read", async () => {

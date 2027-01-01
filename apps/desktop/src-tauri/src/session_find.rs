@@ -2,6 +2,7 @@
 // Chats that agents had with each other are left out, and so are chats nobody typed into. Before the person presses, the page may ask only which apps are here (session_apps).
 use crate::session_files::{contained_files, for_each_line, leads_out, unreadable};
 use crate::session_more;
+use crate::session_new;
 use crate::session_place::{from_home, plain};
 use crate::session_repo::{safe_git_remote, work_copy_of, RepoProbeCache};
 use crate::session_title::given_name;
@@ -28,6 +29,8 @@ pub struct Homes {
     pub codex: Option<PathBuf>,
     pub grok: Option<PathBuf>,
     pub opencode: Option<PathBuf>,
+    pub pi: Option<PathBuf>,
+    pub hermes: Option<PathBuf>,
 }
 
 impl Homes {
@@ -41,6 +44,8 @@ impl Homes {
             codex: dir(".codex"),
             grok: dir(".grok"),
             opencode: dir(".local/share/opencode"),
+            pi: dir(".pi/agent"),
+            hermes: dir(".hermes"),
         }
     }
 
@@ -48,7 +53,7 @@ impl Homes {
         let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"));
         match home {
             Some(home) => Self::under(Path::new(&home)),
-            None => Self { claude: None, claude_more: Vec::new(), claude_desktop: None, codex: None, grok: None, opencode: None },
+            None => Self { claude: None, claude_more: Vec::new(), claude_desktop: None, codex: None, grok: None, opencode: None, pi: None, hermes: None },
         }
     }
 
@@ -72,6 +77,8 @@ impl Homes {
             "codex" => self.codex.as_ref(),
             "grok" => self.grok.as_ref(),
             "opencode" => self.opencode.as_ref(),
+            "pi" => self.pi.as_ref(),
+            "hermes" => self.hermes.as_ref(),
             _ => None,
         }
     }
@@ -146,6 +153,8 @@ pub fn apps(homes: &Homes) -> Vec<&'static str> {
         ("codex", has(&homes.codex, "sessions")),
         ("opencode", has(&homes.opencode, "opencode.db")),
         ("grok", has(&homes.grok, "sessions")),
+        ("pi", has(&homes.pi, "sessions")),
+        ("hermes", has(&homes.hermes, "state.db") || has(&homes.hermes, "profiles")),
     ]
     .into_iter()
     .filter_map(|(name, here)| here.then_some(name))
@@ -163,6 +172,8 @@ pub fn blocked(homes: &Homes) -> Vec<&'static str> {
         ("codex", folder(&homes.codex, "sessions") || folder(&homes.codex, "archived_sessions")),
         ("opencode", database.is_some_and(|db| db.exists() && std::fs::File::open(db).is_err())),
         ("grok", folder(&homes.grok, "sessions")),
+        ("pi", folder(&homes.pi, "sessions")),
+        ("hermes", homes.hermes.as_ref().map(|r| r.join("state.db")).is_some_and(|db| db.exists() && std::fs::File::open(db).is_err())),
     ]
     .into_iter()
     .filter_map(|(name, failed)| failed.then_some(name))
@@ -175,6 +186,8 @@ pub fn find(homes: &Homes, repos: &mut RepoProbeCache) -> Vec<SessionSource> {
     out.extend(codex(homes));
     out.extend(session_more::opencode(homes));
     out.extend(session_more::grok(homes));
+    out.extend(session_new::pi(homes));
+    out.extend(session_new::hermes(homes));
     for source in &mut out {
         source.cwd = source.cwd.as_deref().map(plain);
         if source.cwd.as_deref().is_some_and(|cwd| homes.in_account(cwd)) {

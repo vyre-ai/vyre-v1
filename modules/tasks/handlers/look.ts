@@ -5,7 +5,7 @@
 // Cost is never a guess: every run writes its model and tokens to tasks_look_log.
 import { cut } from "../../../lib/whole-text.ts";
 import { refusedChats } from "../../../packages/contracts/src/errors.ts";
-import { cheapestModel } from "../../../lib/cheap-model.ts";
+import { smallModel } from "../../../lib/cheap-model.ts";
 import type { ListedModel } from "../../../lib/cheap-model.ts";
 import { NOT_ARCHIVED, allTasks, readPolicy } from "../projections.ts";
 import type { Task, TasksCtx } from "../projections.ts";
@@ -229,7 +229,7 @@ export function realDeps(ctx: TasksCtx): LookDeps | null {
     const listed =
       ((await call("engine.models.list", { accountRef: account.ref, probe: false })) as { models?: ListedModel[] })
         .models ?? [];
-    const model = cheapestModel(account.driver, listed);
+    const model = await smallModel(call, account.driver, listed);
     return model ? { account, model } : null;
   };
   return {

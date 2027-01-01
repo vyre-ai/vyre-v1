@@ -22,18 +22,23 @@ const specs = (cores: number, memGb: number, diskGb: number) => ({ cores, memByt
 const load = (cpuPct: number, memGb: number, freeGb: number) => ({ cpuPct, memUsedBytes: memGb * GB, diskFreeBytes: freeGb * GB });
 
 const MACHINES: Machine[] = [
-  { machineId: "space", kind: "space", name: "Office server", online: true, restricted: false, os: "linux", ...specs(8, 16, 160), load: load(62, 9, 94) },
-  { machineId: "device:dev_mac", kind: "computer", name: "Studio MacBook", online: true, restricted: false, os: "darwin 25", ...specs(10, 32, 460), load: load(18, 23, 9) },
+  { machineId: "space", kind: "space", name: "Office server", renamable: true, online: true, restricted: false, limits: { maxTurns: 4 }, os: "linux", ...specs(8, 16, 160), load: load(62, 9, 94) },
+  { machineId: "device:dev_mac", kind: "computer", name: "Studio MacBook", renamable: true, online: true, restricted: false, os: "darwin 25", ...specs(10, 32, 460), load: load(18, 23, 9) },
   { machineId: "device:dev_mika", kind: "computer", name: "Mika's laptop", ownerId: "per_mika", online: true, restricted: true, cores: 8, memBytes: 16 * GB },
   { machineId: "device:dev_old", kind: "computer", name: "Old tablet", online: false, restricted: false, removable: true, lastSeenAt: END - 40 * DAY },
 ];
 
+const used = (a: number, b: number): NonNullable<One["used"]> => {
+  const of = (x: number) => [{ agentId: "agent_leads", minutes: a * x }, { agentId: "agent_books", minutes: b * x }];
+  return { "24h": of(1), "7d": of(5), "30d": of(18) };
+};
+
 const ONES: Record<string, One> = {
-  space: one(48, false, [
+  space: { used: used(190, 25), ...one(48, false, [
     { kind: "turn", agentId: "agent_leads", threadId: "thr_leads", title: "Writing to new leads", what: "Working on a turn", minutes: 12 },
     { kind: "turn", agentId: "agent_books", threadId: "thr_books", title: "October invoices", what: "Working on a turn", minutes: 65, waiting: true },
     { kind: "automation", what: "Automation Nightly invoices is on", minutes: 90 },
-  ]),
+  ]) },
   "device:dev_mac": one(20, true, [
     { kind: "turn", agentId: "agent_design", what: "Working on a turn", minutes: 3 },
     { kind: "site", what: "Serving Booking page", minutes: 190 },
@@ -69,5 +74,18 @@ export const sample: SampleSet = {
   },
   "compute.alerts": () => (view() === "" || view() === "refused" ? ALERTS : []),
   "compute.remove": () => ({ ok: true }),
+  "compute.rename": (input) => {
+    const i = input as { machineId: string; nickname: string };
+    const m = MACHINES.find((x) => x.machineId === i.machineId);
+    if (m) m.nickname = i.nickname;
+    return { ok: true };
+  },
+  "compute.set": (input) => {
+    const i = input as { machineId: string; drain?: boolean; maxTurns?: number };
+    const m = MACHINES.find((x) => x.machineId === i.machineId);
+    if (m && i.drain !== undefined) m.draining = i.drain;
+    if (m && i.maxTurns !== undefined) m.limits = { maxTurns: i.maxTurns };
+    return { ok: true };
+  },
   "compute.stop": () => (view() === "refused" ? Promise.reject(new Error("Only the person who asked can stop this.")) : { ok: true }),
 };

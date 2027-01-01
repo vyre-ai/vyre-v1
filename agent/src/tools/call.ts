@@ -33,7 +33,7 @@ import { findsByPath, placeField, placeInput } from "./place.ts";
 import { chatFolder } from "./home.ts";
 import { parseProblem, rejectWords, unknownInputs } from "./reject.ts";
 import { fullSchema, shapeNote } from "./share.ts";
-import { askLevel, canSearch, refusalFor, searchTools, TASK_BATON_TOOLS, toolsFor, reachesScope } from "./access.ts";
+import { askLevel, refusalFor, searchTools, toolsFor, reachesScope } from "./access.ts";
 import type { AccessDeps } from "./access.ts";
 import type { LocalDecision } from "./local.ts";
 import type { HookFire, HookVerdict } from "./hooks.ts";
@@ -139,6 +139,8 @@ export interface ToolSession {
    */
   mayRead(ctx: ToolCtx, name: string, input: unknown): Promise<boolean>;
   search(ctx: ToolCtx, query: string): ToolDef[];
+  /** The tools already on this agent's list that answer the same words as well as anything a search could find. */
+  held(ctx: ToolCtx, query: string): string[];
   /** Deferred tools found by tool_search in this thread. */
   loaded(threadId: string): ReadonlySet<string>;
   forget(threadId: string): void;
@@ -329,20 +331,9 @@ export function createToolSession(deps: CallDeps): ToolSession {
       });
 
     const isDynamic = !deps.catalog.byName(name);
-    // a script names its tools itself: listing only decides what a model is shown and grants nothing
-    if (
-      !isDynamic &&
-      !opts.inScript &&
-      !deps.defaults.has(t.name) &&
-      canSearch(deps.catalog, ctx.rules) &&
-      !(ctx.thread.scope?.type === "task" && TASK_BATON_TOOLS.has(t.name)) &&
-      !loadedSet(ctx.thread.threadId).has(t.name)
-    ) {
-      return fail("validation.precondition_failed", traceId, {
-        message: `${t.name} is not loaded yet, so it did not run. Call tool_search with query "${t.name.replace(/_/g, " ")}", then call ${t.name} again.`,
-        details: { tool: t.name, reason: "not_loaded" },
-      });
-    }
+    // Named without looking it up: it runs. The list and the search only decide what a model is shown; what it may use was settled above, by the same rule the search uses. Wrong inputs are answered
+    // below with what the tool takes, and nothing runs (Cy's first read of an older chat was refused for not having searched, 1 Jan 2027).
+    if (!isDynamic && !opts.inScript && !deps.defaults.has(t.name)) loadedSet(ctx.thread.threadId).add(t.name);
 
     if (t.name === "tool_search") {
       const query = (input as { query?: unknown } | null)?.query;
@@ -374,6 +365,8 @@ export function createToolSession(deps: CallDeps): ToolSession {
         }
         asked.add(key);
       }
+      // one it holds already is never in what a search finds: said by name, or the agent takes a worse one
+      const held = api.held(ctx, query);
       const found = api.search(ctx, query);
       const none = noToolAnswer(query, found);
       return {
@@ -385,6 +378,7 @@ export function createToolSession(deps: CallDeps): ToolSession {
             data: {
               // a short list: the engine refuses a direct call of anything not on it, so the answer says the way in
               ...(ctx.few ? { hint: "Call any of these that is not in your tool list through use_tool, with its name and arguments." } : {}),
+              ...(held.length > 0 ? { alreadyInYourList: held } : {}),
               ...none,
               tools: found.map((f) => ({
                 name: f.name,
@@ -815,6 +809,11 @@ export function createToolSession(deps: CallDeps): ToolSession {
     toolsFor: (ctx) => toolsFor(deps, ctx),
     call,
     mayRead,
+    held(ctx, query) {
+      const set = toolsFor(deps, ctx);
+      const mine = new Set(set.listed.map((t) => t.name));
+      return searchTools([...set.listed, ...set.searchable], query, 3).flatMap((t) => (mine.has(t.name) && t.name !== "tool_search" ? [t.name] : []));
+    },
     search(ctx, query) {
       const found = searchTools(toolsFor(deps, ctx).searchable, query);
       const set = loadedSet(ctx.thread.threadId);

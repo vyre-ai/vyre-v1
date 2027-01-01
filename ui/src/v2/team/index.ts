@@ -92,7 +92,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
       const manage = everyone.admin || sheet.who.ownerId === everyone.me;
       return agentHtml(sheet, everyone, { tab: tabOf(sheet, tab), now: ctx.now(), me: everyone.me, manage, asking, editing, ...listed, teams, work });
     }
-    return listHtml(everyone, left);
+    return listHtml(everyone, left, ctx.now());
   }
 
   function draw(): void {
@@ -381,7 +381,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
   void load();
 
   // The open list follows changes: who needs you is the first thing read. A watch begins with what load() reads anyway.
-  const follows = ["team.list", "team.asks", "team.busy"].map((q) => {
+  const follows = ["team.list", "team.asks", "team.busy", "team.presence"].map((q) => {
     let first = true;
     return ctx.data.watch(q, {}, () => {
       if (!first && !at) void load(true);

@@ -1460,6 +1460,7 @@ export default defineManifest({
           mode: t.enm("single", "multi", "free"),
           options: t.opt(t.arr(t.obj({ key: t.str(), label: t.str(), detail: t.opt(t.str()) }))),
           allowOther: t.opt(t.bool()),
+          suggested: t.opt(t.str({ description: "Key of the option you would take" })),
         },
         out: { blockId: id.block, messageId: id.message },
         cap: "chat.question.ask",

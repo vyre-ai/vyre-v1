@@ -3,7 +3,7 @@
 // "Approved by ...", and the agent's next turn starts on her computer with a note from Vyre saying so (not a message in her name). Decline: the act never runs and the agent is told why.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bootDevice, bootSpace, heldThenAnswered, hostSpawns, lines, makeAgent, startChat } from "./support/runson.ts";
+import { bootDevice, bootSpace, heldThenAnswered, hostSpawns, lines, ownAssistant, startChat } from "./support/runson.ts";
 
 test(
   "on her computer: a held call's card shows; Approve runs it and wakes the agent there with the answer; Decline does not run it and tells the agent",
@@ -12,7 +12,7 @@ test(
     const s = await bootSpace({ lan: true });
     const mac = await bootDevice();
     try {
-      const agentId = await makeAgent(s.d, "Careful");
+      const agentId = await ownAssistant(s.d, "Careful");
       await mac.link(s);
       const threadId = await startChat(s, agentId, "rs-apd");
       assert.equal(

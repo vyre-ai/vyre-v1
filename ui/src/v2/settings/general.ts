@@ -4,6 +4,7 @@ import { deadlineExample, validZone, zoneChoices, zoneCity, zoneMatches, zoneNam
 import { skins, system } from "../../tokens/skins.ts";
 import type { Dyn } from "./dyn.ts";
 import { esc as E } from "./esc.ts";
+import { chooseSpacePhoto } from "./photo.ts";
 
 const why = (e: unknown): string => String((e as { message?: unknown } | null)?.message ?? "").trim();
 const text = (v: unknown): string => (typeof v === "string" ? v : "");
@@ -21,12 +22,13 @@ const LOOKS: { id: string; name: string }[] = [system, ...skins];
 
 export function makeGeneral(c: Dyn) {
   const { ask, act, copy, redraw, L, btn, pw, inp } = c;
-  let space: Dyn = null, read = false, may = true;
+  let space: Dyn = null, image = "", read = false, may = true;
   /** open: which form is showing. query is what was typed in the zone box, find what was last searched for. undo is the zone before the last change. */
   const f = { open: "", busy: false, note: "", draft: "", query: "", find: "", pick: "", mode: "relay", host: "", undo: "" };
 
   async function load() {
-    const [who, got] = await Promise.all([ask("settings.whoami"), ask("settings.space-owner")]);
+    const [who, got, pic] = await Promise.all([ask("settings.whoami"), ask("settings.space-owner"), ask("settings.space-image")]);
+    image = text(pic?.image).startsWith("data:image/") ? text(pic.image) : "";
     space = got?.space ?? null;
     may = !Array.isArray(who?.permissions) || who.permissions.includes("policy.manage");
     read = true; redraw();
@@ -61,6 +63,22 @@ export function makeGeneral(c: Dyn) {
     if (!hits.length) return h + L("No time zone matches that.", "g");
     for (const z of hits) h += L(pw(E(zoneLabel(z.zone)), "gn-zonepick", `data-id="${E(z.zone)}"`));
     return h;
+  }
+
+  function pictureRow(): string {
+    const face = image ? `<img class="vs-spacepic" src="${E(image)}" alt=""> ` : "";
+    const words = image ? "Picture." : "No picture yet, so the first letter shows.";
+    return L(`${face}${words}${change(image ? "Change picture" : "Choose a picture", "picture")}${image && may ? ` ${link("Remove", "unpicture")}` : ""}`);
+  }
+
+  /** Choose, cut to the middle square and save. Nothing chosen changes nothing and says nothing. */
+  function picture() {
+    const call = (cap: string, input: unknown) => act(cap === "files.resolve" ? "settings.space-folder" : "settings.space-picture-file", input);
+    void (async () => {
+      let id: string | null = null;
+      try { id = await chooseSpacePhoto({ call }, c.pick, c.shrink); } catch (e) { f.note = `The picture was not changed. ${why(e)}`.trim(); redraw(); return; }
+      if (id) await save("The picture was not changed.", "Picture saved.", { logoFileId: id });
+    })();
   }
 
   function nameRows(): string {
@@ -125,7 +143,7 @@ export function makeGeneral(c: Dyn) {
     if (!read) return L("Reading the settings.", "g");
     if (!space) return L("The settings could not be loaded.") + L(link("Try again", "retry"));
     let h = may ? "" : L("Only an owner or admin can change these.", "g");
-    h += nameRows() + addressRows() + zoneRows() + newRows() + detailRows();
+    h += pictureRow() + nameRows() + addressRows() + zoneRows() + newRows() + detailRows();
     if (f.note) h += L(`${E(f.note)}${f.undo ? ` ${link("Undo", "undo")}` : ""}`);
     return `<div class="vs-d">${h}</div>`;
   }
@@ -142,6 +160,8 @@ export function makeGeneral(c: Dyn) {
     }
     else if (!may) return;
     else if (name === "cancel") show("");
+    else if (name === "picture") { f.note = ""; picture(); }
+    else if (name === "unpicture") void save("The picture was not removed.", "Picture removed.", { logoFileId: null });
     else if (name === "name") show("name", text(space.name));
     else if (name === "legal") show("legal", text(space.legalName));
     else if (name === "name-save") {

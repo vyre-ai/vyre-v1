@@ -75,3 +75,21 @@ test("a session that does not ask for hints (the MCP path of a CLI engine) gets 
   assert.equal(content.next, undefined);
   assert.ok(!session.loaded("thr_n").has("tasks_get"));
 });
+
+test("looking back at an older chat works first time: query is read as q, and a search makes the chat reads ready", async () => {
+  const sent: unknown[] = [];
+  const session = createToolSession({
+    nextHints: true,
+    invoke: (async (_cap: string, input: unknown) => (sent.push(input), { status: "ok", output: { hits: [] }, traceId: "trc_t" })) as never,
+    catalog,
+    defaults,
+    levelFor: () => "manage",
+    canEngineer: () => false,
+  });
+  const run = async (name: string, input: Record<string, unknown>) => JSON.stringify(await session.call(ctx(), name, input));
+  await run("tool_search", { query: "search everything and search chats" });
+  await run("search_query", { query: "invoice" });
+  await run("chat_search", { query: "invoice" });
+  assert.deepEqual(sent.map((i) => (i as { q?: string }).q), ["invoice", "invoice"]);
+  assert.doesNotMatch(await run("chat_messages_list", { threadId: "thr_old" }), /not loaded/);
+});

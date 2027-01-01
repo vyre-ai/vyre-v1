@@ -31,6 +31,8 @@ export interface Walk {
   shot(name: string): Promise<void>;
   /** where the company holds this text in the open, the file and for a database the table: a secret must be in none */
   stored(text: string): string[];
+  /** the running server itself, to set up what no screen can make, such as a computer that has reported in */
+  daemon: Daemon;
 }
 
 /** Runs `steps` as the owner of a company made a moment ago, signed in on the 2.0 page. `model` connects an AI that answers with it. */
@@ -101,7 +103,7 @@ export async function newOwner(t: TestContext, o: { size: { width: number; heigh
     await ownAgent(ask);
     if (o.model || o.cli) await connect(mine);
     try {
-      await steps({ page, origin: web.origin, ask, shot, stored });
+      await steps({ daemon: d, page, origin: web.origin, ask, shot, stored });
     } catch (e) {
       await shot("failed");
       const seen = await page.locator("body").innerText().catch(() => "no page");

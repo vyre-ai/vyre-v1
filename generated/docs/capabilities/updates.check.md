@@ -1,6 +1,6 @@
 # updates.check
 
-Check for a newer server version and the apps it supports
+Check for a newer version
 
 | | |
 |---|---|

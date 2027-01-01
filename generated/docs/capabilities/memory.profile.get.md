@@ -61,7 +61,7 @@ type Out = {
       archivedAt?: number;
       kind?: string;
       lesson?: {
-        how?: "edit" | "refuse" | "reverse" | "rewrite";
+        how?: "edit" | "refuse" | "reverse" | "rewrite" | "heart";
         used: number;
         scope: "you" | "proposed" | "space";
         sent?: boolean;
@@ -101,7 +101,7 @@ type Out = {
       archivedAt?: number;
       kind?: string;
       lesson?: {
-        how?: "edit" | "refuse" | "reverse" | "rewrite";
+        how?: "edit" | "refuse" | "reverse" | "rewrite" | "heart";
         used: number;
         scope: "you" | "proposed" | "space";
         sent?: boolean;

@@ -1,6 +1,6 @@
 # forum.show
 
-Show a post that only you can read to everyone who works here
+Show your private post to everyone here
 
 | | |
 |---|---|
@@ -52,7 +52,7 @@ type Out = {
     model?: string;
     engine?: string;
     threadId?: string;
-    mark?: "idea" | "fun";
+    mark?: "idea" | "fun" | "work" | "incident";
     mentions?: Array<{
         kind: "person" | "agent";
         id: string;

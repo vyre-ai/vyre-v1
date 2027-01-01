@@ -465,10 +465,14 @@ export interface InvokeDeps {
   };
   /** The files behind a page others can read (host/src/daemon/page-files-guard.ts): why an agent's change to them is turned down, or null. */
   pageFiles?: PageFilesGuard;
+  /** true when this change must wait for a person's yes, because nobody is watching the agent that asks for it (daemon/computer-guard.ts) */
+  unwatched?: (cap: string, seed: CtxSeed) => boolean;
   /** An archived project can only be read (host/src/daemon/archived-guard.ts): the archived project a call would change, or null. */
   archived?: ArchivedGuard;
   /** goals of a project: changing one asks "manage" on the project (daemon/goal-guard.ts) */
   goals?: GoalGuard;
+  /** Does the person the agent works for alone read this chat? The server decides; false when it can not be known (seams/own-chat.ts). */
+  readAlone?: (seed: CtxSeed, thread: string) => Promise<boolean>;
   /** Would an agent that opens this task, or a place with tasks in it, show somebody words made from something they may not open (gateway/task-shared.ts)? Null: would anything it has read itself, if everybody got it? */
   taskWordsShut?: (shared: TaskShared | null, seed: CtxSeed) => Promise<WordsVerdict>;
   /** May an agent from outside put its words in this chat, after all it has read (gateway/chat-words.ts)? */
@@ -1832,6 +1836,8 @@ export function createInvoke(deps: InvokeDeps): Invoke {
         let verdict = asking ? await deps.carriedWordsShut(forPerson, { ...why, closed: why.closed && !factsOnly, ...compared, ...(forOne && seed.thread !== undefined ? { inChat: seed.thread } : {}), land, seen: [...seen, ...onlyFromLook(seed.lookedFirst, c.name, input), ...backIntoGoal(c.name, input, (goal) => deps.onlyOpened?.(forPerson, goal) ?? []), ...backInto(c.name, input, deps.shapes, deps.savedAutomation)], ...(c.name === "forum.post" || c.name === "forum.reply" || c.name === "goals.report" || (factsOnly && c.name.startsWith("memory.")) ? { post: { cap: c.name, input, ...(widerPost === null ? {} : { readers: widerPost.readers }) } } : {}) }) : "open";
         // what the person ordered themselves is their yes, in every mode: the Gate still judges the send
         if (verdict === "ask" && (await deps.gate?.said?.(c, input, { ...forPerson, trace })) === true) verdict = "open";
+        // A list of steps in a chat only its person reads shows nobody anything new (owner, 1 Jan 2027). This action only; a shared chat keeps the question.
+        if (verdict === "ask" && c.name === "engine.steps.keep" && seed.readIn === undefined && seed.thread !== undefined && (await deps.readAlone?.(forPerson, seed.thread)) === true) verdict = "open";
         if (verdict !== "open") {
           // a rule that wants somebody else's yes for this act keeps its own question: the person's yes must not stand in for theirs
           const act = c.gate?.act;
@@ -2090,6 +2096,8 @@ export function createInvoke(deps: InvokeDeps): Invoke {
     // Ask first (chat mode): the Gate parks any call that is not read-only, once, at the top of the call. The approval token of the resume path skips it, as it skips the capability's own Gate.
     if (seed.chatMode === "plan" && !approved && depth === 0 && (seed.askable === true || (NOT_IN_PLAN.has(c.name) && (seed.principal.kind === "agent" || seed.forAgent !== undefined))))
       throw fail("permission.plan_mode", traceId, { details: { cap: c.name } });
+    if (!approved && depth === 0 && deps.unwatched?.(c.name, seed) === true) seed = { ...seed, askFirst: true, mustAsk: true };
+
     // a turn that began in Ask first and is in Never ask now has nothing left to ask, except a hard local rule and what an Ask pane would send out
     const asksFirst =
       seed.chatMode === "never"
@@ -2215,6 +2223,9 @@ export function createInvoke(deps: InvokeDeps): Invoke {
       if (e instanceof NoEffect || isMarkedNoEffect(e)) await settleMatter(holding?.attempt, "free");
       // refused before it went out: a person's yes this call spent is handed back, so the corrected retry is still asked for (one successful send per yes)
       await deps.gate?.giveBack?.(input).catch(() => undefined);
+      // the lock on a person's own computer asks for their click: nothing was done, and the same call runs on their yes (modules/terminal/device-lock.ts)
+      if (!approved && depth === 0 && seed.approval === undefined && seed.principal.kind === "agent" && deps.gate && toVyreError(e, traceId).error.details?.["reason"] === "needs_click")
+        return waitOrRefuse("approve", did(), null);
       // events the handler marked afterFailure (a refused sign-in's signin.failed) are written on their own, then the error goes on; nothing else the call buffered is
       if (keep.length) {
         try {

@@ -45,6 +45,15 @@ const hn0 = (c: TermCtx): TermCtx => c;
 const opened = (host: ReturnType<typeof fakeHost>): unknown[] =>
   host.calls.filter((c) => c.op === "open").map((c) => (c.args as { target: unknown }).target);
 const TEAM_ON_MAC: TurnPlace = { team: true, agentComputer: true, runsOn: "device", deviceId: "dev_mac" };
+/** The same agent read as Dana's own Assistant, the only one that may work on her computer. */
+const danasOwn = (ctx: TermCtx): TermCtx => {
+  const under = ctx.call as (c: string, i: unknown) => Promise<unknown>;
+  return {
+    ...ctx,
+    call: (async (cap: string, i: unknown) =>
+      cap === "agents.get" ? { agent: { kind: "assistant", ownerId: "usr_dana" } } : under(cap, i)) as NonNullable<TermCtx["call"]>,
+  };
+};
 
 test("an agent's command goes to its workspace wherever the turn runs: on the person's computer, on a server of theirs, on the Space, with or without a computer of its own", async () => {
   for (const place of [
@@ -82,7 +91,7 @@ test("the first command makes the session with no grant and no open call; the se
 test("a host that names the person's computer still gets it; a host with no workspaces keeps the older rule: where the turn runs; a Personal Space with a runtime has the workspace", async () => {
   {
     const { host, agent } = setup(TEAM_ON_MAC);
-    await call({ ...agent, call: asked("usr_dana") }, "terminal.run", { command: "echo hi", host: "device", idempotencyKey: idem() });
+    await call(danasOwn({ ...agent, call: asked("usr_dana") }), "terminal.run", { command: "echo hi", host: "device", idempotencyKey: idem() });
     assert.deepEqual(opened(host), [{ host: "device", deviceId: "dev_mac" }]);
   }
   {
@@ -90,7 +99,7 @@ test("a host that names the person's computer still gets it; a host with no work
       { team: true, agentComputer: false, runsOn: "device", deviceId: "dev_mac" },
       { workspaces: false },
     );
-    await call({ ...agent, call: asked("usr_dana") }, "terminal.run", { command: "echo hi", idempotencyKey: idem() });
+    await call(danasOwn({ ...agent, call: asked("usr_dana") }), "terminal.run", { command: "echo hi", idempotencyKey: idem() });
     assert.deepEqual(opened(host), [{ host: "device", deviceId: "dev_mac" }], "no workspaces here: as before");
   }
   {
@@ -106,8 +115,15 @@ test("a host that names the person's computer still gets it; a host with no work
       { workspaces: false },
     );
     bindTeam(() => false);
-    await call({ ...agent, call: asked("usr_dana") }, "terminal.run", { command: "echo hi", idempotencyKey: idem() });
+    await call(danasOwn({ ...agent, call: asked("usr_dana") }), "terminal.run", { command: "echo hi", idempotencyKey: idem() });
     assert.deepEqual(opened(host), [{ host: "device", deviceId: "dev_mac" }]);
+  }
+  {
+    // a team agent can be changed by others, so the same words do not put it on her computer
+    const { host, agent } = setup(TEAM_ON_MAC);
+    const no = await failure(() => h["terminal.run"]!({ ...agent, call: asked("usr_dana") }, { command: "echo hi", host: "device", idempotencyKey: idem() }));
+    assert.equal(no.reason, "shared_agent");
+    assert.deepEqual(opened(host), []);
   }
 });
 

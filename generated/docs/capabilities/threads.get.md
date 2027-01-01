@@ -50,6 +50,7 @@ type Out = {
     planMode: boolean;
     mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
+    pickWhoAnswers?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
         id: string;
@@ -185,6 +186,7 @@ type Out = {
           "title": "example"
         }
       ],
+      "pickWhoAnswers": true,
       "pieceId": "tsk_a1b2c3",
       "planMode": true,
       "preview": "example",

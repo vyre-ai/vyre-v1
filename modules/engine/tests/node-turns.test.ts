@@ -205,6 +205,7 @@ test("two turns started back to back respect a limit of 1: the second is placed 
   };
   // the Space decides from the processes it has started on the machine, as engine.placement.decide does with the machines module (limit 1)
   const call = async (cap: string): Promise<unknown> => {
+    if (cap === "agents.get") return { agent: { kind: "assistant", ownerId: "usr_dana" } };
     if (cap !== "engine.placement.decide") return {};
     await new Promise((r) => setTimeout(r, 5));
     return running >= 1
@@ -373,4 +374,59 @@ test("a one-shot never runs on the Space: a computer that is off, on a link that
     (e) => (e as { code?: string }).code === "engine.device_off",
   );
   assert.deepEqual(opened, [], "nothing opened anywhere, and in particular not on the Space's own engine");
+});
+
+// ---- only the person's own Assistant runs on their computer (other people can write what a shared agent is told)
+
+test("a shared agent whose chat says This computer runs in the Space, and a folder on the computer is refused; anything unsure is a no", async () => {
+  const h = harness();
+  const cases: [string, () => unknown][] = [
+    ["a teammate", () => ({ agent: { kind: "agent", ownerId: "usr_omar" } })],
+    ["a teammate she made", () => ({ agent: { kind: "agent", ownerId: "usr_dana" } })],
+    ["another person's Assistant", () => ({ agent: { kind: "assistant", ownerId: "usr_omar" } })],
+    ["an agent that cannot be read", () => { throw new Error("no"); }],
+    ["no agent", () => null],
+  ];
+  for (const [who, answer] of cases) {
+    for (const decided of [
+      { placement: "device", reason: "chosen_device", deviceId: "dev_1" },
+      { placement: "wait", reason: "device_off" },
+    ]) {
+      const opened: string[] = [];
+      const go = routed(
+        (async () => {
+          opened.push("space");
+          return {} as never;
+        }) as never,
+        {
+          call: async (cap: string) => (cap === "agents.get" ? answer() : cap === "engine.placement.decide" ? decided : {}),
+          relay: deviceRelay(),
+          db: h.db,
+          nodeOpener: (() => async () => {
+            opened.push("node");
+            return {} as never;
+          }) as never,
+        },
+      );
+      await go({ ...spec, account: { driver: "claude_code" } } as unknown as SessionSpec);
+      assert.deepEqual(opened, ["space"], `${who}, ${decided.placement}`);
+    }
+    const opened: string[] = [];
+    const inFolder = routed((async () => ({}) as never) as never, {
+      call: async (cap: string) => (cap === "agents.get" ? answer() : {}),
+      relay: deviceRelay(),
+      db: h.db,
+      folderOf: async () => ({ deviceId: "dev_1", path: "/Users/dana/work", owner: "usr_dana" }) as never,
+      nodeOpener: (() => async () => {
+        opened.push("node");
+        return {} as never;
+      }) as never,
+    });
+    await assert.rejects(
+      () => inFolder(spec),
+      (e) => (e as { code?: string }).code === "engine.shared_agent",
+      who,
+    );
+    assert.deepEqual(opened, [], who);
+  }
 });

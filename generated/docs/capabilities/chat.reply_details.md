@@ -1,6 +1,6 @@
 # chat.reply_details
 
-How one agent reply was made, for its hover card and Details tab: its turn, what the agent knew, and its own steps when no turn was kept. Account, cost and tool arguments are for the asker and AI-spend managers only
+How one agent reply was made: its turn, what the agent knew, and its own steps when no turn was kept. Account, cost and tool arguments are for the asker and AI-spend managers only
 
 | | |
 |---|---|

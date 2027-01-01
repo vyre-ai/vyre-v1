@@ -2,7 +2,7 @@
 // The chosen computer's line is the strong one. It draws the points the computers reported, and a gap stays a gap.
 import { clockIn, dateIn, deviceZone } from "../../../../lib/zones.ts";
 import { esc } from "../esc.ts";
-import type { Machine, Point, Range } from "./queries.ts";
+import type { Machine, One, Point, Range, Who } from "./queries.ts";
 
 const HIGH = 200,
   TOP = 28;
@@ -28,6 +28,50 @@ const clock = (t: number): string => clockIn(t, deviceZone());
 const day = (t: number): string => dateIn(t, deviceZone()).split(" ")[0]!;
 const date = (t: number): string => dateIn(t, deviceZone()).split(" ").slice(1).join(" ");
 export const when = (t: number, range: Range): string => (range === "24h" ? clock(t) : `${range === "7d" ? day(t) : date(t)} ${clock(t)}`);
+
+/** Over this much processor a computer counts as busy. */
+const BUSY = 80;
+type Read = { name: string; points: Point[]; used?: One["used"] };
+
+export const spent = (minutes: number): string => (minutes < 60 ? `${minutes} min` : `${Math.round(minutes / 60)} h`);
+
+const NAMED = 3;
+/** "Mira, 3 h": who worked on the computer in the time, the longest first. */
+export function usedBy(used: Array<{ agentId: string; minutes: number }>, who: Who[]): string {
+  const named = used.flatMap((u) => {
+    const name = who.find((w) => w.id === u.agentId)?.name;
+    return name ? [{ name, minutes: u.minutes }] : [];
+  });
+  const unnamed = used.filter((u) => !who.some((w) => w.id === u.agentId)).reduce((n, u) => n + u.minutes, 0);
+  if (unnamed) named.push({ name: "another agent", minutes: unnamed });
+  const said = named.slice(0, NAMED).map((u) => `${u.name}, ${spent(u.minutes)}`);
+  if (named.length > NAMED) said.push(`and ${named.length - NAMED} more`);
+  return said.join(" · ");
+}
+
+/** What the chart's lines say in words, the hardest worked first. A computer with no reading in the time is left out. */
+export function usageHtml(lines: Read[], range: Range, who: Who[] = []): string {
+  const rows = lines.flatMap((l) => {
+    const read = l.points.filter((p): p is Point & { cpuPct: number } => p.cpuPct !== undefined);
+    if (!read.length) return [];
+    const peak = read.reduce((a, p) => (p.cpuPct > a.cpuPct ? p : a));
+    const mean = read.reduce((n, p) => n + p.cpuPct, 0) / read.length;
+    const busy = Math.round((read.filter((p) => p.cpuPct >= BUSY).length / read.length) * 100);
+    return [{ name: l.name, mean, peak, busy, by: usedBy(l.used?.[range] ?? [], who) }];
+  });
+  if (!rows.length) return "";
+  rows.sort((a, b) => b.mean - a.mean);
+  return `<div class="cm-use">${rows
+    .map((r) => `<div class="cm-used"><b>${esc(r.name)}</b><span>Usually ${Math.round(r.mean)}%</span><span>Busiest ${Math.round(r.peak.cpuPct)}% at ${esc(when(r.peak.t, range))}</span><span>${r.busy ? `Over ${BUSY}% for ${r.busy}% of the time` : `Never over ${BUSY}%`}</span>${r.by ? `<span class="cm-by">Used by ${esc(r.by)}</span>` : ""}</div>`)
+    .join("")}<button type="button" class="cm-again" data-k="csv">Download</button></div>`;
+}
+
+/** The same readings as a sheet. A name that a sheet would run as a formula is held back with a quote mark. */
+export function csvOf(lines: Read[]): string {
+  const cell = (s: string): string => `"${(/^[=+@-]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`;
+  const rows = lines.flatMap((l) => l.points.filter((p) => p.cpuPct !== undefined).map((p) => `${new Date(p.t).toISOString()},${cell(l.name)},${p.cpuPct}`));
+  return ["time (UTC),computer,processor %", ...rows].join("\n") + "\n";
+}
 
 /** More lines than this and the names no longer fit beside the chart: they are listed under it, and the card shows the busiest. */
 export const NAMES_BESIDE = 12;

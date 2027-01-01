@@ -7,9 +7,24 @@ import { createLocalHost, createShellHost, handlers, isDangerCall, setTerminalHo
 import type { ShellRun } from "../impl.ts";
 import { bindDeviceOwner, bindHost, bindPlace, bindTeam, boundHost, commandsOf } from "../projections.ts";
 import type { TermCtx, TurnPlace } from "../projections.ts";
-import { asked as askedFor, codeOf, contractErrors, fakeHost, harness, reset } from "../fixtures/harness.ts";
+import { asked as askedAs, codeOf, contractErrors, fakeHost, harness, reset } from "../fixtures/harness.ts";
 import type { Harness } from "../fixtures/harness.ts";
 
+/** What the person asked, with the agent read as their own Assistant: the only one that may work on their computer. */
+const askedFor = (person: string): NonNullable<TermCtx["call"]> => {
+  const under = askedAs(person) as (c: string, i: unknown) => Promise<unknown>;
+  return (async (cap: string, i: unknown) =>
+    cap === "agents.get" ? { agent: { kind: "assistant", ownerId: person } } : under(cap, i)) as NonNullable<TermCtx["call"]>;
+};
+/** The same for a turn nobody asked for: still their own Assistant, so what refuses it is that nobody asked. */
+const unasked = (ctx: TermCtx): TermCtx => {
+  const under = ctx.call as (c: string, i: unknown) => Promise<unknown>;
+  return {
+    ...ctx,
+    call: (async (cap: string, i: unknown) =>
+      cap === "agents.get" ? { agent: { kind: "assistant", ownerId: "usr_dana" } } : under(cap, i)) as NonNullable<TermCtx["call"]>,
+  };
+};
 const h = handlers as unknown as Record<string, (ctx: TermCtx, input: any) => Promise<any> | any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const AGENT = { kind: "agent" as const, id: "agt_test" };
 let keys = 0;
@@ -466,7 +481,7 @@ test("a server with the person's computers linked: the named one, the only one o
 
 test("a command on a linked computer goes through the lock: a turn nobody asked for starts nothing there", async () => {
   const { host, hn } = setup({ team: true, agentComputer: true, runsOn: "space", computers: [{ deviceId: "dev_mac", name: "Mac" }] });
-  const agent: TermCtx = { ...hn.as(AGENT, "usr_dana", "run_1"), thread: "thr_chat" };
+  const agent: TermCtx = unasked({ ...hn.as(AGENT, "usr_dana", "run_1"), thread: "thr_chat" });
   const f = await failure(() => call(agent, "terminal.run", { command: "echo hi", host: "device", idempotencyKey: idem() }));
   assert.equal(f.reason, "not_asked");
   assert.deepEqual(opened(host), []);
@@ -486,7 +501,7 @@ test("a file from the person's computer is filed in Files only on their word, an
       },
     };
   };
-  const nobody: TermCtx = { ...hn.as(AGENT, "usr_dana", "run_1"), thread: "thr_chat" };
+  const nobody: TermCtx = unasked({ ...hn.as(AGENT, "usr_dana", "run_1"), thread: "thr_chat" });
   const refused = await failure(() => call(nobody, "terminal.file.get", { path: "~/a.txt", idempotencyKey: idem() }));
   assert.equal(refused.reason, "not_asked");
   assert.deepEqual(reached, []);
@@ -504,4 +519,26 @@ test("a file from the person's computer is filed in Files only on their word, an
   assert.deepEqual(await call(agent, "terminal.file.get", { path: "~/a.txt", idempotencyKey: idem() }), { fileId: "fil_1", name: "a.txt", size: 3 });
   assert.deepEqual(reached, [{ host: "device", deviceId: "dev_mac" }]);
   assert.deepEqual([filed[0]!.cap, filed[0]!.input], ["files.create", { folderId: "fol_dana", name: "a.txt", content: { base64: "YWJj" }, idempotencyKey: (filed[0]!.input as { idempotencyKey: string }).idempotencyKey }]);
+});
+
+test("what an app offers is asked of the person's computer only on their word, with the name in a setting and never in the command", async () => {
+  const { host, hn } = setup({ team: true, agentComputer: true, runsOn: "space", computers: [{ deviceId: "dev_mac", name: "Mac" }] });
+  const ran: Array<{ command: string; env: Record<string, string>; clean?: boolean }> = [];
+  host.host.machine = () => ({
+    home: "/Users/dana",
+    run: async (a) => {
+      ran.push({ command: a.command, env: { ...a.env }, ...(a.clean ? { clean: true } : {}) });
+      a.onData("app: Notes 4.1\n");
+      return { exitCode: 0 };
+    },
+  });
+  const nobody: TermCtx = unasked({ ...hn.as(AGENT, "usr_dana", "run_1"), thread: "thr_chat" });
+  assert.equal((await failure(() => call(nobody, "terminal.app.look", { name: "Notes" }))).reason, "not_asked");
+  assert.equal(ran.length, 0);
+  const agent: TermCtx = { ...nobody, call: askedFor("usr_dana") };
+  const odd = 'x"; touch /tmp/no; "$(id)';
+  assert.deepEqual(await call(agent, "terminal.app.look", { name: odd }), { text: "app: Notes 4.1" });
+  assert.deepEqual(ran[0]!.env, { VYRE_APP: odd, VYRE_HOME: "/Users/dana" });
+  assert.equal(ran[0]!.clean, true);
+  assert.ok(!ran[0]!.command.includes("touch /tmp/no"));
 });

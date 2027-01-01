@@ -331,6 +331,8 @@ export const maps: LiveMaps = {
     // a project's own chats, asked for by project: the newest 100, not the Space's newest 40 filtered
     // the chat's approval card reads its request with the room's own reads
     // the reply being written and its Stop: the computer chat's own (engine.live_turns, engine.stop)
+    'room.places': get(roomMaps, 'room.places'),
+    'room.space': get(roomMaps, 'room.space'),
     'room.live': get(roomMaps, 'room.live'),
     'room.kept': get(roomMaps, 'room.kept'),
     'room.running': get(roomMaps, 'room.running'),
@@ -496,6 +498,7 @@ export const maps: LiveMaps = {
     // the approval card is the room's own, so every button on it needs its way here too (card-acts.test.ts)
     ...chromeActs,
     'room.allow.set': act(roomMaps, 'room.allow.set'),
+    'room.offer.answer': act(roomMaps, 'room.offer.answer'),
     'room.hold.edit': act(roomMaps, 'room.hold.edit'),
     'room.stop': act(roomMaps, 'room.stop'),
     'room.signin.take': act(roomMaps, 'room.signin.take'),
@@ -543,6 +546,7 @@ export const maps: LiveMaps = {
     'phone.retry': get({ get: roomMaps.act! }, 'room.retry'),
     'phone.run_on_server': get({ get: roomMaps.act! }, 'room.run_on_server'),
     'phone.run_here': get({ get: roomMaps.act! }, 'room.run_here'),
+    'room.place.set': get({ get: roomMaps.act! }, 'room.place.set'),
     'phone.allow_changes': get({ get: roomMaps.act! }, 'room.allow_changes'),
     'phone.untrash': get({ get: roomMaps.act! }, 'room.untrash'),
     'phone.goalStart': get({ get: roomMaps.act! }, 'room.goal.start'),

@@ -126,6 +126,7 @@ export function createMountSurface(deps: MountDeps): NonNullable<SurfaceCtx["mou
       hint: () => inner?.hint?.() ?? "",
       hasBox: () => inner?.hasBox?.() ?? false,
       rename: (anchor) => inner?.rename?.(anchor),
+      options: () => inner?.options?.(),
       unmount() {
         stop();
         clear();

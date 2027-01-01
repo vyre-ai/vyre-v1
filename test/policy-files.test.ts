@@ -13,6 +13,7 @@ const FOLDERS = ["modules/agents", "modules/engine", "modules/files/handlers", "
 const NOT_POLICY: readonly string[] = [
   "../../../generated/registry.json",
   "../../prices.json",
+  "folder-servers.json", // Vyre writes it, beside the trusted copy in a folder the chat can read and not change (modules/engine/folder-load.ts); no agent can write it
   "./models-catalog.json",
   "./prices.json",
   ".claude-plugin/marketplace.json",

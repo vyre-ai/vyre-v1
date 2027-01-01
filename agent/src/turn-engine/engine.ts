@@ -240,6 +240,8 @@ export interface EngineOptions {
   }) => Promise<ReadonlyArray<{ from: string; body: string }>>;
   /** A model call of a turn reported what it used (the turn's totals so far are on the row): told as it happens, so a limit on a job can act at the next safe point and not only when the turn is over. */
   onUsage?: (turn: Readonly<TurnRow>) => void;
+  /** A turn made a tool call, whether this engine runs the tool or the program behind a subscription does. */
+  onStep?: (turn: Readonly<TurnRow>) => void;
   /** Where the tool calls of a turn are written as they happen. Memory by default; the engine module keeps them in SQL. */
   journal?: JournalStore;
   /** Most reads run at the same time. Default 6. */
@@ -2187,6 +2189,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
               flush("tool_call");
               afterTool = true;
               queue.touch(st.thread.id, item.qseq);
+              opts.onStep?.(turn);
               if (parallel) {
                 batch.push({ id: ev.id, name: ev.name, input: ev.input });
                 break;
@@ -2243,6 +2246,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
               }
               // an engine that runs its own tools reports them as blocks: the same line is crossed
               noteBlock(info, ev.kind, ev.payload, now());
+              if (ev.kind === "tool_call") opts.onStep?.(turn);
               // what a program's own tools answered is read too
               if (ev.kind === "tool_result") addOwnResult(info.parts, ev.payload);
               queue.touch(st.thread.id, item.qseq);

@@ -19,6 +19,8 @@
 // and for the agent of somebody who left:
 //   agent-rests  it is paused, and that is about to be announced
 //   agent-moved  the next person has it and it works again, and that is about to be announced
+// and for a heart on an answer:
+//   heart-kept   its lesson is written, and the heart is about to be told which one it is
 // and while a channel becomes a project (channel-to-project.killed.live.test.ts says what each moment is):
 //   move-folder, move-record, move-project, move-told, move-done
 //   move-heir    what somebody who is gone left half made is the next person's, and that is about to be remembered
@@ -44,6 +46,7 @@ const POINTS: Record<string, { sql: string; holds?: string; starts?: string; las
   "leave-last": { sql: "INSERT INTO events (seq", holds: '"type":"member.removed"' },
   "agent-rests": { sql: "INSERT INTO events (seq", holds: '"type":"agent.paused"' },
   "agent-moved": { sql: "INSERT INTO events (seq", holds: '"type":"agent.owner_changed"' },
+  "heart-kept": { sql: "UPDATE memory_hearts SET fact_id" },
   "move-folder": { sql: "INSERT INTO projects_from_channel", starts: "fld_", last: 0 },
   "move-record": { sql: "INSERT INTO projects_from_channel", starts: "rec_", last: 0 },
   "move-project": { sql: "INSERT INTO projects_project" },

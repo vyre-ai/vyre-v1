@@ -824,7 +824,7 @@ export function createGateHook(d: GateHookDeps): GateHook {
       if (person)
         input["ask"] = {
           by: { kind: a.seed.principal.kind, id: a.seed.principal.id },
-          what: `${a.seed.closedWords === true ? "Show others words from something not all of them may open. " : ""}${a.seed.askWhat ?? (a.cap.summary.split(";")[0]!.trim() || a.cap.name)}`,
+          what: `${a.seed.closedWords === true ? "This may repeat something private. " : ""}${a.seed.askWhat ?? (a.cap.summary.split(";")[0]!.trim() || a.cap.name)}`,
           ...(a.named ? { named: true } : {}),
         };
       else if (a.seed.actingFor) input["actingFor"] = a.seed.actingFor;

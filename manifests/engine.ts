@@ -20,6 +20,7 @@ import {
   t,
   write,
 } from "../packages/contracts/src/index.ts";
+import { swarmCapabilities } from "./_engine-swarm.ts";
 import { id, label, pageIn, pageOut, replyTurn, spaceUses, turnStepFields } from "./_common.ts";
 
 const effort = t.enm("low", "medium", "high", "max");
@@ -731,6 +732,7 @@ export default defineManifest({
       idem: "natural",
       risk: "low",
     }),
+    ...swarmCapabilities,
     write("engine.set_mode", "Set an agent to Leading or Listening in a thread; exactly one lead per thread", {
       in: { ...threadT, agentId: id.agent, mode: agentMode },
       out: { mode: agentMode, leadAgentId: t.nullable(id.agent) },
@@ -743,14 +745,14 @@ export default defineManifest({
     }),
     write(
       "engine.reviewer.set",
-      "Give a chat a reviewer, an agent or a person, who checks the lead agent's work before it counts; none clears the seat. An agent is asked in the chat after each lead turn, a person gets a Review task",
+      "Give a chat a reviewer for the lead agent's work; none clears it. An agent is asked after each lead turn, a person gets a task, auto checks a waiting plan or send",
       {
         gate: { act: "authority", scope: "agents", when: "gate.by_actor(input)" },
         in: {
           ...threadT,
-          reviewer: t.nullable(t.obj({ kind: t.enm("agent", "person"), id: t.str({ examples: ["agt_a1b2c3"] }) })),
+          reviewer: t.nullable(t.obj({ kind: t.enm("agent", "person", "auto"), id: t.str({ examples: ["agt_a1b2c3"] }) })),
         },
-        out: { reviewer: t.nullable(t.obj({ kind: t.enm("agent", "person"), id: t.str() })) },
+        out: { reviewer: t.nullable(t.obj({ kind: t.enm("agent", "person", "auto"), id: t.str() })) },
         on: ["thread", "/threadId"],
         level: "use",
         emits: ["thread.reviewer_changed"],
@@ -762,7 +764,7 @@ export default defineManifest({
     ),
     read("engine.reviewer.get", "The reviewer of a chat, if one is set", {
       in: threadT,
-      out: { reviewer: t.nullable(t.obj({ kind: t.enm("agent", "person"), id: t.str() })) },
+      out: { reviewer: t.nullable(t.obj({ kind: t.enm("agent", "person", "auto"), id: t.str() })) },
       on: ["thread", "/threadId"],
       tool: "chats",
       label: "check",
@@ -2738,7 +2740,7 @@ export default defineManifest({
     ev("thread.reviewer_changed", "A chat got a reviewer, or lost it", {
       p: {
         threadId: id.thread,
-        reviewer: t.nullable(t.obj({ kind: t.enm("agent", "person"), id: t.str() })),
+        reviewer: t.nullable(t.obj({ kind: t.enm("agent", "person", "auto"), id: t.str() })),
         by: t.str(),
       },
       subject: ["thread", "/threadId"],
@@ -2869,6 +2871,14 @@ export default defineManifest({
       "Share of turns sampled for human review",
       t.obj({ percent: t.int({ minimum: 0, maximum: 100 }), labels: t.arr(label) }),
       { percent: 5, labels: ["confidential", "restricted"] },
+    ),
+    setting(
+      "engine.small_model",
+      "space",
+      "Models and providers",
+      "Model for sorting and watching (empty: the cheapest one the paying account has)",
+      t.str({ maxLength: 200 }),
+      "",
     ),
     setting("engine.local_runs", "person", "Models and usage", "Run my private chats on this computer", t.bool(), true),
     // owner ruling 3 Nov: AI tools use the internet as they do in Claude Code and Codex. Read when each engine process starts, on Space servers and on members' computers (modules/engine/egress-log.ts)

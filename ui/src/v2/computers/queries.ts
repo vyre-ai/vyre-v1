@@ -9,8 +9,14 @@ export interface Machine {
   kind: "space" | "server" | "computer";
   name: string;
   nickname?: string;
+  /** This person may rename it. */
+  renamable?: boolean;
   ownerId?: string;
   online: boolean;
+  /** It takes no new work; what runs there finishes. */
+  draining?: boolean;
+  /** The most it does at once. */
+  limits?: { maxTurns: number };
   restricted: boolean;
   /** This person may sign the computer out, which takes it off the list. */
   removable?: boolean;
@@ -41,6 +47,8 @@ export interface Work {
 }
 export interface One {
   series: Record<Range, Point[]>;
+  /** Which agents worked here, the longest first. Missing for a computer only its owner may see. */
+  used?: Record<Range, Array<{ agentId: string; minutes: number }>>;
   work: Work[];
 }
 export interface Alert {
@@ -60,5 +68,7 @@ export interface Queries {
   "compute.one": { in: { machineId: string }; out: One };
   "compute.alerts": { in: Record<string, never>; out: Alert[] };
   "compute.remove": { in: { deviceId: string }; out: { ok: boolean } };
+  "compute.rename": { in: { machineId: string; nickname: string }; out: { ok: boolean } };
+  "compute.set": { in: { machineId: string; drain?: boolean; maxTurns?: number }; out: { ok: boolean } };
   "compute.stop": { in: { threadId: string; agentId: string }; out: { ok: boolean } };
 }

@@ -273,7 +273,7 @@ function onClick(o: Dyn, e: Dyn) {
   if (a === 'go') { ST.stage = 'setup'; ST.panel = ''; anchor('setup'); ST.clk.on = true; render(o); emitSay({ type: 'go', goal: ST.goal, limits: Object.assign({}, ST.lim) }); return emit(o, 'setup'); }
   if (a === 'open') { ST.clk.on = false; return emitSay({ type: 'done', goal: String(ST.goal || '') }); }
   if (a === 'lphone') { (ST.later as Dyn).phone = 1; render(o); return emitSay({ type: 'phone' }); }
-  if (a === 'ldisk') { (ST.later as Dyn).disk = 1; render(o); return o.onOpen && o.onOpen({ kind: 'sys', id: 'storage' }); }
+  if (a === 'ldisk') { (ST.later as Dyn).disk = 1; render(o); return o.onOpen && o.onOpen({ kind: 'sys', id: DEMO ? 'storage' : 'backups' }); }
   if (a === 'lno') { (ST.later as Dyn)['no' + k] = 1; return render(o); }
   /* join */
   if (a === 'goal') return o.onOpen && o.onOpen({ kind: 'goal', id: 'calls' });

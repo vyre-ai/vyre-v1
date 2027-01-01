@@ -1,6 +1,6 @@
 # threads.list_with_state
 
-The threads of a project, or of your chat with an agent, newest talk first, each with one line of state: done, waiting for you or someone, stopped and why, who is working on what, or when anyone last spoke. A thread you may not read is left out and not counted. threads.list stays as it was
+The threads of a project, or of your chat with an agent, newest talk first, each with one line of state: done, waiting for you or someone, stopped and why, who is working on what, or when anyone last spoke. A thread you may not read is left out and not counted
 
 | | |
 |---|---|
@@ -59,6 +59,7 @@ type Out = {
       planMode: boolean;
       mode?: "ask" | "auto" | "plan" | "never";
       agentRepliesInThreads?: boolean;
+      pickWhoAnswers?: boolean;
       members: Array<{
           kind: "person" | "agent" | "actor" | "service";
           id: string;
@@ -207,6 +208,7 @@ type Out = {
             "title": "example"
           }
         ],
+        "pickWhoAnswers": true,
         "pieceId": "tsk_a1b2c3",
         "planMode": true,
         "preview": "example",

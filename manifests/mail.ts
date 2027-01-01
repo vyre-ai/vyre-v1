@@ -626,8 +626,15 @@ const manifest = defineManifest({
       tool: "inbox",
       label: "filter",
     }),
-    read("mail.message.search", "Search mail by text, sender, date and mailbox", {
-      in: { q: t.str(), mailboxId: t.opt(id.mailbox), from: t.opt(t.ts()), to: t.opt(t.ts()), ...pageIn },
+    read("mail.message.search", "Search mail, newest first", {
+      in: {
+        q: t.opt(t.str()),
+        sender: t.opt(t.str({ description: "Name or email" })),
+        mailboxId: t.opt(id.mailbox),
+        from: t.opt(t.ts()),
+        to: t.opt(t.ts()),
+        ...pageIn,
+      },
       out: { messages: t.arr(messageRow), ...pageOut },
       tool: "inbox",
       label: "filter",

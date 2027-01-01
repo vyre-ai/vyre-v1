@@ -37,6 +37,15 @@ for (const theme of ["light", "dark"] as const)
       };
     });
     assert.deepEqual(seen, { time: "1", near: true, level: true, chip: true, low: true, edge: "0" });
+    // talk that is scrolled up fades out at the top; at rest the first message is clear of the fade
+    const fade = await s.page.evaluate(() => {
+      const sc = document.querySelector<HTMLElement>("#rm-scroll")!;
+      const f = getComputedStyle(sc, "::before");
+      sc.scrollTop = 0;
+      const first = document.querySelector(".rm-conv > *")!.getBoundingClientRect().top - sc.getBoundingClientRect().top;
+      return { kind: f.position, paints: f.backgroundImage.includes("gradient"), press: f.pointerEvents, clear: first >= 10 };
+    });
+    assert.deepEqual(fade, { kind: "sticky", paints: true, press: "none", clear: true });
     await s.click(".rm-place");
     await s.waitFor(".rm-pop.runs .opt");
     await shoot(s.page, `solo-${theme}-runs`);

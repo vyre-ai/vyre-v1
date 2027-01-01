@@ -380,3 +380,61 @@ fn a_chat_has_the_name_the_person_gave_it_then_the_one_claude_made() {
 
 #[path = "session_size_tests.rs"]
 mod size;
+
+fn entry(id: &str, parent: Option<&str>, message: Value) -> Value {
+    json!({"type":"message","id":id,"parentId":parent,"timestamp":"2026-03-01T10:00:00.000Z","message":message})
+}
+
+#[test]
+fn pi_keeps_the_branch_the_person_was_on() {
+    let home = Home::new("pi");
+    home.put(&format!(".pi/agent/sessions/--work-app--/1_{}.jsonl", id(1)), &[
+        json!({"type":"session","version":3,"id":id(1),"timestamp":"2026-03-01T10:00:00.000Z","cwd":"/work/app"}),
+        entry("a", None, json!({"role":"user","content":"Fix the login bug"})),
+        entry("b", Some("a"), json!({"role":"assistant","content":[{"type":"text","text":"given up"}]})),
+        entry("c", Some("a"), json!({"role":"assistant","content":[{"type":"thinking","thinking":"hidden"},{"type":"toolCall","id":"t1","name":"read","arguments":{"path":"login.ts"}}]})),
+        entry("d", Some("c"), json!({"role":"toolResult","toolCallId":"t1","content":[{"type":"text","text":"file text"}],"isError":false})),
+        json!({"type":"session_info","id":"e","parentId":"d","name":"Login"}),
+    ]);
+    let key = format!("pi:{}", id(1));
+    assert_eq!(home.keys(), [key.clone()]);
+    assert_eq!(apps(&home.homes()), ["pi"]);
+    let text = home.read(&key);
+    assert!(text.contains("Fix the login bug") && text.contains("login.ts") && text.contains("file text"), "{text}");
+    assert!(!text.contains("given up") && !text.contains("hidden"), "{text}");
+    assert_eq!(home.got(&key)["source"]["title"], "Login");
+}
+
+#[test]
+fn hermes_joins_a_shortened_chat_and_leaves_out_programs_and_helpers() {
+    let home = Home::new("hermes");
+    for (folder, id_of) in [(".hermes", "one"), (".hermes/profiles/work", "other")] {
+        fs::create_dir_all(home.0.join(folder)).unwrap();
+        let db = Connection::open(home.0.join(folder).join("state.db")).unwrap();
+        db.execute_batch("CREATE TABLE sessions (id TEXT PRIMARY KEY, source TEXT NOT NULL, parent_session_id TEXT, model_config TEXT, end_reason TEXT, title TEXT, cwd TEXT, git_branch TEXT, started_at REAL NOT NULL);
+            CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL, role TEXT NOT NULL, content TEXT, tool_call_id TEXT, tool_calls TEXT, timestamp REAL NOT NULL, active INTEGER NOT NULL DEFAULT 1, compacted INTEGER NOT NULL DEFAULT 0);").unwrap();
+        let session = |id: &str, source: &str, parent: Option<&str>, marks: Option<&str>, ended: Option<&str>| {
+            db.execute("INSERT INTO sessions VALUES (?1, ?2, ?3, ?4, ?5, NULL, '/work/app', NULL, 1000.0)", rusqlite::params![id, source, parent, marks, ended]).unwrap();
+        };
+        let say = |sid: &str, role: &str, content: &str, calls: Option<&str>, active: i64| {
+            db.execute("INSERT INTO messages (session_id, role, content, tool_calls, timestamp, active) VALUES (?1, ?2, ?3, ?4, 1001.5, ?5)", rusqlite::params![sid, role, content, calls, active]).unwrap();
+        };
+        session(id_of, "cli", None, None, Some("compression"));
+        say(id_of, "user", &format!("Plan the trip {id_of}"), None, 1);
+        say(id_of, "user", "taken back", None, 0);
+        if id_of == "one" {
+            session("later", "cli", Some("one"), None, None);
+            say("later", "assistant", "Here is the plan", Some(r#"[{"id":"c1","type":"function","function":{"name":"terminal","arguments":"{\"command\":\"ls trips\"}"}}]"#), 1);
+            say("later", "tool", "kyoto.md", None, 1);
+            session("helper", "cli", Some("later"), Some(r#"{"_delegate_from":"later"}"#), None);
+            say("helper", "user", "Helper work", None, 1);
+            session("job", "cron", None, None, None);
+            say("job", "user", "Nightly report", None, 1);
+        }
+    }
+    assert_eq!(home.keys(), ["hermes:one", "hermes:other"]);
+    let text = home.read("hermes:one");
+    assert!(text.contains("Plan the trip one") && text.contains("Here is the plan") && text.contains("ls trips") && text.contains("kyoto.md"), "{text}");
+    assert!(!text.contains("taken back") && !text.contains("Helper work"), "{text}");
+    assert!(home.read("hermes:other").contains("Plan the trip other"));
+}

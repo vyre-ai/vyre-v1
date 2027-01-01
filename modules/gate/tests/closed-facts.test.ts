@@ -12,8 +12,8 @@ const noteOf = async (over: Record<string, unknown>, id: string): Promise<string
 
 test("the card names the facts from memory, and without any it says what it always said", async () => {
   const named = await noteOf({ closedWords: true, closedFacts: ["The price for Zebrafish Corp is 4711 dollars."] }, "d_facts");
-  assert.match(named, /not everyone can open.*From memory:.*Zebrafish Corp is 4711/);
+  assert.match(named, /read something private.*It remembered this and may repeat it:.*Zebrafish Corp is 4711/);
   const plain = await noteOf({ closedWords: true }, "d_plain");
-  assert.match(plain, /not everyone can open/);
-  assert.doesNotMatch(plain, /From memory/);
+  assert.match(plain, /read something private/);
+  assert.doesNotMatch(plain, /It remembered this and may repeat it/);
 });

@@ -34,7 +34,7 @@ import { linksIn } from "../../../lib/grants.ts";
 import { redact } from "../../../agent/src/transcript/sanitize.ts";
 import { sessionWorkKey, workBlocks } from "../../../agent/src/tools/work-cards.ts";
 import { ALL_AGENTS, route as routeOf } from "../../../lib/route.ts";
-import { localClock, readPublicTime } from "../../../lib/presence.ts";
+import { askPick, minutesFor, pickArrivals, pickedLine, type AsAsker } from "../pick-bridge.ts";
 import { realClock } from "../../../kernel/src/clock/index.ts";
 import { eraseOwn } from "../own-subagents.ts";
 import { followDelete, followEdit } from "../cli-sessions.ts";
@@ -307,6 +307,9 @@ export interface BridgeOptions {
   shellOnline?: (turn: ShellTurn) => Promise<boolean>;
   /** Where a turn's answer is kept until the chat has it, so a killed server loses none. */
   outbox?: ReplyOutbox;
+  /** The model request of "Let Vyre pick", and how long it may take. Without the first nobody is picked. */
+  asAsker?: AsAsker;
+  pickTimeoutMs?: number;
   /** Waits before a post that came too fast is tried again. Tests pass their own. */
   pause?: (ms: number) => Promise<void>;
 }
@@ -339,6 +342,8 @@ export interface Bridge {
   resend(): void;
   /** Resolves when every chat post queued so far is done (tests, shutdown). */
   flush(): Promise<void>;
+  /** Messages that waited for a pick when the server stopped, or that could not be handed over, are seen to again. */
+  pickSweep(ctx: EngineCtx): void;
   /** The agents of a chat changed (added, removed, Listening, topics, hours, style): the engine reads the line-up again before the next message. */
   /** The agents of a chat changed. `seat`: the agent that was given a place, and which one. */
   rosterChanged(threadId: string, seat?: { agentId: string; mode: string }): void;
@@ -1832,6 +1837,18 @@ export function createBridge(o: BridgeOptions): Bridge {
       message: Row;
     };
     const authorId = str(a.id) || got.message.author.id;
+    // the chat may let Vyre pick who answers words that name nobody (pick-who.ts). Asked before anything is done with the message: while the model thinks, it is left whole for later
+    const picked = bare
+      ? null
+      : await askPick(ctx, reader(ctx, authorId, home), clock, o.asAsker, {
+          ...(o.pickTimeoutMs ? { timeoutMs: o.pickTimeoutMs } : {}),
+          ...{ event: p, messageId, threadId: home, writer: authorId, outsider, text: got.message.body, replyTo: got.message.replyTo, mentions: (p["mentions"] ?? []) as RouteMention[] },
+          filled: a.kind === "person" && got.message.filledBy !== undefined,
+          engineLead: engine.agents(home).some((x) => x.mode === "lead"),
+          asks: picks.asks,
+          closed: () => closed,
+        });
+    if (picked === "picking") return { skipped: "picking" };
     const note = await pointers(reader(ctx, readAs, threadId), got.message);
     let grantArgs: Record<string, unknown> | undefined;
     // kept for engine.turn.asked_by: a turn is asked by a person only through a message they typed (the same flag the Gate reads below), never a poke or a line posted in their name. An answer they
@@ -1839,6 +1856,7 @@ export function createBridge(o: BridgeOptions): Bridge {
     const kept = a.kind !== "person" ? undefined : p["typed"] === true ? "engine_typed_message" : p["pressed"] === true ? "engine_pressed_message" : undefined;
     if (kept) {
       ctx.db.run(`INSERT OR IGNORE INTO ${kept} (message_id, thread_id, at) VALUES (?, ?, ?)`, messageId, threadId, ctx.now());
+      if (p["typed"] === true && p["card"] === true) ctx.db.run("UPDATE engine_typed_message SET card = 1 WHERE message_id = ?", messageId);
       if (p["pressed"] === true && p["ownAnswer"] === true) ctx.db.run("UPDATE engine_pressed_message SET own = 1 WHERE message_id = ?", messageId);
       // bounded: a row is only ever read for a turn that is running or queued now, so rows older than a week are dropped, at most 200 at a time with each new one
       ctx.db.run(`DELETE FROM ${kept} WHERE message_id IN (SELECT message_id FROM ${kept} WHERE at < ? LIMIT 200)`, ctx.now() - TYPED_KEEP_MS);
@@ -1932,6 +1950,7 @@ export function createBridge(o: BridgeOptions): Bridge {
           ...takesBack(str(got.message.body), p["main"] === true),
           ...(since !== undefined && since > 0 ? { since } : {}),
           ...(p["main"] === true ? { waiting: waitingOnHome(sqlQueue(ctx.db, ctx.now).list(threadId)) } : {}),
+          ...(p["card"] === true ? { card: true } : {}),
         };
         await ask("gate.grants.ask", { threadId, ...grantArgs });
       } catch (e) {
@@ -1991,6 +2010,7 @@ export function createBridge(o: BridgeOptions): Bridge {
     // an agent wrote this into an automation that speaks in a person's name: it is nobody's own words, and wakes nobody unless it names an agent
     const filled = a.kind === "person" && got.message.filledBy !== undefined;
     const quiet = filled && p["poke"] === undefined && !mentions.some((m) => m.kind === "agent");
+    if (picked) mentions.push({ kind: "agent", id: picked.agentId });
     // an agent added to the chat after it was opened here (a Space agent @mentioned in a chat between people joins as a listener) is not yet known to the engine: read the chat's line-up once and let
     // the engine know the ones this message names, so the mention reaches them
     const named = mentions.filter((m) => m.kind === "agent").map((m) => m.id);
@@ -2052,14 +2072,7 @@ export function createBridge(o: BridgeOptions): Bridge {
     // where the speaker is, for agents set to answer only inside hours
     let minutes: number | undefined;
     if (a.kind === "person" && !bare && eng.agents(threadId).some((x) => x.when === "hours")) {
-      try {
-        minutes = localClock(
-          (o.now ?? Date.now)(),
-          (await readPublicTime(reader(ctx, authorId, threadId), authorId)).timezone ?? "UTC",
-        ).minutes;
-      } catch {
-        /* unknown hours hold nobody back */
-      }
+      minutes = await minutesFor(clock, reader(ctx, authorId, threadId), authorId);
     }
     // a poke: the agent answers now, from the last 12 messages, and its reply says who poked it. It reads further back with chat_history_page.
     if (poke !== undefined && poke.by) pokedBy.set(`${threadId}:${poke.agentId}`, poke.by);
@@ -2208,9 +2221,18 @@ export function createBridge(o: BridgeOptions): Bridge {
         });
       }
     }
+    // the people see who Vyre picked: a quiet line from that agent, before its answer
+    if (picked && res.responders.includes(picked.agentId)) {
+      try {
+        await o.postAs(picked.agentId, pickedLine(authorId, threadId, await lineId(`picked|${messageId}`), picked.name) as never);
+      } catch (e) {
+        warn("the line about who was picked could not be shown", { threadId, error: e instanceof Error ? e.message : String(e) });
+      }
+    }
     return { receivedAs: res.responders };
   }
 
+  const clock = o.now ?? Date.now;
   let closed = false;
   const heldNow = new Map<string, string[]>();
   function scheduleRelease(ctx: EngineCtx, threadId: string, readAs: string, messageId: string, tries = 0): void {
@@ -2387,6 +2409,8 @@ export function createBridge(o: BridgeOptions): Bridge {
     return {};
   }
 
+  const picks = pickArrivals({ handle: (ctx, e) => onReceived(ctx, e.payload, e.device, e.outsider), done: messageHandled, closed: () => closed, warn });
+
   return {
     attach(e) {
       engine = e;
@@ -2411,7 +2435,8 @@ export function createBridge(o: BridgeOptions): Bridge {
     onEvent: (ctx, event) =>
       event.name === "message.edited"
         ? onEdited(ctx, event.payload, event.actor)
-        : onReceived(ctx, event.payload, event.device, event.outsider).finally(() => messageHandled(str(event.payload["messageId"]))),
+        : picks.received(ctx, event),
+    pickSweep: (ctx) => picks.sweep(ctx),
     addLine(turnId, text) {
       const seg = live.get(turnId);
       if (seg) seg.line = text;
@@ -2450,6 +2475,7 @@ export function createBridge(o: BridgeOptions): Bridge {
       for (const r of o.outbox?.left() ?? []) send(r.agentId, r.post, r.moreIds, r.turnId || undefined, true);
     },
     async flush() {
+      await picks.idle();
       let snap: Array<Promise<void>>;
       do {
         snap = [...chains.values()];
@@ -2463,6 +2489,11 @@ export function createBridge(o: BridgeOptions): Bridge {
 let bound: Bridge | null = null;
 export function bindBridge(b: Bridge | null): void {
   bound = b;
+}
+
+/** The periodic look at messages that wait for a pick. */
+export function sweepPicks(ctx: EngineCtx): void {
+  bound?.pickSweep(ctx);
 }
 
 /** engine.live_turns: the turns being written in a thread the caller can read, with their text so far. */
@@ -2601,6 +2632,7 @@ export const bridgeConsumers = {
       if (
         res.skipped &&
         res.skipped !== "known" &&
+        res.skipped !== "picking" &&
         res.skipped !== "own_post" &&
         res.skipped !== "speaker_not_in_thread"
       ) {

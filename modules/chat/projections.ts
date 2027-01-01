@@ -323,6 +323,20 @@ const LEVEL_SCHEMA = readFileSync(new URL("./migrations/0015_level_from.sql", im
   .map((s) => s.trim())
   .filter((s) => s.length > 0);
 const ready = new WeakSet<object>();
+const PICK_WHO_SCHEMA = readFileSync(new URL("./migrations/0027_pick_who.sql", import.meta.url), "utf8")
+  .split("\n")
+  .filter((l) => !l.trimStart().startsWith("--"))
+  .join("\n")
+  .split(";")
+  .map((s) => s.trim())
+  .filter((s) => s.length > 0);
+const FOLDER_TRUST_SCHEMA = readFileSync(new URL("./migrations/0026_folder_trust.sql", import.meta.url), "utf8")
+  .split("\n")
+  .filter((l) => !l.trimStart().startsWith("--"))
+  .join("\n")
+  .split(";")
+  .map((s) => s.trim())
+  .filter((s) => s.length > 0);
 const FOLDER_BY_SCHEMA = readFileSync(new URL("./migrations/0025_folder_by.sql", import.meta.url), "utf8")
   .split("\n")
   .filter((l) => !l.trimStart().startsWith("--"))
@@ -334,6 +348,11 @@ const FOLDER_BY_SCHEMA = readFileSync(new URL("./migrations/0025_folder_by.sql",
 /** Make sure the chat tables exist. One cheap probe per handle; the IF NOT EXISTS statements run only when it fails. The per-chat agent settings (0005) are added the same way when their columns are missing. */
 export function ensure(db: Db): void {
   if (ready.has(db)) return;
+  try {
+    db.all("SELECT thread FROM chat_pick_who WHERE thread = ?", "probe");
+  } catch {
+    for (const stmt of PICK_WHO_SCHEMA) db.run(stmt);
+  }
   try {
     db.all("SELECT id FROM chat_plan WHERE id = ?", "probe");
   } catch {
@@ -434,6 +453,11 @@ export function ensure(db: Db): void {
     db.all("SELECT thread FROM chat_folder_by WHERE thread = ?", "probe");
   } catch {
     for (const stmt of FOLDER_BY_SCHEMA) db.run(stmt);
+  }
+  try {
+    db.all("SELECT block FROM chat_folder_ask WHERE block = ?", "probe");
+  } catch {
+    for (const stmt of FOLDER_TRUST_SCHEMA) db.run(stmt);
   }
   try {
     db.all("SELECT key FROM chat_call_key WHERE caller = ?", "probe");
@@ -990,6 +1014,7 @@ export function threadOut(db: Db, t: ThreadRec): Record<string, unknown> {
     if (v !== undefined) out[k] = v;
   };
   if (t.kind === "channel" || t.kind === "chat") out["agentRepliesInThreads"] = agentsReplyInThreads(t);
+  if (db.all("SELECT thread FROM chat_pick_who WHERE thread = ?", t.id).length > 0) out["pickWhoAnswers"] = true;
   set("neverBy", neverBy);
   set("title", t.title);
   set("starter", t.starter);

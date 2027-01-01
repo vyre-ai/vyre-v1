@@ -30,9 +30,21 @@ const as =
 
 test("Team: a held message to Noah shows his name and the words; Mia edits it and Send delivers her words; Don't send with a reason reaches the agent", async () => {
   const resumed: string[] = [];
+  // step 6: the reviewer's answer is held back until the Always allow rule is in, and the agent tries once more after the send back
+  let verdictReady: Promise<void> = Promise.resolve();
+  let retry = false;
+  let asked = false;
   const model = scriptedModel(async function* (input, run) {
     if (input.resumed?.toolName === "message_person") {
       resumed.push(`${input.resumed.approved}:${JSON.stringify(input.resumed.result.content).slice(0, 400)}`);
+      if (retry && !input.resumed.approved) {
+        retry = false;
+        asked = true;
+        // the redo asks a harmless question first: pressing its answer must not end the asking
+        yield* run("tool_search", { query: "ask_question" });
+        yield* run("ask_question", { threadId: input.threadId, prompt: "Morning or afternoon?", mode: "single", options: [{ key: "a", label: "Morning" }, { key: "b", label: "Afternoon" }], idempotencyKey: "hm-q" });
+        return;
+      }
       yield {
         type: "text",
         text: input.resumed.approved
@@ -42,6 +54,19 @@ test("Team: a held message to Noah shows his name and the words; Mia edits it an
       return;
     }
     const said = input.trigger?.body ?? "";
+    if (asked && (said.includes("Morning") || input.resumed?.toolName === "ask_question") && !said.includes("You are called to check")) {
+      asked = false;
+      yield* run("message_person", { to: "usr_noah", body: "Tuesday, once more?", idempotencyKey: "hm-6b" });
+      return;
+    }
+    if (said.includes("You are called to check")) {
+      await verdictReady;
+      yield { type: "text", text: "This goes to the wrong person.\nSend it back." };
+      return;
+    }
+    for (const day of ["Tuesday", "Wednesday"])
+      if (said.startsWith(`check with Noah about ${day}`)) yield* run("message_person", { to: "usr_noah", body: `${day} works?`, idempotencyKey: `hm-${day}` });
+    if (said.startsWith("check with Noah about Sunday")) yield* run("message_person", { to: "usr_noah", body: "Sunday works?", idempotencyKey: "hm-3" });
     if (/^check with Noah about (Friday|Monday)/.test(said)) {
       const friday = /Friday/.test(said);
       yield* run("message_person", {
@@ -202,6 +227,60 @@ test("Team: a held message to Noah shows his name and the words; Mia edits it an
     );
     assert.match(resumed[1]!, /^false:.*Ask Adam first, not Noah\./);
     assert.ok(!(await noahSees()).some((m) => /Monday works/.test(m.body ?? "")), "nothing went");
+
+    // 5. Mia has the reviewer check what goes out: it finds this one wrong, so it is not sent and the agent hears that
+    await say("have a reviewer check plans and anything going out", "hm-r1");
+    await say("check with Noah about Sunday", "hm-r2");
+    await waitFor(
+      async () => {
+        await d.hooks?.pump?.();
+        return resumed.length >= 3 ? true : null;
+      },
+      60_000,
+      () => hostLog(d),
+    );
+    assert.match(resumed[2]!, /^false:.*The reviewer found a problem/);
+    assert.ok(!(await noahSees()).some((m) => /Sunday works/.test(m.body ?? "")), "nothing went");
+
+    // 6. With "send by itself" allowed, the redo after a send back still asks
+    const cards = async (): Promise<string[]> =>
+      (await list("usr_mia", chat)).flatMap((m) => m.blocks ?? []).filter((b) => b.type === "link_card" && b.data?.["icon"] === "approval").map((b) => String((b.data?.["target"] as { id?: string }).id));
+    let answer = (): void => {};
+    verdictReady = new Promise<void>((r) => (answer = r));
+    const before = await cards();
+    await say("check with Noah about Tuesday", "hm-r3");
+    await cardOf(before);
+    const allowed = await api("usr_mia", "gate.allow.set", { act: "send", target: "usr_noah", recipient: true, agentId });
+    assert.equal(allowed.status, 200, JSON.stringify(allowed.data));
+    retry = true;
+    answer();
+    const question = await waitFor(
+      async () => {
+        await d.hooks?.pump?.();
+        return (await list("usr_mia", chat)).flatMap((m) => m.blocks ?? []).find((b) => b.type === "question") ?? null;
+      },
+      60_000,
+      () => hostLog(d) + JSON.stringify(resumed),
+    );
+    const pressed = await api("usr_mia", "chat.answer_block", { threadId: chat, blockId: (question as { id?: string }).id, answer: "a", idempotencyKey: "hm-qa" });
+    assert.equal(pressed.status, 200, JSON.stringify(pressed.data));
+    await waitFor(
+      async () => {
+        await d.hooks?.pump?.();
+        return (await cards()).length >= before.length + 2 ? true : null;
+      },
+      60_000,
+      () => hostLog(d) + JSON.stringify(resumed),
+    );
+    assert.ok(!(await noahSees()).some((m) => /Tuesday/.test(m.body ?? "")), "the redo waits for a yes");
+
+    // 7. Mia asks for something new: the rule counts again
+    await say("check with Noah about Wednesday", "hm-r4");
+    await waitFor(
+      async () => ((await noahSees()).some((m) => /Wednesday works/.test(m.body ?? "")) ? true : null),
+      60_000,
+      () => hostLog(d) + JSON.stringify(resumed),
+    );
   } catch (e) {
     console.error("FAILED:", e instanceof Error ? e.message.slice(0, 1500) : e);
     console.error("RESUMED", JSON.stringify(resumed));

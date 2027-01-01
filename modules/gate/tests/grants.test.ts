@@ -1270,3 +1270,16 @@ test("an everywhere rule for local changes never runs a command after outside wo
   assert.equal(await granted(allowed(h, "approve", "terminal.run")), false);
   assert.equal(await granted(allowed(h)), true, "a file change stays free");
 });
+
+test("work the reviewer sent back asks, whatever rule or order would let it pass, until that person types again", async () => {
+  const h = harness();
+  await ask(h, "msg_1", [{ act: "send", target: "lee@acme.test" }]);
+  const never = () => h.call("gate.grants.take", { act: "send", targets: ["lee@acme.test"], never: { person: alice.id, threads: ["thr_chat"] } }, gate);
+  await h.call("gate.taint.mark", { threads: ["thr_chat"], source: `review.sent_back:${alice.id}` }, gate);
+  assert.equal(await granted(take(h, ["lee@acme.test"])), false, "their earlier order does not carry the redo");
+  assert.equal(await granted(never()), false, "never ask does not either");
+  await ask(h, "msg_other", [], "thr_chat", bob);
+  assert.equal(await granted(never()), false, "somebody else typing does not end it");
+  await ask(h, "msg_2", []);
+  assert.equal(await granted(never()), true, "their own next message does, and no outside-words mark is left behind");
+});

@@ -1,6 +1,8 @@
 // Appearance in Settings: light or dark, text size, row spacing and less movement. Each person has their own.
 // The app paints and keeps the choice (the same setting the menu under your picture writes); this part says which was pressed.
+import { isPhoneWidth } from "../../SidePane/layout.ts";
 import type { Dyn } from "./dyn.ts";
+import { shortcutList } from "./shortcuts.ts";
 
 interface Look { mode: "device" | "light" | "dark"; text: number; density: "comfortable" | "compact"; rm: boolean }
 
@@ -30,6 +32,12 @@ export function makeAppearance(c: Dyn) {
 
   const choice = (words: string, name: string, id: string, on: boolean): string => pw(words, name, `data-id="${id}" aria-pressed="${on}"`, on ? "on" : "q");
 
+  /** A phone has no keyboard to speak of, so it is not shown the keys. */
+  function keys(): string {
+    const w = globalThis as Dyn;
+    return isPhoneWidth(w.innerWidth || 0) ? "" : L("Keyboard shortcuts:") + shortcutList(w.navigator?.platform ?? "");
+  }
+
   function html(): string {
     if (!read) return L("Reading your choices.", "g");
     const k = look;
@@ -41,7 +49,8 @@ export function makeAppearance(c: Dyn) {
       L(`Text size: ${k.text}%. ${smaller} ${larger}`) +
       L(`Rows: ${choice("Roomy", "ap-rows", "comfortable", k.density === "comfortable")}, ${choice("Compact", "ap-rows", "compact", k.density === "compact")}.`) +
       L(`Movement: ${choice("Normal", "ap-move", "normal", !k.rm)}, ${choice("Less", "ap-move", "less", k.rm)}.`) +
-      L("These are yours alone and follow you to your other devices.", "g");
+      L("These are yours alone and follow you to your other devices.", "g") +
+      keys();
   }
 
   /** A press on a thing of this part (data-a starts "ap-", given without it). */

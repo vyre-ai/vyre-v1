@@ -41,7 +41,7 @@ type Out = {
       chats: Array<{
           conversationId: string;
           at: number;
-          provider: "codex" | "claude_code" | "cowork" | "grok" | "opencode";
+          provider: "codex" | "claude_code" | "cowork" | "grok" | "opencode" | "pi" | "hermes" | "chatgpt" | "claude_ai";
           say: string;
         }>;
     }>;

@@ -137,7 +137,7 @@ export function installRender(app: App): void {
     if (S.menu && typeof S.menu === "object" && "add" in S.menu) layer(addMenuHtml(S.menu.add.x, S.menu.add.y, S.dashboard, S.screensKept));
     sg.querySelector(".x7-scrn .add")?.setAttribute("aria-expanded", String(!!S.menu && typeof S.menu === "object" && "add" in S.menu));
     if (S.menu && typeof S.menu === "object" && "unread" in S.menu) layer(unreadMenuHtml(S.menu.unread.rows, S.menu.unread.x, S.menu.unread.y));
-    if (S.menu && typeof S.menu === "object" && "folders" in S.menu) layer(folderMenuHtml(S.menu.folders.x, S.menu.folders.y, ic("folder"), S.menu.folders.up, app.ctx.folders?.computer === true));
+    if (S.menu && typeof S.menu === "object" && "folders" in S.menu) layer(folderMenuHtml(S.menu.folders.x, S.menu.folders.y, ic("folder"), S.menu.folders.up, app.ctx.folders?.computer === true, S.menu.folders.box ? { who: ic("people"), ai: ic("bolt") } : undefined));
     if (S.menu && typeof S.menu === "object" && "nav" in S.menu) layer(navHtml(S.menu.nav.x, S.menu.nav.y));
     if (S.menu && typeof S.menu === "object" && "hist" in S.menu) {
       const items = recent(app.nav, 8).map((r) => ({ index: r.index, title: r.entry.title, here: r.index === app.nav.i }));

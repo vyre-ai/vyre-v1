@@ -179,6 +179,15 @@ test("an agent asked by a person deletes that person's chat and brings it back; 
   assert.ok(listed(await recent(hn.ctx)).includes(solo), "back");
 });
 
+test("delete: the event names the threads under the chat, so those who keep data by thread hear of each", async () => {
+  const { hn, solo } = await world();
+  const under = (await h["chat.start"]!(hn.ctx, { kind: "chat", agentIds: [INTAKE], idempotencyKey: key() })).thread
+    .threadId as string;
+  hn.ctx.db.run('UPDATE chat_thread SET "parentThreadId" = ? WHERE "id" = ?', solo, under);
+  await h["threads.delete"]!(hn.ctx, { threadId: solo });
+  assert.deepEqual((hn.named("thread.deleted")[0]!.payload as { threads?: string[] }).threads, [solo, under]);
+});
+
 test("an agent asked by a person leaves a chat for that person, not for someone who is not in it", async () => {
   const { hn, dm, solo } = await world();
   await assert.rejects(

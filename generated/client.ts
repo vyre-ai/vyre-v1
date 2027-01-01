@@ -479,6 +479,9 @@ export function createClient(transport: Transport) {
       delete_message: call("chat.delete_message", 1),
       edit: call("chat.edit", 1),
       flow_card: call("chat.flow_card", 1),
+      folder: {
+        trust: call("chat.folder.trust", 1),
+      },
       fork: call("chat.fork", 1),
       handoff: call("chat.handoff", 1),
       helper: {
@@ -538,6 +541,9 @@ export function createClient(transport: Transport) {
       recent: call("chat.recent", 1),
       remember: call("chat.remember", 1),
       reply_details: call("chat.reply_details", 1),
+      reviewer: {
+        check: call("chat.reviewer.check", 1),
+      },
       rewind: call("chat.rewind", 1),
       round: {
         decide: call("chat.round.decide", 1),
@@ -1080,6 +1086,12 @@ export function createClient(transport: Transport) {
       },
       subscription_share: {
         set: call("engine.subscription_share.set", 1),
+      },
+      swarm: {
+        claim: call("engine.swarm.claim", 1),
+        get: call("engine.swarm.get", 1),
+        start: call("engine.swarm.start", 1),
+        stop: call("engine.swarm.stop", 1),
       },
       switch: call("engine.switch", 1),
       thread_states: call("engine.thread_states", 1),
@@ -2114,6 +2126,9 @@ export function createClient(transport: Transport) {
       graph: call("memory.graph", 1),
       graph_everything: call("memory.graph_everything", 1),
       graph_export: call("memory.graph_export", 1),
+      hearts: {
+        learn: call("memory.hearts.learn", 1),
+      },
       index_graph: call("memory.index_graph", 1),
       key: {
         resolve: call("memory.key.resolve", 1),
@@ -3321,6 +3336,9 @@ export function createClient(transport: Transport) {
       save: call("templates.save", 1),
     },
     terminal: {
+      app: {
+        look: call("terminal.app.look", 1),
+      },
       ask_signin: call("terminal.ask_signin", 1),
       attach: call("terminal.attach", 1),
       capture: call("terminal.capture", 1),
@@ -3420,6 +3438,7 @@ export function createClient(transport: Transport) {
       set_agent_replies: call("threads.set_agent_replies", 1),
       set_folder: call("threads.set_folder", 1),
       set_mode: call("threads.set_mode", 1),
+      set_pick_who: call("threads.set_pick_who", 1),
       set_plan_mode: call("threads.set_plan_mode", 1),
       set_reach: call("threads.set_reach", 1),
       settle_replies: call("threads.settle_replies", 1),
@@ -3483,6 +3502,7 @@ export function createClient(transport: Transport) {
       history: call("updates.history", 1),
       rollback: call("updates.rollback", 1),
       status: call("updates.status", 1),
+      whats_new: call("updates.whats_new", 1),
     },
     vault: {
       connect: call("vault.connect", 1),

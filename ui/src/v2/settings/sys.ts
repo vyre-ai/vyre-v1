@@ -3,7 +3,6 @@ import { waySayer } from "../shell/path-say.ts";
 import type { Surface, SurfaceCtx } from "../surface.ts";
 import { makePartsSys } from "./parts-sys.ts";
 import { plainLine, safeHttps } from "./signin-say.ts";
-import { olderLine, openOld, type OlderId } from "../older.ts";
 import type { Dyn } from "./dyn.ts";
 import { cleanDeep, esc as E } from "./esc.ts";
 import type { SysLoad } from "./sys-sample.ts";
@@ -216,7 +215,7 @@ function startSheet(prov: Dyn, init?: Dyn, t?: Dyn) {
 }
 /** Everything the person does is told to the shell (onAction, as in the prototype) and then done through the data door: act('sys.<type>'). */
 function emit(opts: Dyn, a: Dyn) { if (opts.onAction) opts.onAction(a); ctx.data.act('sys.' + a.type, a).catch(failed); }
-const { WAYS, QUEUE, viewLink, queueList, gaugeRow, viewStorage, RT, viewRuntime, INST, viewInstall, HELD, ERASE, ERASE_ITEMS, sRow, holdSec, reportRow, VIEWS } = makePartsSys({ oldPage: (i: OlderId, label: string) => olderLine(ctx.older, i, label), lacks: (i: OlderId) => ctx.older?.(i) === 'absent', SAMPLE, SPACE, DEV, DEVICES, FAILS, I, KEPT, S, grp, ib, ics, on, tipOf, viewAI });
+const { WAYS, QUEUE, viewLink, queueList, gaugeRow, viewStorage, RT, viewRuntime, INST, viewInstall, HELD, ERASE, ERASE_ITEMS, sRow, holdSec, reportRow, VIEWS } = makePartsSys({ SAMPLE, SPACE, DEV, DEVICES, FAILS, I, KEPT, S, grp, ib, ics, on, tipOf, viewAI });
 el.classList.add('v2', 'v2-settings'); el.setAttribute('data-theme', opts.theme === 'dark' ? 'dark' : 'light'); el.classList.toggle('dark', opts.theme === 'dark');
 applyStart(opts);
 cur = { el, opts };
@@ -246,7 +245,7 @@ const shut = () => { const sh = S.ai.sheet as Dyn; if (!sh) return; S.ai.sheet =
     else if (a === 'sheetdone') { const p = (s.sheet! as Dyn).prov, nid = p === 'claude' ? 'cn' : 'gn'; if (!(s.sheet! as Dyn).flow && !s.accts[nid]) { s.accts[nid] = { id: nid, n: p === 'claude' ? 'Claude Pro' : 'ChatGPT Pro, through Codex', kind: 'sub', pct: 0, sub: 'Added just now', runs: [], models: p === 'claude' ? ['Claude Sonnet', 'Claude Haiku'] : ['GPT-5', 'GPT-5 Codex'], signed: '', meter: ['Not used yet'], who: 'jordan' }; s.order.push(nid); } s.sheet = null; emit(o, { type: 'added', id: nid }); R(); }
     else if (a === 'sheetcode') { if (s.sheet && s.sheet.flow) pollSheet(s.sheet, true); }
     else if (a === 'paste') { s.key = !s.key; s.keyErr = ''; R(); const inp = el.querySelector('[data-in=key]'); if (inp) inp.focus(); }
-    else if (a === 'older') { if (openOld(ctx.older, id as OlderId)) R(); }
+    else if (a === 'gopage') ctx.onOpen({ kind: 'sys', id: String(id) });
     else if (a === 'keyx') { s.key = false; s.keyVal = ''; s.who = null; s.keyErr = ''; R(); }
     else if (a === 'keywho') { s.who = b.dataset.v; s.keyErr = ''; R(); const f = el.querySelector('[data-in=key]'); if (f) f.value = s.keyVal; }
     else if (a === 'keyshare') {

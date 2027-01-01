@@ -55,6 +55,16 @@ export const maps: LiveMaps = {
         return startInput(folderId, to, text, key);
       },
     },
+    // a folder becomes a project; the Assistant reads it in a chat of the project that only its maker sees
+    "files.place.makeProject": { cap: "projects.create", input: (i) => ({ type: "project", title: (i as { name: string }).name, idempotencyKey: (i as { key: string }).key }) },
+    "files.place.projectChat": {
+      cap: "threads.start",
+      input: (i) => {
+        const { folderId, projectId, key } = i as { folderId: string; projectId: string; key: string };
+        return { kind: "chat", agentIds: [], projectId, folderId, reach: "people", idempotencyKey: key };
+      },
+    },
+    "files.place.projectAsk": { cap: "chat.post", input: (i) => ({ threadId: (i as { threadId: string }).threadId, body: (i as { text: string }).text, idempotencyKey: (i as { key: string }).key }) },
     "files.place.uploadUrl": { cap: "files.upload_url" },
     "files.place.bringChat": { cap: "sessions.import" },
     "files.place.goOn": goOnMap,

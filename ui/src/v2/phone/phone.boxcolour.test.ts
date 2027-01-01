@@ -11,6 +11,11 @@ test("one agent: the box carries its colour", () => {
   assert.ok(viewThread(thread(["mira"], { agent: "mira" }), {}, "").includes(`style="--c:${COLOURS[recipe("mira").colour]!.body}"`));
 });
 
+test("one agent: your own bubbles are washed with its colour", () => {
+  assert.match(viewThread(thread(["mira"], { agent: "mira" }), {}, ""), /<div class="chat[^"]*" data-tint style="--c:/);
+  assert.doesNotMatch(viewThread(thread(["mira", "otto"]), {}, ""), /data-tint/);
+});
+
 test("a team: no colour on the box", () => {
   assert.doesNotMatch(viewThread(thread(["mira", "otto"]), {}, ""), /v-box[^>]*--c:/);
 });

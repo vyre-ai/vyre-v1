@@ -1,4 +1,5 @@
 // The chat's approval card on another screen. The screen leaves an empty `data-askcard="<message id>"` place; the card drawn into it is the room's own, with the same words and the same answers.
+import { offerViews } from "./send-offer.ts";
 import { face as drawFace, faceStack as drawStack } from "../faces/index.ts";
 import type { SurfaceCtx } from "../surface.ts";
 import { askNav } from "./ask-dock.ts";
@@ -113,7 +114,7 @@ export function createCards(root: HTMLElement, ctx: () => SurfaceCtx, awayChange
       back?.focus({ preventScroll: true });
       if (back && typing?.at != null) back.setSelectionRange(typing.at, typing.at);
     }
-    for (const place of Array.from(root.querySelectorAll<HTMLElement>("[data-asklinks]"))) place.replaceChildren(...invitedViews(state.links, thread).map((n) => materialize(root.ownerDocument, n, faces)));
+    for (const place of Array.from(root.querySelectorAll<HTMLElement>("[data-asklinks]"))) place.replaceChildren(...[...invitedViews(state.links, thread), ...offerViews(state.sendOffers, thread)].map((n) => materialize(root.ownerDocument, n, faces)));
     page();
     readAway();
     gate.check();
@@ -130,6 +131,9 @@ export function createCards(root: HTMLElement, ctx: () => SurfaceCtx, awayChange
     }
     const l = (e.target as HTMLElement).closest<HTMLElement>("[data-asklinks] [data-act]");
     if (l?.dataset["act"] === "copy-code") return copyCode(l, ctx());
+    if (l?.dataset["act"] === "send-offer") {
+      return void asks?.offered(l.dataset["id"] ?? "", l.dataset["keep"] === "1").then(() => fill(true), () => fill(true));
+    }
     if (l?.dataset["act"] === "invited-done") {
       delete state.links?.[l.dataset["id"] ?? ""];
       return fill(true);

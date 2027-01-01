@@ -7,6 +7,8 @@ export type ShellRun = (a: {
   env: Readonly<Record<string, string>>;
   /** Read no start-up file of the shell. */
   clean?: boolean;
+  /** The person asked for this themselves just now: it only picks how their own computer puts its first question to them. */
+  justAsked?: boolean;
   onData(text: string): void;
   signal: AbortSignal;
 }) => Promise<{ exitCode: number | null }>;

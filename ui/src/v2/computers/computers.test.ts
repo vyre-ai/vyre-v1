@@ -54,6 +54,16 @@ test("work running now says what, who, where and how long; shared pages stand ap
   await s.close();
 });
 
+test("one plus after the computers leads to adding one", async () => {
+  const s = await open();
+  await s.waitFor(".cm-job");
+  assert.equal(await s.count(".cm-pcs .cm-add"), 1);
+  await s.click(".cm-add");
+  assert.deepEqual(await s.page.evaluate(() => (window as unknown as { __v2: { events: { open?: unknown }[] } }).__v2.events.flatMap((e) => (e.open ? [e.open] : []))), [{ kind: "settings", id: "servers" }]);
+  assert.deepEqual(s.errors(), []);
+  await s.close();
+});
+
 test("a press on work opens its chat and Stop ends that answer; a private chat offers neither", async () => {
   const s = await open();
   await s.waitFor(".cm-job");
@@ -216,6 +226,59 @@ test("a computer that is not connected has no card until the line is opened, and
   await s.click(".cm-yes");
   await s.page.waitForFunction(() => (window as unknown as { __v2: { provider: { calls(): { name: string }[] } } }).__v2.provider.calls().some((c) => c.name === "compute.remove"));
   assert.deepEqual((await s.calls()).filter((c) => c.name === "compute.remove").map((c) => (c as { input?: unknown }).input), [{ deviceId: "dev_old" }]);
+  assert.deepEqual(s.errors(), []);
+  await s.close();
+});
+
+test("pressing a computer offers Rename, typing is kept while reports arrive, and the saved name is on its card", async () => {
+  const s = await open();
+  await s.waitFor(".cm-job");
+  assert.equal(await s.count('[data-k="rename"]'), 0);
+  await s.click('.cm-pc[data-pc="device:dev_mika"]');
+  assert.equal(await s.count('[data-k="rename"]'), 0);
+  await s.click('.cm-pc[data-pc="device:dev_mika"]');
+  await s.click('.cm-pc[data-pc="space"]');
+  await s.click('[data-k="rename"]');
+  await s.page.fill(".cm-form input", "Back office");
+  await s.click('[data-tab="storage"]');
+  assert.equal(await s.page.evaluate(() => document.querySelector<HTMLInputElement>(".cm-form input")?.value), "Back office");
+  await s.click(".cm-save");
+  await s.page.waitForFunction(() => document.querySelector(".cm-form") === null);
+  assert.match(await s.text('.cm-pc[data-pc="space"]'), /Back office/);
+  assert.deepEqual(s.errors(), []);
+  await s.close();
+});
+
+test("the chosen computer can be told to take no new work, and how many answers it does at once", async () => {
+  const s = await open();
+  await s.waitFor(".cm-job");
+  await s.click('.cm-pc[data-pc="space"]');
+  await s.click('[data-k="more"]');
+  await s.page.waitForFunction(() => document.querySelector(".cm-once b")?.textContent === "5");
+  await s.click('[data-k="drain"]');
+  await s.page.waitForFunction(() => document.querySelector('[data-k="drain"]')?.textContent === "Take new work again");
+  assert.match(await s.text(".cm-name"), /takes no new work/);
+  assert.deepEqual(s.errors(), []);
+  await s.close();
+});
+
+test("the People tab says whose computers there are and which are connected", async () => {
+  const s = await open();
+  await s.waitFor(".cm-job");
+  await s.click('[data-tab="people"]');
+  assert.match(await s.text('.cm-person[data-pc="device:dev_mika"]'), /Mika.*Mika's laptop.*Connected/s);
+  assert.match(await s.text('.cm-person[data-pc="device:dev_mac"]'), /You.*Studio MacBook/s);
+  assert.deepEqual(s.errors(), []);
+  await s.close();
+});
+
+test("a period is also said in words, the hardest worked first, and can be downloaded", async () => {
+  const s = await open();
+  await s.waitFor(".cm-job");
+  await s.click('[data-when="24h"]');
+  assert.match(await s.text(".cm-used"), /Usually \d+%.*Busiest \d+% at .*(Never over|Over) 80%/s);
+  assert.match(await s.text('.cm-use [data-k="csv"]'), /Download/);
+  assert.match(await s.text(".cm-use"), /Used by Leads agent, .*Books agent, /);
   assert.deepEqual(s.errors(), []);
   await s.close();
 });

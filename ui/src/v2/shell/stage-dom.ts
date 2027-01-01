@@ -3,7 +3,8 @@
 import type { App, Live } from "./app.ts";
 import { boxWords, followWords, giveBack, showBox, tellOwnBox } from "./box.ts";
 import { addHtml, setHtml, swapHtml } from "./dom.ts";
-import { allPanes, backToFiles, besideChat, closeBeside, roomPane } from "./stage.ts";
+import { allPanes, backToFiles, besideChat, closeBeside, pageOn, roomPane } from "./stage.ts";
+import { tabRowHtml } from "./view.ts";
 import { hostSides, oneSide, sideEl } from "./activity.ts";
 import { fitTabs } from "./tabs.ts";
 import { nextNotice } from "../notice.ts";
@@ -250,16 +251,18 @@ export function installStage(app: App): void {
     sg.classList.toggle("whole", whole);
     sg.classList.toggle("staged", !whole);
     sg.classList.toggle("x7-over", over);
+    const page = over ? undefined : pageOn(st);
+    sg.classList.toggle("x7-page", !!page);
     sg.dataset["focus"] = String(st.focus ?? -1);
     /* a conversation on stage carries its own composer, so the stage runs to the bottom edge */
     sg.classList.toggle("x7-inroom", !!roomPane(st));
     stageEl.hidden = st.panes.length === 0 || over; // over the wall the windows are not drawn at all; their surfaces stay alive
     stageEl.className = `sg-stage n${Math.max(1, st.panes.length)}`;
     floor.hidden = !whole;
-    home.classList.toggle("vn-alone", st.panes.length === 0);
+    home.classList.toggle("vn-alone", st.panes.length === 0 || !!page);
     home.classList.toggle("on", over);
     /* the mark lives in the stage while windows show (the stage's top edge is its anchor), and on the frame on the wall and over the windows */
-    const homeAt = st.panes.length > 0 && !over ? stageEl : sg;
+    const homeAt = st.panes.length > 0 && !over && !page ? stageEl : sg;
     if (home.parentElement !== homeAt) {
       if (homeAt === stageEl) stageEl.prepend(home);
       else sg.append(home);
@@ -268,7 +271,7 @@ export function installStage(app: App): void {
     const handles = Array.from(panesEl.querySelectorAll(":scope > .x7-div"));
     st.panes.forEach((p, i) => {
       const a = ensureLive(p).article;
-      a.className = `sg-pane${i === st.focus ? " focus" : ""}${a.classList.contains("x7-notched") ? " x7-notched" : ""}${a.classList.contains("vn-cut") ? " vn-cut" : ""}${p.beside ? " x7-beside" : ""}`;
+      a.className = `sg-pane${i === st.focus ? " focus" : ""}${!page && a.classList.contains("x7-notched") ? " x7-notched" : ""}${!page && a.classList.contains("vn-cut") ? " vn-cut" : ""}${p.beside ? " x7-beside" : ""}`;
       a.dataset["i"] = String(i);
       a.dataset["kind"] = p.kind;
       a.dataset["col"] = p.col;
@@ -276,7 +279,12 @@ export function installStage(app: App): void {
       const g = st.grow[p.key];
       a.style.flexGrow = g ? String(g) : "";
       const head = a.querySelector(".sg-ph") as HTMLElement;
-      swapHtml(head, headHtml(p, { i, stage: st, project: projectOf(p.project), inUse: !!p.conv && !!(p.project || p.withAgent) && app.chrome.shows(projectOf(p.project), p.project, p.withAgent?.id), more: hasMore(moreWindow(p), app.ctx.older) }));
+      if (page) {
+        a.style.clipPath = "";
+        delete (a as { __vn?: string }).__vn;
+      }
+      const row = page ? tabRowHtml({ screens: S.screens, screen: S.screen, dashboard: S.dashboard, tasks: app.ctx.older !== undefined }, p.kind) : undefined;
+      swapHtml(head, headHtml(p, { row, i, stage: st, project: projectOf(p.project), inUse: !!p.conv && !!(p.project || p.withAgent) && app.chrome.shows(projectOf(p.project), p.project, p.withAgent?.id), more: hasMore(moreWindow(p), app.ctx.older) }));
       const room = p.of ? app.live.get(p.of) : undefined;
       if (room) {
         const el = sideEl(app, room);

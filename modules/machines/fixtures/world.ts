@@ -81,6 +81,8 @@ export interface Fakes {
   }>;
   sites?: Array<{ name: string; live?: boolean; computerId?: string }>;
   /** Chat names by id, and who may see each. A chat nobody is listed for is private to others. */
+  /** Each agent's owner, by agent id. */
+  agents?: Record<string, string>;
   chats?: Record<string, { title?: string; seenBy: string[] }>;
   automations?: Array<{ name: string }>;
 }
@@ -143,7 +145,8 @@ export function world(f: Fakes = {}, file = ":memory:", fast = false) {
       return { id: "evt" };
     },
     call: async (cap, input) => {
-      const asked = input as { id?: string; threadId?: string; waiting?: boolean };
+      const asked = input as { id?: string; threadId?: string; waiting?: boolean; agentId?: string };
+      if (cap === "agents.get") return { agent: { agentId: asked.agentId, ownerId: state.fakes.agents?.[asked.agentId ?? ""] } };
       if (cap === "threads.get")
         return { thread: { threadId: asked.threadId, title: state.fakes.chats?.[asked.threadId ?? ""]?.title } };
       const c = calls[cap];

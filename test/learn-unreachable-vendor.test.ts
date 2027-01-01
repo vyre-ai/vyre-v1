@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { capture } from "../modules/memory/handlers/facts.ts";
 import { harness as memoryHarness } from "../modules/memory/fixtures/harness.ts";
 import { modelsList } from "../modules/engine/handlers/extra/models.ts";
-import { accountResolve } from "../modules/engine/handlers/accounts.ts";
+import { accountResolve, accountsList } from "../modules/engine/handlers/accounts.ts";
 import { resetLiveModels } from "../modules/engine/live-models.ts";
 import { harness as engineHarness } from "../modules/engine/fixtures/harness.ts";
 import type { EngineCtx } from "../modules/engine/projections.ts";
@@ -91,6 +91,8 @@ async function world(vendor: {
         hasMore: false,
       }),
       "engine.models.list": (i) => modelsList(engine, i as never),
+      // a learning pass first asks which accounts this person can run on: the engine's own answer, not the harness's stand-in
+      "engine.accounts.list": () => accountsList(engine as unknown as Parameters<typeof accountsList>[0], {} as never),
       "engine.complete": (i) => {
         complete.push(String(i["model"]));
         return { text: '{"ops":[]}', tokensIn: 900, tokensOut: 40 };

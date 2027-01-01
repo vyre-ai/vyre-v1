@@ -132,7 +132,9 @@ export async function deleteChat(ctx: ChatCtx, input: { threadId: string }) {
     now,
   );
   ctx.db.run('DELETE FROM chat_thread_archive WHERE "thread" = ?', t.id);
-  ctx.emit("thread.deleted", t.id, { person, threadId: t.id });
+  // the threads under it went with it: those who keep data by thread are told which
+  const under = family(ctx, t.id);
+  ctx.emit("thread.deleted", t.id, { person, threadId: t.id, ...(under.length > 1 ? { threads: under } : {}) });
   return { deleted: true };
 }
 

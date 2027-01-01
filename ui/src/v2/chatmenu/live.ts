@@ -68,6 +68,7 @@ export const chatMenuMaps: LiveMaps = {
     'chatmenu.mute': does('notifications.mute.set'),
     'chatmenu.unmute': does('notifications.mute.clear'),
     'chatmenu.hiding': does('threads.hiding_set'),
+    'chatmenu.pick': does('threads.set_pick_who'),
     'chatmenu.rename': does('threads.update'),
     'chatmenu.renameChannel': does('channels.update'),
     'chatmenu.add': does('threads.members.add'),

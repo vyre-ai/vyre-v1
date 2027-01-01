@@ -102,6 +102,10 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "engine.stop_all": Handler<"engine.stop_all", X>;
   "engine.subagent.stop": Handler<"engine.subagent.stop", X>;
   "engine.subscription_share.set": Handler<"engine.subscription_share.set", X>;
+  "engine.swarm.claim": Handler<"engine.swarm.claim", X>;
+  "engine.swarm.get": Handler<"engine.swarm.get", X>;
+  "engine.swarm.start": Handler<"engine.swarm.start", X>;
+  "engine.swarm.stop": Handler<"engine.swarm.stop", X>;
   "engine.switch": Handler<"engine.switch", X>;
   "engine.thread_states": Handler<"engine.thread_states", X>;
   "engine.time_convert": Handler<"engine.time_convert", X>;

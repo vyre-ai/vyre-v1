@@ -73,7 +73,7 @@ export function askRows(blocks: readonly { type: string; data: unknown }[]): Arr
     ? (table["rows"] as unknown[]).map((r) => (Array.isArray(r) ? r.map(text) : [])).filter((r) => r.length >= 2)
     : [];
   return [
-    { label: "Runs as", text: "You, once, exactly as shown" },
+    { label: "If you allow it", text: "It is done in your name, one time, exactly as shown" },
     ...inputs.map((r) => ({ label: label(r[0]!), text: r[1]! })),
   ];
 }
@@ -90,7 +90,7 @@ export function wantsPhrase(cap: string, subject?: string, input?: Obj): string 
     const c = obj(input["card"]);
     if (text(c["name"])) return `install ${text(c["name"])}`;
   }
-  const base = wantsFromInput(cap, input) ?? WANTS[cap] ?? (cap === "" ? "do a step" : capPhrase(cap));
+  const base = wantsFromInput(cap, input) ?? WANTS[cap] ?? (cap === "" ? "do something Vyre can not describe" : capPhrase(cap));
   const fileStep = cap.startsWith("files.") && cap !== "files.folder.create";
   return subject && (fileStep || cap === "records.update" || cap === "records.delete") ? `${base} ${subject}` : base;
 }

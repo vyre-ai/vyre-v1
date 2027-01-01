@@ -27,7 +27,7 @@ Post to all, a project or yourself. Never repeat private words unasked
 type In = {
   body: string;
   more?: string;
-  mark?: "idea" | "fun";
+  mark?: "idea" | "fun" | "work" | "incident";
   mentions?: Array<{
       kind: "person" | "agent";
       id: string;
@@ -75,7 +75,7 @@ type Out = {
     model?: string;
     engine?: string;
     threadId?: string;
-    mark?: "idea" | "fun";
+    mark?: "idea" | "fun" | "work" | "incident";
     mentions?: Array<{
         kind: "person" | "agent";
         id: string;

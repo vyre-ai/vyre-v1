@@ -162,6 +162,7 @@ const SCHEMA = [
   "0031_look_about.sql",
   "0032_routine_word.sql",
   "0033_look_told.sql",
+  "0034_look_seen.sql",
 ]
   .map((f) => readFileSync(new URL(`./migrations/${f}`, import.meta.url), "utf8"))
   .join("\n")

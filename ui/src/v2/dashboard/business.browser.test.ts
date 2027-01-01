@@ -23,8 +23,8 @@ test("the map says what there is, how many, how it connects and the company's wo
   await s.click('.db-th[data-v="customer"]');
   const about = await s.text(".db-about");
   assert.match(about, /214 now/);
-  assert.match(about, /A business whose payment covers today\./);
-  assert.match(about, /Was: Leads/);
+  assert.match(about, /A business that has bought from us\./);
+  assert.match(about, /Connects to\s*Leads/);
   assert.match(about, /Used by\s*Payments/);
   await s.click(".db-about >> text=Open the list");
   assert.deepEqual((await s.events()).filter((e) => e.open).map((e) => e.open), [{ kind: "data", id: "customer" }]);
@@ -48,7 +48,8 @@ test("renaming a thing and connecting two ask first, then the map shows it", asy
   await s.fill('.db-rename [name="many"]', "Clients");
   await s.click(".db-rename >> button.db-b1");
   await s.waitFor('.db-th[data-v="customer"] >> text=Clients');
-  await s.press('.db-connect[data-v="customer"]', "a");
+  await s.click(".db-connect summary");
+  await s.click('.db-connect >> [data-a="connectto"] >> text=Ads');
   assert.match(await s.text(".db-about"), /Connect Clients and Ads\?/);
   assert.equal(await s.count(".db-ln path"), 5);
   await s.click('.db-about >> [data-a="yes"]');
@@ -98,6 +99,18 @@ test("the numbers have no switch at the top: a quiet link leads to the map and o
   await s.waitFor(".db-th[data-v=\"customer\"]");
   await s.click("[data-a=\"tab\"][data-v=\"numbers\"]");
   await s.waitFor(".db-top .db-say");
+  assert.deepEqual(s.errors(), []);
+  await s.close();
+});
+
+test("a suggested word waits on its list with what it would count, and an admin's yes puts it in force", async () => {
+  const s = await open();
+  assert.match(await s.text('.db-th[data-v="customer"]'), /1 word to check/);
+  await s.click('.db-th[data-v="customer"]');
+  assert.match(await s.text(".db-wait"), /Active customers.*A customer whose status is active\..*Counts customers where status is active\./s);
+  await s.click('[data-a="use-word"]');
+  await s.waitFor(".db-chg >> text=Everyone now means this by active customers");
+  assert.equal(await s.count(".db-wait"), 0);
   assert.deepEqual(s.errors(), []);
   await s.close();
 });

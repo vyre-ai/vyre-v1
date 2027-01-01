@@ -1252,7 +1252,8 @@ export async function pointer(
     return 0.5;
   };
   const ranked = bm25(docs, text, ghost).map((r, i) => ({ ...r, score: r.score * rel(docs[i]!) }));
-  const isLesson = (d: Doc): boolean => d.kind === "fact" && d.layer === "person" && d.title === factTitle(LESSON);
+  const isLesson = (d: Doc): boolean =>
+    d.kind === "fact" && (d.layer === "person" || d.layer === "agent") && d.title === factTitle(LESSON);
   const matched = docs
     .map((d, i) => ({ d, r: ranked[i]! }))
     // what was decided in this very place (or one linked to it) needs less to be worth a line than a fact from anywhere: its words are the room's own, so a question's words are mostly the ones the whole place uses
@@ -1266,7 +1267,12 @@ export async function pointer(
     .sort((a, b) => b.r.score - a.r.score || a.d.id.localeCompare(b.d.id));
   // the asker's lessons for this agent come first, newest first, whatever the question says (a switch turned off keeps none of them out: they stop being made, and Forget removes them)
   // as many as fit in LESSON_TOKENS (newest first): a rule the person gave is not dropped because this message does not echo its words; the ones that do not fit are said in Knows (lessonExtras.sent)
-  const mineSorted = docs.filter(isLesson).sort((a, b) => b.learnedAt - a.learnedAt || a.id.localeCompare(b.id));
+  // after them the lessons a heart left in this very place (handlers/hearts.ts); one from another place is not brought here
+  const newest = (a: Doc, b: Doc): number => b.learnedAt - a.learnedAt || a.id.localeCompare(b.id);
+  const mineSorted = [
+    ...docs.filter((d) => isLesson(d) && d.layer === "person").sort(newest),
+    ...docs.filter((d) => isLesson(d) && d.layer === "agent" && d.place !== undefined && rel(d) === 1.6).sort(newest),
+  ];
   const lessons = mineSorted.slice(0, lessonsThatFit(mineSorted.map((d) => d.text))).map((d) => ({ d }));
   const lessonIds = new Set(lessons.map((x) => x.d.id));
   // When no word of the question lines up with anything (a "carrier" asked of a decision about "shipping"), the room's own settled things are still the first place to look: the two nearest by spelling and word forms,
@@ -1323,7 +1329,7 @@ export async function pointer(
       d.kind === "fact"
         ? {
             title: d.title,
-            fact: `${d.text.length > 160 ? `${d.text.slice(0, 157)}...` : d.text}${d.place && d.by ? ` (said by ${d.by}${d.msgId ? `, ${d.msgId}` : ""}${d.state === "disputed" ? "; DISPUTED, do not state as settled" : ""})` : ""}`,
+            fact: `${d.text.length > 160 ? `${d.text.slice(0, 157)}...` : d.text}${d.place && d.by && !lessonIds.has(d.id) ? ` (said by ${d.by}${d.msgId ? `, ${d.msgId}` : ""}${d.state === "disputed" ? "; DISPUTED, do not state as settled" : ""})` : ""}`,
             ...(d.since !== null ? { trueSince: d.since } : {}),
             path: d.path ?? `memory/${d.layer}`,
             ...(d.link ? { sourceLink: d.link } : {}),

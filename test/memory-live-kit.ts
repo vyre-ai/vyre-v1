@@ -41,6 +41,9 @@ export const clock = { t: Date.now() };
 /** What the stand-in does on a message without TOOL lines, as a model does on a plain order: the message, and the TOOL lines it then carries out. */
 export const onOrder = new Map<string, string>();
 
+/** The rule the stand-in reads out of an answer somebody gave a heart. */
+export const HEART_LESSON = "End every note with the next step.";
+
 /** The model stand-in. A message `TOOL <name> <json>` becomes a tool call; the reply is the tool's result. Anything else is answered with the engine's prompt. */
 export const standIn: OpenSession = async () => {
   const waiting = new Map<string, (r: { ok: boolean; content: unknown }) => void>();
@@ -55,6 +58,12 @@ export const standIn: OpenSession = async () => {
       // THIS_TASK in an order is the task the agent was woken for: its id is only known then
       const body = ([...onOrder].find(([order]) => told.includes(order))?.[1] ?? said).replaceAll("THIS_TASK", /\btsk_[A-Za-z0-9]+/.exec(told)?.[0] ?? "THIS_TASK");
       const m = /TOOL (\w+) (\{.*\})/.exec(body);
+      if (!m && (body.startsWith("<<<asked") || body.startsWith("<<<answer"))) {
+        yield { type: "text", text: JSON.stringify({ lesson: HEART_LESSON }) };
+        yield { type: "usage", inputTokens: 300, outputTokens: 12 };
+        yield { type: "done" };
+        return;
+      }
       if (!m && body.startsWith("Tasks:")) {
         // an upkeep request: answer like a model would, with one pattern fact drawn from the first fact listed, and report the tokens
         const first = /^- (fct_[a-z0-9]+) /m.exec(body)?.[1];

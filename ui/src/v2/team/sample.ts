@@ -55,14 +55,22 @@ const PROJECTS = [{ id: "p_clinics", name: "Clinic outreach" }, { id: "p_demo", 
 
 export const sample: SampleSet = {
   "session.me": { id: "usr_jordan", name: "Jordan" },
-  "team.active": { people: [{ id: "usr_jordan", name: "Jordan", owner: true }, { id: "usr_priya", name: "Priya", owner: false }] },
+  "team.active": { people: [{ id: "usr_jordan", name: "Jordan", owner: true }, { id: "usr_priya", name: "Priya", owner: false }, { id: "usr_sam", name: "Sam", owner: false }] },
   "team.suspended": (_i, h) => ({ people: world(h).out.map((id) => ({ id, name: "Priya", owner: false })) }),
   "team.suspend": (i, h) => (world(h).out.push(idOf(i)), ok),
   "team.letback": (i, h) => ((world(h).out = world(h).out.filter((x) => x !== idOf(i))), ok),
   "session.principals": [
     { id: "usr_jordan", name: "Jordan", kind: "person" },
     { id: "usr_priya", name: "Priya", kind: "person" },
+    { id: "usr_sam", name: "Sam", kind: "person" },
   ],
+  "team.presence": {
+    people: [
+      { personId: "usr_jordan", state: "online", lastSeenAt: T },
+      { personId: "usr_priya", state: "online", lastSeenAt: T - 60_000 },
+      { personId: "usr_sam", state: "offline", lastSeenAt: T - 40 * 60_000 },
+    ],
+  },
   "team.account": { role: "Owner" },
   "team.list": (_i, h) => ({ members: world(h).members.map((m) => ({ ...m })) }),
   "team.profile": (i, h): Profile => ({

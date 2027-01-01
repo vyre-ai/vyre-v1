@@ -12,7 +12,7 @@ const SPACE = {
 };
 const ADMIN = { principal: { id: "per_1" }, permissions: ["policy.manage"] };
 
-type Opts = { space?: unknown; who?: unknown; refuse?: string; copyFails?: boolean };
+type Opts = { space?: unknown; who?: unknown; refuse?: string; copyFails?: boolean; pick?: () => Promise<unknown>; shrink?: unknown };
 
 /** The part with the page's own helpers in miniature, its clicks and typing routed as settings.ts routes them. */
 async function general(o: Opts = {}) {
@@ -21,6 +21,7 @@ async function general(o: Opts = {}) {
   const acts: { a: string; input: Record<string, unknown> }[] = [];
   const copied: string[] = [];
   const part = makeGeneral({
+    pick: o.pick, shrink: o.shrink,
     now: () => 1798700000000,
     ask: async (q: string) => (q === "settings.space-owner" ? (state.space ? { space: state.space } : null) : q === "settings.whoami" ? state.who : null),
     act: async (a: string, input: Record<string, unknown>) => {
@@ -33,6 +34,8 @@ async function general(o: Opts = {}) {
       }
       if (a === "settings.space-zone") state.space = { ...s, timezone: input.timezone };
       if (a === "settings.space-address") state.space = { ...s, address: { mode: input.mode, host: input.host ?? "relay.example.test" } };
+      if (a === "settings.space-folder") return { kind: "folder", folderId: "fld_b" };
+      if (a === "settings.space-picture-file") return { file: { fileId: "fil_new" } };
       return {};
     },
     copy: async (t: string) => { if (o.copyFails) throw new Error("no"); copied.push(t); },
@@ -181,4 +184,21 @@ test("copies the address, the ID and the key code, and says when it cannot", asy
   const f = await general({ copyFails: true });
   await go(f.el, "Copy");
   has(words(f.el), "Copying does not work here. Select the words and copy them.");
+});
+
+test("the workspace picture is chosen, made small, kept in Branding and saved; nothing chosen changes nothing", async () => {
+  const sizes: string[] = [];
+  let picked: unknown = { name: "logo.png", mime: "image/png", size: 3, base64: "YWJj" };
+  const g = await general({ pick: async () => picked, shrink: async (_b: Blob, max: number, type: string) => { sizes.push(`${max} ${type}`); return new Blob(["x"], { type }); } });
+  has(words(g.el), "No picture yet", "Choose a picture");
+  await go(g.el, "gn-picture");
+  await flush();
+  assert.deepEqual(g.acts.map((x) => x.a), ["settings.space-folder", "settings.space-picture-file", "settings.space-set"]);
+  assert.deepEqual(sizes, ["256 image/png"]);
+  assert.deepEqual(g.acts.at(-1)!.input, { logoFileId: "fil_new" });
+  has(words(g.el), "Picture saved.");
+  picked = null;
+  g.acts.length = 0;
+  await go(g.el, "gn-picture");
+  assert.equal(g.acts.length, 0);
 });

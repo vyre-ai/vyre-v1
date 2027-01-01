@@ -479,6 +479,9 @@ export function stubs(ctx: CallCtx) {
       delete_message: call("chat.delete_message"),
       edit: call("chat.edit"),
       flow_card: call("chat.flow_card"),
+      folder: {
+        trust: call("chat.folder.trust"),
+      },
       fork: call("chat.fork"),
       handoff: call("chat.handoff"),
       helper: {
@@ -538,6 +541,9 @@ export function stubs(ctx: CallCtx) {
       recent: call("chat.recent"),
       remember: call("chat.remember"),
       reply_details: call("chat.reply_details"),
+      reviewer: {
+        check: call("chat.reviewer.check"),
+      },
       rewind: call("chat.rewind"),
       round: {
         decide: call("chat.round.decide"),
@@ -1080,6 +1086,12 @@ export function stubs(ctx: CallCtx) {
       },
       subscription_share: {
         set: call("engine.subscription_share.set"),
+      },
+      swarm: {
+        claim: call("engine.swarm.claim"),
+        get: call("engine.swarm.get"),
+        start: call("engine.swarm.start"),
+        stop: call("engine.swarm.stop"),
       },
       switch: call("engine.switch"),
       thread_states: call("engine.thread_states"),
@@ -2114,6 +2126,9 @@ export function stubs(ctx: CallCtx) {
       graph: call("memory.graph"),
       graph_everything: call("memory.graph_everything"),
       graph_export: call("memory.graph_export"),
+      hearts: {
+        learn: call("memory.hearts.learn"),
+      },
       index_graph: call("memory.index_graph"),
       key: {
         resolve: call("memory.key.resolve"),
@@ -3321,6 +3336,9 @@ export function stubs(ctx: CallCtx) {
       save: call("templates.save"),
     },
     terminal: {
+      app: {
+        look: call("terminal.app.look"),
+      },
       ask_signin: call("terminal.ask_signin"),
       attach: call("terminal.attach"),
       capture: call("terminal.capture"),
@@ -3420,6 +3438,7 @@ export function stubs(ctx: CallCtx) {
       set_agent_replies: call("threads.set_agent_replies"),
       set_folder: call("threads.set_folder"),
       set_mode: call("threads.set_mode"),
+      set_pick_who: call("threads.set_pick_who"),
       set_plan_mode: call("threads.set_plan_mode"),
       set_reach: call("threads.set_reach"),
       settle_replies: call("threads.settle_replies"),
@@ -3483,6 +3502,7 @@ export function stubs(ctx: CallCtx) {
       history: call("updates.history"),
       rollback: call("updates.rollback"),
       status: call("updates.status"),
+      whats_new: call("updates.whats_new"),
     },
     vault: {
       connect: call("vault.connect"),

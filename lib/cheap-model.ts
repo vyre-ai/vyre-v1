@@ -43,11 +43,30 @@ export function costOf(m: ListedModel): number | undefined {
 /** When the live list is empty or unreadable: the one model per driver we know is the cheap one. Other drivers learn by rules until their list answers. */
 export const FALLBACK_MODEL: Readonly<Record<string, string>> = { claude_code: "haiku", anthropic: "claude-haiku-5-5" };
 
+const usableOf = (listed: readonly ListedModel[]): ListedModel[] =>
+  listed.filter((m) => m.allowed !== false && m.model !== "" && !NOT_CHAT.test(m.model) && !/:free$/i.test(m.model));
+
+/** The Space setting naming the model that sorts and watches. */
+export const SMALL_MODEL_SETTING = "engine.small_model";
+
+/** The model for sorting and watching: the one the Space named, when the paying account offers it, else the cheapest. A setting that cannot be read is no choice. */
+export async function smallModel(
+  call: (cap: string, input: unknown) => Promise<unknown>,
+  driver: string,
+  listed: readonly ListedModel[],
+): Promise<string | null> {
+  let value: unknown;
+  try {
+    value = ((await call("settings.get", { key: SMALL_MODEL_SETTING })) as { row?: { value?: unknown } }).row?.value;
+  } catch {
+    return cheapestModel(driver, listed);
+  }
+  return usableOf(listed).find((m) => m.model === value)?.model ?? cheapestModel(driver, listed);
+}
+
 /** The cheapest model for a learning pass on an account of this driver, from its live list. Null: no model we can call cheap; the pass uses the rules. */
 export function cheapestModel(driver: string, listed: readonly ListedModel[]): string | null {
-  const usable = listed.filter(
-    (m) => m.allowed !== false && m.model !== "" && !NOT_CHAT.test(m.model) && !/:free$/i.test(m.model),
-  );
+  const usable = usableOf(listed);
   if (driver === "claude_code") {
     // a Claude subscription: Haiku through Claude Code, the newest Haiku the list names, else the CLI's own alias
     const haiku = usable

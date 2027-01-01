@@ -9,14 +9,15 @@ import type { Db } from "../projections.ts";
 const DAY = 24 * 60 * 60 * 1000;
 function world() {
   const sql = new DatabaseSync(":memory:");
-  sql.exec(readFileSync(new URL("../migrations/0023_repeats.sql", import.meta.url), "utf8"));
+  for (const f of ["0023_repeats.sql", "0025_repeat_offer.sql"]) sql.exec(readFileSync(new URL(`../migrations/${f}`, import.meta.url), "utf8"));
   const db = {
     all: (q: string, ...a: never[]) => sql.prepare(q).all(...a),
     run: (q: string, ...a: never[]) => ({ changes: Number(sql.prepare(q).run(...a).changes) }),
   } as unknown as Db;
   let n = 0;
-  const turn = (who = "usr_dana", did: string[] | undefined = ["invoice_create", "mail_send"], at = 0, runId?: string): void =>
+  const turn = (who = "usr_dana", did: string[] | undefined = ["invoice_create", "mail_send"], at = 0, runId?: string): void => {
     noteWork(db, at, { payload: { turnId: `t${++n}`, threadId: "thr_1", ...(did ? { did, askedBy: who } : {}) }, ...(runId ? { runId } : {}) });
+  };
   const noticed = () => sql.prepare("SELECT person, work, state FROM automations_noticed").all().map((r) => ({ ...r }));
   return { db, turn, noticed };
 }
@@ -49,4 +50,9 @@ test("work older than 30 days is forgotten", () => {
   w.turn("usr_dana", ["file_send"], 0);
   w.turn("usr_dana", ["file_send"], 31 * DAY);
   assert.deepEqual(w.noticed(), []);
+});
+
+test("one step on its own, such as a file move, is never offered however often it is done", () => {
+  const { db } = world();
+  for (const n of [1, 2, 3, 4]) assert.equal(noteWork(db, 0, { payload: { turnId: `s${n}`, threadId: "thr_1", agentId: "agt_1", askedBy: "usr_dana", did: ["files_move"] } }), undefined);
 });

@@ -124,7 +124,7 @@ const OUTSIDE_INSTRUCTIONS = `${INSTRUCTIONS} You are a member of this Space. Ca
 const USE_TOOL = "use_tool";
 const USE_TOOL_VIEW = {
   name: USE_TOOL,
-  description: "Call a tool that tool_search found, by name.",
+  description: "Call a Vyre tool that is not in your list, by name. Search first only when you do not know the name or its inputs.",
   inputSchema: {
     type: "object",
     properties: { name: { type: "string" }, arguments: { type: "object" } },
@@ -157,11 +157,12 @@ export const ENGINE_LISTED: readonly string[] = [
   "tasks_list", "tasks_create", "tasks_my_work", "tasks_needs_you",
   "schema_describe", "schema_apply", "records_query", "records_create",
   "memory_search", "memory_remember", "calendar_list_events",
-  "files_tree", "files_create", "files_folder_create", "files_list", "files_read", "files_write",
+  "files_tree", "files_create", "files_list", "files_read", "files_write",
   "tasks_get", "tasks_update", "projects_list", "mail_message_search", "mail_message_get",
   "run_script", "artifact_publish",
   "search_query", // reads inside files, mail and records: the list of files shows names only, and "what did we spend on paper" is not in a name
   "vault_connect", // only offered while the connect card is on
+  "chat_search", // "what did Anton say last" is one call: the newest messages of a person, or words in any chat
   "message_person", "people_status",
   "task_submit", "task_ask", "models_for_helpers", "helper_note",
   "steps_keep", // a step left open starts the agent again (modules/engine/keep-on.ts)

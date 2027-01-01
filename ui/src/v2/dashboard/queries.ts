@@ -36,9 +36,11 @@ export interface PageAnswer {
   canPublish: boolean;
   zone: string;
 }
+/** Which rows a number counts, as records reads it. */
+export type Filter = { and: Filter[] } | { or: Filter[] } | { not: Filter } | { field: string; op: string; value?: unknown };
 export interface Meaning {
   sentence: string;
-  rule: { kind: "records" | "typed" | "tasks"; type?: string; by?: string };
+  rule: { kind: "records" | "typed" | "tasks"; type?: string; by?: string; sum?: string; filter?: Filter };
   keeper?: string;
 }
 export interface NumberInfo {

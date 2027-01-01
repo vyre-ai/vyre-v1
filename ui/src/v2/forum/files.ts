@@ -23,7 +23,7 @@ export function filesHtml(postId: string, files: FileMeta[] | undefined): string
     .map((f) =>
       f.image
         ? `<img class="f-pic" ${at(f)} alt="${esc(f.name)}">`
-        : `<button class="f-file" data-a="save" ${at(f)} title="Download"><b>${esc(f.name)}</b><span>${esc(sizeWords(f.size))}</span></button>`,
+        : `<button class="f-file" data-a="save" ${at(f)} title="Download"><span class="f-pg" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span><b>${esc(f.name)}</b><span>${esc(sizeWords(f.size))}</span></span></button>`,
     )
     .join("")}</div>`;
 }

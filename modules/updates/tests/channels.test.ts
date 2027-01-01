@@ -388,5 +388,6 @@ test("impl.ts exposes every updates handler, the host wiring and no projections"
     "updates.history",
     "updates.rollback",
     "updates.status",
+    "updates.whats_new",
   ]);
 });

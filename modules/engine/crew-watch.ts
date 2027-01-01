@@ -6,7 +6,7 @@ import { failedBody, oneLineTitle, parentBody, teammateBody } from "../../lib/he
 import { noteSteps } from "./helper-tests.ts";
 import { hangOwn, noteOwn, settleOwn } from "./own-subagents.ts";
 import type { Db } from "./projections.ts";
-import type { EngineHostSeam } from "../../host/src/seams/engine.ts";
+import type { EngineHostSeam } from "./runtime.ts";
 import { commitLeftovers, summarize } from "./crew-git.ts";
 import type { CrewSummary } from "./crew-git.ts";
 import type { StreamEvent } from "./handlers/bridge.ts";
@@ -55,10 +55,12 @@ export function cardBody(o: {
 
 export function createCrewWatcher(o: {
   db: Db;
-  host: EngineHostSeam;
+  host: Pick<EngineHostSeam, "call" | "log" | "dataDir" | "helperAs"> & Required<Pick<EngineHostSeam, "postAs">>;
   now: () => number;
   nodeFor?: (turnId: string) => string | undefined;
   nameOf?: (agentId: string) => Promise<string | undefined>;
+  /** True: the helper is a swarm's (swarm.ts ended), which reports for all of them, so no line of its own is posted. */
+  swarm?: (e: { threadId: string; parentThreadId: string; title: string; state: "done" | "failed" | "lost"; text: string; word?: InTurn | undefined }) => Promise<boolean>;
 }): (e: StreamEvent) => void {
   const subNodes = createSubNodes({
     call: (cap, input, as) => o.host.call(cap, input, as),
@@ -126,6 +128,8 @@ export function createCrewWatcher(o: {
       }
     }
     const title = str(th.title);
+    const word = inTurn(e.threadId, e.agentId, e.turnId);
+    if (await o.swarm?.({ threadId: e.threadId, parentThreadId: th.parentThreadId, title, state, text, word })) return;
     // the server stopped under it: it may have done part of the work, so the lead hears that and decides, and the result is not "found"
     const body =
       state === "lost"

@@ -5,6 +5,7 @@
 //   threads.make_channel         a private chat becomes a channel with another person; the chat stays private
 //   channels.create              a named room, public to the Team Space or invite-only; a record's channel is a Project or Journey channel
 //   chat.answer_block / chat.approve_plan   answers to the blocks that park a turn; the engine reads block.answered and queues the wake
+import { folderAsk, keepTrust, mustBeAsked } from "./folder-trust.ts";
 import { carryFolderBy, keepFolderBy } from "./folder-by.ts";
 import { plainSeat } from "./plain-seat.ts";
 import { countOpened } from "./agent-opens.ts";
@@ -674,6 +675,9 @@ export async function answerBlock(ctx: ChatCtx, input: { threadId: string; block
     raise(ctx, "permission.no_grant", "Only the person who can sign in there can answer this.", {
       reason: "not_a_taker",
     });
+  // a Trust this folder card is answered by the person it asks, nobody else (folder-trust.ts)
+  const trust = folderAsk(ctx, block.id);
+  if (trust) mustBeAsked(ctx, trust);
   const given = await valueWithoutKeys(ctx, typed);
   // somebody else may have answered, or taken the question away, while a key was being kept
   const now = blockBy(ctx.db, block.id);
@@ -704,6 +708,8 @@ export async function answerBlock(ctx: ChatCtx, input: { threadId: string; block
   const picks = (Array.isArray(given) ? given : [given])
     .map((a) => (a !== null && typeof a === "object" ? String((a as { other?: unknown }).other ?? "") : label(a)))
     .filter((x) => x !== "");
+  // a no to a folder wakes nobody: the agent goes on as it was
+  if (trust && !keepTrust(ctx, trust, block.data as Record<string, unknown>, given)) return { ok: true };
   if (picks.length > 0) await tellAgent(ctx, t, block, `Answered: ${picks.join(", ")}`);
   return { ok: true };
 }

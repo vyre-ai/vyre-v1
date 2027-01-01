@@ -1,4 +1,5 @@
 // Everyone: one sentence on top, a card for each agent, then the people. Every string from data goes through esc().
+import { deviceZone, dayWord, localInput } from "../../../../lib/zones.ts";
 import { esc } from "../esc.ts";
 import type { FaceState } from "../faces/draw.ts";
 import { face } from "./face.ts";
@@ -68,12 +69,25 @@ const agent = (all: Everyone, a: Standing): string => {
 /** The place the next agent will stand. */
 const fresh = `<button class="ag nu" data-a="new"><span class="seat" aria-hidden="true">+</span><span class="tx"><b>New agent</b><span class="ro">Say what you need done. Or bring one you already use.</span></span></button>`;
 
-const person = (p: Person, me: string): string =>
-  `<button data-a="person" data-id="${esc(p.id)}">${initials(p.name, 40)}<span class="tx"><b title="${esc(p.name)}">${esc(p.id === me ? `${p.name}, you` : p.name)}</b>${p.suspended ? `<span class="nw">Suspended</span>` : ""}</span></button>`;
+/** "Here", or since when not: the time on this device's clock, with the day when it was not today. Nothing when not read. */
+export function around(p: Person, now: number): string {
+  const seen = p.presence;
+  if (!seen) return "";
+  if (seen.state === "online") return "Here";
+  if (seen.lastSeenAt === undefined) return "Away";
+  const zone = deviceZone();
+  const at = Math.min(seen.lastSeenAt, now);
+  const word = dayWord(at, now, zone);
+  const day = word === "Today" ? "" : `${word === "Yesterday" ? "yesterday" : word} `;
+  return `Away since ${day}${localInput(at, zone).slice(11, 16)}`;
+}
 
-export function listHtml(all: Everyone, gone: string): string {
+const person = (p: Person, me: string, now: number): string =>
+  `<button data-a="person" data-id="${esc(p.id)}">${initials(p.name, 40)}<span class="tx"><b title="${esc(p.name)}">${esc(p.id === me ? `${p.name}, you` : p.name)}</b>${p.suspended ? `<span class="nw">Suspended</span>` : around(p, now) ? `<span class="nw">${esc(around(p, now))}</span>` : ""}</span></button>`;
+
+export function listHtml(all: Everyone, gone: string, now: number): string {
   const agents = standing(all);
   const invite = all.admin ? `<button class="inv" data-a="invite" title="Invite a person or change their access"><span class="pp" aria-hidden="true">+</span><b>Invite</b></button>` : "";
   const left = gone ? `<p class="undo" role="status">${esc(gone)} left the team.</p>` : "";
-  return `<div class="tl"><div class="hd"><h1>${sentence(all, agents)}</h1><button class="au" data-a="autos">See automations</button></div><div class="gr agents">${agents.map((a) => agent(all, a)).join("")}${fresh}</div><div class="ppl">${all.people.map((p) => person(p, all.me)).join("")}${invite}</div>${left}</div>`;
+  return `<div class="tl"><div class="hd"><h1>${sentence(all, agents)}</h1><button class="au" data-a="autos">See automations</button></div><div class="gr agents">${agents.map((a) => agent(all, a)).join("")}${fresh}</div><div class="ppl">${all.people.map((p) => person(p, all.me, now)).join("")}${invite}</div>${left}</div>`;
 }

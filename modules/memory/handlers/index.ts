@@ -50,6 +50,7 @@ import { sourceRemoved } from "./taken-back.ts";
 import { recallRecord, used } from "./recalllog.ts";
 import { forget, remember } from "./tools.ts";
 import { recordCorrection } from "./corrections.ts";
+import { learnHeart } from "./hearts.ts";
 import { chatLearningGet, chatLearningSet, learningToday } from "./learn.ts";
 import { profileAdd, profileContext, profileGet, profileMove, profileSuggest } from "./profile.ts";
 
@@ -59,6 +60,7 @@ export const handlers = sourcesNoted({
   "memory.facts_as_of": factsAsOf,
   "memory.facts.list": factsList,
   "memory.corrections.record": recordCorrection,
+  "memory.hearts.learn": learnHeart,
   "memory.fact.get": factGet,
   "memory.notes.list": notesList,
   "memory.layers.list": layersList,

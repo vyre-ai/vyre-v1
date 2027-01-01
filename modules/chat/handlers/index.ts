@@ -26,6 +26,7 @@ import { g24bHandlers } from "./g24b.ts";
 import { g24cHandlers } from "./g24c.ts";
 import { g24dHandlers } from "./g24d.ts";
 import { noteOfferHandlers } from "./note-offer.ts";
+import { folderTrust } from "./folder-trust.ts";
 import { questionPutAway } from "./put-away.ts";
 import { crewLineHandlers, hookLineHandlers } from "./hook-line.ts";
 import { connectLine } from "./connect-line.ts";
@@ -91,6 +92,7 @@ const all = {
   "chat.noted": refuseClosedWords(noted),
   "chat.thread": thread,
   "chat.answer_block": answerBlock,
+  "chat.folder.trust": folderTrust,
   "chat.approve_plan": approvePlan,
   "threads.make_channel": makeChannel,
   "channels.create": channelsCreate,

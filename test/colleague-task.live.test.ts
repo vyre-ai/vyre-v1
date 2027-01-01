@@ -163,7 +163,7 @@ async function oneCard(takenBack: boolean, elsewhere?: string): Promise<void> {
     const card = JSON.stringify((await api("usr_olivia", "tasks.get", { taskId: hold.task_id })).data);
     assert.ok(card.includes(LONG), "every word is on the card");
     assert.match(card, /"Who can read it","You, Mia[^"]*"/);
-    assert.match(card, /not everyone can open/);
+    assert.match(card, /read something private/);
     if (elsewhere) assert.doesNotMatch(card, /\["source[ "]/, "the card names no other chat");
     assert.notEqual((await api("usr_mia", "tasks.act", { taskId: hold.task_id, action: "approve", idempotencyKey: "ct-mia" })).status, 200, "it is not hers to allow");
     if (takenBack) {

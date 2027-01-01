@@ -527,7 +527,7 @@ function theirComputers(c: { here: boolean; linked: string[] } | undefined): str
     ? "This Vyre runs on the person's own computer."
     : `The person's computers connected now: ${c.linked.map((n) => `"${n}"`).join(", ")}.`;
   const pick = c.linked.length > 1 ? ', and computer "<name>" to choose which (ask when it is not clear)' : "";
-  return `${which} When they ask for something that is there (their files, their apps), do it with terminal_run and host "device"${pick}; a file from there into the chat is terminal_file_get, and back terminal_file_put. These run only on their own word.`;
+  return `${which} When they ask for something that is there (their files, their apps), do it with terminal_run and host "device"${pick}; what an app there offers is terminal_app; a file from there into the chat is terminal_file_get, and back terminal_file_put. These run only on their own word.`;
 }
 
 export function createContextBuilder(d: ContextDeps) {
@@ -992,7 +992,7 @@ function turnBuilder(d: ContextDeps, cache: ReadCache, chat: string, lookUp: Cal
     // a group chat, a discussion or a channel (more than one other participant): short, like a person in Slack. A 1:1 keeps the agent's own style (owner ruling 4 Nov 2026)
     if (kind === "channel" || others.length + mates.length >= 2) where.push(GROUP_STYLE);
     const rv = reviewerOut?.["reviewer"] as { kind?: string; id?: string } | null | undefined;
-    if (rv?.id) {
+    if (rv?.id && rv.kind !== "auto") {
       if (rv.kind === "agent" && rv.id === agentId)
         where.push(
           `You are the reviewer of this chat. When you are asked, read the lead agent's last answer and what it changed, check it against what ${who(asker)} asked, and say Approved or list what is wrong. Address your verdict to ${who(asker)} with a mention.`,

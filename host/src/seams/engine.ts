@@ -118,6 +118,8 @@ export interface EngineHostSeam {
   call: EngineInvoke;
   /** chat.post with the agent as the principal: a service context cannot speak as an agent. */
   postAs: (agentId: string, post: EngineAgentPost) => Promise<unknown>;
+  /** chat.helper.start with the agent as the principal, for the person who pressed a swarm's Start (modules/engine/swarm.ts). */
+  helperAs?: (agentId: string, actingFor: string, input: { threadId: string; title: string; instruction: string; idempotencyKey: string }) => Promise<unknown>;
   now?: () => number;
   /** Where the module logs what it cannot say any other way (a turn that failed, an agent reply it could not post): the daemon writes it to its log sink. */
   log?: (msg: string, attrs?: Record<string, unknown>) => void;
@@ -295,6 +297,8 @@ export function createEngineHost(d: EngineHostDeps): EngineHostSeam {
       from ?? post.threadId,
       ends ?? true,
     );
+  const helperAs: EngineHostSeam["helperAs"] = (agentId, actingFor, input) =>
+    run("chat.helper.start", input, { kind: "agent", id: agentId }, actingFor, undefined, input.threadId);
   // Who may watch a turn: whoever can read the thread (the same threads.get a person's own screen makes). The answer is kept a minute, so a stream of deltas asks once.
   const seen = new Map<string, { at: number; ok: Promise<boolean> }>();
   let epoch = 0; // bumped when readers are forgotten, so an answer that was in flight across a removal is asked again and never trusted
@@ -379,6 +383,7 @@ export function createEngineHost(d: EngineHostDeps): EngineHostSeam {
     licensed: true,
     call,
     postAs,
+    helperAs,
     ...(d.putToSlot ? { putToSlot: d.putToSlot } : {}),
     ...(d.publishTurn
       ? {

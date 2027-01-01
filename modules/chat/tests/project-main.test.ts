@@ -489,3 +489,14 @@ test("when the main chat learns its project, only work handed on from it, open t
   assert.deepEqual(threadBy(hn.db, handed), placed, "told twice, nothing changes");
   assert.deepEqual(assertEventsConform(hn), []);
 });
+
+// 657: a folder becomes a project and its maker's Assistant reads it, in a chat only the maker sees.
+test("asking in a new private chat of a project with nobody in it brings the writer's Assistant", async () => {
+  const hn = world({ "agents.assistant_of": () => ({ agentId: "agt_mine" }) });
+  await project(hn);
+  const { thread } = await h["threads.start"]!(hn.ctx, { kind: "chat", projectId: PRJ, reach: "people", agentIds: [], idempotencyKey: k() });
+  await h["chat.post"]!(hn.ctx, { threadId: thread.threadId, body: "Read everything in this folder.", idempotencyKey: k() });
+  const got = (await h["threads.get"]!(hn.ctx, { threadId: thread.threadId })).thread;
+  assert.deepEqual((got.agents as Loose[]).map((a) => a.agentId), ["agt_mine"]);
+  assert.equal(got.reach, "people");
+});

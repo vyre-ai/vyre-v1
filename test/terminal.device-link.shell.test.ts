@@ -111,7 +111,7 @@ test("a server's command runs in the person's home on their computer, asked once
   const b = await run(r, "trm_1", "exit 3", { cwd: "~/Downloads" });
   assert.equal(b.exitCode, 3);
   assert.equal(r.asked.length, 1, "asked on the computer once, not for every command");
-  assert.match(r.asked[0]!, /"Northwind"/);
+  assert.match(r.asked[0]!, /“Northwind”/);
 });
 
 test("a computer that was not allowed runs nothing and says where the question is", async (t) => {

@@ -32,6 +32,8 @@
     "engine.spend.agent_gate": "asked before every answer; it changes nothing but to open the one limit question, which is kept to one per agent, limit and period",
     "engine.spend.ask_raise": "asks once per limit and period inside the handler, so a repeat of the same ask opens no second card; only the server may call it",
     "engine.spend.charge": "the budget door calls it once for each hold that ran out and no one else may (the handler refuses every other caller); a repeat adds a second charge, which over-counts and so only makes a budget stop sooner, never later. Wanted from the engine lane: a key on the hold, so a repeat is exact",
+    "engine.swarm.claim": "each helper the server lets through takes a place of its own; only chat.helper.start may call it, with its own repeat key",
+    "engine.swarm.start": "each ask is a card of its own and one swarm per chat is allowed at a time; nothing runs until a person presses Start",
     "engine.turn.append": "engine bookkeeping on the engine's own thread, keyed by thread and turn inside; the engine is the only caller",
     "engine.turn.fallback": "engine bookkeeping on the engine's own thread, keyed by thread and turn inside; the engine is the only caller",
     "engine.turn.record_usage": "a repeat counts the same usage twice, which can only make a limit stop a turn earlier, never later; the only caller is the engine turn worker (host-internal) reporting one model call; a key from thread, turn and call waits for the door budget (K9, not built yet)",

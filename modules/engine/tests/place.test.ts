@@ -301,6 +301,18 @@ test("the chip's options: this computer, the Space in a Team Space, each of the 
     { target: "server", serverId: "srv_off", name: "old-mac", online: false, reason: "Off" },
   ]);
   assert.equal(out.private, true);
+  const inner = ctx.call as (cap: string, input: unknown) => Promise<unknown>;
+  ctx.call = async (cap: string, input: unknown) =>
+    cap === "machines.rooms"
+      ? { rooms: [{ machineId: "device:dev_mac", nickname: "Studio Mac" }, { machineId: "srv_home", nickname: "Office box" }] }
+      : inner(cap, input);
+  const named = await placementOptions(ctx, { threadId: "thr_1", agentId: "agt_1" });
+  assert.deepEqual(
+    named.options.map((o) => o.name),
+    ["Studio Mac", "The Space", "Office box", "old-mac"],
+    "the name a person gave a computer is the name in the chat's menu",
+  );
+  ctx.call = inner;
   await placementSet(ctx, { threadId: "thr_1", target: "server", serverId: "srv_home" });
   assert.deepEqual((await placementOptions(ctx, { threadId: "thr_1" })).effective, {
     target: "server",

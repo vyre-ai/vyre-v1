@@ -1,4 +1,4 @@
-import { keepOn } from "./keep-on.ts";
+import { keepOn, dropSteps } from "./keep-on.ts";
 import { GO_ON, NOT_AGAIN } from "../../lib/work-rule.ts";
 import { keepOnDeps } from "./runtime.ts";
 import { answerWhatLackedAI, answerWhatWaited } from "./license-line.ts";
@@ -37,8 +37,10 @@ import {
 } from "./projections.ts";
 import type { Db } from "./projections.ts";
 import type { Handler } from "../../host/src/invoke.ts";
-import { bridgeConsumers } from "./handlers/bridge.ts";
+import { bridgeConsumers, sweepPicks } from "./handlers/bridge.ts";
 import { stopCardConsumers } from "./stop-cards.ts";
+import { swarmDeps } from "./swarm-deps.ts";
+import { answered as swarmAnswered, cancelled as swarmCancelled } from "./swarm.ts";
 import { gateResumeConsumers, wasSetAside } from "./handlers/gate-resume.ts";
 import { sweepWaits } from "./crew-waits.ts";
 import { sweepHandoffs } from "./handoffs.ts";
@@ -49,6 +51,7 @@ import { joinQuiet, notePosted } from "./quiet-join.ts";
 import { warmApiToolCatalogSliced } from "./api-tools.ts";
 import { reconcileAll } from "./handlers/crew.ts";
 import { captureConsumers, capturePeriodic } from "./handlers/capture.ts";
+import { heartConsumers, heartPeriodic } from "./handlers/hearts.ts";
 import { checkGroupAccount } from "./group-account.ts";
 import {
   closeNoAccountTasks,
@@ -78,7 +81,7 @@ import { BRIDGE_PREFIX } from "./handlers/bridge.ts";
 import { repairOldMateRoles } from "./old-mate-roles.ts";
 import { takeCrutchCounts } from "../../lib/crutches.ts";
 import { keepWord, setWord, touchWord } from "./word.ts";
-import { rootAndTyped } from "./handlers/extra/threads.ts";
+import { askedWords, rootAndTyped } from "./handlers/extra/threads.ts";
 
 // Every engine capability first makes sure the runtime exists on a daemon that wired the engine seam (the first call builds it; a daemon without the seam leaves it unbound).
 export const handlers: Record<string, Handler> = Object.fromEntries(
@@ -91,7 +94,7 @@ export const handlers: Record<string, Handler> = Object.fromEntries(
   ]),
 );
 
-export { nodeCliLauncher, nodeCliReport } from "./node-cli.ts";
+export { nodeCliLauncher, nodeCliReport, nodeFolderBrings } from "./node-cli.ts";
 
 /** The host half arrives here at boot (ruling 31 and 32): the runtime opens real sessions through it. */
 export const hostSeams = { setEngineHost };
@@ -125,6 +128,14 @@ export const periodic = {
     everyMs: 5_000,
     run: (ctx: EngineCtx): void => {
       closeLostTurns(ctx, lostSeen);
+    },
+  },
+  /** Messages left waiting while a small model picks who answers (pick-who.ts): after a stop in the middle, or a hand-over that failed. */
+  "engine.pick_waiting": {
+    everyMs: 10_000,
+    immediate: true,
+    run: async (ctx: EngineCtx): Promise<void> => {
+      if (await ensureRuntime(ctx)) sweepPicks(ctx);
     },
   },
   "engine.runtime": {
@@ -224,6 +235,7 @@ export const periodic = {
     },
   },
   ...capturePeriodic,
+  ...heartPeriodic,
 };
 
 /** A task reached Done: if it was the Unblock for a turn with no account, wake that agent in that thread. */
@@ -274,6 +286,7 @@ export const consumers = keptWhileStopping({
   ...withRuntime(gateResumeConsumers),
   ...captureConsumers,
   ...stopCardConsumers,
+  ...heartConsumers,
   /** A post in a project's Forum: a quiet agent of that project may read it (quiet-join.ts), and the agents it names or answers are started (forum-wake.ts). */
   "engine.forum_posted": {
     on: ["forum.posted"],
@@ -343,6 +356,7 @@ export const consumers = keptWhileStopping({
         "engine_wait_held",
   "engine_forum_wakes",
         "engine_keep",
+        "engine_hearts",
       ])
         tryRun(ctx.db, `DELETE FROM ${t} WHERE thread_id = ?`, id);
       return [id];
@@ -441,9 +455,11 @@ export const consumers = keptWhileStopping({
   "engine.group_account": {
     on: ["channel.member_added", "channel.agent_added"],
     run: async (
-      _ctx: EngineCtx,
-      event: { payload: { threadId?: string; channelId?: string; personId?: string } },
+      ctx: EngineCtx,
+      event: { at?: number; payload: { threadId?: string; channelId?: string; personId?: string } },
     ): Promise<string[]> => {
+      // a list of steps written before somebody joined a chat was never judged for them, and the "stopped before" line would name a step to them
+      if (event.payload.threadId && !event.payload.channelId) dropSteps(ctx.db, event.payload.threadId, { upTo: event.at ?? ctx.now() });
       const h = engineHost();
       if (!h) return [];
       const p = event.payload;
@@ -836,6 +852,30 @@ export const consumers = keptWhileStopping({
       return followFold(ctx, host.call, event);
     },
   },
+  /** The asker pressed Start on a swarm's card, or it was dismissed (swarm.ts answered). */
+  "engine.swarm_answered": {
+    on: ["task.transitioned"],
+    run: async (ctx: EngineCtx, event: { payload: { taskId?: unknown; to?: unknown } }): Promise<string[]> => {
+      const host = engineHost();
+      const { taskId, to } = event.payload;
+      if (!host || typeof taskId !== "string" || typeof to !== "string") return [];
+      ensure(ctx.db);
+      const id = await swarmAnswered(swarmDeps(ctx.db, host, () => ctx.now()), { taskId, to });
+      return id === null ? [] : [id];
+    },
+  },
+  /** A swarm's helper was cancelled: its place goes to the next one (swarm.ts cancelled). */
+  "engine.swarm_cancelled": {
+    on: ["turn.cancelled"],
+    run: async (ctx: EngineCtx, event: { payload: { threadId?: unknown; by?: unknown } }): Promise<string[]> => {
+      const host = engineHost();
+      const { threadId, by } = event.payload;
+      if (!host || typeof threadId !== "string") return [];
+      ensure(ctx.db);
+      await swarmCancelled(swarmDeps(ctx.db, host, () => ctx.now()), threadId, typeof by === "string" && by.startsWith("usr_"));
+      return [];
+    },
+  },
   /** The person answered the question a turn parked at its ceiling asked: the turn goes on (handlers/checkpoint.ts). */
   "engine.checkpoint_answered": {
     on: ["task.transitioned"],
@@ -1036,6 +1076,8 @@ export const hostCalls = {
   },
   /** The words a running turn goes back to, for the check before a serious step: told to that person only (extra/threads.ts). */
   "engine.words_of": rootAndTyped,
+  /** What the person typed to start this turn, for the read gate only. */
+  "engine.asked_words": askedWords,
   "engine.erase_agent": eraseTables(
     [
       ["engine_thread_queue", "agent_id"],

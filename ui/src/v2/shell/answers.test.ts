@@ -32,9 +32,19 @@ test("the panel draws the right controls for each kind of question", () => {
   assert.doesNotMatch(panel(KINDS.one), /x7-own/);
   assert.match(panel(KINDS.oneOrOwn), /x7-own[^>]*placeholder="Your own answer"/);
   assert.match(panel(KINDS.typed), /x7-own[^>]*placeholder="Your answer"/);
-  for (const kind of Object.values(KINDS)) assert.match(panel(kind), /data-pick="" disabled>Answer</, "nothing is answered for the person");
+  /* a card with choices is approved, one with only words to write is answered */
+  for (const [kind, data] of Object.entries(KINDS)) assert.match(panel(data), new RegExp(`data-pick="" disabled>Answer<`), "nothing is answered for the person");
   assert.match(panel(KINDS.several, { picked: { t1: ["b", "a"] } }), /data-pick="a b">Answer</);
   assert.match(panel(KINDS.typed, { typed: { t1: "Sunday" } }), /value="Sunday"[\s\S]*data-pick="">Answer</);
+});
+
+test("only the choice the agent named stands picked beforehand, and the person's own pick replaces it", () => {
+  const said = panel({ ...KINDS.one, suggested: "b" });
+  assert.match(said, /aria-checked="true" data-act="pick" data-ask="t1" data-pick="b"/);
+  assert.match(said, /data-pick="b">Answer</);
+  assert.match(panel({ ...KINDS.one, suggested: "b" }, { picked: { t1: ["a"] } }), /data-pick="a">Answer</);
+  assert.match(panel({ ...KINDS.one, suggested: "b" }, { picked: { t1: [] } }), /data-pick="" disabled>/);
+  for (const data of [{ ...KINDS.one, suggested: "z" }, { ...KINDS.several, suggested: "b" }]) assert.doesNotMatch(panel(data), /aria-checked="true"|x7-sug/);
 });
 
 test("the panel sends what was picked and written", async () => {

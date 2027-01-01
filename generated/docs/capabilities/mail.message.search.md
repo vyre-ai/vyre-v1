@@ -1,6 +1,6 @@
 # mail.message.search
 
-Search mail by text, sender, date and mailbox
+Search mail, newest first
 
 | | |
 |---|---|
@@ -25,7 +25,8 @@ Search mail by text, sender, date and mailbox
 
 ```ts
 type In = {
-  q: string;
+  q?: string;
+  sender?: string;
   mailboxId?: string;
   from?: number;
   to?: number;
@@ -95,6 +96,7 @@ type Out = {
     "limit": 1,
     "mailboxId": "mbx_a1b2c3",
     "q": "example",
+    "sender": "example",
     "to": 1760000000000
   },
   "output": {

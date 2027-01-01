@@ -261,4 +261,5 @@ export const NOT_CARRYING: Readonly<Record<string, string>> = {
   "chat.own_thread":
     "only Vyre asks it, for words a person typed on Home; the thread hangs under that main chat, so a mark there counts for it too",
   "threads.main": "a person opens their own main chat with an agent from the screen; agents are refused, and nothing of an automation goes into it",
+  "chat.reviewer.check": "only Vyre asks it, for the person who switched the reviewer on; the reviewer hangs under that chat, so a mark there counts for it too",
 };

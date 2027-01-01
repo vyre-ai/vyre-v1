@@ -1,6 +1,6 @@
 # updates.status
 
-Current version, channel, available version and last update result
+Version, channel, newer version, last update
 
 | | |
 |---|---|

@@ -1,5 +1,5 @@
 // The question island's model: the open questions agents asked in this chat, oldest first, the newest showing. An open question is a question block still waiting for an answer, with options or in words;
-// a terminal ask and a mount ask have their own cards in the list and are not here. Pure.
+// a terminal ask, a mount ask and a question of several lines have their own cards in the list and are not here. Pure.
 import { questionOptions, signinAskOf, terminalAskOf } from "./model.ts";
 import { mountOffers } from "./mountcard.ts";
 import type { Message, QuestionOption } from "./model.ts";
@@ -29,7 +29,8 @@ export function openQuestions(messages: readonly Message[]): OpenQuestion[] {
       const options = questionOptions(d);
       if (mountOffers(options) !== null) continue;
       const prompt = text(d["prompt"]) || text(d["title"]);
-      if (prompt === "") continue;
+      // a question of several lines is a list (the folder trust card): the dock shows two lines, so it could hide a program while its yes can be pressed. It is answered on its own card
+      if (prompt === "" || prompt.includes("\n")) continue;
       out.push({ id: b.id, agentId: m.author.id, prompt, options, at: m.createdAt });
     }
   }

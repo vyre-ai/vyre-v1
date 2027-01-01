@@ -38,7 +38,7 @@ type In = {
 type Out = {
   sessions: Array<{
       conversationId: string;
-      provider: "codex" | "claude_code" | "cowork" | "grok" | "opencode";
+      provider: "codex" | "claude_code" | "cowork" | "grok" | "opencode" | "pi" | "hermes" | "chatgpt" | "claude_ai";
       sourceKey: string;
       sourceSessionId: string;
       title: string;

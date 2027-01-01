@@ -1,6 +1,9 @@
 // Settings > Profile > Photo > Choose: the person picks an image, it is kept as a file in their own (personal) Files, and the file id is what the profile photo setting holds. A photo is small, so it
 // goes in one files.create as base64; a larger picture is refused with a line that says so, never cut. The picker is the page's own file chooser; where there is no page (a native shell without one) nothing
 // is chosen.
+import { mintUuid } from "../../../../lib/ids.ts";
+import { shrink } from "../welcome/photo.ts";
+
 type Call = (cap: string, input: unknown) => Promise<unknown>;
 
 export const PHOTO_MAX_BYTES = 2 * 1024 * 1024;
@@ -95,5 +98,49 @@ export async function chooseProfilePhoto(
     content: { base64: img.base64 },
     idempotencyKey: key(),
   })) as { file: { fileId: string } };
+  return made.file.fileId;
+}
+
+/** What the Space takes for its picture (modules/spaces IMAGE_MAX_BYTES). */
+export const SPACE_IMAGE_MAX_BYTES = 256 * 1024;
+export const SPACE_IMAGE_SIDE = 256;
+export type Shrink = (file: Blob, max: number, type: string) => Promise<Blob | null>;
+
+const base64Of = async (b: Blob): Promise<string> => {
+  const bytes = new Uint8Array(await b.arrayBuffer());
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+};
+
+/**
+ * The workspace picture: the middle square of the chosen image, made small here, kept in Shared knowledge/Branding. Answers the new file id for spaces.update, or null when nothing was chosen.
+ * PNG first, so a logo keeps its clear background; a photo that is too big that way is sent as a JPEG.
+ */
+export async function chooseSpacePhoto(
+  rt: { call: Call },
+  pick: PickImage = pickImageFromPage,
+  make: Shrink = shrink,
+  key: () => string = () => mintUuid(),
+): Promise<string | null> {
+  const img = await pick();
+  if (!img) return null;
+  if (img.size > 20 * 1024 * 1024) throw new Error("Choose a picture under 20 MB.");
+  const source = new Blob([Uint8Array.from(atob(img.base64), (ch) => ch.charCodeAt(0))], { type: img.mime });
+  let small = await make(source, SPACE_IMAGE_SIDE, "image/png");
+  if (small && small.size > SPACE_IMAGE_MAX_BYTES) small = await make(source, SPACE_IMAGE_SIDE, "image/jpeg");
+  if (!small) throw new Error("That picture could not be read.");
+  const folder = (await rt.call("files.resolve", { path: "Shared knowledge/Branding" })) as { kind?: string; folderId?: string };
+  if (folder?.kind !== "folder" || !folder.folderId) throw new Error("The Branding folder is missing. Open Files once and try again.");
+  const mime = small.type || "image/png";
+  const id = key();
+  const made = (await rt.call("files.create", {
+    folderId: folder.folderId,
+    name: `Workspace picture ${id.slice(-8)}.${mime === "image/jpeg" ? "jpg" : "png"}`,
+    content: { base64: await base64Of(small) },
+    mime,
+    idempotencyKey: `space-image:${id}`,
+  })) as { file?: { fileId?: string } };
+  if (!made?.file?.fileId) throw new Error("The picture did not upload.");
   return made.file.fileId;
 }

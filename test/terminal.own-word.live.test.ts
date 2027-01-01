@@ -29,6 +29,7 @@ test("a routine the person set up runs on their computer while they are away; ch
   try {
     const agentId = (await ok(d, token, "agents.create", { name: "Night", role: "You tidy up." })).agent
       .agentId as string;
+    await ok(d, token, "agents.set_chief", { agentId }); // only the person's own Assistant works on their computer
     const line = (word: string): string =>
       `TOOL terminal_run ${JSON.stringify({ command: `echo ${word}`, idempotencyKey: `own-${word}` })}`;
     const routineId = (
@@ -94,6 +95,7 @@ test("an answer the person presses under an agent's message runs on their comput
   try {
     const agentId = (await ok(d, token, "agents.create", { name: "Ada", role: "You help Dana." })).agent
       .agentId as string;
+    await ok(d, token, "agents.set_chief", { agentId }); // only the person's own Assistant works on their computer
     const threadId = (await ok(d, token, "chat.start", { kind: "chat", agentIds: [agentId] })).thread
       .threadId as string;
     await ok(d, token, "threads.set_mode", { threadId, mode: "auto" });

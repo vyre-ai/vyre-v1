@@ -93,6 +93,7 @@ const STATUS_WORDS: Record<
     cause: "Turn it on and open Vyre there, then try again.",
     retryable: true,
   },
+  "engine.shared_agent": { message: "Only your own Assistant can work in a folder on your computer.", retryable: false },
   "engine.folder_theirs": { message: "This folder is on another person's computer, so only they can work in it.", retryable: false },
   "engine.folder_model": {
     message: "Working in a folder on your computer needs a Claude sign-in for now. ChatGPT there comes later.",

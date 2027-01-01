@@ -39,6 +39,8 @@ type Out = {
     kind: "space" | "server" | "computer";
     name: string;
     nickname?: string;
+    formerly?: Array<string>;
+    renamable?: boolean;
     ownerId?: string;
     personal: boolean;
     mine: boolean;
@@ -144,6 +146,20 @@ type Out = {
       detail: string;
       next: string;
     }>;
+  used?: {
+    "24h": Array<{
+        agentId: string;
+        minutes: number;
+      }>;
+    "7d": Array<{
+        agentId: string;
+        minutes: number;
+      }>;
+    "30d": Array<{
+        agentId: string;
+        minutes: number;
+      }>;
+  };
   work: Array<{
       kind: "turn" | "site" | "automation";
       agentId?: string;
@@ -237,6 +253,9 @@ type Out = {
       "cores": 1,
       "diskBytes": 1,
       "draining": true,
+      "formerly": [
+        "example"
+      ],
       "gpu": "example",
       "kind": "space",
       "lastSeenAt": 1760000000000,
@@ -266,6 +285,7 @@ type Out = {
           "agentId": "agt_a1b2c3"
         }
       ],
+      "renamable": true,
       "restricted": true,
       "room": {
         "score": 1,
@@ -331,6 +351,26 @@ type Out = {
           "t": 1760000000000,
           "vyreCpuPct": 1,
           "vyreMemBytes": 1
+        }
+      ]
+    },
+    "used": {
+      "24h": [
+        {
+          "agentId": "agt_a1b2c3",
+          "minutes": 1
+        }
+      ],
+      "30d": [
+        {
+          "agentId": "agt_a1b2c3",
+          "minutes": 1
+        }
+      ],
+      "7d": [
+        {
+          "agentId": "agt_a1b2c3",
+          "minutes": 1
         }
       ]
     },

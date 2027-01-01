@@ -3,32 +3,32 @@ import type { SampleSet } from "../provider/types.ts";
 import type { NumberInfo, Page, PageAnswer, Value } from "./queries.ts";
 
 const MEANS: [string, string, string, string, string?][] = [
-  ["ads", "Ads running today.", "ad", "agent_ads"],
-  ["leads", "A lead is a business that has not booked yet.", "lead", "agent_leads"],
+  ["ads", "An ad we have put out.", "ad", "agent_ads"],
+  ["leads", "A business that has asked about us.", "lead", "agent_leads"],
   ["replies", "An email a lead wrote back.", "reply", "agent_mail"],
-  ["booked calls", "A call still to come or held, cancelled ones left out.", "meeting", "agent_calls", "day"],
-  ["customers", "A business whose payment covers today.", "customer", "agent_leads"],
-  ["payments", "Money that arrived, minus refunds.", "payment", "p_admin", "day"],
+  ["booked calls", "A call with a lead.", "meeting", "agent_calls", "day"],
+  ["customers", "A business that has bought from us.", "customer", "agent_leads"],
+  ["payments", "Money that arrived.", "payment", "p_admin", "day"],
 ];
 const BY_SPAN: Record<string, [number, number]> = { "booked calls": [3, 2], replies: [19, 24], payments: [18420, 16890] };
 const TODAY: Record<string, number> = { ads: 6, leads: 318, customers: 214 };
 
 let numbers: NumberInfo[] = [
   ...MEANS.map(([name, sentence, type, keeper, by]): NumberInfo => ({ name, version: 1, meaning: { sentence, keeper, rule: { kind: "records", type, ...(by ? { by } : {}) } } })),
-  { name: "partners", version: 0, suggested: { suggestionId: "s1", sentence: "A customer who sends us other customers.", keeper: "agent_leads", by: "agent_leads", rule: { kind: "records", type: "customer" } } },
-  { name: "referrals", version: 0, suggested: { suggestionId: "s2", sentence: "A lead another customer sent us.", keeper: "agent_leads", by: "agent_leads", rule: { kind: "records", type: "lead" } } },
+  { name: "active customers", version: 0, suggested: { suggestionId: "s1", sentence: "A customer whose status is active.", keeper: "agent_leads", by: "agent_leads", rule: { kind: "records", type: "customer", filter: { field: "status", op: "eq", value: "active" } } } },
+  { name: "referrals", version: 0, suggested: { suggestionId: "s2", sentence: "A lead whose source is a referral.", keeper: "agent_leads", by: "agent_leads", rule: { kind: "records", type: "lead", filter: { field: "source", op: "eq", value: "referral" } } } },
 ];
 // a change somebody suggests to a number that already counts
-numbers = numbers.map((n) => (n.name === "replies" ? { ...n, suggested: { suggestionId: "s3", sentence: "An email a lead wrote back, automatic ones left out.", keeper: "agent_mail", by: "agent_mail", rule: { kind: "records", type: "reply" } } } : n));
+numbers = numbers.map((n) => (n.name === "replies" ? { ...n, suggested: { suggestionId: "s3", sentence: "An email a lead wrote back, automatic ones left out.", keeper: "agent_mail", by: "agent_mail", rule: { kind: "records", type: "reply", filter: { field: "automatic", op: "eq", value: false } } } } : n));
 const PAGE: Page = {
   items: [
     { name: "ads", x: 7, y: 46, size: 34 }, { name: "leads", x: 25, y: 38, size: 62 }, { name: "replies", x: 28, y: 76, size: 34 },
     { name: "booked calls", x: 47, y: 52, size: 50 }, { name: "customers", x: 68, y: 34, size: 84 }, { name: "payments", x: 90, y: 56, size: 40 },
-    { name: "partners", x: 84, y: 12, size: 28 },
+    { name: "active customers", x: 84, y: 12, size: 28 },
   ],
   links: [
     { from: "ads", to: "leads", verb: "bring in" }, { from: "leads", to: "replies", verb: "write" }, { from: "leads", to: "booked calls", verb: "book" },
-    { from: "booked calls", to: "customers", verb: "become" }, { from: "customers", to: "payments", verb: "make" }, { from: "partners", to: "customers", verb: "send us" },
+    { from: "booked calls", to: "customers", verb: "become" }, { from: "customers", to: "payments", verb: "make" },
   ],
 };
 const thing = (list: string, one: string, many: string, links: Array<[string, string]> = [], kinds: Array<[string, string]> = []) => ({
@@ -39,8 +39,8 @@ const THINGS = [
   thing("ad", "Ad", "Ads"),
   thing("lead", "Lead", "Leads", [["ad", "Came from"]]),
   thing("reply", "Reply", "Replies", [["lead", "Written by"]]),
-  thing("meeting", "Meeting", "Meetings", [["lead", "With"]], [["booked calls", "A call still to come or held, cancelled ones left out."]]),
-  thing("customer", "Customer", "Customers", [["lead", "Was"]], [["customers", "A business whose payment covers today."]]),
+  thing("meeting", "Meeting", "Meetings", [["lead", "With"]], [["booked calls", "A call with a lead."]]),
+  thing("customer", "Customer", "Customers", [["lead", "Was"]], [["customers", "A business that has bought from us."]]),
   thing("payment", "Payment", "Payments", [["customer", "From"]]),
 ];
 const COUNTS: Record<string, number> = { ad: 6, lead: 318, reply: 74, meeting: 41, customer: 214, payment: 1290 };

@@ -427,10 +427,18 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
       else save({ ...v.page, items: [...v.page.items, at] }, `Everyone now counts ${at.name} this way. Show everyone to put it on their page.`);
     });
   };
+  /** A suggested meaning answered on the map: the one that was read, by its own id. */
+  const decideWord = (yes: boolean, name: string): void => {
+    const n = v.numbers.find((x) => x.name === name);
+    if (!n?.suggested) return;
+    const input = { name, suggestionId: n.suggested.suggestionId };
+    act(yes ? "numbers.approve" : "numbers.dismiss", input, yes ? `Everyone now means this by ${name}.` : `Turned down what was suggested for ${name}.`, () => void readMap());
+  };
   const toTrigger = (menu: string): void => el.querySelector<HTMLElement>(`.db-wh[data-v="${menu}"]`)?.focus({ preventScroll: true });
 
   const press = (a: string, value: string): void => {
     if (a === "key-numbers") return askKeyNumbers();
+    if (a === "use-word" || a === "drop-word") return decideWord(a === "use-word", value);
     if (a === "look" || a === "skip") return void answerApp(value, a === "look");
     if (a === "add-app" || a === "add-no") {
       biz.add = a === "add-app" ? noApp() : null;
@@ -454,6 +462,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
       if (biz.selected) el.querySelector(".db-about")?.scrollIntoView({ block: "nearest" });
       el.querySelector<HTMLElement>(`.db-th[data-v="${CSS.escape(value)}"]`)?.focus({ preventScroll: true });
     } else if (a === "rename") ask({ do: "rename", list: value });
+    else if (a === "connectto" && biz.selected) ask({ do: "connect", from: biz.selected, to: value });
     else if (a === "no") ask(null);
     else if (a === "swap" && biz.step?.do === "connect") ask({ do: "connect", from: biz.step.to, to: biz.step.from });
     else if (a === "yes" && biz.step?.do === "connect") {
@@ -557,6 +566,8 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
   };
 
   const click = (e: MouseEvent): void => {
+    // a press anywhere else closes the small "Connect to" menu
+    if (!(e.target as HTMLElement).closest(".db-connect")) el.querySelector(".db-connect[open]")?.removeAttribute("open");
     const b = (e.target as HTMLElement).closest<HTMLElement>("[data-a]");
     if (!b) {
       if (v.menu) {
@@ -567,11 +578,6 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     }
     press(b.dataset["a"] ?? "", b.dataset["v"] ?? "");
   };
-  const pickTo = (e: Event): void => {
-    const pick = (e.target as HTMLElement).closest<HTMLSelectElement>(".db-connect");
-    if (pick?.value) ask({ do: "connect", from: pick.dataset["v"]!, to: pick.value });
-  };
-  el.addEventListener("change", pickTo);
   el.addEventListener("change", addFile);
   el.addEventListener("input", typing);
   const teach = (e: Event): void => {
@@ -695,7 +701,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
       el.removeEventListener("click", click);
       el.removeEventListener("keydown", keys);
       el.removeEventListener("submit", teach);
-      el.removeEventListener("change", pickTo);
+      
       el.removeEventListener("change", addFile);
       el.removeEventListener("input", typing);
       el.innerHTML = "";

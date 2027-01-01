@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { createLiveProvider } from "../provider/live.ts";
 import { mount } from "./index.ts";
 import { maps } from "./live.ts";
+import { shortcutList } from "./shortcuts.ts";
 import { fakeCtx, fakeEl, flush, press, words } from "./test-dom.ts";
 
 async function page(got: unknown = { row: { value: { mode: "dark", text: 110 } } }) {
@@ -54,4 +55,11 @@ test("on a real server the page reads the person\u2019s own look", async () => {
   await flush();
   assert.ok(words(el).includes("Text size: 115%"), words(el));
   assert.ok(calls.some((c) => (c as { key?: string }).key === "appearance.look"), JSON.stringify(calls));
+});
+
+test("the keys that work are listed, with this computer\x27s own Command key", async () => {
+  const { el } = await page();
+  const t = words(el);
+  for (const s of ["Keyboard shortcuts:", "Search and do anything", "Find in this chat"]) assert.ok(t.includes(s), `${s} :: ${t}`);
+  assert.ok(shortcutList("MacIntel").includes("\u2318 K") && shortcutList("Win32").includes("Ctrl K"));
 });

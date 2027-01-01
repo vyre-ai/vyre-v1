@@ -83,6 +83,12 @@ test("the open questions of a chat: waiting question blocks from agents, oldest 
   );
 });
 
+test("a question of several lines is not docked: the two lines would hide part of it while its yes can be pressed", () => {
+  const trust = q("q9", 10);
+  (trust.blocks[0]!.data as Record<string, unknown>)["prompt"] = "This folder brings its own tools. Do you trust it?\nTool servers:\n- a: node server.js";
+  assert.deepEqual(openQuestions([trust, q("q2", 20)]).map((x) => x.id), ["q2"]);
+});
+
 test("the island shows the newest not put away; stepping picks another; a put-away one is not in the list", () => {
   const all = openQuestions([q("q1", 10), q("q2", 20), q("q3", 30)]);
   assert.equal(islandView(all, new Set(), null).index, 2, "the newest");

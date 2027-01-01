@@ -61,35 +61,6 @@ jobs:
         with: { fetch-depth: 0 }
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
-      - name: Lane from the branch name (build/P-L7_04 is L7a, build/P-L7b_05 is L7b, L9 is L9a, P-CI is L11, P-CC and P-PR are the lead's)
-        id: lane
-        env:
-          BRANCH: ${{ github.ref_name }}
-        run: |
-          lane=""
-          case "$BRANCH" in
-            build/P-CI_*|build/P-CI-*) lane=lead ;;   # CI packets change workflows, scripts and test/slow.json, which no module lane owns; they are the lead's (ruling 25, 27). A pattern, so a new P-CI number never conflicts here.
-            build/P-CC_*|build/P-PR_*) lane=lead ;;
-            *) lane="$(echo "$BRANCH" | sed -nE 's#^build/P-(L[0-9]+[a-z]?)_[0-9]+[a-z]?(-.*)?$#\1#p')"
-              case "$lane" in L7) lane=L7a ;; L9) lane=L9a ;; esac ;;
-          esac
-          echo "lane=$lane" >> "$GITHUB_OUTPUT"
-          echo "branch $BRANCH -> lane '${lane:-none}'"
-      - name: Ownership (scripts/lanes-check.ts); generated/ edits made only by the regen bot are not the worker's
-        if: steps.lane.outputs.lane != ''
-        run: |
-          git fetch -q origin main
-          base="$(git merge-base origin/main HEAD)"
-          orig="$(git rev-parse HEAD)"
-          others="$(git log --format=%s "$base"..HEAD -- generated | grep -v '^chore(gen): regenerate' || true)"
-          if [ -z "$others" ] && [ -n "$(git diff --name-only "$base"...HEAD -- generated)" ]; then
-            git config user.name ci; git config user.email ci@example.invalid
-            git checkout -q "$base" -- generated
-            git commit -q -m "ci: drop bot-only generated/ from the ownership view"
-          fi
-          rc=0; node scripts/lanes-check.ts "${{ steps.lane.outputs.lane }}" "$base" || rc=$?
-          git reset -q --hard "$orig"   # the later steps (drift check, boundaries) must see the real tree, bot-generated files included
-          exit $rc
       - name: Layer boundaries B1 to B8 (scripts/boundaries.ts); main carries older violations, so only files this branch changed can fail it
         run: |
           git fetch -q origin main

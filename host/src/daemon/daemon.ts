@@ -1,4 +1,5 @@
 import { forumAsk } from "./forum-ask.ts";
+import { bindOthers } from "../../../lib/others-here.ts";
 import { carriedYeses } from "../gateway/carried-yes.ts";
 import { cosMorning } from "../seams/cos-morning.ts";
 import { NoHostCall } from "../../../lib/host-call.ts";
@@ -478,6 +479,7 @@ import { collectHooks, createHookRunner, SYSTEM_PRINCIPAL } from "./consumers.ts
 import { automationAnswer } from "../seams/automation-answer.ts";
 import type { AnswerDeps } from "../seams/automation-answer.ts";
 import { madeInChat } from "../seams/made-in-chat.ts";
+import { repeatSkill } from "../seams/repeat-skill.ts";
 import { bindStateKinds } from "../seams/state.ts";
 import { createRecordsVaultHost } from "../seams/records-vault.ts";
 import { isErased } from "../../../kernel/src/events/compact.ts";
@@ -498,6 +500,7 @@ import type { Sight } from "../gateway/unseen-ids.ts";
 import { guestKeptOut } from "../seams/guest-sees.ts";
 import { createSourceGuard } from "./connector-source-guard.ts";
 import { createPageFilesGuard } from "./page-files-guard.ts";
+import { unwatchedChange } from "./computer-guard.ts";
 import { coreOf, createSyncEngine } from "./syncengine.ts";
 import { collectProjections, createProjectionRunner } from "./projections.ts";
 import type { ProjectionRunner } from "./projections.ts";
@@ -1647,6 +1650,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     type EngineExports = {
       nodeCliLauncher?: (dataDir: string, deps?: { install?: boolean }) => EngineLauncher;
       nodeCliReport?: () => { sandbox: { ok: boolean } };
+      nodeFolderBrings?: (input: unknown, dataDir: string) => Promise<unknown>;
     };
     const engine =
       o.deviceLink?.launcher && o.deviceLink.engines
@@ -1696,6 +1700,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         engines,
         launcher,
         ...shellFor(l),
+        ...(engine?.nodeFolderBrings ? { brings: (input: unknown) => engine.nodeFolderBrings!(input, paths.root) } : {}),
         chrome: {
           // the Space's questions about this computer's Chrome, answered with the same port a local turn uses (the person signed in to the extension, the Space they picked, opened to agents)
           answer: async (kind, input) => {
@@ -2107,6 +2112,8 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     (automationId) => (db ? automationOwnerOf(db, automationId) : undefined),
   );
   // Declared with access, not further down: the gate asks for it while the Space is still starting (a webhook left pending by a crash is sent then).
+  // anyone else who is or ever was in the Space: what they wrote is still here after they are gone
+  bindOthers((person) => db!.all(`SELECT 1 FROM access_principals WHERE "kind" = 'person' AND "id" != ? LIMIT 1`, person).length > 0);
   const owner = (): string => access.owner() ?? cfg.owner ?? "usr_owner";
   // Ruling 70: authorize answers from the access module's snapshot. The log's access events wait here until the module has folded them; `syncAccess` (set once the hooks run)
   // hands them over, adopts the snapshot it answers and runs after every commit that may have changed access, so the next call already sees a join, a role change, a share or a removal.
@@ -3182,6 +3189,21 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                 mark: (threadId) => answerDeps.mark([threadId], "agents.look.get"),
                 warn: (msg, attrs) => sink.log({ space: space!, level: 40, msg, place: "people", attrs }),
               }),
+              {
+                module: "automations",
+                periodic: [],
+                consumers: [
+                  repeatSkill({
+                    call: (n, i, as) => hookRunner.call(n, i, as),
+                    asPerson: async (cap, input, person) => {
+                      const r = await invoke(cap, input, { space: space!, principal: { kind: "person", id: person }, origin: "seam" });
+                      if (r.status !== "ok") throw new Error(`${cap} was held for approval`);
+                      return r.output;
+                    },
+                    warn: (msg, attrs) => sink.log({ space: space!, level: 40, msg, place: "people", attrs }),
+                  }),
+                ],
+              },
               { module: "chat", periodic: [], consumers: [madeInChat({ call: (n, i, as) => hookRunner.call(n, i, as), access: () => access.snap, refresh: () => syncAccess(true) }), automationAnswer(answerDeps)] },
             ],
         log: { read: (q) => log!.read(q), currentHead: () => log!.currentHead() },
@@ -4422,6 +4444,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
               return r.output;
             })) !== null,
           filing: privateFiling(opensTask),
+          aloneIn,
+          askedWords: async ({ person, ...a }) =>
+            ((await hookRunner.call("engine.asked_words", { ...a, person }, { principal: { kind: "person", id: person } })) as { words: string[] }).words,
           warn: (msg, attrs) => sink.log({ space: spaceId, level: 40, msg, place: "agent-read", attrs }),
         }),
         typeOf: (id) => access.snap.resource(id)?.type,
@@ -4441,6 +4466,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         },
         agentOwner: (agentId) =>
           (db!.all("SELECT ownerId FROM agents_agent WHERE id = ? AND deletedAt IS NULL", agentId)[0] as { ownerId?: string } | undefined)?.ownerId,
+        readAlone: async (seed, thread) => seed.actingFor !== undefined && chatsSeen.readAlone(seed.actingFor, thread),
         readByOthers: async (seed, thread) => seed.actingFor !== undefined && chatsSeen.othersRead(seed.actingFor, thread),
         closedThere: (asker, thread, things) => chatsSeen.closed(asker, thread, things),
         worksOn: (taskId, agent, chats) => {
@@ -4591,6 +4617,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           : {}),
         ...(loaded.serving.get("gate") === "live"
           ? {
+              unwatched: unwatchedChange({ chain: threadChain, outside: readOutside((sql, ...a) => db!.all(sql, ...a)), all: (sql, ...a) => db!.all(sql, ...a) }),
               pageFiles: createPageFilesGuard({
                 db: { all: (sql, ...args) => db!.all(sql, ...args) },
                 readOutside: (thread) => outsideChats(db!, threadChain(thread)).size > 0,

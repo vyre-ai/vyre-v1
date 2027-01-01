@@ -16,6 +16,8 @@ const RETRY_AFTER_MS = 10 * 60_000;
 export interface ModelFiles {
   name: string;
   load(): Promise<{ model: Uint8Array; tokenizer: string; runtimeDir?: string }>;
+  /** Whether every file is already on this server, so loading fetches nothing. */
+  here?(): boolean;
 }
 
 // ---- BERT WordPiece (uncased), as all-MiniLM-L6-v2 uses it
@@ -215,7 +217,9 @@ export function createLocalEmbedder(o: LocalEmbedderOptions): Embedder {
     if (loading || state === "ready") return;
     if (state === "failed" && now() - failedAt < RETRY_AFTER_MS) return;
     state = "loading";
-    detail = "Meaning search is getting ready: the language model is being fetched the first time (about 23 MB).";
+    detail = o.files.here?.()
+      ? "Meaning search is getting ready. Keyword search is in use until it is."
+      : "Meaning search is getting ready: the language model is being fetched the first time (about 50 MB).";
     loading = load()
       .then(
         () => {
@@ -235,6 +239,9 @@ export function createLocalEmbedder(o: LocalEmbedderOptions): Embedder {
         loading = null;
       });
   }
+
+  // a server that already has the files loads them as it starts, so the first search after a restart is not left to words alone
+  if (o.files.here?.()) setImmediate(kick);
 
   return {
     name: o.files.name,

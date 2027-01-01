@@ -1,6 +1,8 @@
 // Settings on the real product: each query and action of queries.ts mapped to the capability that answers it (ui/src/v2/provider/types.ts LiveMaps).
 // The live provider never answers from a sample: a name with no map here reads null or rejects, and is listed in GAPS.md. The surface holds no token and no sign-in logic: the AI sign-in is
 // the capabilities the app's own flow calls (providers.subscription_start and providers.subscription_complete), and a key goes once to providers.add.
+import { careMaps } from "./computers-care.ts";
+import { servicesMaps } from "./services.ts";
 import type { LiveMap, LiveMaps } from "../provider/types.ts";
 import { accountsFromProviders, usageFromProviders } from "./overlay.ts";
 import { inviteLink } from "./people-words.ts";
@@ -9,6 +11,7 @@ import { OWN_MAPS } from "./own-list.ts";
 import { signinMaps } from "../aisignin/maps.ts";
 import { networkMaps } from "./network.ts";
 import { privacyMaps } from "./privacy.ts";
+import { messagingMaps } from "./messaging.ts";
 import { speedMaps } from "./speed.ts";
 
 const KEY_PROVIDER: Record<string, string> = { Anthropic: "anthropic", OpenAI: "openai", Google: "google", xAI: "xai", OpenRouter: "openrouter" };
@@ -55,7 +58,7 @@ const talkKey = (i: unknown) => { const x = asIn(i); return { provider: String(x
 
 export const maps: LiveMaps = {
   get: {
-    ...networkMaps.get, ...privacyMaps.get, ...speedMaps.get,
+    ...careMaps.get, ...servicesMaps.get, ...networkMaps.get, ...privacyMaps.get, ...messagingMaps.get, ...speedMaps.get,
     "settings.look": { cap: "settings.get", input: () => ({ key: "appearance.look" }) },
     "settings.phone": { cap: "network.phone", input: () => ({}) },
     ...Object.assign({}, ...OWN_MAPS.map((m) => m.get)),
@@ -75,6 +78,7 @@ export const maps: LiveMaps = {
     "ai.providers": { cap: "engine.providers.list", input: () => ({}) },
     "ai.policy": { cap: "engine.policy.get", input: () => ({}) },
     "ai.prefs": { cap: "settings.list", input: () => ({}) },
+    "ai.space-row": { cap: "settings.get", input: (i) => ({ key: String(asIn(i).key ?? "") }) },
     "ai.usage": { cap: "engine.usage.query" },
     "settings.people": { cap: "access.principals.list", input: (i) => ({ kind: "person", status: "active", ...wholeList(i) }) },
     "settings.devices": { cap: "devices.list", input: (i) => ({ person: asIn(i).person, limit: 500 }) },
@@ -102,6 +106,7 @@ export const maps: LiveMaps = {
     "settings.backup-preview": { cap: "backup.restore_preview", input: (i) => ({ backupId: String(asIn(i).backupId ?? "") }) },
     "settings.backup-encrypt-now": { cap: "settings.get", input: () => ({ key: "backup.encrypt" }) },
     "settings.space-owner": { cap: "spaces.get", input: () => ({}) },
+    "settings.space-image": { cap: "spaces.image", input: () => ({}) },
     "settings.export-status": { cap: "backup.export_status", input: (i) => ({ runId: String(asIn(i).runId ?? "") }) },
     "settings.export-file": { cap: "files.get", input: (i) => ({ fileId: String(asIn(i).fileId ?? "") }) },
     "settings.export-bytes": { cap: "files.read", input: (i) => { const x = asIn(i); return { fileId: String(x.fileId ?? ""), as: "base64", offset: Number(x.offset) || 0, length: Number(x.length) || 0 }; } },
@@ -122,6 +127,7 @@ export const maps: LiveMaps = {
     "settings.notify-rows": { cap: "settings.list", input: () => ({ page: "notifications" }) },
     "settings.notify-mutes": { cap: "notifications.mute.list", input: () => ({}) },
     "settings.notify-space": { cap: "spaces.switcher", input: () => ({}) },
+    "settings.chats-space": { cap: "sessions.list", input: () => ({ limit: 1 }) },
     "settings.chats-size": { cap: "engine.chats.size", input: () => ({}) },
     "settings.chats-days": { cap: "settings.get", input: () => ({ key: "engine.chat_tool_days" }) },
     "settings.checkpoint": { cap: "engine.checkpoint.get", input: () => ({}) },
@@ -142,9 +148,14 @@ export const maps: LiveMaps = {
   act: {
     "settings.phone-claim": { cap: "network.phone_claim" },
     "settings.phone-release": { cap: "network.phone_release" },
+    ...careMaps.act,
+    ...servicesMaps.act,
     ...networkMaps.act,
     ...privacyMaps.act,
+    ...messagingMaps.act,
     "settings.space-set": { cap: "spaces.update" },
+    "settings.space-folder": { cap: "files.resolve" },
+    "settings.space-picture-file": { cap: "files.create" },
     "settings.space-zone": { cap: "spaces.timezone.set" },
     "settings.space-address": { cap: "spaces.switch_address" },
     ...Object.assign({}, ...OWN_MAPS.map((m) => m.act)),
@@ -226,6 +237,7 @@ export const maps: LiveMaps = {
     "settings.replace-account-address": { cap: "vault.item.update", input: (i) => { const x = asIn(i); const key = String(x.key ?? ""); return { itemId: String(x.itemId ?? ""), fieldsSet: [{ key: "address", value: String(x.address ?? ""), secret: false }, ...(key ? [{ key: "api_key", value: key, secret: true }] : [])] }; } },
     "settings.replace-space-key": { cap: "providers.space_key.set", input: (i) => { const x = asIn(i); return { providerKey: String(x.providerKey ?? ""), apiKey: String(x.key ?? ""), idempotencyKey: String(x.idempotencyKey ?? "") }; } },
     "settings.remove-space-key": { cap: "providers.space_key.remove", input: () => ({}) },
+    "settings.chats-import": { cap: "sessions.import" },
     "settings.chats-days-set": { cap: "settings.set_space", input: (i) => ({ key: "engine.chat_tool_days", value: Number(asIn(i).value) }) },
     "settings.checkpoint-set": { cap: "engine.checkpoint.set" },
     "settings.away-clear": { cap: "notifications.away.clear", input: () => ({}) },
@@ -245,6 +257,7 @@ export const maps: LiveMaps = {
     "ai.policy-set": { cap: "engine.policy.set" },
     "ai.keeps": { cap: "providers.set_keeps_nothing" },
     "ai.pref-set": { cap: "settings.set" },
+    "ai.space-set": { cap: "settings.set_space" },
     "sys.talk-set": { cap: "talk.configure" },
     "sys.talk-remove": { cap: "talk.disconnect" },
   },

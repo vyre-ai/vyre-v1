@@ -17,9 +17,18 @@ import { CODE_ROOT, startDaemon } from "../../host/src/daemon/daemon.ts";
 import type { Daemon } from "../../host/src/daemon/daemon.ts";
 import type { NodeLauncher, NodeProc } from "../../host/src/compute/node.ts";
 import type { Report } from "../../host/src/machines/report.ts";
-import { KEY, connect, hostLog, makeAgent, seededDir, waitFor } from "./live.ts";
+import { KEY, call, connect, hostLog, makeAgent, seededDir, waitFor } from "./live.ts";
 
 export { KEY, hostLog, makeAgent, waitFor };
+/** The person's own Assistant: private to them, and the only agent that may work on their computer. */
+export async function ownAssistant(d: Daemon, name: string): Promise<string> {
+  const made = await call(d, "agents.create", { name, role: "You answer.", sharing: "me", idempotencyKey: `rs-own-${name}` });
+  assert.equal(made.status, 200, JSON.stringify(made.data));
+  const id = made.data.agent.agentId as string;
+  const set = await call(d, "agents.set_chief", { agentId: id });
+  assert.equal(set.status, 200, JSON.stringify(set.data));
+  return id;
+}
 export const FAKE_CLI = fileURLToPath(
   new URL("../../host/tests/fixtures/fake-cli-driver/fake-cli.mjs", import.meta.url),
 );

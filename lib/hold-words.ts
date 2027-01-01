@@ -231,6 +231,8 @@ export function wantsFromInput(cap: string, input: Obj | undefined, tables?: Tab
   if (move) return move;
   if (cap === "github.me.approve") return githubWords(obj(input));
   if (cap === "members.invites.create") return inviteWords(obj(input));
+  // one action narrows a chat and opens it again: the card says which
+  if (cap === "threads.set_reach") return obj(input)["reach"] === "project" ? "let everyone in the project read this chat" : "let only some people read this chat";
   if (cap === "schema.apply") return tableWords(input, visibleAddress, tables, empties);
   // held for its words and not for a server: the card says a skill is added
   if (["skills.save", "skills.add", "skills.mine.add"].includes(cap) && !skillBringsServers(input)) return "add a skill";
@@ -397,7 +399,7 @@ export function holdTitle(cap: string, input: unknown, actTitle?: string): strin
     }[o.channel];
   const known = wantsFromInput(cap, obj(input)) ?? HOLD_PHRASES[cap] ?? WANTS[cap];
   if (!known && actTitle && actTitle !== "Send a message") return actTitle; // the Gate's own name for the kind of act, unless that is the message one, which this is not
-  const w = known ?? (cap === "" ? "do a step" : capPhrase(cap));
+  const w = known ?? (cap === "" ? "do something Vyre can not describe" : capPhrase(cap));
   return w.charAt(0).toUpperCase() + w.slice(1);
 }
 
@@ -435,6 +437,9 @@ export interface HoldNames {
   erase?: string;
   /** The other agent whose routine this is, when the one asking saves it for someone else. */
   routineFor?: string;
+  computer?: string;
+  /** The agent a computer change keeps there, or stops keeping there. */
+  computerAgent?: string;
   /** What an import would do, read from the import itself: how many, of which kind, and from which file. */
   import?: { adds: number; changes: number; one: string; many: string; file?: string; starts?: boolean };
   /** The chat a routine posts in or listens to, as the question may say it. */
@@ -492,6 +497,21 @@ const OFF_LIST: Readonly<Record<string, string>> = {
 };
 
 /** What a held act is after "<agent> wants to": from the real input, who and what. "message Noah Berg", "email alina@example.com", "text +14155550123", "share Q4 pricing.docx with a link for someone outside the Space". */
+/** Every change the call makes to a computer, each in words. */
+function computerWants(i: Record<string, unknown>, name?: string, agent = "an agent"): string {
+  const of = name ? `the computer "${name}"` : "a computer";
+  const pin = obj(i["pinAgent"]);
+  const parts = [
+    typeof i["nickname"] === "string" && i["nickname"].trim() !== "" ? `rename ${of} to "${visibleText(i["nickname"], 40)}"` : i["nickname"] !== undefined ? `take the given name off ${of}` : "",
+    typeof i["maxTurns"] === "number" ? `let ${of} take ${i["maxTurns"]} answers at once` : "",
+    typeof i["maxAgentComputers"] === "number" ? `let ${of} hold ${i["maxAgentComputers"]} agent computers` : "",
+    i["drain"] === true ? `stop new work on ${of}` : i["drain"] === false ? `let ${of} take new work again` : "",
+    pin["agentId"] !== undefined ? `${pin["pinned"] === false ? "stop keeping" : "keep"} ${agent} on ${of}` : "",
+  ];
+  // the computer is named once; what follows says "it"
+  return parts.filter(Boolean).map((part, at) => (at === 0 ? part : part.replace(of, "it"))).join(" and ") || `change ${of}`;
+}
+
 export function holdShort(cap: string, input: unknown, n: HoldNames = {}): string {
   const moved = n.place ? placeShort(cap, input, n.place) : null;
   if (moved) return moved;
@@ -587,10 +607,11 @@ export function holdShort(cap: string, input: unknown, n: HoldNames = {}): strin
     return pays ? `change which account pays for ${itself ? "it" : name}` : itself ? "change its own settings" : `change ${name}`;
   }
   if (cap === "agents.delete_for_good" && n.erase) return `delete ${n.erase} for good`;
+  if (cap === "machines.set") return computerWants(obj(input), n.computer, n.computerAgent);
   if (cap === "agents.routine.save") return routineWants(obj(input), n.routineFor, n.now, n.zone, n.routineChat);
   if (cap === "files.share_external") return `share ${n.file ?? "a file"} with a link for someone outside the Space`;
   const w =
-    wantsFromInput(cap, obj(input), n.tables, n.empties) ?? HOLD_PHRASES[cap] ?? WANTS[cap] ?? (cap === "" ? "do a step" : capPhrase(cap));
+    wantsFromInput(cap, obj(input), n.tables, n.empties) ?? HOLD_PHRASES[cap] ?? WANTS[cap] ?? (cap === "" ? "do something Vyre can not describe" : capPhrase(cap));
   const named = n.file && cap.startsWith("files.") ? w.replace(/\b(a|the) file$/, n.file) : w;
   if (named !== w) return named;
   // a bare verb ("change", "edit") says nothing alone: name what it acts on from the capability's own scope ("change a record", "edit a file")

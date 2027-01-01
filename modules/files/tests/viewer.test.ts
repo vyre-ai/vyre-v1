@@ -103,7 +103,8 @@ test("viewer_data: a PDF gets its pages, extracted text and preview address from
   });
   const pdf = await make(ctx, "brief.pdf", "pdf", { base64: "JVBERi0=" });
   const v = await call(ctx, "files.viewer_data", { fileId: pdf });
-  assert.deepEqual([v.text, v.pages, v.previewUrl, v.canMark], ["Page one text", 3, "/p/x.png", true]);
+  // a PDF of several pages is asked for page by page, so the screen knows where each one ends
+  assert.deepEqual([v.text, v.pages, v.previewUrl, v.canMark], [["Page one text", "Page one text", "Page one text"].join("\f"), 3, "/p/x.png", true]);
   const img = await make(ctx, "scan.png", "image", { base64: "iVBORw0=" });
   assert.equal((await call(ctx, "files.viewer_data", { fileId: img })).canMark, true);
   const xls = await make(ctx, "fees.xlsx", "spreadsheet", { base64: "UEsDBA==" });
@@ -758,7 +759,7 @@ test("every viewer kind gets its content: csv, a two-sheet workbook, pdf, image,
   assert.equal(xls.sheets.length, 2);
   assert.match(xls.text, /Acme/);
   const pdf = await call(ctx, "files.viewer_data", { fileId: await make(ctx, "c.pdf", "pdf", { base64: "JVBERi0=" }) });
-  assert.equal(pdf.text, "Page one text");
+  assert.equal(pdf.text, "Page one text\fPage one text");
   assert.equal(pdf.previewUrl, "/p/x.png");
   const img = await call(ctx, "files.viewer_data", {
     fileId: await make(ctx, "d.png", "image", { base64: "iVBORw0=" }),

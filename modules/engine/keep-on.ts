@@ -80,15 +80,17 @@ export function stepsKeep(ctx: EngineCtx, input: { threadId: string; steps: Step
 }
 
 /** Stop was pressed: what was open is not gone on with. `agentId` and `person` narrow it to what that Stop reaches. */
-export function dropSteps(db: Db, threadId: string, o: { agentId?: string; person?: string }): void {
+export function dropSteps(db: Db, threadId: string, o: { agentId?: string; person?: string; upTo?: number }): void {
   ensure(db);
   db.run(
-    "DELETE FROM engine_keep WHERE thread_id = ? AND (? IS NULL OR agent_id = ?) AND (? IS NULL OR person = ?)",
+    "DELETE FROM engine_keep WHERE thread_id = ? AND (? IS NULL OR agent_id = ?) AND (? IS NULL OR person = ?) AND (? IS NULL OR at <= ?)",
     threadId,
     o.agentId ?? null,
     o.agentId ?? null,
     o.person ?? null,
     o.person ?? null,
+    o.upTo ?? null,
+    o.upTo ?? null,
   );
 }
 

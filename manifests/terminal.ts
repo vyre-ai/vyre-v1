@@ -624,6 +624,23 @@ export default defineManifest({
         ],
       },
     ),
+    read(
+      "terminal.app.look",
+      "What an app on the person's computer offers: commands, script words, files, links; no name lists all. Look first, then terminal_run",
+      {
+        in: {
+          name: t.opt(t.str({ maxLength: 100 })),
+          computer: t.opt(t.str({ maxLength: 80, description: "Their computer's name, if several" })),
+          agentId: t.opt(id.agent),
+        },
+        out: { text: t.str() },
+        level: "use",
+        perm: "terminal.use",
+        tool: "terminal",
+        mcpName: "terminal_app",
+        errors: ["permission.role_lacks_permission", "provider.unavailable", "validation.bad_input"],
+      },
+    ),
     write(
       "terminal.file.get",
       "Bring a file from the person's computer into Files, only if they asked",

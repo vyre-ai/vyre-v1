@@ -125,7 +125,7 @@ export function drawFile(k: FileScope, hooks: { bindImage(): void; bindFrame(): 
   const paper = (inner: string, label: string): string => `<figure class="paper"><div class="pp">${inner}</div><figcaption class="grey sm">${E(label)}</figcaption></figure>`;
   const kindPdf = (): string => {
     const P = F.pdf;
-    if (!P) return "";
+    if (!P) return F.docx ? kindDocx() : "";
     const total = P.invoices.reduce((a, r) => a + r.amount, 0);
     const sum = `<div class="ph">${E(P.title)}</div><div class="pk">${E(P.sub)}</div>${P.invoices
       .map((r, i) => `<div class="pl2"><span class="tn grey">${i + 1}</span><span>${E(r.client)}</span><span class="tn">${money(r.amount)}</span></div>`)
@@ -172,6 +172,8 @@ export function drawFile(k: FileScope, hooks: { bindImage(): void; bindFrame(): 
       .join("")}</div></div>`;
   };
   const kindPptx = (): string => {
+    // a newer version may have fewer slides than the one that was showing
+    if (!slides()[S.slide]) S.slide = 0;
     const i = S.slide;
     const sl = slides()[i];
     if (!sl) return "";
@@ -304,7 +306,7 @@ export function drawFile(k: FileScope, hooks: { bindImage(): void; bindFrame(): 
       case "audio":
         return E(F.lead ?? "");
       case "pptx":
-        return `${slides().length} slides. Slide ${S.slide + 1} is showing, with what to say under it.`;
+        return F.lead ? E(F.lead) : `${slides().length} slides. Slide ${S.slide + 1} is showing, with what to say under it.`;
       case "docx":
         return `${(F.docx ?? []).length} pages, with notes from the agents in the margin.`;
       case "code":

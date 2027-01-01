@@ -69,7 +69,7 @@ export async function folderOfChat(read: Read, threadId: string, asker: string):
 }
 
 /** A computer's folder that was never copied to the server (mounts: kind local, mode live_only). One whose kind cannot be read counts as that: nothing is opened in its place. */
-async function onComputerOnly(read: Read, folderId: string, asker: string): Promise<boolean> {
+export async function onComputerOnly(read: Read, folderId: string, asker: string): Promise<boolean> {
   const f = (await read("files.folder.get", { folderId }, asker)) as {
     folder?: { deletedAt?: unknown; source?: { mountId?: unknown } };
   };

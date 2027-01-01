@@ -104,7 +104,7 @@ test("new words from something closed: only the person may answer, and the card 
   const first = await ask("Words one");
   const second = await ask("Words two", { closedWords: true });
   assert.equal(second.holdId, first.holdId);
-  assert.match(redraws(h)[0]!.blocks[0]!.data.note!, /not everyone can open/);
+  assert.match(redraws(h)[0]!.blocks[0]!.data.note!, /read something private/);
   const rule = findHold(h.db, first.holdId)!.rule as { personOnly?: boolean; closedWords?: boolean };
   assert.deepEqual([rule.personOnly, rule.closedWords], [true, true]);
   assert.ok(h.callsTo("tasks.working_notes.set").some((c) => c.input.taskId === first.taskId && c.input.key === "gate.person_only"));
@@ -115,7 +115,7 @@ test("the same words, now with something closed read before them, warn too", asy
   await ask("Words one");
   await ask("Words one", { closedWords: true });
   assert.equal(waiting(h).length, 1);
-  assert.match(redraws(h)[0]!.blocks[0]!.data.note!, /not everyone can open/);
+  assert.match(redraws(h)[0]!.blocks[0]!.data.note!, /read something private/);
 });
 
 test("a request with a warning never loses it to words without one", async () => {

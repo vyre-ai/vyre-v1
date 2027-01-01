@@ -14,6 +14,7 @@ test("a job on a timer that the person wrote lets the agent work on their comput
   const { d, token } = await ownComputer(dir, goesOn(run("echo again", "again")));
   try {
     const agentId = (await ok(d, token, "agents.create", { name: "Ada", role: "You help." })).agent.agentId as string;
+    await ok(d, token, "agents.set_chief", { agentId: agentId }); // only the person's own Assistant works on their computer
     const threadId = (await ok(d, token, "chat.start", { kind: "chat", agentIds: [agentId] })).thread.threadId as string;
     await ok(d, token, "threads.set_mode", { threadId, mode: "auto" });
     const id = (

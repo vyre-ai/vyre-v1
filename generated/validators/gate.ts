@@ -841,6 +841,7 @@ lf(a7[i7], p + "/waiting" + '/' + i7, e, L_6ce47f2800);
 }
 if ("movedFrom" in o0) lf(o0["movedFrom"], p + "/movedFrom", e, L_f25dbcf559);
 if ("pressed" in o0) lf(o0["pressed"], p + "/pressed", e, L_d2db619344);
+if ("card" in o0) lf(o0["card"], p + "/card", e, L_d2db619344);
 if ("since" in o0) lf(o0["since"], p + "/since", e, L_ded8065fe9);
 }
 }

@@ -19,10 +19,17 @@ const model: typeof standIn = async (...a) => {
     yield { type: "text", text };
     yield { type: "done" };
   }
+  /** The engine's own web tool reads a page, which never passes the Gate, and the model goes on in the same turn. */
+  async function* afterPage(input: Parameters<typeof send>[0]): ReturnType<typeof send> {
+    yield { type: "block", kind: "tool_call", payload: { id: "web_1", name: "WebFetch", own: true } };
+    yield { type: "block", kind: "tool_result", payload: { id: "web_1", ok: true } };
+    yield* send(input);
+  }
   return Object.assign(s, {
     send: (input: Parameters<typeof send>[0]) => {
       const all = JSON.stringify([a, input]);
-      return all.includes("GO or HOLD?") ? answer(all.includes("touch ") ? "HOLD" : "GO") : send(input);
+      if (all.includes("GO or HOLD?")) return answer(all.includes("touch ") ? "HOLD" : "GO");
+      return String((input as { trigger?: { body?: string } }).trigger?.body ?? "").startsWith("PAGE ") ? afterPage(input) : send(input);
     },
   });
 };
@@ -35,6 +42,7 @@ test("after a page from another machine the next command is looked at, after one
   const { d, token } = await ownComputer(dir, model);
   try {
     const ada = (await ok(d, token, "agents.create", { name: "Ada", role: "You help Dana." })).agent.agentId as string;
+    await ok(d, token, "agents.set_chief", { agentId: ada }); // only the person's own Assistant works on their computer
     let key = 0;
     for (const [name, fetch, held] of [
       ["here", `curl -s http://127.0.0.1:${port}/`, false],
@@ -64,6 +72,37 @@ test("after a page from another machine the next command is looked at, after one
   } finally {
     await d.stop();
     web.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a page the model read with its own web tool: the next command in that same turn is looked at, without the page it is not", { timeout: 200_000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vyre-webpage-"));
+  const { d, token } = await ownComputer(dir, model);
+  try {
+    const ada = (await ok(d, token, "agents.create", { name: "Ada", role: "You help Dana." })).agent.agentId as string;
+    await ok(d, token, "agents.set_chief", { agentId: ada }); // only the person's own Assistant works on their computer
+    for (const page of [false, true]) {
+      const mark = path.join(dir, `ran-${page}`);
+      const threadId = (await ok(d, token, "chat.start", { kind: "chat", agentIds: [ada] })).thread.threadId as string;
+      await ok(d, token, "threads.set_mode", { threadId, mode: "auto" });
+      const msgs = async (): Promise<string[]> => {
+        await d.hooks?.pump?.();
+        return ((await call(d, token, "chat.messages.list", { threadId })).data.messages as Array<{ author?: { kind?: string }; body?: string }>).filter((m) => m.author?.kind !== "person").map((m) => m.body ?? "");
+      };
+      looks = 0;
+      const order = `TOOL terminal_run ${JSON.stringify({ command: `touch ${mark}`, idempotencyKey: `w-${page}` })}`;
+      await ok(d, token, "chat.post", { threadId, body: `${page ? "PAGE " : ""}${order}`, mentions: [{ kind: "agent", id: ada }], idempotencyKey: `wp-${page}` });
+      const said = await waitFor(async () => (await msgs()).find((b) => /TOOL RESULT/.test(b)) ?? null, 60_000, () => hostLog(d));
+      assert.equal(fs.existsSync(mark), !page, said);
+      if (page) {
+        assert.ok(looks > 0, "looked at");
+        await waitFor(async () => ((await msgs()).some((b) => /I did not go ahead with this/.test(b)) ? true : null), 60_000, () => hostLog(d));
+      } else assert.equal(looks, 0, "nothing is looked at");
+    }
+    assert.deepEqual((await call(d, token, "gate.holds.list", { states: ["held"] })).data.holds, [], "no card");
+  } finally {
+    await d.stop();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

@@ -61,6 +61,7 @@ test("an answer they pressed, a helper's report and a wait that ends after a res
   let { d, token } = await ownComputer(dir, model);
   try {
     const agentId = (await ok(d, token, "agents.create", { name: "Ada", role: "You help." })).agent.agentId as string;
+    await ok(d, token, "agents.set_chief", { agentId: agentId }); // only the person's own Assistant works on their computer
     const threadId = (await ok(d, token, "chat.start", { kind: "chat", agentIds: [agentId] })).thread
       .threadId as string;
     await ok(d, token, "threads.set_mode", { threadId, mode: "auto" });
@@ -121,6 +122,7 @@ test("a task and a goal they set up are their word too, also when an agent made 
     const make = async (name: string): Promise<string> =>
       (await ok(d, token, "agents.create", { name, role: "You help." })).agent.agentId as string;
     const [ada, bo] = [await make("Ada"), await make("Bo")];
+    for (const agentId of [ada, bo]) await ok(d, token, "agents.set_chief", { agentId }); // only the person's own Assistant works on their computer
     const ran = async (n: number): Promise<Said[]> =>
       waitFor(
         async () =>
@@ -157,6 +159,7 @@ test("work that somebody else began runs nothing on the computer, through a help
   const { d, token } = await ownComputer(dir, goesOn(run(`touch ${mark}`, "in-2")));
   try {
     const agentId = (await ok(d, token, "agents.create", { name: "Ada", role: "You help." })).agent.agentId as string;
+    await ok(d, token, "agents.set_chief", { agentId: agentId }); // only the person's own Assistant works on their computer
     const { routineId } = (
       await ok(d, token, "agents.routine.save", {
         agentId,

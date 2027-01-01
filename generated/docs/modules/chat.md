@@ -4,7 +4,7 @@ Lane L2. Kind module. Version 0.1.0.
 
 Requires: engine, hooks, mcp, members.
 
-## Capabilities (149)
+## Capabilities (152)
 
 - [channels.agent_watch.set](../capabilities/channels.agent_watch.set.md): Let an agent act unmentioned in a channel ("watches this channel"); every such act is logged like a routine
 - [channels.agents.add](../capabilities/channels.agents.add.md): Invite an agent into a channel; agents listen by default
@@ -44,6 +44,7 @@ Requires: engine, hooks, mcp, members.
 - [chat.delete_message](../capabilities/chat.delete_message.md): Delete a message you wrote (kept in the audit trail)
 - [chat.edit](../capabilities/chat.edit.md): Edit the text of a message you wrote
 - [chat.flow_card](../capabilities/chat.flow_card.md): Leave the card of a drafted Flow in its chat: its name, what it does in plain words and Turn on and Test buttons. Written by the server from the draft itself; only a draft gets one
+- [chat.folder.trust](../capabilities/chat.folder.trust.md): Whether the person a turn acts for trusts what a chat's folder brings; not yet puts the Trust this folder card in the chat
 - [chat.fork](../capabilities/chat.fork.md): Branch a chat at one message: a new private chat that holds a copy of everything up to there, with the same agents and a line that links back
 - [chat.handoff](../capabilities/chat.handoff.md): Open a linked thread for another agent, or for yourself by naming none. Hop limit applies
 - [chat.helper.note](../capabilities/chat.helper.note.md): A note between a helper and its starter, either way, or `to` a helper beside it. needsPerson: only the person can answer
@@ -77,20 +78,21 @@ Requires: engine, hooks, mcp, members.
 - [chat.plan.reject](../capabilities/chat.plan.reject.md): Reject a plan with a note; the agent stays in plan mode
 - [chat.plan.step_done](../capabilities/chat.plan.step_done.md): Mark one plan step done so the plan block ticks it
 - [chat.post](../capabilities/chat.post.md): Post a message in a thread or channel; routes to the lead agent or @mentioned agents and records mentions
-- [chat.question.ask](../capabilities/chat.question.ask.md): Ask the person a question (single, multi or free text) and wait for the answer; offer true (or Want me to) waits on nothing; under three words or only a test is refused
+- [chat.question.ask](../capabilities/chat.question.ask.md): Ask the person a question and wait for the answer; offer true (or Want me to) waits on nothing; under three words or only a test is refused
 - [chat.question.put_away](../capabilities/chat.question.put_away.md): A person closes a question card with its cross. No message, no wake
 - [chat.question.withdraw](../capabilities/chat.question.withdraw.md): Take back a question: its turn ended without waiting for it. The card closes as withdrawn and its task leaves the Needs you list. Only the agent that asked, or a person in the chat
 - [chat.react](../capabilities/chat.react.md): Add or remove a reaction
 - [chat.read_floor](../capabilities/chat.read_floor.md): Where the caller's reading of one chat starts: the time they were added without Include earlier messages, or nothing when they read all of it. The engine tells an agent so before it answers them
 - [chat.recent](../capabilities/chat.recent.md): Recent chats by day with unread counts and who is working; starred first, archived last
 - [chat.remember](../capabilities/chat.remember.md): Remember a message as a fact in this chat's project memory (else your own), sourced to the message and linked from a card in the thread
-- [chat.reply_details](../capabilities/chat.reply_details.md): How one agent reply was made, for its hover card and Details tab: its turn, what the agent knew, and its own steps when no turn was kept. Account, cost and tool arguments are for the asker and AI-spend managers only
+- [chat.reply_details](../capabilities/chat.reply_details.md): How one agent reply was made: its turn, what the agent knew, and its own steps when no turn was kept. Account, cost and tool arguments are for the asker and AI-spend managers only
+- [chat.reviewer.check](../capabilities/chat.reviewer.check.md): Start the chat's built-in reviewer on a plan or a send that waits for a yes; Vyre calls this itself after a person switched it on
 - [chat.rewind](../capabilities/chat.rewind.md): Go back in a chat with an agent to a point: the agent's work folder is put back, the agents stop reading the messages after it, one line says so. Messages stay; anything sent stays sent. Your own message only; only the person
 - [chat.round.decide](../capabilities/chat.round.decide.md): Go with one agent's answer after a message asked several: one quiet line, "Decided: going with Nova's answer", in the chat. Only the person who asked, only for an agent that answered; no agent is woken by it
 - [chat.round.discuss](../capabilities/chat.round.discuss.md): Let the agents that answered a message talk it over: the thread under the message gets the answers and a request for one short turn each, ending on one line that starts "Decided:". The engine's hand-off limits cap it at four turns. Only the person who asked
 - [chat.rule_line](../capabilities/chat.rule_line.md): The engine only: when this Space's AI rule or license stops a reply and the agent may not write in that chat, leave one line that says why
 - [chat.screen.get](../capabilities/chat.screen.get.md): The screen context the person sent with a message (or the latest in the thread): the place, open objects, selection, filters and a summary of visible rows
-- [chat.search](../capabilities/chat.search.md): Search the messages of every chat and channel you are in, by the words and by meaning; each hit names its message so a screen can jump to it
+- [chat.search](../capabilities/chat.search.md): Search the messages of every chat and channel you are in, by words and meaning, or one person's newest
 - [chat.share](../capabilities/chat.share.md): Share a message to another chat (a channel or a person): a card there carries it, and a card here says where it went; both open the other chat. You must be able to write in the chat it goes to
 - [chat.start](../capabilities/chat.start.md): Start a chat or an Ask pane with one or more agents, or a direct message with one person (a third person means a channel)
 - [chat.talk](../capabilities/chat.talk.md): The engine only: where the talk a message belongs to starts and ends in a chat that was started fresh
@@ -107,7 +109,7 @@ Requires: engine, hooks, mcp, members.
 - [chat.transcript.summary](../capabilities/chat.transcript.summary.md): The rolling summary of a thread and the pointer to its transcript, used to hand off to another engine
 - [chat.unpin](../capabilities/chat.unpin.md): Remove the pinned marker from a message
 - [chat.waiting_line](../capabilities/chat.waiting_line.md): System: leave one line under Vyre's own name in a chat where an agent has not started on a message or stopped on a task, and wake the chat's lead for the person the work is for. The words are fixed; answers told: false when no other agent leads the chat
-- [chats.presence](../capabilities/chats.presence.md): Who is around (online or away; offline people are left out) and which agents are working now, with the chat when the asker may read it: the sidebar's dots and rings
+- [chats.presence](../capabilities/chats.presence.md): Who is around (online or away; offline people are left out) and which agents are working now, with the chat when the asker may read it
 - [chats.sidebar](../capabilities/chats.sidebar.md): The Chats sidebar in one answer: what needs me, my goals, pinned, chats, channels and team, each with its first rows, its total and its marks, plus the one number for the rail
 - [threads.add_agent](../capabilities/threads.add_agent.md): Add an agent to a thread as listening (or leading when it is the only agent)
 - [threads.agent.configure](../capabilities/threads.agent.configure.md): Pick the model, provider, effort or account an agent answers with, for this chat or as the agent default; null clears a field
@@ -129,7 +131,7 @@ Requires: engine, hooks, mcp, members.
 - [threads.invite_guest](../capabilities/threads.invite_guest.md): Invite someone by email as a guest of this channel chat only: no files folder, no records, no other chats. level view reads, reply also writes. Only the channel owner or a manager invites; a private chat becomes a channel first
 - [threads.leave](../capabilities/threads.leave.md): Leave a chat with other people (a channel: channels.leave)
 - [threads.list](../capabilities/threads.list.md): List threads by kind, folder, scope or record; or the threads I am in, newest reply first
-- [threads.list_with_state](../capabilities/threads.list_with_state.md): The threads of a project, or of your chat with an agent, newest talk first, each with one line of state: done, waiting for you or someone, stopped and why, who is working on what, or when anyone last spoke. A thread you may not read is left out and not counted. threads.list stays as it was
+- [threads.list_with_state](../capabilities/threads.list_with_state.md): The threads of a project, or of your chat with an agent, newest talk first, each with one line of state: done, waiting for you or someone, stopped and why, who is working on what, or when anyone last spoke. A thread you may not read is left out and not counted
 - [threads.main](../capabilities/threads.main.md): Open my main chat with an agent: the one we always use, made the first time
 - [threads.make_channel](../capabilities/threads.make_channel.md): Make a private chat into a channel with another person; the chat itself stays private
 - [threads.mark_read](../capabilities/threads.mark_read.md): Mark a thread read up to a sequence number, or unread again (the newest message from someone else counts as new)
@@ -149,6 +151,7 @@ Requires: engine, hooks, mcp, members.
 - [threads.set_agent_replies](../capabilities/threads.set_agent_replies.md): Choose where the agents of a chat reply: in the thread under the message that asked them, or in the chat itself. Approvals and answers an agent marks Also send to the chat still come to the chat
 - [threads.set_folder](../capabilities/threads.set_folder.md): Set the thread work folder (the folder chip above the composer)
 - [threads.set_mode](../capabilities/threads.set_mode.md): Set how much a chat's agents may do alone: auto (the default), ask, plan or never (only a person sets it; what would wait is refused)
+- [threads.set_pick_who](../capabilities/threads.set_pick_who.md): Let Vyre pick who answers in this chat, or stop: a message that names nobody goes to one agent of the chat or to nobody. Only a person, never an agent
 - [threads.set_plan_mode](../capabilities/threads.set_plan_mode.md): Switch plan mode for a thread: the agent may read and plan but changes nothing until a plan is approved
 - [threads.set_reach](../capabilities/threads.set_reach.md): Narrow a thread of a project to some of the project's people, or open it to the whole project again. A person only: an agent is refused. The people are recorded by id and can never reach past the project. The answer says enforced false until the door narrows the grant below the thread
 - [threads.settle_replies](../capabilities/threads.settle_replies.md): System: walk every reply chain, a batch at a time, and fold or promote each by the rule (3 messages or fewer and nothing open folds; anything else is promoted; a chain whose facts cannot be read waits). Run it with dryRun first and read the numbers

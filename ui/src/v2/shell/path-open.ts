@@ -28,11 +28,13 @@ export async function openPath(app: App, b: HTMLElement): Promise<void> {
   const key = b.dataset["id"] ?? "";
   const open = typeof S.menu === "object" && S.menu !== null && "path" in S.menu && S.menu.path.key === key;
   const at = b.getBoundingClientRect(), base = app.sg.getBoundingClientRect();
+  const pane = [...app.live.values()].find((l) => l.article.contains(b))?.pane;
+  const mine = key.startsWith("with:") && pane?.withAgent?.main ? pane : undefined;
   app.closeLayers();
   if (open) return app.renderLayers();
   /* the places and projects are already here; a list of chats is read now */
   const chats = key !== "root";
-  const menu = { key, x: at.left - base.left, y: at.bottom - base.top + 6, q: "", rows: chats ? null : pathRows(key, facts(app, [], [])) };
+  const menu = { key, x: at.left - base.left, y: at.bottom - base.top + 6, q: "", rows: chats ? null : pathRows(key, facts(app, [], [])), ...(mine ? { options: String(mine.key) } : {}) };
   S.menu = { path: menu };
   app.renderLayers();
   if (!chats) return;

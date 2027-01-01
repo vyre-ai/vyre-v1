@@ -11,7 +11,8 @@ import { ThreadSide } from "../mounts/ThreadSide.tsx";
 import { Pressable, Text } from "react-native";
 import { CONVERSATION_SCREEN } from "../conversation/Conversation.tsx";
 import { ConversationDataProvider, useScreenQuery } from "../conversation/data.tsx";
-import { useReplySwitch } from "./ThreadSwitch.tsx";
+import { useReplySwitch, usePickSwitch } from "./index.ts";
+import { hasPickSwitch } from "./model.ts";
 import type { ShellRuntime } from "../../../shell/providers/runtime.tsx";
 import { Conversation } from "../conversation/Conversation.tsx";
 import { SAMPLE_NOW, createSample } from "../conversation/sample.ts";
@@ -731,4 +732,51 @@ test("the Thread pane opens at about 40% of the room beside the sidebar, between
   assert.equal(threadSideWidth(2000), 560);
   assert.equal(threadSideWidth(800), 360);
   assert.equal(threadSideWidth(0), 400);
+});
+
+function PickProbe({ data, row }: { data: Parameters<typeof usePickSwitch>[0]; row: boolean }): ReturnType<typeof Conversation> {
+  const sw = usePickSwitch(data, "c1", row);
+  return (
+    <Pressable testID="probe-pick" aria-checked={sw.on ?? undefined} onPress={() => sw.set(!sw.on)}>
+      <Text>{String(sw.on)}</Text>
+    </Pressable>
+  );
+}
+
+test("Let Vyre pick: a press calls threads.set_pick_who and shows at once; a refusal goes back and says so", async () => {
+  installDom();
+  const calls: unknown[] = [];
+  const toasts: string[] = [];
+  let refuse = false;
+  const data: Parameters<typeof usePickSwitch>[0] = {
+    call: (async (cap: string, input: unknown) => {
+      calls.push([cap, input]);
+      if (refuse) throw new Error("no");
+      return {};
+    }) as Parameters<typeof usePickSwitch>[0]["call"],
+    toast: m => void toasts.push(String(m)),
+  };
+  const root = await mount(createRoot, <PickProbe data={data} row={false} />);
+  await flush();
+  const sw = (): Node => find(root, "probe-pick")!;
+  assert.equal(sw().props["aria-checked"], false, "off until a person turns it on");
+  await press(sw());
+  await flush();
+  assert.deepEqual(calls, [["threads.set_pick_who", { threadId: "c1", on: true }]]);
+  assert.equal(sw().props["aria-checked"], true);
+  assert.deepEqual(toasts, ["Vyre picks who answers"]);
+  refuse = true;
+  await press(sw());
+  await flush();
+  assert.equal(toasts.at(-1), "Could not change that.");
+});
+
+test("Let Vyre pick shows only where it can happen: a chat or channel with several agents and nobody answering by itself", () => {
+  const two = [{ mode: "listen" }, { mode: "listen" }];
+  assert.equal(hasPickSwitch({ kind: "channel", agents: two }), true);
+  assert.equal(hasPickSwitch({ kind: "chat", agents: two }), true);
+  assert.equal(hasPickSwitch({ kind: "task", agents: two }), false);
+  assert.equal(hasPickSwitch({ kind: "chat", agents: [{ mode: "listen" }] }), false);
+  assert.equal(hasPickSwitch({ kind: "chat", agents: [{ mode: "lead" }, { mode: "listen" }] }), false);
+  assert.equal(hasPickSwitch({ kind: "chat", agents: [{ mode: "listen", watches: ["x"] }, { mode: "listen" }] }), false);
 });

@@ -6,7 +6,7 @@ void (null as unknown as Surface);
 
 /** Part of sys.ts, moved out to keep each file under 400 lines. `c` carries what these functions use from the surface's closure. */
 export function makePartsSys(c: Dyn) {
-  const { SAMPLE, SPACE, DEV, DEVICES, FAILS, I, KEPT, S, grp, ib, ics, on, tipOf, viewAI, oldPage, lacks } = c;
+  const { SAMPLE, SPACE, DEV, DEVICES, FAILS, I, KEPT, S, grp, ib, ics, on, tipOf, viewAI } = c;
 
 
 const WAYS: Record<string, Dyn> = {
@@ -153,9 +153,9 @@ const reportRow = () => { const s = S.storage;
     <div class="sy-code">13:41:02  Instantly  POST /campaigns/leads  429\n13:41:02  authorization: ••••••••••••\n13:41:05  retry 1 of 3</div>
     <div class="sy-acts"><button class="sy-quiet pri" data-a="rsend">Send to Vyre</button></div>`); };
 
-// Network, Storage, Performance and Computers are drawn from the sample alone, so with a real server each one is the line that opens the screen that does the job.
-const elsewhere = (id: string, label: string) => () => `<div class="sy-page">${oldPage(id, label) || `<p class="sy-reach">${lacks(id) ? 'There is nothing to set here.' : `An owner or admin of ${E(SPACE)} looks after this.`}</p>`}</div>`;
+// Network, Storage, Performance and Computers are drawn from the sample alone, so with a real server each one sends you to the Settings page that does the job.
+const toSettings = (page: string, label: string) => () => `<div class="sy-page"><button class="vs-w" data-a="gopage" data-id="${page}">${label}</button></div>`;
 const VIEWS: Record<string, Dyn> = SAMPLE ? { ai: viewAI, link: viewLink, storage: viewStorage, runtime: viewRuntime, install: viewInstall }
-  : { ai: viewAI, link: elsewhere('network', 'Open address and network'), storage: elsewhere('backups', 'Open backups'), runtime: elsewhere('speed', 'See how fast it is'), install: elsewhere('computers', 'Open computers') };
+  : { ai: viewAI, link: toSettings('network', 'Open Network in Settings'), storage: toSettings('backups', 'Open Storage and backup in Settings'), runtime: toSettings('speed', 'Open Speed in Settings'), install: toSettings('machines', 'Open Computers in Settings') };
   return { WAYS, QUEUE, viewLink, queueList, gaugeRow, viewStorage, RT, viewRuntime, INST, viewInstall, HELD, ERASE, ERASE_ITEMS, sRow, holdSec, reportRow, VIEWS };
 }

@@ -103,7 +103,8 @@ export interface TerminalHost {
     /** The folder, shell environment and tmux server of a person who uses a shared agent's workspace without owning it (asker.ts); absent: the agent's home as it is. */
     place?: AskerPlace;
   }): Promise<{ cwd: string; title?: string }>;
-  input(terminalId: string, data: string): Promise<void>;
+  /** `justAsked`: the person typed this, or asked for it just now (lib/owner-asked.ts). Left out means no. */
+  input(terminalId: string, data: string, justAsked?: boolean): Promise<void>;
   /** Where the shell is now, so a person's yes is for that folder; a host that cannot tell leaves it out. */
   folder?(terminalId: string): Promise<string | undefined>;
   interrupt(terminalId: string): Promise<void>;
@@ -127,6 +128,8 @@ export interface TerminalHost {
       threadId?: string;
       /** The person the command is for: whose key the proxy asks the Vault for again when it watches a run. */
       asker?: string;
+      /** The person asked for this just now (their own computer only). */
+      justAsked?: boolean;
       timeoutMs: number;
       signal?: AbortSignal;
     },

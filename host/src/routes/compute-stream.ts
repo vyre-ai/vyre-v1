@@ -67,6 +67,8 @@ export interface DeviceLink {
   engines: string[];
   /** The person's home folder there. Present only when this computer takes commands (compute/device-shell.ts). */
   home?: string;
+  /** Present when this computer can say what a folder on it brings (modules/engine/folder-computer.ts). */
+  brings?: true;
   since: number;
 }
 
@@ -394,6 +396,8 @@ export function createComputeStream(deps: ComputeStreamDeps): ComputeStream {
             if (typeof h.name === "string" && h.name.trim() !== "") conn.device.name = h.name.trim().slice(0, 60);
             const home = (h as { home?: unknown }).home;
             if (typeof home === "string" && home.startsWith("/") && home.length <= 300) conn.device.home = home;
+            // an app from before this is never asked what a folder brings: it would not answer
+            if ((h as { brings?: unknown }).brings === true) conn.device.brings = true;
             if (nodes.get(conn.nodeId) === conn) tellDevice(conn.device, true);
             return;
           }

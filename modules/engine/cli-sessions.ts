@@ -102,7 +102,7 @@ export const keepsSession = (k: { threadId: string; tools?: "none" }): boolean =
  * Raised when Vyre's tools are shown to Claude in another way, or a name leaves the list (agent/src/mcp/server.ts ENGINE_LISTED). Claude's copy of a chat remembers the tools it was told of and, resumed,
  * says the missing ones are gone because their server disconnected, which the agent then tells the person. A chat begun with another number starts a new copy from Vyre's rows instead.
  */
-const CLAUDE_SHAPE = 1;
+const CLAUDE_SHAPE = 2;
 
 export function resumeId(db: Db, k: SessionKey): string | null {
   ensure(db);

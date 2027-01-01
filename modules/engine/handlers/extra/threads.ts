@@ -225,6 +225,18 @@ export async function turnAskedBy(
   };
 }
 
+/**
+ * The words the person typed to start the agent's running turn in this chat, for the read gate (host/src/seams/agent-read.ts): mailed passwords are shown only in a turn that asked for one. Nothing
+ * comes back for a turn they did not start themselves (engine.turn.asked_by), nothing once anything was steered into it, and never an answer on a card, whose question the agent wrote.
+ */
+export async function askedWords(ctx: EngineCtx, i: { threadId: string; agentId: string; person: string; turn?: EngineCtx["turn"] }): Promise<{ words: string[] }> {
+  const asked = await turnAskedBy({ ...ctx, principal: { kind: "agent", id: i.agentId }, actingFor: i.person, thread: i.threadId, turn: i.turn, depth: 1, forwarded: false } as EngineCtx, {});
+  if (asked.askedBy?.person !== i.person) return { words: [] };
+  const run = rows(ctx, "SELECT qseq FROM engine_thread_queue WHERE thread_id = ? AND agent_id = ? AND state IN ('running', 'stopping') ORDER BY qseq DESC LIMIT 1", i.threadId, i.agentId)[0];
+  if (!run || rows(ctx, "SELECT 1 AS x FROM engine_thread_queue WHERE thread_id = ? AND agent_id = ? AND folded_into = ? AND qseq > ? AND state = 'consumed' LIMIT 1", i.threadId, i.agentId, num(run["qseq"]), num(run["qseq"])).length > 0) return { words: [] };
+  return { words: asked.askedBy.messageIds.flatMap((id) => rows(ctx, "SELECT body FROM engine_messages WHERE id = ? AND thread_id = ? AND id NOT IN (SELECT message_id FROM engine_typed_message WHERE card = 1)", id, i.threadId).map((m) => str(m["body"]))) };
+}
+
 /** What the person said that this agent's running turn goes back to: their message and the two before it, or the goal, task or routine they set up. For the check before a serious step (gate.check), as that person. */
 export async function turnRootWords(ctx: EngineCtx, i: { threadId: string; agentId: string }): Promise<{ words: { id: string; body: string }[] }> {
   ensure(ctx.db);

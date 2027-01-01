@@ -1055,6 +1055,9 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
       await ctx.data.act("room.send", { thread: made.thread, text: ASK_FOR_LICENSE });
       return still() ? void ctx.onOpen({ kind: "chat", id: made.thread }) : undefined;
     }
+    case "send-offer":
+      await asks.offered(data["id"] ?? "", data["keep"] === "1");
+      return repaint();
     case "invited-done":
       delete state.links?.[data["id"] ?? ""];
       return repaint();

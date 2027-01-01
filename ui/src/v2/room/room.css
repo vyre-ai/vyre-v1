@@ -83,6 +83,10 @@
 /* a short talk stands down by the message box; a longer one scrolls as before */
 .v2-room .rm-scroll { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow-y: auto; padding-top: 18px; }
 .v2-room .rm-scroll > * { flex: none; }
+/* on a computer, talk that is scrolled up fades out below the head, as drawn; it takes no room and lies under the date and the press */
+@media (min-width: 621px) {
+.v2-room .rm-scroll::before { content: ""; flex: none; position: sticky; top: -18px; z-index: 2; height: 28px; margin: -18px 0 -10px; background: linear-gradient(var(--main), transparent); pointer-events: none; }
+}
 .v2-room .rm-conv { width: 100%; max-width: 752px; margin: auto auto 0; padding: 0 20px; }
 .v2-room .rm-conv:has(.rm-first) { margin-top: 0; }
 .v2-room .rm-first { display: grid; justify-items: center; gap: 6px; padding: 18vh 0 24px; text-align: center; font-size: 14px; line-height: 1.5; color: var(--ink3); }

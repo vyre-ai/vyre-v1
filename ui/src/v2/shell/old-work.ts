@@ -38,7 +38,7 @@ export interface OldState {
 export const noOldWork = (): OldState => ({ work: [], open: null, done: {}, made: {}, busy: false, error: "" });
 
 const DAY = 86_400_000;
-const APPS: Record<string, string> = { claude_code: "Claude Code", codex: "Codex" };
+const APPS: Record<string, string> = { claude_code: "Claude Code", codex: "Codex", cowork: "Cowork", grok: "Grok", opencode: "OpenCode", pi: "Pi", hermes: "Hermes", chatgpt: "ChatGPT", claude_ai: "Claude" };
 
 /** The AI may name a piece differently next time; its newest chat stays the same. */
 export const idOfWork = (w: OldWork): string => w.chats[0]?.conversationId ?? w.name;

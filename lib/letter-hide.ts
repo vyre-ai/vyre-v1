@@ -1,4 +1,4 @@
-// What an agent may read of the mail (Confidential stays hidden, piece 1): passwords are replaced in every text a mail read hands back. The person reads the letter whole.
+// What somebody behind an agent may read of the mail: passwords are replaced in every text a mail read hands back, but for a person's own agent in a turn whose message asked (host/src/seams/agent-read.ts `ownAsk`).
 // Mailed codes and sign-in links stay readable until the Vault can fill them, so an agent asked to sign in is not left stuck.
 // Applied by the read gate (host/src/seams/agent-read.ts). Too much rather than too little.
 import { hideLogins } from "./letter-logins.ts";

@@ -3,6 +3,7 @@
 import type { ReactElement } from "react";
 import { View } from "react-native";
 import { LongText } from "./LongText.tsx";
+import { AgentPick } from "./AgentPick.tsx";
 import { ZonePicker } from "../../../../../ui/src/ZonePicker/index.tsx";
 import { deviceZone, validZone, zoneCity } from "../../../../../lib/zones.ts";
 import { refreshZones } from "../../shell/zones/ZonesHost.tsx";
@@ -121,6 +122,8 @@ export function SettingControl({ row }: { row: SettingRow }): ReactElement {
           onCommit={(n) => void change(row, splitList(n))}
         />
       );
+    case "agent":
+      return <AgentPick value={typeof v === "string" ? v : ""} label={label} testID={`ctl-${row.key}`} onChange={(n) => void change(row, n)} />;
     case "long":
       return <LongText value={typeof v === "string" ? v : ""} label={label} testID={`ctl-${row.key}`} onCommit={(n) => void change(row, n)} />;
     default:

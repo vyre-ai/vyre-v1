@@ -3,7 +3,7 @@
 import type { Feed, Named, PostPage, Actions, Picked } from "./queries.ts";
 import { add, chipOfPicked, createFiles, refusal } from "./files.ts";
 import { fileChipsHtml } from "../file-chips.ts";
-import { knownFor, preview, readNames } from "./known.ts";
+import { knownFor, preview, readChats, readNames } from "./known.ts";
 import { createRail, RAIL } from "./rail.ts";
 import { isFresh, SHEET } from "./topics.ts";
 import { patch } from "../morph.ts";
@@ -53,6 +53,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
   v.who.me = known.me;
   v.who.names = new Map(known.names);
   v.who.projects = new Map(known.projects);
+  v.who.threads = known.threads;
   const recall = (): void => {
     if (v.at) v.page = known.pages.get(v.at) ?? null;
     else {
@@ -209,7 +210,9 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
     }
     if (!alive || v.at !== at) return;
     draw();
-    unwatch = ctx.data.watch(q, input, (a) => { take(a); draw(); });
+    const chats = () => void readChats(ctx.data, known, at ? (v.page ? [v.page.post] : []) : (v.posts ?? [])).then((learned) => learned && alive && draw());
+    chats();
+    unwatch = ctx.data.watch(q, input, (a) => { take(a); draw(); chats(); });
   };
 
   /** Show another page at once from what is already known, with the pressed post travelling to its new place. */
@@ -317,6 +320,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
       case "long": v.open.add(k); break;
       case "stamp": v.stamp = v.stamp === k ? "" : k; break;
       case "link": return go(k);
+      case "chat": return void ctx.onOpen({ kind: "chat", id: k, title: v.who.threads?.get(k) ?? "" });
       case "face": return void ctx.onOpen({ kind: "agent", id: authorOf(v, k), title: v.who.names.get(authorOf(v, k))?.name ?? "" });
       case "like": return like(v.liking!, { send: (i) => ctx.data.act("forum.react", i), draw: () => draw(), beat: (id, is) => beat(body.querySelector(`[data-a="like"][data-k="${CSS.escape(id)}"] svg`), is), show, failed: (e) => void fail("like", e) }, k, on);
       case "pick": return pick(v, { send: (i) => ctx.data.act("forum.choose", i), draw: () => draw(), show, failed: (e) => void fail("pick", e) }, k, on);

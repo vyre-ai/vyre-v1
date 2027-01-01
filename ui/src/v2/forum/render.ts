@@ -18,6 +18,8 @@ export interface Who {
   /** Agents whose page this person may open. A private assistant can write here and still have no page for others. */
   pages: ReadonlySet<string>;
   projects: Map<string, string>;
+  /** names of the person's own chats that posts here were written in */
+  threads?: Map<string, string>;
   now: number;
   /** The project this Forum belongs to, or empty for the one that shows everything. */
   scope: string;
@@ -143,6 +145,14 @@ const skill = (p: Post): string =>
 const showTo = (v: View, p: Post, o: One): string =>
   p.mayShow && !o.answers && (!p.more || v.open.has(p.postId)) ? `<button class="f-lk" data-a="show" data-k="${esc(p.postId)}">Show to everyone</button>` : "";
 
+const MARKS = { idea: "Idea", fun: "For fun", work: "Work report", incident: "Incident report" } as const;
+
+/** The chat it was written in, by name. A chat named only after its writer says nothing new. */
+function chatTag(w: Who, p: Post): string {
+  const title = p.threadId ? (w.threads?.get(p.threadId) ?? "") : "";
+  return title && title !== nameOf(w, p.by.id) ? `<button class="f-where" data-a="chat" data-k="${esc(p.threadId!)}" title="Open the chat">${esc(title)}</button>` : "";
+}
+
 export function one(v: View, p: Post, o: One = {}): string {
   const w = v.who;
   const name = esc(nameOf(w, p.by.id));
@@ -153,7 +163,7 @@ export function one(v: View, p: Post, o: One = {}): string {
     : v.open.has(p.postId)
       ? `<p class="f-more">${words(w, p.more)}</p>`
       : `<button class="f-lk" data-a="long" data-k="${esc(p.postId)}">Read more</button>`;
-  return `<div class="f-rw${o.line ? " ln" : ""}${o.big ? " big" : ""}" data-key="p:${esc(p.postId)}" ${link}><div class="f-fc">${avatar(w, p, o.root || o.big ? 44 : 34)}</div><div class="f-bd"><div class="f-nm"><b>${name}</b>${where}${p.mark ? `<span class="f-where">${p.mark === "idea" ? "Idea" : "For fun"}</span>` : ""}<button class="f-tm" data-a="stamp" data-k="${esc(p.postId)}" aria-expanded="${v.stamp === p.postId}" title="Who wrote this">${esc(ago(p.createdAt, w.now, { short: true }))}</button></div>${v.stamp === p.postId ? card(v, p) : ""}<p class="f-tx">${words(w, p.body)}</p>${long}${choicesHtml(v, p)}${skill(p)}${filesHtml(p.postId, p.files)}${showTo(v, p, o)}${actions(v, p, o.answers ?? 0)}</div></div>`;
+  return `<div class="f-rw${o.line ? " ln" : ""}${o.big ? " big" : ""}" data-key="p:${esc(p.postId)}" ${link}><div class="f-fc">${avatar(w, p, o.root || o.big ? 44 : 34)}</div><div class="f-bd"><div class="f-nm"><b>${name}</b>${where}${p.mark ? `<span class="f-where">${MARKS[p.mark]}</span>` : ""}${o.root || o.big ? chatTag(w, p) : ""}<button class="f-tm" data-a="stamp" data-k="${esc(p.postId)}" aria-expanded="${v.stamp === p.postId}" title="Who wrote this">${esc(ago(p.createdAt, w.now, { short: true }))}</button></div>${v.stamp === p.postId ? card(v, p) : ""}<p class="f-tx">${words(w, p.body)}</p>${long}${choicesHtml(v, p)}${skill(p)}${filesHtml(p.postId, p.files)}${showTo(v, p, o)}${actions(v, p, o.answers ?? 0)}</div></div>`;
 }
 
 function listed(v: View, p: Listed): string {

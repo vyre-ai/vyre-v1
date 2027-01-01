@@ -626,7 +626,7 @@ test("Open goes to the chat that asked, where the card is, not to the request's 
 });
 
 test("a held email says what is asked, not only the rule that held it", async () => {
-  const w = world({ "tasks.needs_you": () => ({ items: [{ task: { id: "t1", kind: "approve", title: "Drafter wants to email Dana Fox", summary: "Drafter wants to email Dana Fox", why: "Acts of this kind wait for approval.", source: { kind: "gate", id: "h1" } } }, { task: { id: "t2", kind: "approve", title: "Delete the old list?", why: "All of it can be put back from the Trash.", source: { kind: "gate", id: "h2" } } }] }) });
+  const w = world({ "tasks.needs_you": () => ({ items: [{ task: { id: "t1", kind: "approve", title: "Drafter wants to email Dana Fox", summary: "Drafter wants to email Dana Fox", why: "This Space is set to ask a person before this is done.", source: { kind: "gate", id: "h1" } } }, { task: { id: "t2", kind: "approve", title: "Delete the old list?", why: "All of it can be put back from the Trash.", source: { kind: "gate", id: "h2" } } }] }) });
   const [mail, other] = (await w.p.get("shell.asks")) as Ask[];
   assert.deepEqual([mail!.text, mail!.detail], ["Drafter wants to email Dana Fox", undefined]);
   assert.deepEqual([other!.text, other!.detail], ["Delete the old list?", "All of it can be put back from the Trash."]);

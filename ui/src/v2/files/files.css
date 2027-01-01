@@ -75,7 +75,7 @@
 .v2-files button.fcc{display:block;width:100%;border:1px solid var(--line);border-radius:20px;padding:22px 24px;margin:0 0 14px;text-align:left}.v2-files button.fcc:hover{background:var(--hover)}
 .v2-files .fcc>span:first-child{display:flex;align-items:baseline;gap:12px}.v2-files .fcc b{flex:1;min-width:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.v2-files .fcc i{font-style:normal;font-size:13px;color:var(--ink3)}
 .v2-files .fcc em{display:block;font-style:normal;font-size:14px;color:var(--ink3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.v2-files .fcline{display:flex;margin-top:18px;border-bottom:2px solid var(--line)}
+.v2-files .fcline{display:flex;margin-top:14px}
 .v2-files i.fcf{display:grid;place-items:center;flex:none;font-style:normal;color:var(--ink3)}
 .v2-files .fcfoot{position:sticky;bottom:0;background:var(--main);padding:12px 0 16px;margin-top:22px;z-index:2}.v2-files .col:has(>.fcfoot){padding-bottom:0}.v2-files.sg-pb:has(.fcfoot){padding-bottom:0}
 .v2-files .fcall{margin-top:16px}

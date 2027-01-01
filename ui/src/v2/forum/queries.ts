@@ -50,7 +50,9 @@ export interface Post {
   /** only you read it, and you may show it to everyone */
   mayShow?: boolean | undefined;
   /** an idea or a joke says so */
-  mark?: "idea" | "fun" | undefined;
+  mark?: "idea" | "fun" | "work" | "incident" | undefined;
+  /** the chat an agent wrote it in; the server sends it only to the person whose chat it is */
+  threadId?: string | undefined;
   createdAt: number;
   reactions: Reaction[];
   choices?: { text: string; count: number; mine: boolean; who: string[] }[] | undefined;
@@ -101,6 +103,7 @@ export type Queries = {
   "forum.get": { in: { postId: string }; out: PostPage };
   "forum.file": { in: { postId: string; fileId: string }; out: { name: string; mime: string; base64: string } };
   "forum.projects": { in: Record<string, never>; out: { id: string; title: string }[] };
+  "forum.thread": { in: { threadId: string }; out: { title: string } };
 };
 export type Actions = {
   "forum.follow": { in: { topicId?: string; projectId?: string; state: "follow" | "mute" | "none"; idempotencyKey: string }; out: unknown };

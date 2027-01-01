@@ -97,7 +97,7 @@ export function projectOf(g: Rec): Project {
 }
 
 /** The server's reason for an ordinary held act (modules/gate): it says nothing a person needs. */
-const PLAIN_RULE = "Acts of this kind wait for approval.";
+const PLAIN_RULE = "This Space is set to ask a person before this is done.";
 
 /** A project no goal of the person covers, as a card: the work that is open is its number; with none, the word it stands at. */
 export function recordCard(r: Rec): Project {
@@ -190,14 +190,14 @@ export function waitingOf(answer: unknown): { listening: boolean; asks: Ask[] } 
 const askedIn = (t: Record<string, unknown>): string => str(t.askThreadId) || str(t.threadId);
 
 /** The person has nothing to say yes to on an agent's question: they pick from its choices or write their own words. A card that does something (sign in, run a command, connect a folder) is done in its chat. */
-function questionOf(t: Rec): Pick<Ask, "choices" | "multi" | "words"> | undefined {
+function questionOf(t: Rec): Pick<Ask, "choices" | "multi" | "words" | "suggested"> | undefined {
   const block = rec(list(t.blocks)[0]);
   const q = rec(block.data);
   if (str(t.kind) !== "answer" || block.type !== "question" || q.card !== undefined) return undefined;
   const all = list(q.options).map(rec).filter((o) => str(o.key) && str(o.label)).map((o) => ({ key: str(o.key), label: str(o.label), ...(str(o.detail) ? { detail: str(o.detail) } : {}) }));
   if (all.some((o) => o.key.startsWith("mount:"))) return undefined;
   const { mode, words } = takes(q);
-  return { ...(all.length ? { choices: all } : {}), ...(mode === "multi" ? { multi: true } : {}), ...(words ? { words: true } : {}) };
+  return { ...(all.length ? { choices: all } : {}), ...(mode === "multi" ? { multi: true } : {}), ...(words ? { words: true } : {}), ...(mode !== "multi" && all.some((o) => o.key === str(q.suggested)) ? { suggested: str(q.suggested) } : {}) };
 }
 
 /** An agent's post for the Forum, or a new agent it wants to make: read whole, in the chat that asked, before a yes. An invitation too: the chat's card is what shows its link after the yes. */

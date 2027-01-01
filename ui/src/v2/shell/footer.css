@@ -72,6 +72,8 @@
   .v2-shell .sg-pane:has(.tw-pillpath):not(:has(~.sg-pane.x7-beside)) .x7-roomv .v2-room .rm-head .rm-right{gap:10px;margin-right:-5px}
   /* and the pill starts where the messages start: half of their 712px left of the middle, and 24px more for the arrow before it. It never slides under the project icon */
   .v2-shell .sg-pane:has(.tw-pillpath):not(:has(~.sg-pane.x7-beside)) .x7-roomv .x7-capslot.mid{justify-content:flex-start;margin-left:0;left:max(var(--notch-x,0px) + 54px,50% - 380px)!important} /* standard-ok: it must beat the left the notch rule sets */
+  /* a chat with one agent has no arrow before its pill, so the pill itself starts there, in line with the message box */
+  .v2-shell .sg-pane:has(.tw-pillpath>.tw-cap:first-child):not(:has(~.sg-pane.x7-beside)) .x7-roomv .x7-capslot.mid{justify-content:flex-start;margin-left:0;left:max(var(--notch-x,0px) + 54px,50% - 356px)!important} /* standard-ok: it must beat the left the notch rule sets */
 }
 /* what the pill leaves free: the chat's own buttons, and on a project the picker beside them; Pause is one button more */
 .v2-shell .x7-roomv{--x7-btns:160px;--x7-pick:330px}
@@ -237,3 +239,13 @@
 .v2-shell .sg-tray .x7-why summary{cursor:pointer;list-style:none;text-decoration:underline;text-underline-offset:3px}
 .v2-shell .sg-tray .x7-why p{margin:6px 0 0;color:var(--ink2)}
 .v2-shell .sg-tray .nacts{flex-wrap:wrap}
+
+/* Needs you on a wide screen is a window beside the work, as drawn: nothing dims, and the windows and the dock make room. A narrow screen keeps the sheet. */
+@media (min-width:900px){
+.v2-shell .sg:has(.sg-tray):not(:where(.v2-sf *)){--needsw:min(760px,52%)}
+.v2-shell .sg:has(.sg-tray) .sg-trayscrim:not(:where(.v2-sf *)){display:none}
+.v2-shell .sg .sg-tray:not(:where(.v2-sf *)){width:var(--needsw,470px)}
+.v2-shell .sg:has(.sg-tray) .sg-stage:not(:where(.v2-sf *)){padding-right:calc(var(--needsw) + 24px)}
+.v2-shell .sg:has(.sg-tray) .sg-dockbar:not(:where(.v2-sf *)){right:calc(var(--needsw) + 12px)}
+.v2-shell .sg .sg-tray .sg-trb>*:not(:where(.v2-sf *)){max-width:560px;margin-left:auto;margin-right:auto}
+}

@@ -134,3 +134,14 @@ test('a manager takes somebody off the project, never its Lead, and is offered t
   assert.equal(doneFor('removeproject', f, 'usr_sam', { stillIn: [{ threadId: 'b', youMayRemove: false }] }).words, 'Sam is off the project, but still in 1 chat of it. Only the owner can take them out of it.');
   assert.ok(!actsFor(facts({ ...channel, project: { id: 'prj_1', members: ['usr_me', 'usr_sam'], mayAdd: false } })).some((a) => a.k === 'removeproject'));
 });
+
+test("Let Vyre pick who answers is offered only where nobody answers by themselves, and one press turns it on", () => {
+  const who = { me: "usr_me", names: {} };
+  const row = { threadId: "thr_1", kind: "chat", title: "Month end", agents: [{ agentId: "agt_a" }, { agentId: "agt_b" }] };
+  const words = (r: unknown) => actsFor(factsOf(r, who)).map((a) => a.label);
+  assert.ok(words(row).includes("Let Vyre pick who answers"));
+  assert.ok(words({ ...row, pickWhoAnswers: true }).includes("Stop letting Vyre pick"));
+  assert.ok(!words({ ...row, agents: [{ agentId: "agt_a" }] }).some((w) => w.includes("Vyre pick")));
+  assert.ok(!words({ ...row, agents: [{ agentId: "agt_a", mode: "lead" }, { agentId: "agt_b" }] }).some((w) => w.includes("Vyre pick")));
+  assert.deepEqual(callFor("pickon", factsOf(row, who)), { act: "pick", input: { threadId: "thr_1", on: true } });
+});

@@ -188,7 +188,7 @@ Events:
 
 ### updates
 
-Capabilities to implement: 8. Events to emit: 4. Contract tests that must go green: `generated/tests/updates/`.
+Capabilities to implement: 9. Events to emit: 4. Contract tests that must go green: `generated/tests/updates/`.
 
 Capabilities:
 - updates.app_compat (read, grant only, level view)
@@ -199,6 +199,7 @@ Capabilities:
 - updates.history (read, server.update, level view)
 - updates.rollback (write, server.update, level manage, gate authority)
 - updates.status (read, server.update, level view)
+- updates.whats_new (read, grant only, level view)
 
 Events:
 - update.completed

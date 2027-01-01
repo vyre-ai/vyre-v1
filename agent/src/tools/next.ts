@@ -19,6 +19,8 @@ export const NEXT_READS: Readonly<Record<string, readonly string[]>> = {
   agents_list: ["agents_get"],
   memory_search: ["read_note"],
   chat_search: ["chat_message_get", "chat_messages_list"],
+  // its hits can be chats: reading one is the next step, and Cy's first try to read an older chat was refused as "not loaded"
+  search_query: ["chat_message_get", "chat_messages_list"],
   channels_list: ["channels_get"],
   sites_list: ["sites_get"],
   meetings_list: ["meetings_get"],

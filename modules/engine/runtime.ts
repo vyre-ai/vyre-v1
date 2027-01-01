@@ -78,6 +78,9 @@ import { withSpaceRule } from "./space-rule.ts";
 import { pauseStop, withStop } from "./ai-pause.ts";
 import type { StopNow } from "./ai-pause.ts";
 import { pausedState } from "./handlers/spend.ts";
+import { swarmDeps } from "./swarm-deps.ts";
+import { stepped as swarmStepped } from "./swarm-meter.ts";
+import { ended as swarmEnded, recover as recoverSwarms } from "./swarm.ts";
 import { withHidden } from "./hide-confidential.ts";
 import { withAgentLimit } from "./agent-limit.ts";
 import { readRule } from "./handlers/extra/config.ts";
@@ -91,7 +94,8 @@ import { configureEngines, engines, enginesRoot } from "./engine-install.ts";
 import { takingOver } from "./handover.ts";
 import { capabilitySkills, createContextBuilder, runningLine, takeHandoff, withTurnContext } from "./context.ts";
 import { withTranscript } from "./transcript.ts";
-import { skillHome, withNativeSkills } from "./skills-native.ts";
+import { loadFolder, skillHome, withNativeSkills } from "./skills-native.ts";
+import { withFolderBrings } from "./folder-load.ts";
 import { getDigest, maybeRefreshDigest } from "./room-digest.ts";
 import { withGoalFolder, type GoalFolderDeps } from "./goal-folder.ts";
 import { withChatFolder } from "./chat-folder.ts";
@@ -120,7 +124,7 @@ import { slimRestingSessions } from "./chat-slim-files.ts";
 import { recordAccountLimits } from "./handlers/usage.ts";
 import { chaptersAfterTurn } from "./chapters-after.ts";
 import { learnAfterTurn, titleAfterTurn } from "./learn.ts";
-import { reviewAfter, reviewerOf } from "./handlers/reviewer.ts";
+import { reviewAfter, reviewAnswered, reviewerOf } from "./handlers/reviewer.ts";
 import { onTurnEnded, resumeTasks } from "./handlers/task-baton.ts";
 import { ensureExtra } from "./handlers/extra/schema.ts";
 import { createKeepAwake } from "./keep-awake.ts";
@@ -226,6 +230,8 @@ export interface EngineHostSeam {
   log?: (msg: string, attrs?: Record<string, unknown>) => void;
   /** Run chat.post as an agent (the host builds the call with the agent as principal). With it the chat bridge is attached: the engine's replies become chat posts. */
   postAs?: PostAs;
+  /** chat.helper.start with the agent as the principal, for the person who pressed a swarm's Start (host/src/seams/engine.ts). */
+  helperAs?(agentId: string, actingFor: string, input: { threadId: string; title: string; instruction: string; idempotencyKey: string }): Promise<unknown>;
   /** May every one of these people do this on this resource, each on their own grants (the answer check, modules/engine/answer-audience.ts)? Absent: answers are posted unchecked, as before. */
   mayAll?(
     people: readonly string[],
@@ -741,10 +747,10 @@ export const bindCompleter = (c: typeof completer): void => {
   completer = c;
 };
 
-/** The room digest's one request: the account is one the asker can run on, and the request runs as them (their key is taken from their Vault for it). */
-async function digestComplete(
+/** One request for a background job (the room digest, picking who answers): the account is one the asker can run on, and the request runs as them (the key is opened from the Vault for them). */
+export async function completeAsAsker(
   call: (cap: string, input: unknown, as?: string) => Promise<unknown>,
-  i: { asker: string; accountRef: string; model?: string; system: string; prompt: string; chats: readonly string[] },
+  i: { asker: string; accountRef: string; model?: string; system: string; prompt: string; chats: readonly string[]; agentId?: string },
 ): Promise<{ text: string }> {
   const run = completer;
   if (!run) throw new Error("The engine is not running on this host.");
@@ -779,7 +785,7 @@ async function digestComplete(
     prompt: i.prompt,
     chats: i.chats,
     system: i.system,
-    agentId: "room-digest",
+    ...(i.agentId ? { agentId: i.agentId } : {}),
     ...(i.model ? { model: i.model } : {}),
   });
   return { text: out.text };
@@ -1255,6 +1261,18 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
           ...(h.log ? { log: h.log } : {}),
         })
       : o;
+  // what the chat's folder brings, for a Claude Code chat, once its person has trusted it (folder-load.ts)
+  const folderBrought = (o: OpenSession): OpenSession =>
+    !h.openSession && skillsDir && folderDeps
+      ? withFolderBrings(o, {
+          read: folderDeps.read,
+          ...(h.nodes && host?.session ? { onComputer: async (spec: SessionSpec) => (await folderOfChat(h.call)(spec)) !== null } : {}),
+          loadOf: (spec) => loadFolder(scratchFolder(skillsDir, spec.asker), workFolder(skillsDir, spec.asker, spec.threadId, spec.agent.id)),
+          ...(opener ? { drop: (threadId: string) => opener.pool.drop(threadId) } : {}),
+          ...(folderDeps.say ? { say: folderDeps.say } : {}),
+          ...(h.log ? { log: h.log } : {}),
+        })
+      : o;
   // where a turn runs, in words, for the turn's own context line (one placement read, only for a chat of a person)
   const placementNow = (threadId: string, agentId: string, asker: string): Promise<string | undefined> =>
     // a one-shot job (memory upkeep, the chat title) has no chat to place: asking is refused every time
@@ -1298,7 +1316,7 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
     };
     let mirrorRef: ReturnType<typeof createNodeMirror> | null = null;
     const crewWatch = h.postAs
-      ? createCrewWatcher({ db: ctx.db, host: h, now, nodeFor: (turnId) => mirrorRef?.nodeFor(turnId), nameOf })
+      ? createCrewWatcher({ db: ctx.db, host: h as typeof h & Required<Pick<typeof h, "postAs">>, now, nodeFor: (turnId) => mirrorRef?.nodeFor(turnId), nameOf, swarm: (e) => swarmEnded(swarmDeps(ctx.db, h, now), e) })
       : null;
     const live = h.stream ? coalesceLive(h.stream, { now }) : null;
     setupLine = live;
@@ -1327,6 +1345,7 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
       ? createBridge({
           ...(h.mayAll ? { screenWords: (q) => screenAnswer(audienceDeps(), { ...q, keep: true }) } : {}),
           postAs: h.postAs,
+          asAsker: completeAsAsker,
           db: ctx.db,
           ruleLine: (threadId, body) => h.call("chat.rule_line", { threadId, body }),
           // somebody paused is still on the chat's list, so the list of active people is asked too; it throws while it is out of date
@@ -1338,7 +1357,12 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
           ...(live ? { soFar: live.soFar } : {}),
           outbox: sqlReplyOutbox(ctx.db, now),
           stream: (e) => {
-            if (e.kind === "final" && e.messageId) linkPosted(e);
+            if (e.kind === "final" && e.messageId) {
+              linkPosted(e);
+              void reviewAnswered({ call: h.call }, ctx.db, { threadId: e.threadId, messageId: e.messageId }, now).catch((err) =>
+                h.log?.("the reviewer's answer could not be acted on", { threadId: e.threadId, error: err instanceof Error ? err.message : String(err) }),
+              );
+            }
             // what a subagent said and used is for its record only: it never reaches the live view
             if (e.kind !== "sub") live?.(e);
             crewWatch?.(e);
@@ -1394,7 +1418,7 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
               call: h.call,
               now,
               ...(h.log ? { log: h.log } : {}),
-              complete: (i) => digestComplete(h.call, i),
+              complete: (i) => completeAsAsker(h.call, { ...i, agentId: "room-digest" }),
             },
             o,
           );
@@ -1515,7 +1539,7 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
         withChatSettings(
           withSpaceKeyTurns(
             withTurnContext(
-              goalFolder(
+              goalFolder(folderBrought(
                 nativeSkills(
                   withCompaction(
                     withTranscript(
@@ -1544,7 +1568,7 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
                     ctx.db,
                   ),
                 ),
-              ),
+              )),
               turnContext,
               async (spec) => runningLine(spec, await placeWords(spec)),
             ),
@@ -1566,6 +1590,8 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
       ...(ctx.db.batch ? { atomic: ctx.db.batch } : {}),
       waits: sqlWaits(ctx.db),
       journal: sqlJournal(ctx.db, now),
+      onStep: (turn) =>
+        void swarmStepped(swarmDeps(ctx.db, h, now), turn.threadId).catch((e: unknown) => h.log?.("a swarm helper could not be counted", { error: e instanceof Error ? e.message : String(e) })),
       onUsage: (turn) => {
         noteUse(ctx.db, turn.id, { tokensIn: turn.tokensIn, tokensOut: turn.tokensOut, ...(turn.info?.cacheReadTokens === undefined ? {} : { cachedIn: turn.info.cacheReadTokens }) });
         void mirror.usage(turn);
@@ -2086,6 +2112,11 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
           }),
         );
       }
+      // a send held for a yes parks the turn: the automatic reviewer reads it while it waits
+      if (ev.type === "turn.waiting" && ev.reason === "approval")
+        void reviewAfter({ call: h.call }, ctx.db, engine, ev, () => mintEngineId("msg", now())).catch((err) =>
+          h.log?.("the reviewer could not be asked", { threadId: ev.threadId, error: err instanceof Error ? err.message : String(err) }),
+        );
       if (ev.type !== "turn.completed") return;
       void roller.afterTurn(ev).catch((err) =>
         h.log?.("the rollover check failed", {
@@ -2141,6 +2172,8 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
     await recoverStale(ctx, engine, ["queued", "running", "stopping"]);
     // a host that died in the moment of a stop never asked
     for (const stop of unaskedStops(ctx.db)) sayStopped(stop);
+    // swarms go on where they were; a helper that was lost counts as one failed try
+    void recoverSwarms(swarmDeps(ctx.db, h, now)).catch((e) => h.log?.("swarms could not be picked up after a restart", { error: e instanceof Error ? e.message : String(e) }));
     // the routine runs whose turn was over, and which the dead host did not say so to
     void settleRoutineRuns(ctx, { call: h.call, ...(h.log ? { log: h.log } : {}) }).catch((e) =>
       h.log?.("routine runs could not be settled after a restart", { error: e instanceof Error ? e.message : String(e) }),

@@ -304,8 +304,9 @@ function body(m: ChatUi): { title: string; kids: (VNode | null)[] } {
   return { title: f.name || "Chat", kids: [button("findopen", "Find in this chat"), button("cmlink", "Copy link"), button("cmexport", m.busy ? "Exporting" : "Export"), chromeLine(m), ...actsFor(f).map((a) => button("cmact", a.label, a.danger ? "opt cm-bad" : "opt", { k: a.k })), button("cmreport", "Report a problem")] };
 }
 
-export function chatPanel(m: ChatUi | null, narrow: VNode[] = []): VNode | null {
+/** `named`: what a one-to-one head no longer has buttons for, huddle first. The full panel has all the rest itself. */
+export function chatPanel(m: ChatUi | null, narrow: VNode[] = [], named: VNode[] = []): VNode | null {
   if (!m) return null;
   const b = body(m);
-  return h("div", { cls: "rm-pop rm-chat" + (m.title ? " at-title" : ""), attrs: { role: "dialog", "aria-label": "Chat options" } }, b.title ? h("b", { cls: "cm-t" }, b.title) : null, ...b.kids, ...(m.step === "" && !m.title ? narrow : []), m.err ? h("p", { cls: "hint cm-err", attrs: { role: "alert" } }, m.err) : null);
+  return h("div", { cls: "rm-pop rm-chat" + (m.title ? " at-title" : ""), attrs: { role: "dialog", "aria-label": "Chat options" } }, b.title ? h("b", { cls: "cm-t" }, b.title) : null, ...b.kids, ...(m.step === "" && !m.title ? narrow : []), ...(m.step === "" ? (m.title ? named : named.slice(0, 1)) : []), m.err ? h("p", { cls: "hint cm-err", attrs: { role: "alert" } }, m.err) : null);
 }

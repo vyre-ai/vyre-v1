@@ -47,6 +47,7 @@ test("far away: a typed letter is on screen at once in the terminal", { timeout:
       times.push(Math.round((await (await shows(line)).jsonValue()) as number));
     }
     console.log(`far-typing: key to letter ${times.join(", ")} ms, with ${TRIP_MS} ms added to each trip`);
+    if (process.env["SHOTS"]) await page.screenshot({ path: `${process.env["SHOTS"]}/611-far-typing.png` });
     const middle = [...times].sort((a, b) => a - b)[Math.floor(times.length / 2)]!;
     assert.ok(middle < LETTER_MS, `a letter took ${middle} ms to show (all: ${times.join(", ")})`);
   } finally {

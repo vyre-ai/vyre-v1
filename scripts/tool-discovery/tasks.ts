@@ -330,4 +330,18 @@ export const MULTI: Task[] = [
       { tool: "crew_list", natural: "list helpers", refined: "crew list" },
     ],
   },
+  {
+    id: "person-last-message",
+    area: "chat",
+    prompt: "Check Anton's last message.",
+    place: chat,
+    steps: [{ tool: "chat_search", natural: "check anton's last message", refined: "newest messages from a person" }],
+  },
+  {
+    id: "person-last-mail",
+    area: "mail",
+    prompt: "What was the last email from Anton?",
+    place: chat,
+    steps: [{ tool: "mail_message_search", natural: "last email from anton", refined: "search mail by sender" }],
+  },
 ];

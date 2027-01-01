@@ -10,31 +10,21 @@
 // DECISION: two seams stay open for sibling lanes. Where a learned fact lands (lane l-profile: the person's Private profile) is `target`; what a fact learned in a shared chat carries about its
 //   audience (lane l-chatleaks) is `audience`. Sealing to the person's key (lane l-memkeys) is insertFact's own (sealText), so it applies here unchanged.
 import { readIn } from "../read-words.ts";
-import { aiPaused, refusedChats } from "../../../packages/contracts/src/errors.ts";
 import { IMPORTED_PREAMBLE } from "../../../lib/recall-intent.ts";
 import { outsideOf } from "../outside.ts";
 import { emitAccepted, emitLearned, emitProposed, insertFact, normal } from "../factcore.ts";
-import { cheapestModel } from "../learn-model.ts";
+import { askLearner } from "../learn-ask.ts";
+import type { TurnAccount } from "../learn-ask.ts";
 import { HOWS, bareOf, correctionOf, groundedIn, lessonsOn, writeLesson } from "../lessons.ts";
 import type { How } from "../lessons.ts";
-import type { ListedModel } from "../learn-model.ts";
 import {
-  accountFailed,
-  accountOf,
-  accountServed,
   capsOf,
   chatForgotten,
   countRulePass,
   cursorOf,
-  isLimitError,
   learnTables,
   localDay,
-  MODEL_TTL_MS,
   moveCursor,
-  rememberModel,
-  reservationFor,
-  reserve,
-  settle,
   timezoneOf,
   usageOf,
 } from "../learn-quota.ts";
@@ -93,13 +83,6 @@ export function shouldLearn(ctx: Pick<MemCtx, "db">, threadId: string, thread?: 
 
 // ---- the model pass
 
-export interface TurnAccount {
-  ref: string;
-  driver: string;
-  kind?: string;
-  payer?: string;
-  spaceKey?: boolean;
-}
 export interface LearnIn {
   threadId: string;
   reason: "turn";
@@ -221,7 +204,7 @@ const ACKS =
 const worthAPass = (lines: Line[]): boolean =>
   lines.some((l) => l.mine && l.m.body.trim().length >= 12 && !ACKS.test(l.m.body.trim()));
 /** A body that is still an envelope (modules/chat/handlers/private.ts) cannot be read here. */
-const sealedBody = (m: CaptureMessage): boolean => Boolean(m.enc) && /^enc2\.\d+\./.test(m.body);
+export const sealedBody = (m: CaptureMessage): boolean => Boolean(m.enc) && /^enc2\.\d+\./.test(m.body);
 
 type CaptureMode = "auto" | "propose" | "auto_low_risk" | "off";
 export async function modeOf(ctx: MemCtx, agentId: string | null): Promise<CaptureMode | null> {
@@ -242,27 +225,6 @@ interface ThreadIn extends LearnThread {
   >;
   agents?: Array<{ agentId: string; mode: string }>;
   members?: Array<{ kind?: string; id?: string }>;
-}
-
-/**
- * The model this account learns with: the one remembered for it, else the cheapest on its saved list. The list is read passively (probe: false): a learning pass never asks the vendor,
- * so it can never mark the account failing for the person's next turn. A list that cannot be read is asked again in an hour.
- */
-async function modelFor(ctx: MemCtx, acct: TurnAccount, now: number): Promise<string | null> {
-  const known = accountOf(ctx, acct.ref);
-  if (known.model !== null && now - known.modelAt < (known.model === "-" ? MODEL_TTL_MS / 12 : MODEL_TTL_MS))
-    return known.model === "-" ? null : known.model;
-  let listed: ListedModel[] = [];
-  try {
-    listed =
-      ((await ctx.call("engine.models.list", { accountRef: acct.ref, probe: false })) as { models?: ListedModel[] })
-        .models ?? [];
-  } catch {
-    listed = [];
-  }
-  const pick = cheapestModel(acct.driver, listed);
-  rememberModel(ctx, acct.ref, pick ?? "-", now);
-  return pick;
 }
 
 interface Tally {
@@ -443,52 +405,19 @@ async function modelPass(
     tally: Tally;
   },
 ): Promise<boolean> {
-  const acct = input.account;
-  // the account that ran this turn, and only when it is the asker's to spend: someone else's account never pays for this person's memory
-  if (!acct?.ref || !acct.driver || (acct.payer !== undefined && acct.payer !== p.asker)) return false;
-  const now = ctx.now();
-  if (accountOf(ctx, acct.ref).pausedUntil > now) return false;
-  const model = await modelFor(ctx, acct, now);
-  if (!model) return false;
-  const prompt = promptOf({ today: p.day, shared: p.shared, known: p.known, lines: p.lines });
-  const system = p.w.lessons ? LEARN_SYSTEM + LESSON_SYSTEM : LEARN_SYSTEM;
-  const chars = prompt.length + system.length;
-  const caps = await capsOf(ctx);
-  const held = reservationFor(ctx, acct.ref, acct.driver, chars);
-  if (reserve(ctx, p.asker, p.day, caps, held) !== null) return false;
-  let out: { text: string; tokensIn: number; tokensOut: number };
-  try {
-    out = (await ctx.call("engine.complete", {
-      accountRef: acct.ref,
-      model,
-      system,
-      prompt,
-      chats: [input.threadId],
-    })) as typeof out;
-  } catch (e) {
-    settle(ctx, p.asker, p.day, held, null);
-    // the person's computer is off or not on a private link: nothing is wrong with the account, so the pass is only skipped (the rules run) and no pause is put on it
-    const code = String((e as { code?: unknown })?.code ?? (e as { error?: { code?: unknown } })?.error?.code ?? "");
-    if (code === "engine.device_off" || code === "engine.link_insecure" || code === "internal.unavailable") {
-      ctx.log.warn("memory learning skipped: the person's computer did not take the pass", { code });
-      return false;
-    }
-    // the Space's AI rule keeps this chat from this company, or all AI is paused: this pass is skipped, the account is fine
-    if (refusedChats(e) || aiPaused(e)) return false;
-    accountFailed(ctx, acct.ref, ctx.now(), isLimitError(e));
-    ctx.log.warn("memory learning paused for an account", {
-      limit: isLimitError(e),
-      reason: e instanceof Error ? e.name : "error",
-    });
-    return false;
-  }
-  const tokensIn = num(out.tokensIn);
-  settle(ctx, p.asker, p.day, held, { tokensIn, tokensOut: num(out.tokensOut) });
-  accountServed(ctx, acct.ref, chars, tokensIn);
-  const ops = readOps(String(out.text ?? ""));
-  if (!ops) return false; // paid for, but not readable: the free rules read the lines, so what the person said is not lost
+  const said = await askLearner(ctx, {
+    asker: p.asker,
+    day: p.day,
+    account: input.account,
+    system: p.w.lessons ? LEARN_SYSTEM + LESSON_SYSTEM : LEARN_SYSTEM,
+    prompt: promptOf({ today: p.day, shared: p.shared, known: p.known, lines: p.lines }),
+    chats: [input.threadId],
+  });
+  if (typeof said === "string") return false;
   const byLine = new Map(p.lines.map((l) => [l.n, l]));
   const knownById = new Map(p.known.map((f) => [f.id, f]));
+  const ops = readOps(said.text);
+  if (!ops) return false; // paid for, but not readable: the free rules read the lines, so what the person said is not lost
   for (const op of ops) {
     const line = byLine.get(op.line);
     if (!line?.mine) continue; // a fact comes from something the asker said, never from an agent's reply or another person

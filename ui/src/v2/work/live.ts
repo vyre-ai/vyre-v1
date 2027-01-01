@@ -40,6 +40,13 @@ interface Term {
   elsewhere?: boolean;
 }
 
+interface Closing {
+  kind: string;
+  id: string;
+  stays?: string;
+  closesAt?: number;
+}
+
 /** The one tab an agent's browser shows: the live view tells its real tabs (tabs.ts), and they take this one's place in the strip. In a project or a goal the tab also names its agent. */
 export const BROWSER_TAB = "browser";
 const tabOf = (project: string, agentId: string): string => (project === agentId ? BROWSER_TAB : `${BROWSER_TAB}:${agentId}`);
@@ -155,6 +162,16 @@ export function workClient(client: LiveClient, env: WorkEnv = {}): LiveClient {
     return tab;
   };
 
+  /** Why each terminal stays, or when it closes, from the list the closing rule itself writes (terminal.workspace_list). */
+  const closing = async (team: string[]): Promise<Map<string, Closing>> => {
+    const said = new Map<string, Closing>();
+    for (const agentId of team) {
+      const r = (await call("terminal.workspace_list", { agentId }).catch(() => null)) as { rows?: Closing[] } | null;
+      for (const row of r?.rows ?? []) if (row.kind === "terminal") said.set(row.id, row);
+    }
+    return said;
+  };
+
   /** What is open in a place; null when a project or a goal has no browser and no terminal. */
   const state = async (project: string): Promise<WorkState | null> => {
     const team = await teamOf(project);
@@ -163,9 +180,13 @@ export function workClient(client: LiveClient, env: WorkEnv = {}): LiveClient {
     const profiles = team.flatMap((id) => prof.profiles.filter((p) => p.agentId === id));
     if (!profiles.length && !terms.length && project !== team[0]) return null;
     const tabs = await Promise.all(profiles.map((p) => browserTab(project, p)));
+    const until = terms.length ? await closing(team) : new Map<string, Closing>();
     const tl: TermInfo[] = await Promise.all(
       terms.map(async (t) => {
         const o: TermInfo = { id: t.terminalId, name: t.name, agent: key(await nameOf(t.agentId!)), running: t.state === "running", line: null, held: mine(t.heldBy), ...(t.elsewhere ? { theirs: true as const } : {}) };
+        const row = until.get(t.terminalId);
+        if (row?.stays !== undefined) o.stays = row.stays;
+        if (row?.closesAt !== undefined) o.closesAt = row.closesAt;
         if (t.state === "exited") o.finished = t.exitCode == null ? "Finished." : `Finished, exit ${t.exitCode}.`;
         return o;
       }),

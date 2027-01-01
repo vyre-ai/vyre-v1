@@ -7,7 +7,7 @@ void (null as unknown as Surface);
 
 /** Part of settings.ts, moved out to keep each file under 400 lines. `c` carries what these functions use from the surface's closure. */
 export function makePartsPages(c: Dyn) {
-  const { github, AGENTS, AIREAD, SPACE, LICENSE, ME, MEID, TOOLS, clock, fmtAt, LONG_PROJECTS, AG, AGROLE, AIPROV, DEF, DIAL, I, INTEG, L, MCPS, MENUS, NAME, NT_RULES, ORDER, P, PART, PARTNAME, PEOPLE, POL, PROVIDERS, REPOS, RMDATA, ROLES, ROLEVAL, S, SAMPLE, SETUP_LINES, SIZES, VAULT_KEYS, btn, cancelW, face, inp, joinAnd, list, meter, mword, on, pw, setAwayFromSettings, svr, ticks, oldLine, lacks } = c;
+  const { github, AGENTS, AIREAD, SPACE, LICENSE, ME, MEID, TOOLS, clock, fmtAt, LONG_PROJECTS, AG, AGROLE, AIPROV, DEF, DIAL, I, INTEG, L, MCPS, MENUS, NAME, NT_RULES, ORDER, P, PART, PARTNAME, PEOPLE, POL, PROVIDERS, REPOS, RMDATA, ROLES, ROLEVAL, S, SAMPLE, SETUP_LINES, SIZES, VAULT_KEYS, btn, cancelW, face, inp, joinAnd, list, meter, mword, on, pw, setAwayFromSettings, svr, ticks } = c;
 
 
 const agentLines = (names: string[] | undefined) => (!names ? none('Agents could not be loaded.') : names.length ? names.map((n) => L(`${E(n)}.`)).join('') : none('No agents yet.'));
@@ -17,7 +17,7 @@ const none = (...lines: string[]) => lines.map((t, i) => L(t, i ? 'g' : '')).joi
 const only = (html: string) => ({ state: '', body: `<div class="vs-sec">${html}</div>` });
 
 function pServers() {
-  if (!SAMPLE) { const own = c.computers.html(); const old = oldLine('computers', own ? 'Reconnect or update a computer' : 'Add a computer'); return only((own ? own + old : old || none('An owner or admin looks after the computers here.')) + c.mine.html()); }
+  if (!SAMPLE) { const own = c.computers.html(); return only((own || none('An owner or admin looks after the computers here.')) + c.mine.html()); }
   const sv = svr();
   const lines = sv.map((s: Dyn) => {
     const open = !!S.open[s.id], isMain = s.id === S.mainId, asleep = s.awake === false;
@@ -155,7 +155,7 @@ function keysBlock() {
 
 function pIntegrations() {
   const fx = ['tools', 'github', 'keys'].includes(S.focus), anyOpen = INTEG.some((x: Dyn) => S.open[x.id]), showAll = !fx && (S.intAll || (!anyOpen && !S.integAdd));
-  if (!SAMPLE) { const svc = lacks('services') ? oldLine('email', 'Set up email and texts') : oldLine('services', 'Connect a service', 'Connect a service on a computer.'); return only(ordered({ svc, tools: toolsBlock(), github: githubBlock(), keys: keysBlock() }, fx ? ['tools', 'github', 'keys', 'svc'] : ['svc', 'tools', 'github', 'keys'])); }
+  if (!SAMPLE) { const own = c.services.html(); const svc = own + c.messaging.html(); return only(ordered({ svc, tools: toolsBlock(), github: githubBlock(), keys: keysBlock() }, fx ? ['tools', 'github', 'keys', 'svc'] : ['svc', 'tools', 'github', 'keys'])); }
   const lines = INTEG.filter((x: Dyn) => showAll || S.open[x.id]).map((x: Dyn) => {
     const open = !!S.open[x.id], off = S.integRem[x.id], who = S.vals['alt-' + x.id] || x.who;
     const word = pw(E(who), 'int', `data-id="${x.id}"`, `${open ? 'on' : ''}${x.warn && !S.renewed ? ' am' : ''}`);
@@ -219,7 +219,7 @@ function rmBlock(id: Dyn) {
 
 const titled = (title: string, body: string) => (body ? `<p class="vs-sub">${title}</p>${body}` : '');
 function teamsBlock() {
-  if (!SAMPLE) return lacks('general') ? '' : c.teams.html(); // no company page means a Personal Space, which has no teams
+  if (!SAMPLE) return c.personal() ? '' : c.teams.html(); // no company page means a Personal Space, which has no teams
   const x = S.x, ts = x.teams;
   let h = L(`Share to a team by naming it: ${joinAnd(ts.map((t: Dyn) => pw(t.n, 'x-team', `data-id="${t.id}"`, x.teamOpen === t.id ? 'on' : '')))}. ${pw('Make a team', 'x-teamnew', '', 'q')}`);
   const t = ts.find((q: Dyn) => q.id === x.teamOpen);
@@ -253,7 +253,7 @@ function pMembers() {
 
 function pPerms() {
   const money = `<p class="vs-sub">Money</p>${L('Raising how much one run may spend always asks you.', 'g')}`;
-  if (!SAMPLE) { const rules = oldLine('approvals', 'Open approval rules'); return only(`${c.own.html('permissions') || rules}${money}`); }
+  if (!SAMPLE) { return only(`${c.own.html('permissions') || none('An owner or admin looks after approval rules here.')}${money}`); }
   const dial = DIAL.map(([id, t, d]: Dyn) => `<p class="vs-l vs-dialrow"><button class="vs-pick" data-a="dial" data-id="${id}" aria-pressed="${S.dial === id}"><span><span class="vs-w${S.dial === id ? ' on' : ''}">${t}</span>: ${d.charAt(0).toLowerCase() + d.slice(1)}</span><span class="vg-dial" aria-hidden="true">${[0, 1, 2, 3, 4, 5, 6, 7, 8].map((i: Dyn) => `<i class="${(id === 'step' || (id === 'mile' && [2, 5, 8].includes(i)) || (id === 'stuck' && i === 5)) ? 'k' + (id === 'stuck' ? ' am' : '') : ''}"></i>`).join('')}</span></button></p>`).join('');
   const allowed = S.allowed.map((t: Dyn, i: Dyn) => L(`${E(t)}. ${pw('Remove', 'unallow', `data-i="${i}"`, 'q')}`)).join('');
   return { state: '', body: `<div class="vs-sec"><p class="vs-sub">How often agents check in</p>${dial}<p class="vs-sub">Always allowed</p>${allowed || L('Nothing. Agents ask about everything.', 'g')}${money}</div>` };
@@ -277,7 +277,7 @@ function licenseBlock() {
   if (l.spaceKey) h += L(`Your Space key, if support asks for it: <code class="vs-code">${E(l.spaceKey)}</code> ${pw('Copy', 'copy', `data-k="spk" data-txt="${E(l.spaceKey)}"`)}`, 'g');
   if (l.lastTry) h += L(`Last try ${E(fmtAt(l.lastTry.at))}: ${E(l.lastTry.text)}`, 'g');
   // Only who looks after the workspace may change the license: the others read its state.
-  if (!SAMPLE && !lacks('general') && !oldLine('general', 'Change the workspace')) return h + (l.notice && l.state !== 'active' ? L('Only an owner or admin can enter the code.', 'g') : '');
+  if (!SAMPLE && !c.personal() && !c.mayManage()) return h + (l.notice && l.state !== 'active' ? L('Only an owner or admin can enter the code.', 'g') : '');
   const file = pw('Install a license file', 'x-licfile');
   if (!x.open) return h + L(`${pw(l.state === 'active' ? 'Change the license code' : 'Enter a license code', 'x-licopen')} or ${file}.`, 'g') + (x.err ? L(E(x.err)) : '');
   return h + `<div class="vs-d">${L(`The code: ${inp('liccode', 'Paste the code', '', 'password')} ${btn('Activate', 'x-licgo', '', 'pri')} ${pw('Cancel', 'x-licx', '', 'q')}`)}${L(`Or ${file}.`, 'g')}${x.err ? L(E(x.err)) : ''}</div>`;
@@ -287,7 +287,7 @@ function pShort(id: Dyn) {
   if (!SAMPLE && id === 'audit') return only((c.own.html('audit') || none('No actions to show here yet.')));
   if (!SAMPLE && id === 'profile') return only(c.own.html('profile') + L(pw('Change how Vyre looks', 'part', 'data-part="appearance"')));
   if (!SAMPLE && id === 'security') return only(c.own.html('security'));
-  if (!SAMPLE && id === 'general') return only((lacks('general') ? '' : c.general.html() + oldLine('general', 'Change the picture', 'Change the workspace picture on a computer.')) + licenseBlock());
+  if (!SAMPLE && id === 'general') return only((c.personal() ? '' : c.general.html()) + licenseBlock());
   if (id === 'audit') {
     const rec = [['13:42', `${CastName("mira")} sent 12 emails for Book 10 demo calls`], ['13:20', `${CastName("sage")} filed 94 emails`], ['11:48', `${CastName("rook")} ran the inbox check, nothing new`], ['09:02', `${CastName("priya")} changed Sam’s role to Member`]];
     return { state: '', body: `<div class="vs-sec">${L('1,284 actions this week.', 'g')}${rec.map(([a, b]: Dyn) => L(`<span class="vs-g vs-t">${a}</span> ${E(b)}`)).join('')}${L(pw('Open the full record', 'ledger'), '')}</div>` };

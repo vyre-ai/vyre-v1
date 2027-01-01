@@ -26,6 +26,7 @@ export const handlers: Handlers<HandlerCtx> = {
   "memory.graph": async (ctx) => { throw new VyreErr(notImplemented("memory.graph", ctx.trace)); },
   "memory.graph_everything": async (ctx) => { throw new VyreErr(notImplemented("memory.graph_everything", ctx.trace)); },
   "memory.graph_export": async (ctx) => { throw new VyreErr(notImplemented("memory.graph_export", ctx.trace)); },
+  "memory.hearts.learn": async (ctx) => { throw new VyreErr(notImplemented("memory.hearts.learn", ctx.trace)); },
   "memory.index_graph": async (ctx) => { throw new VyreErr(notImplemented("memory.index_graph", ctx.trace)); },
   "memory.key.resolve": async (ctx) => { throw new VyreErr(notImplemented("memory.key.resolve", ctx.trace)); },
   "memory.key.set": async (ctx) => { throw new VyreErr(notImplemented("memory.key.set", ctx.trace)); },

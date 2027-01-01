@@ -11,7 +11,7 @@ export interface DeviceShell {
   /** The person's home folder here: where a command starts when none is named. */
   home: string;
   /** Has this person allowed this Space to run commands here? Asked before every command. */
-  allowed(person: string): Promise<boolean>;
+  allowed(person: string, justAsked: boolean): Promise<boolean>;
 }
 
 export const NOT_ALLOWED =
@@ -49,7 +49,7 @@ export function createDeviceShell(o: { shell: DeviceShell; person(): string | nu
       running.set(id, ac);
       void (async () => {
         try {
-          if (!(await o.shell.allowed(person))) return no(NOT_ALLOWED);
+          if (!(await o.shell.allowed(person, m["justAsked"] === true))) return no(NOT_ALLOWED);
           // stopped while the person was being asked: nothing starts
           if (ac.signal.aborted) return say({ t: "sh_exit", id, exitCode: 130 });
           const r = await o.shell.run({

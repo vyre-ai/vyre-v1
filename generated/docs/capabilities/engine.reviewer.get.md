@@ -34,7 +34,7 @@ type In = {
 ```ts
 type Out = {
   reviewer: ({
-    kind: "agent" | "person";
+    kind: "agent" | "person" | "auto";
     id: string;
   }) | null;
 };

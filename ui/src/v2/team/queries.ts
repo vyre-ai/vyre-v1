@@ -128,7 +128,15 @@ export interface Standing {
   owner: boolean;
 }
 
+/** Whether someone is around, as devices.presence answers. `away` is their own choice, `offline` is no device seen lately. */
+export interface Presence {
+  personId: string;
+  state: "online" | "away" | "offline";
+  lastSeenAt?: number;
+}
+
 export interface Queries {
+  "team.presence": { in: Record<string, never>; out: { people: Presence[] } };
   "team.active": { in: Record<string, never>; out: { people: Standing[] } };
   "team.suspended": { in: Record<string, never>; out: { people: Standing[] } };
   "team.list": { in: Record<string, never>; out: { members: Member[] } };

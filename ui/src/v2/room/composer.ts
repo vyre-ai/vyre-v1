@@ -1,4 +1,5 @@
 // The message box: the words on top, one row of tools under them. One box for a private chat, a group, a project and a side thread (../composer.css).
+import { offerViews } from "./send-offer.ts";
 import { HIDING_OFF } from "./sent-for.ts";
 import { NO_VOICE } from "./talk.ts";
 import { pressIn } from "../../../../lib/words/next-step.ts";
@@ -190,7 +191,7 @@ export function composerView(s: RoomState): VNode {
   const thread = s.view?.thread.id ?? "";
   const asks = waiting(s);
   const boxed = boxAnswer(s)?.ask.id;
-  const links = invitedViews(s.links, thread);
+  const links = [...invitedViews(s.links, thread), ...offerViews(s.sendOffers, thread)];
   // in a project, any chat that is not its main one is a thread: its asks take the whole column, as drawn
   const inThread = !!s.head && !s.head.solo && !s.threads.some((t) => t.main && t.id === thread);
   return h(

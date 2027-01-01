@@ -1,5 +1,5 @@
 // Reads one chosen chat for the page. Words and tool calls come in; long outputs, pictures and hidden reasoning are left out, so a very large chat fits. Helpers' chats are not brought.
-// Grok and OpenCode are rewritten into Claude Code's line shape here, so the page has one reader (client/src/session-import/parse.ts).
+// Grok, OpenCode, Pi and Hermes (session_new.rs) are rewritten into Claude Code's line shape here, so the page has one reader (client/src/session-import/parse.ts).
 use crate::session_files::{contained_file, for_each_part, Passed};
 use crate::session_find::{offered, Homes, SessionSource};
 use crate::session_more::open_opencode;
@@ -12,7 +12,7 @@ use std::path::PathBuf;
 const MAX_KEPT: usize = 128 * 1024 * 1024;
 /// The parts of a tool call the page writes its one line from (describeTool in parse.ts).
 const TOOL_INPUT: [&str; 11] = ["file_path", "notebook_path", "path", "command", "cmd", "pattern", "query", "glob", "url", "description", "prompt"];
-const MAX_WORDS: usize = 100_000;
+pub(crate) const MAX_WORDS: usize = 100_000;
 const MAX_OUTPUT: usize = 4_000;
 const DROPPED_KEYS: [&str; 4] = ["toolUseResult", "base_instructions", "encrypted_content", "signature"];
 
@@ -103,7 +103,7 @@ fn cut_at(text: &mut String, max: usize) {
 }
 
 /// Shortens every long string in a line; what a tool gave back or was given is shortened more than what was said.
-fn shrink(value: &mut Value, max: usize) {
+pub(crate) fn shrink(value: &mut Value, max: usize) {
     match value {
         Value::String(text) => cut_at(text, max),
         Value::Array(items) => items.iter_mut().for_each(|item| shrink(item, max)),
@@ -161,7 +161,7 @@ fn jsonl(source: &SessionSource, file: &std::path::Path) -> Result<(String, Vec<
     Ok(kept.done())
 }
 
-fn turn(role: &str, id: String, at: &Option<String>, content: Value) -> Value {
+pub(crate) fn turn(role: &str, id: String, at: &Option<String>, content: Value) -> Value {
     let mut line = json!({ "type": role, "uuid": id, "message": { "role": role, "content": content } });
     if let Some(at) = at { line["timestamp"] = json!(at); }
     line
@@ -192,7 +192,7 @@ fn grok(source: &SessionSource, file: &std::path::Path) -> Result<(String, Vec<V
 }
 
 /// Milliseconds since 1970 as the page's date text (UTC).
-fn iso(ms: i64) -> String {
+pub(crate) fn iso(ms: i64) -> String {
     let (secs, ms) = (ms.div_euclid(1000), ms.rem_euclid(1000));
     let (days, rest) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
     // the civil date of a day count (Howard Hinnant's method)
@@ -252,6 +252,8 @@ pub fn read(source: &SessionSource, homes: &Homes) -> Result<Value, String> {
     let (text, left_out) = match source.provider.as_str() {
         "grok" => grok(source, &file)?,
         "opencode" => opencode(source, &file)?,
+        "pi" => crate::session_new::read_pi(&file)?,
+        "hermes" => crate::session_new::read_hermes(source, &file)?,
         _ => jsonl(source, &file)?,
     };
     let mut selected = source.clone();

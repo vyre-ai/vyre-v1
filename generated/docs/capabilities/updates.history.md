@@ -1,6 +1,6 @@
 # updates.history
 
-List past updates with result and duration
+Past updates and results
 
 | | |
 |---|---|

@@ -10,6 +10,7 @@ import { mapGiven } from "./given-memory.ts";
 import { intoChat } from "./into-chat.ts";
 import { githubEnv, redactTree, withGithub } from "./github-session.ts";
 import type { GitProxyPort } from "./github-session.ts";
+import { BRINGS_ENV, loadHere } from "./folder-computer.ts";
 import { signinTurn } from "./signin-turn.ts";
 import type { SigninTurn } from "./signin-turn.ts";
 import { LaunchError, createLocalLauncher } from "../../agent/src/drivers/cli/launcher.ts";
@@ -43,6 +44,7 @@ import { removeGoneSessions } from "./keep-sessions.ts";
 import type { Placed } from "./credential-files.ts";
 import type { CliProcess, LaunchSpec, Launcher } from "../../agent/src/drivers/cli/types.ts";
 import { nativePlugins } from "./plugin-native.ts";
+import { withFolderPlugin } from "./folder-load.ts";
 import { loadFolder, skillHome, syncNativeSkills } from "./skills-native.ts";
 import type { SandboxPlan } from "./sandbox.ts";
 import type { ApiTools } from "../../agent/src/drivers/open/api-tools.ts";
@@ -189,11 +191,15 @@ const MEMORY_RULES =
 export const GIT_RULE =
   "You have no GitHub token. git push and git fetch work through Vyre; a push to the default branch waits for the person's OK in Vyre, so wait for it and do not retry in a loop. Open pull requests, comment and merge with Vyre's GitHub tool, not gh or the API.";
 
+/** What an agent does when nothing ready does the job (Ivan, 1 Jan): find another way inside what it may already do, and keep the way so it is not worked out twice. The steps are a memory fact, so recall brings them back by itself. */
+export const RECIPE_RULE =
+  "When no ready tool does what the person asked, do not stop there. Search memory for how it was done before (memory_search). Otherwise find another way with what you do have: web search, the browser, a terminal or code, inside the same permissions and approvals. When a way works, save its steps with memory_remember, beginning \"How to <the task>:\", so it is not worked out twice. Never save a key or a password in it.";
+
 export function roleBlocks(host: OpenerHost["call"]): (spec: SessionSpec, input?: TurnInput) => Promise<SystemBlock[]> {
   return async (spec, input) => {
     const call = intoChat(host, spec.threadId);
     const memory: ContextSection[] = [
-      { id: "memory", stable: true, text: `${MEMORY_RULES} ${PROBE_RULE} ${PEOPLE_RULE} ${GIT_RULE}` },
+      { id: "memory", stable: true, text: `${MEMORY_RULES} ${PROBE_RULE} ${PEOPLE_RULE} ${GIT_RULE} ${RECIPE_RULE}` },
     ];
     try {
       const out = (await call("memory.map.get", { agentId: spec.agent.id }, spec.asker)) as { map?: { body?: string } };
@@ -409,7 +415,7 @@ export async function spawnCli(
   o: { wrapOf?: typeof sandboxWrap; onEgress?: EgressWatch; onAside?: AsideTold; signin?: { wall?: string; root?: string } } = {},
 ): Promise<CliProcess> {
   const { signinBack, signinNo, edge: edgeKeys, ...launch } = spec;
-  const { [RULE_ENV]: ruleText, [ACCESS_ENV]: accessText, ...rest } = launch.env;
+  const { [RULE_ENV]: ruleText, [ACCESS_ENV]: accessText, [BRINGS_ENV]: trusted, ...rest } = launch.env;
   const rule = ruleFromEnv(ruleText);
   const asked = accessFromEnv(accessText);
   const taken = takeCredentialFiles(rest);
@@ -498,6 +504,10 @@ export async function spawnCli(
     // the program starts in the person's folder only when that folder is one they added on this computer and it is there; never in another place in its stead
     const at = launch.at === undefined ? undefined : folderHere(launch.at, access);
     if (access) after = lookAfter({ access, dataDir: fs.realpathSync(planned.dataDir), of: workOf(planned.dataDir, launch.cwd), tell: told });
+    // in the person's folder: its own notes, and what it brings once they trusted it (folder-computer.ts)
+    let line = signin?.argv ?? argv;
+    if (at !== undefined && launch.cwd !== undefined && access?.where === "own")
+      line = loadHere(line, { trusted, at, roots: access.added.map(realOf), work: launch.cwd });
     const proc = await createLocalLauncher({
       wrap: (o.wrapOf ?? sandboxWrap)(plan, {
         homeFromScratch: true,
@@ -505,7 +515,7 @@ export async function spawnCli(
         ...(access ? { access, ...(base["PATH"] ? { basePath: base["PATH"] } : {}) } : {}),
       }),
       baseEnv: base,
-    }).spawn({ ...launch, env: signin?.env ?? env, argv: signin?.argv ?? argv, ...(at !== undefined ? { at } : {}) });
+    }).spawn({ ...launch, env: signin?.env ?? env, argv: line, ...(at !== undefined ? { at } : {}) });
     if (signin) void proc.exited.then(signin.end, signin.end);
     if (after) void proc.exited.then(after.end, after.end);
     if (placed) {
@@ -952,10 +962,12 @@ export function buildOpener(h: OpenerHost): SessionOpener {
               await syncNativeSkills({ call: h.call }, driver, spec.agent.id, spec.asker, home, spec.threadId).catch((e: unknown) =>
                 h.log?.("the agent's skills could not be written for the engine", { error: e instanceof Error ? e.message : String(e) }),
               );
-            const plugins =
+            const own =
               h.pluginsNative !== false
                 ? await nativePlugins({ call: h.call }, driver, spec.agent.id, spec.asker, work, loadFolder(scratch, work))
                 : null;
+            // and what the chat's folder brings, as folder-load.ts left it after the person's yes
+            const plugins = driver === "claude_code" && spec.tools !== "none" ? withFolderPlugin(loadFolder(scratch, work), own) : own;
             if (driver !== "claude_code" || h.skillsNative === false || spec.tools === "none" || !fs.existsSync(home)) return plugins;
             return { mcpServers: {}, secrets: {}, ...plugins, dirs: [home, ...(plugins?.dirs ?? [])] };
           },

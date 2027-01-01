@@ -21,11 +21,15 @@ export const GUEST_CAPS: Readonly<Record<string, GuestWhat>> = Object.freeze({
   "channels.update": "never",
   "chat.answer_block": "never",
   "engine.round.get": "never",
+  // a swarm spends the Space's money and its list is the team's own work
+  "engine.swarm.get": "never",
+  "engine.swarm.start": "never",
   // Rewind folds a chat's later messages away for the agents and puts the agent's work folder back: a guest has no work folder of their own on an agent's computer and may not change what a chat's agents read
-  "chat.rewind": "never",
+  "chat.folder.trust": "never", "chat.rewind": "never",
   "engine.rewind.points": "never",
   "engine.rewind.to": "never",
   "chat.round.discuss": "never",
+  "chat.reviewer.check": "never", // it spends the money of the person who switched the reviewer on
   "chat.round.decide": "never",
   "chat.chapters_write": "never",
   "chat.chapters": "view", // the chapters of the part of the chat they may read (the handler applies their read floor); the app asks quietly and shows nothing when refused
@@ -163,6 +167,7 @@ export const GUEST_CAPS: Readonly<Record<string, GuestWhat>> = Object.freeze({
   "threads.reopen": "never",
   "threads.restore": "never",
   "threads.set_agent_replies": "never",
+  "threads.set_pick_who": "never",
   "threads.set_folder": "never",
   "threads.set_mode": "never",
   "threads.set_plan_mode": "never",

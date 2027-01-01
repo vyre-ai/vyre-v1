@@ -8,7 +8,7 @@ import { waitFor } from "./memory-live-kit.ts";
 
 const LIMIT = { timeout: 100_000 };
 const SECRET = "Walk away at 310k";
-const WARNING = /something not everyone can open/;
+const WARNING = /read something private/;
 interface Saved {
   folderId: string;
   fileId: string;

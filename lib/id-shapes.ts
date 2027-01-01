@@ -130,6 +130,8 @@ export const ID_PREFIXES: readonly string[] = [
   "sug",
   "sup",
   "svc",
+  "swm",
+  "swh",
   "tfg",
   "tha",
   "thm",

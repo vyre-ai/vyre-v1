@@ -119,11 +119,13 @@ export function trayHtml(o: TrayOpts): string {
       const said = brief ? short(a.text, 140) : a.text;
       const g = a.goes;
       const goes = g ? `<details class="x7-goes" data-act="peek"><summary>${esc(g.line)}</summary><div>${g.to ? `<p class="dim">To ${esc(g.to)}</p>` : ""}${g.subject ? `<p><b>${esc(g.subject)}</b></p>` : ""}<p class="x7-goes-b">${esc(g.body)}</p></div></details>` : "";
-      /* the choices are picked, then approved: nothing is picked for the person, since nothing says which the agent would take */
-      const picked = (a.choices ?? []).map((c) => c.key).filter((k) => o.picked?.[a.id]?.includes(k));
+      /* the choices are picked, then sent as the answer. Only a choice the agent itself named stands picked beforehand, until the person picks or writes */
+      const chosen = o.picked?.[a.id] ?? (a.suggested ? [a.suggested] : []);
+      const picked = (a.choices ?? []).map((c) => c.key).filter((k) => chosen.includes(k));
+      const says = (key: string): string => (a.suggested === key && ag ? `<em class="x7-sug">${faceHtml({ ...ag }, 14)}${esc(ag.name)} suggests</em>` : "");
       const written = a.words ? (o.typed?.[a.id] ?? "") : "";
       const answers = !!(a.choices || a.words);
-      const list = a.choices ? `<div class="x7-picks${a.multi ? " many" : ""}" role="${a.multi ? "group" : "radiogroup"}" aria-label="Choices">${a.choices.map((c) => `<button class="btn q line" role="${a.multi ? "checkbox" : "radio"}" aria-checked="${picked.includes(c.key)}" data-act="pick" data-ask="${esc(a.id)}" data-pick="${esc(c.key)}"><b>${esc(c.label)}</b>${c.detail ? `<span class="dim">${esc(c.detail)}</span>` : ""}</button>`).join("")}</div>` : "";
+      const list = a.choices ? `<div class="x7-picks${a.multi ? " many" : ""}" role="${a.multi ? "group" : "radiogroup"}" aria-label="Choices">${a.choices.map((c) => `<button class="btn q line" role="${a.multi ? "checkbox" : "radio"}" aria-checked="${picked.includes(c.key)}" data-act="pick" data-ask="${esc(a.id)}" data-pick="${esc(c.key)}"><b>${esc(c.label)}${says(c.key)}</b>${c.detail ? `<span class="dim">${esc(c.detail)}</span>` : ""}</button>`).join("")}</div>` : "";
       const hint = a.choices ? "Your own answer" : "Your answer";
       const box = a.words ? `<input class="x7-own" type="text" data-ask="${esc(a.id)}" data-stop="1" value="${esc(written)}" placeholder="${hint}" aria-label="${hint}" autocomplete="off">` : "";
       const picks = list + box;
@@ -168,7 +170,7 @@ export function trayHtml(o: TrayOpts): string {
   const more = c ? part("stuck", "Stuck", c.stuck ?? [], false) + part("did", "Done without asking", c.did, true) + part("changed", "What changed", c.changed, false) : "";
   const waiting = o.asks.length || more ? `${o.asks.length ? `<div class="nlist">${cards}</div>` : ""}${more}` : '<p class="x7-scre">Nothing is waiting for you.</p>';
   const body = waiting + asideHtml(o.aside ?? [], !!o.asideOpen);
-  return `<div class="sg-trayscrim" data-act="tray"></div><aside class="sg-tray vg" role="dialog" data-closes aria-modal="true" aria-label="${esc(trayHead(o.asks.length, !!o.catchup))}"><div class="sg-trh"><b>${esc(trayHead(o.asks.length, !!o.catchup))}</b><span class="sp"></span><button class="ib" data-act="tray" data-shut aria-label="Close" title="Close">${ic("close")}</button></div><div class="sg-trb"><div class="wkhost vwk${o.dark ? " dark" : ""}" data-theme="${o.dark ? "dark" : "light"}">${body}</div></div></aside>`;
+  return `<div class="sg-trayscrim" data-act="tray"></div><aside class="sg-tray vg" role="dialog" data-closes aria-modal="true" aria-label="${esc(trayHead(o.asks.length, !!o.catchup))}"><div class="sg-trh">${ic("inbox")}<b>${esc(trayHead(o.asks.length, !!o.catchup))}</b><span class="sp"></span><button class="ib" data-act="tray" data-shut aria-label="Close" title="Close">${ic("close")}</button></div><div class="sg-trb"><div class="wkhost vwk${o.dark ? " dark" : ""}" data-theme="${o.dark ? "dark" : "light"}">${body}</div></div></aside>`;
 }
 
 export interface PaletteOpts { only?: boolean | undefined; failed?: boolean | undefined; oldFailed?: boolean | undefined;

@@ -198,3 +198,15 @@ test("a post\x27s page has no row of faces", async () => {
   assert.equal(await s.count(".f-now button"), 0);
   await s.close();
 });
+
+test("a post says what kind it is and which chat it was written in, and a file shows as a card", () => {
+  const post = { postId: "pst_a", rootId: "pst_a", place: "everyone", by: { kind: "agent", id: "otto" }, body: "Done.", mark: "work", threadId: "thr_1", files: [{ fileId: "f1", name: "Version 3.txt", mime: "text/plain", size: 500, image: false }], createdAt: 0, reactions: [] } as Post;
+  const drawn = (title: string) => {
+    const who = { me: "usr_you", names: new Map([["otto", { id: "otto", name: "Otto", kind: "agent" } as Named]]), pages: new Set<string>(), projects: new Map<string, string>(), side: { list: new Map(), fresh: null }, threads: new Map(title ? [["thr_1", title]] : []), now: 0, scope: "" };
+    return one({ who, at: "", posts: null, more: false, page: null, failed: "", open: new Set(), stamp: "", allReplies: false } as unknown as Parameters<typeof one>[0], post, { root: true });
+  };
+  assert.match(drawn("Version 3 copy"), /Work report<\/span><button class="f-where" data-a="chat" data-k="thr_1"[^>]*>Version 3 copy</);
+  assert.doesNotMatch(drawn(""), /data-a="chat"/, "a chat whose name is not known is not named");
+  assert.doesNotMatch(drawn("Otto"), /data-a="chat"/);
+  assert.match(drawn(""), /class="f-file"[^>]*><span class="f-pg"[^>]*>(<i><\/i>){4}<\/span><span><b>Version 3\.txt<\/b>/);
+});

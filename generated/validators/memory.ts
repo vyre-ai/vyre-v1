@@ -12,6 +12,7 @@ const L_16d320fd7b: Leaf = { "t":["string"],"en":["\"model\"","\"rules\"","\"non
 const L_17ec09c1c8: Leaf = { "t":["string"],"en":["\"person\"","\"client\"","\"project\"","\"agent\"","\"record\"","\"topic\"","\"decision\"","\"site\""] };
 const L_19fe632dd8: Leaf = { "t":["string"],"en":["\"keep_a\"","\"keep_b\"","\"keep_both\"","\"drop\""] };
 const L_1aa5b5ecc4: Leaf = { "t":["string"],"en":["\"link\"","\"relation\"","\"came_from\"","\"mention\""] };
+const L_1c2593b876: Leaf = { "t":["string"],"en":["\"edit\"","\"refuse\"","\"reverse\"","\"rewrite\"","\"heart\""] };
 const L_2a07706a85: Leaf = { "t":["string"],"en":["\"agent\"","\"space\""] };
 const L_2d9ed01285: Leaf = { "t":["string"],"en":["\"contradiction\"","\"stale\""] };
 const L_34159e01f0: Leaf = { "t":["string"],"en":["\"forgotten\"","\"off\"","\"nothing_new\""] };
@@ -70,21 +71,7 @@ const L_f25dbcf559: Leaf = { "t":["string"], re: new RegExp("^thr_[a-z0-9]+$") }
 const L_f2b147422b: Leaf = { "t":["string"],"en":["\"keyword\"","\"semantic\"","\"hybrid\""] };
 const L_f30ed60b1d: Leaf = { "t":["string"],"en":["\"public\"","\"private\""] };
 const L_f856db0dcd: Leaf = { "t":["string"],"en":["\"chat\"","\"channel\"","\"project\"","\"task\"","\"goal\"","\"record\""] };
-
-function d_s_081344edc8(v: unknown, p: string, e: string[]): void {
-{
-const x0 = v;
-const g0 = typeOf(x0);
-const b0: string[] = []; lf(x0, p, b0, L_ede80168e0); if (b0.length) e.push(...b0);
-if (g0 === "array") {
-if (g0 === 'array') { const a0 = x0 as unknown[];
-for (let i0 = 0; i0 < a0.length; i0++) {
-d_s_feefced7ba(a0[i0], p + '/' + i0, e);
-}
-}
-}
-}
-}
+const L_fc94f72cbc: Leaf = { "t":["string"],"en":["\"off\"","\"forgotten\"","\"nothing\"","\"duplicate\"","\"later\""] };
 
 function d_s_16f85f944f(v: unknown, p: string, e: string[]): void {
 {
@@ -150,7 +137,7 @@ if ("kind" in o0) lf(o0["kind"], p + "/kind", e, L_446a505861);
 }
 }
 
-function d_s_1d6f778451(v: unknown, p: string, e: string[]): void {
+function d_s_42a553444d(v: unknown, p: string, e: string[]): void {
 {
 const x0 = v;
 const g0 = typeOf(x0);
@@ -159,7 +146,7 @@ if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("used" in o0)) e.push(p + "/used" + ': required');
 if (!("scope" in o0)) e.push(p + "/scope" + ': required');
-if ("how" in o0) lf(o0["how"], p + "/how", e, L_94607a2be6);
+if ("how" in o0) lf(o0["how"], p + "/how", e, L_1c2593b876);
 if ("used" in o0) lf(o0["used"], p + "/used", e, L_ded8065fe9);
 if ("scope" in o0) lf(o0["scope"], p + "/scope", e, L_4477b2ddf5);
 if ("sent" in o0) lf(o0["sent"], p + "/sent", e, L_d2db619344);
@@ -168,111 +155,7 @@ if ("sent" in o0) lf(o0["sent"], p + "/sent", e, L_d2db619344);
 }
 }
 
-function d_s_21bd52ff1d(v: unknown, p: string, e: string[]): void {
-{
-const x0 = v;
-const g0 = typeOf(x0);
-const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
-if (g0 === "object") {
-if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
-if (!("fact" in o0)) e.push(p + "/fact" + ': required');
-if (!("merged" in o0)) e.push(p + "/merged" + ': required');
-if ("fact" in o0) d_s_feefced7ba(o0["fact"], p + "/fact", e);
-if ("merged" in o0) lf(o0["merged"], p + "/merged", e, L_d2db619344);
-}
-}
-}
-}
-
-function d_s_31db0ab8cf(v: unknown, p: string, e: string[]): void {
-{
-const x0 = v;
-const g0 = typeOf(x0);
-const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
-if (g0 === "object") {
-if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
-if (!("fact" in o0)) e.push(p + "/fact" + ': required');
-if ("fact" in o0) d_s_7061bdf533(o0["fact"], p + "/fact", e);
-}
-}
-}
-}
-
-function d_s_356160ac55(v: unknown, p: string, e: string[]): void {
-{
-const x0 = v;
-const g0 = typeOf(x0);
-const b0: string[] = []; lf(x0, p, b0, L_ede80168e0); if (b0.length) e.push(...b0);
-if (g0 === "array") {
-if (g0 === 'array') { const a0 = x0 as unknown[];
-for (let i0 = 0; i0 < a0.length; i0++) {
-d_s_7061bdf533(a0[i0], p + '/' + i0, e);
-}
-}
-}
-}
-}
-
-function d_s_51b3ec7c59(v: unknown, p: string, e: string[]): void {
-{
-const x0 = v;
-const g0 = typeOf(x0);
-const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
-if (g0 === "object") {
-if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
-if (!("noteId" in o0)) e.push(p + "/noteId" + ': required');
-if (!("path" in o0)) e.push(p + "/path" + ': required');
-if (!("title" in o0)) e.push(p + "/title" + ': required');
-if (!("layer" in o0)) e.push(p + "/layer" + ': required');
-if (!("updatedAt" in o0)) e.push(p + "/updatedAt" + ': required');
-if ("noteId" in o0) lf(o0["noteId"], p + "/noteId", e, L_83a2734809);
-if ("path" in o0) lf(o0["path"], p + "/path", e, L_446a505861);
-if ("title" in o0) lf(o0["title"], p + "/title", e, L_446a505861);
-if ("layer" in o0) lf(o0["layer"], p + "/layer", e, L_a61e29158b);
-if ("agentId" in o0) lf(o0["agentId"], p + "/agentId", e, L_af6a3acc3a);
-if ("updatedAt" in o0) lf(o0["updatedAt"], p + "/updatedAt", e, L_ded8065fe9);
-}
-}
-}
-}
-
-function d_s_5ca47d624a(v: unknown, p: string, e: string[]): void {
-{
-const x0 = v;
-const g0 = typeOf(x0);
-const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
-if (g0 === "object") {
-if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
-if (!("fact" in o0)) e.push(p + "/fact" + ': required');
-if ("fact" in o0) d_s_feefced7ba(o0["fact"], p + "/fact", e);
-}
-}
-}
-}
-
-function d_s_6b8ef74874(v: unknown, p: string, e: string[]): void {
-{
-const x0 = v;
-const g0 = typeOf(x0);
-const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
-if (g0 === "object") {
-if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
-if (!("day" in o0)) e.push(p + "/day" + ': required');
-if (!("runs" in o0)) e.push(p + "/runs" + ': required');
-if (!("costMicros" in o0)) e.push(p + "/costMicros" + ': required');
-if (!("tokensIn" in o0)) e.push(p + "/tokensIn" + ': required');
-if (!("tokensOut" in o0)) e.push(p + "/tokensOut" + ': required');
-if ("day" in o0) lf(o0["day"], p + "/day", e, L_446a505861);
-if ("runs" in o0) lf(o0["runs"], p + "/runs", e, L_5585f7c65b);
-if ("costMicros" in o0) lf(o0["costMicros"], p + "/costMicros", e, L_5585f7c65b);
-if ("tokensIn" in o0) lf(o0["tokensIn"], p + "/tokensIn", e, L_5585f7c65b);
-if ("tokensOut" in o0) lf(o0["tokensOut"], p + "/tokensOut", e, L_5585f7c65b);
-}
-}
-}
-}
-
-function d_s_7061bdf533(v: unknown, p: string, e: string[]): void {
+function d_s_47d4bd3c46(v: unknown, p: string, e: string[]): void {
 {
 const x0 = v;
 const g0 = typeOf(x0);
@@ -308,7 +191,7 @@ if ("trashedAt" in o0) lf(o0["trashedAt"], p + "/trashedAt", e, L_ded8065fe9);
 if ("trashReason" in o0) lf(o0["trashReason"], p + "/trashReason", e, L_446a505861);
 if ("archivedAt" in o0) lf(o0["archivedAt"], p + "/archivedAt", e, L_ded8065fe9);
 if ("kind" in o0) lf(o0["kind"], p + "/kind", e, L_446a505861);
-if ("lesson" in o0) d_s_1d6f778451(o0["lesson"], p + "/lesson", e);
+if ("lesson" in o0) d_s_42a553444d(o0["lesson"], p + "/lesson", e);
 if ("subject" in o0) d_s_182344e02b(o0["subject"], p + "/subject", e);
 if ("sourceTitle" in o0) lf(o0["sourceTitle"], p + "/sourceTitle", e, L_446a505861);
 if ("by" in o0) lf(o0["by"], p + "/by", e, L_446a505861);
@@ -318,6 +201,51 @@ if ("place" in o0) lf(o0["place"], p + "/place", e, L_f30ed60b1d);
 if ("suggested" in o0) lf(o0["suggested"], p + "/suggested", e, L_d2db619344);
 if ("unconfirmed" in o0) lf(o0["unconfirmed"], p + "/unconfirmed", e, L_446a505861);
 if ("lineLink" in o0) lf(o0["lineLink"], p + "/lineLink", e, L_446a505861);
+}
+}
+}
+}
+
+function d_s_51b3ec7c59(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("noteId" in o0)) e.push(p + "/noteId" + ': required');
+if (!("path" in o0)) e.push(p + "/path" + ': required');
+if (!("title" in o0)) e.push(p + "/title" + ': required');
+if (!("layer" in o0)) e.push(p + "/layer" + ': required');
+if (!("updatedAt" in o0)) e.push(p + "/updatedAt" + ': required');
+if ("noteId" in o0) lf(o0["noteId"], p + "/noteId", e, L_83a2734809);
+if ("path" in o0) lf(o0["path"], p + "/path", e, L_446a505861);
+if ("title" in o0) lf(o0["title"], p + "/title", e, L_446a505861);
+if ("layer" in o0) lf(o0["layer"], p + "/layer", e, L_a61e29158b);
+if ("agentId" in o0) lf(o0["agentId"], p + "/agentId", e, L_af6a3acc3a);
+if ("updatedAt" in o0) lf(o0["updatedAt"], p + "/updatedAt", e, L_ded8065fe9);
+}
+}
+}
+}
+
+function d_s_6b8ef74874(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("day" in o0)) e.push(p + "/day" + ': required');
+if (!("runs" in o0)) e.push(p + "/runs" + ': required');
+if (!("costMicros" in o0)) e.push(p + "/costMicros" + ': required');
+if (!("tokensIn" in o0)) e.push(p + "/tokensIn" + ': required');
+if (!("tokensOut" in o0)) e.push(p + "/tokensOut" + ': required');
+if ("day" in o0) lf(o0["day"], p + "/day", e, L_446a505861);
+if ("runs" in o0) lf(o0["runs"], p + "/runs", e, L_5585f7c65b);
+if ("costMicros" in o0) lf(o0["costMicros"], p + "/costMicros", e, L_5585f7c65b);
+if ("tokensIn" in o0) lf(o0["tokensIn"], p + "/tokensIn", e, L_5585f7c65b);
+if ("tokensOut" in o0) lf(o0["tokensOut"], p + "/tokensOut", e, L_5585f7c65b);
 }
 }
 }
@@ -399,6 +327,21 @@ if ("at" in o0) lf(o0["at"], p + "/at", e, L_ded8065fe9);
 }
 }
 
+function d_s_86052da0b5(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_ede80168e0); if (b0.length) e.push(...b0);
+if (g0 === "array") {
+if (g0 === 'array') { const a0 = x0 as unknown[];
+for (let i0 = 0; i0 < a0.length; i0++) {
+d_s_47d4bd3c46(a0[i0], p + '/' + i0, e);
+}
+}
+}
+}
+}
+
 function d_s_8fbe9959c2(v: unknown, p: string, e: string[]): void {
 {
 const x0 = v;
@@ -435,22 +378,33 @@ if ("visibleTo" in o0) lf(o0["visibleTo"], p + "/visibleTo", e, L_446a505861);
 }
 }
 
-function d_s_99db2c5c51(v: unknown, p: string, e: string[]): void {
-lf(v, p, e, L_446a505861);
-}
-
-function d_s_b57ca448da(v: unknown, p: string, e: string[]): void {
+function d_s_91d568567d(v: unknown, p: string, e: string[]): void {
 {
 const x0 = v;
 const g0 = typeOf(x0);
 const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
 if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
-if (!("facts" in o0)) e.push(p + "/facts" + ': required');
-if ("facts" in o0) d_s_081344edc8(o0["facts"], p + "/facts", e);
-if ("next" in o0) lf(o0["next"], p + "/next", e, L_446a505861);
-if ("total" in o0) lf(o0["total"], p + "/total", e, L_5585f7c65b);
-if ("locked" in o0) d_s_99db2c5c51(o0["locked"], p + "/locked", e);
+if (!("fact" in o0)) e.push(p + "/fact" + ': required');
+if ("fact" in o0) d_s_be6c138671(o0["fact"], p + "/fact", e);
+}
+}
+}
+}
+
+function d_s_99db2c5c51(v: unknown, p: string, e: string[]): void {
+lf(v, p, e, L_446a505861);
+}
+
+function d_s_a098c85cd2(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("fact" in o0)) e.push(p + "/fact" + ': required');
+if ("fact" in o0) d_s_47d4bd3c46(o0["fact"], p + "/fact", e);
 }
 }
 }
@@ -467,6 +421,85 @@ if (!("state" in o0)) e.push(p + "/state" + ': required');
 if ("state" in o0) lf(o0["state"], p + "/state", e, L_e0de0afd91);
 if ("model" in o0) lf(o0["model"], p + "/model", e, L_446a505861);
 if ("hint" in o0) lf(o0["hint"], p + "/hint", e, L_446a505861);
+}
+}
+}
+}
+
+function d_s_bd72972bd5(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("facts" in o0)) e.push(p + "/facts" + ': required');
+if ("facts" in o0) d_s_deef7a74e0(o0["facts"], p + "/facts", e);
+if ("next" in o0) lf(o0["next"], p + "/next", e, L_446a505861);
+if ("total" in o0) lf(o0["total"], p + "/total", e, L_5585f7c65b);
+if ("locked" in o0) d_s_99db2c5c51(o0["locked"], p + "/locked", e);
+}
+}
+}
+}
+
+function d_s_be6c138671(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("factId" in o0)) e.push(p + "/factId" + ': required');
+if (!("layer" in o0)) e.push(p + "/layer" + ': required');
+if (!("ownerRef" in o0)) e.push(p + "/ownerRef" + ': required');
+if (!("text" in o0)) e.push(p + "/text" + ': required');
+if (!("validFrom" in o0)) e.push(p + "/validFrom" + ': required');
+if (!("learnedAt" in o0)) e.push(p + "/learnedAt" + ': required');
+if (!("sourceKind" in o0)) e.push(p + "/sourceKind" + ': required');
+if (!("sourceRef" in o0)) e.push(p + "/sourceRef" + ': required');
+if (!("status" in o0)) e.push(p + "/status" + ': required');
+if ("factId" in o0) lf(o0["factId"], p + "/factId", e, L_a6d0634915);
+if ("layer" in o0) lf(o0["layer"], p + "/layer", e, L_a61e29158b);
+if ("ownerRef" in o0) lf(o0["ownerRef"], p + "/ownerRef", e, L_446a505861);
+if ("agentId" in o0) lf(o0["agentId"], p + "/agentId", e, L_af6a3acc3a);
+if ("noteId" in o0) lf(o0["noteId"], p + "/noteId", e, L_83a2734809);
+if ("text" in o0) lf(o0["text"], p + "/text", e, L_446a505861);
+if ("validFrom" in o0) lf(o0["validFrom"], p + "/validFrom", e, L_ded8065fe9);
+if ("validTo" in o0) lf(o0["validTo"], p + "/validTo", e, L_ded8065fe9);
+if ("learnedAt" in o0) lf(o0["learnedAt"], p + "/learnedAt", e, L_ded8065fe9);
+if ("closedAt" in o0) lf(o0["closedAt"], p + "/closedAt", e, L_ded8065fe9);
+if ("sourceKind" in o0) lf(o0["sourceKind"], p + "/sourceKind", e, L_e0d8486a69);
+if ("sourceRef" in o0) lf(o0["sourceRef"], p + "/sourceRef", e, L_446a505861);
+if ("sourceLink" in o0) lf(o0["sourceLink"], p + "/sourceLink", e, L_446a505861);
+if ("status" in o0) lf(o0["status"], p + "/status", e, L_eec7657abd);
+if ("lowRisk" in o0) lf(o0["lowRisk"], p + "/lowRisk", e, L_d2db619344);
+if ("trashedAt" in o0) lf(o0["trashedAt"], p + "/trashedAt", e, L_ded8065fe9);
+if ("trashReason" in o0) lf(o0["trashReason"], p + "/trashReason", e, L_446a505861);
+if ("archivedAt" in o0) lf(o0["archivedAt"], p + "/archivedAt", e, L_ded8065fe9);
+if ("kind" in o0) lf(o0["kind"], p + "/kind", e, L_446a505861);
+if ("lesson" in o0) d_s_42a553444d(o0["lesson"], p + "/lesson", e);
+if ("subject" in o0) d_s_182344e02b(o0["subject"], p + "/subject", e);
+if ("sourceTitle" in o0) lf(o0["sourceTitle"], p + "/sourceTitle", e, L_446a505861);
+if ("by" in o0) lf(o0["by"], p + "/by", e, L_446a505861);
+if ("byKind" in o0) lf(o0["byKind"], p + "/byKind", e, L_ec17b833c7);
+if ("versions" in o0) lf(o0["versions"], p + "/versions", e, L_b358976762);
+}
+}
+}
+}
+
+function d_s_bf3ebb4de1(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("fact" in o0)) e.push(p + "/fact" + ': required');
+if (!("merged" in o0)) e.push(p + "/merged" + ': required');
+if ("fact" in o0) d_s_be6c138671(o0["fact"], p + "/fact", e);
+if ("merged" in o0) lf(o0["merged"], p + "/merged", e, L_d2db619344);
 }
 }
 }
@@ -554,6 +587,21 @@ if (g0 === "array") {
 if (g0 === 'array') { const a0 = x0 as unknown[];
 for (let i0 = 0; i0 < a0.length; i0++) {
 d_s_51b3ec7c59(a0[i0], p + '/' + i0, e);
+}
+}
+}
+}
+}
+
+function d_s_deef7a74e0(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_ede80168e0); if (b0.length) e.push(...b0);
+if (g0 === "array") {
+if (g0 === 'array') { const a0 = x0 as unknown[];
+for (let i0 = 0; i0 < a0.length; i0++) {
+d_s_be6c138671(a0[i0], p + '/' + i0, e);
 }
 }
 }
@@ -737,52 +785,6 @@ if ("by" in o0) lf(o0["by"], p + "/by", e, L_446a505861);
 }
 }
 
-function d_s_feefced7ba(v: unknown, p: string, e: string[]): void {
-{
-const x0 = v;
-const g0 = typeOf(x0);
-const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
-if (g0 === "object") {
-if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
-if (!("factId" in o0)) e.push(p + "/factId" + ': required');
-if (!("layer" in o0)) e.push(p + "/layer" + ': required');
-if (!("ownerRef" in o0)) e.push(p + "/ownerRef" + ': required');
-if (!("text" in o0)) e.push(p + "/text" + ': required');
-if (!("validFrom" in o0)) e.push(p + "/validFrom" + ': required');
-if (!("learnedAt" in o0)) e.push(p + "/learnedAt" + ': required');
-if (!("sourceKind" in o0)) e.push(p + "/sourceKind" + ': required');
-if (!("sourceRef" in o0)) e.push(p + "/sourceRef" + ': required');
-if (!("status" in o0)) e.push(p + "/status" + ': required');
-if ("factId" in o0) lf(o0["factId"], p + "/factId", e, L_a6d0634915);
-if ("layer" in o0) lf(o0["layer"], p + "/layer", e, L_a61e29158b);
-if ("ownerRef" in o0) lf(o0["ownerRef"], p + "/ownerRef", e, L_446a505861);
-if ("agentId" in o0) lf(o0["agentId"], p + "/agentId", e, L_af6a3acc3a);
-if ("noteId" in o0) lf(o0["noteId"], p + "/noteId", e, L_83a2734809);
-if ("text" in o0) lf(o0["text"], p + "/text", e, L_446a505861);
-if ("validFrom" in o0) lf(o0["validFrom"], p + "/validFrom", e, L_ded8065fe9);
-if ("validTo" in o0) lf(o0["validTo"], p + "/validTo", e, L_ded8065fe9);
-if ("learnedAt" in o0) lf(o0["learnedAt"], p + "/learnedAt", e, L_ded8065fe9);
-if ("closedAt" in o0) lf(o0["closedAt"], p + "/closedAt", e, L_ded8065fe9);
-if ("sourceKind" in o0) lf(o0["sourceKind"], p + "/sourceKind", e, L_e0d8486a69);
-if ("sourceRef" in o0) lf(o0["sourceRef"], p + "/sourceRef", e, L_446a505861);
-if ("sourceLink" in o0) lf(o0["sourceLink"], p + "/sourceLink", e, L_446a505861);
-if ("status" in o0) lf(o0["status"], p + "/status", e, L_eec7657abd);
-if ("lowRisk" in o0) lf(o0["lowRisk"], p + "/lowRisk", e, L_d2db619344);
-if ("trashedAt" in o0) lf(o0["trashedAt"], p + "/trashedAt", e, L_ded8065fe9);
-if ("trashReason" in o0) lf(o0["trashReason"], p + "/trashReason", e, L_446a505861);
-if ("archivedAt" in o0) lf(o0["archivedAt"], p + "/archivedAt", e, L_ded8065fe9);
-if ("kind" in o0) lf(o0["kind"], p + "/kind", e, L_446a505861);
-if ("lesson" in o0) d_s_1d6f778451(o0["lesson"], p + "/lesson", e);
-if ("subject" in o0) d_s_182344e02b(o0["subject"], p + "/subject", e);
-if ("sourceTitle" in o0) lf(o0["sourceTitle"], p + "/sourceTitle", e, L_446a505861);
-if ("by" in o0) lf(o0["by"], p + "/by", e, L_446a505861);
-if ("byKind" in o0) lf(o0["byKind"], p + "/byKind", e, L_ec17b833c7);
-if ("versions" in o0) lf(o0["versions"], p + "/versions", e, L_b358976762);
-}
-}
-}
-}
-
 function c_memory$archive_sweep_v1_in(v: unknown, p: string, e: string[]): void {
 {
 const x0 = v;
@@ -958,7 +960,7 @@ if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("kept" in o0)) e.push(p + "/kept" + ': required');
 if ("kept" in o0) lf(o0["kept"], p + "/kept", e, L_d2db619344);
 if ("why" in o0) lf(o0["why"], p + "/why", e, L_65a22e21fd);
-if ("lesson" in o0) d_s_feefced7ba(o0["lesson"], p + "/lesson", e);
+if ("lesson" in o0) d_s_be6c138671(o0["lesson"], p + "/lesson", e);
 }
 }
 }
@@ -1142,8 +1144,8 @@ if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("fact" in o0)) e.push(p + "/fact" + ': required');
 if (!("closed" in o0)) e.push(p + "/closed" + ': required');
-if ("fact" in o0) d_s_feefced7ba(o0["fact"], p + "/fact", e);
-if ("closed" in o0) d_s_feefced7ba(o0["closed"], p + "/closed", e);
+if ("fact" in o0) d_s_be6c138671(o0["fact"], p + "/fact", e);
+if ("closed" in o0) d_s_be6c138671(o0["closed"], p + "/closed", e);
 }
 }
 }
@@ -1172,8 +1174,8 @@ if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("fact" in o0)) e.push(p + "/fact" + ': required');
 if (!("history" in o0)) e.push(p + "/history" + ': required');
-if ("fact" in o0) d_s_feefced7ba(o0["fact"], p + "/fact", e);
-if ("history" in o0) d_s_081344edc8(o0["history"], p + "/history", e);
+if ("fact" in o0) d_s_be6c138671(o0["fact"], p + "/fact", e);
+if ("history" in o0) d_s_deef7a74e0(o0["history"], p + "/history", e);
 }
 }
 }
@@ -1327,7 +1329,7 @@ if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("facts" in o0)) e.push(p + "/facts" + ': required');
 if (!("notes" in o0)) e.push(p + "/notes" + ': required');
-if ("facts" in o0) d_s_081344edc8(o0["facts"], p + "/facts", e);
+if ("facts" in o0) d_s_deef7a74e0(o0["facts"], p + "/facts", e);
 if ("notes" in o0) d_s_daf3d76c59(o0["notes"], p + "/notes", e);
 if ("next" in o0) lf(o0["next"], p + "/next", e, L_446a505861);
 if ("total" in o0) lf(o0["total"], p + "/total", e, L_5585f7c65b);
@@ -1400,6 +1402,56 @@ if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("fileId" in o0)) e.push(p + "/fileId" + ': required');
 if ("fileId" in o0) lf(o0["fileId"], p + "/fileId", e, L_ad86febf23);
+}
+}
+}
+}
+
+function c_memory$hearts$learn_v1_in(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("threadId" in o0)) e.push(p + "/threadId" + ': required');
+if (!("messageId" in o0)) e.push(p + "/messageId" + ': required');
+if ("threadId" in o0) lf(o0["threadId"], p + "/threadId", e, L_f25dbcf559);
+if ("messageId" in o0) lf(o0["messageId"], p + "/messageId", e, L_6ce47f2800);
+if ("account" in o0) {
+{
+const x1 = o0["account"];
+const g1 = typeOf(x1);
+const b1: string[] = []; lf(x1, p + "/account", b1, L_941f74a340); if (b1.length) e.push(...b1);
+if (g1 === "object") {
+if (g1 === 'object') { const o1 = x1 as Record<string, unknown>;
+if (!("ref" in o1)) e.push(p + "/account" + "/ref" + ': required');
+if (!("driver" in o1)) e.push(p + "/account" + "/driver" + ': required');
+if ("ref" in o1) lf(o1["ref"], p + "/account" + "/ref", e, L_446a505861);
+if ("driver" in o1) lf(o1["driver"], p + "/account" + "/driver", e, L_446a505861);
+if ("kind" in o1) lf(o1["kind"], p + "/account" + "/kind", e, L_446a505861);
+if ("payer" in o1) lf(o1["payer"], p + "/account" + "/payer", e, L_446a505861);
+if ("spaceKey" in o1) lf(o1["spaceKey"], p + "/account" + "/spaceKey", e, L_d2db619344);
+}
+}
+}
+}
+}
+}
+}
+}
+
+function c_memory$hearts$learn_v1_out(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("kept" in o0)) e.push(p + "/kept" + ': required');
+if ("kept" in o0) lf(o0["kept"], p + "/kept", e, L_d2db619344);
+if ("why" in o0) lf(o0["why"], p + "/why", e, L_fc94f72cbc);
+if ("lesson" in o0) d_s_be6c138671(o0["lesson"], p + "/lesson", e);
 }
 }
 }
@@ -1800,7 +1852,7 @@ if (!("sourceKind" in o2)) e.push(p + "/items" + '/' + i1 + "/sourceKind" + ': r
 if (!("sourceRef" in o2)) e.push(p + "/items" + '/' + i1 + "/sourceRef" + ': required');
 if (!("undone" in o2)) e.push(p + "/items" + '/' + i1 + "/undone" + ': required');
 if (!("what" in o2)) e.push(p + "/items" + '/' + i1 + "/what" + ': required');
-if ("fact" in o2) d_s_feefced7ba(o2["fact"], p + "/items" + '/' + i1 + "/fact", e);
+if ("fact" in o2) d_s_be6c138671(o2["fact"], p + "/items" + '/' + i1 + "/fact", e);
 if ("at" in o2) lf(o2["at"], p + "/items" + '/' + i1 + "/at", e, L_ded8065fe9);
 if ("actor" in o2) lf(o2["actor"], p + "/items" + '/' + i1 + "/actor", e, L_446a505861);
 if ("actorKind" in o2) lf(o2["actorKind"], p + "/items" + '/' + i1 + "/actorKind", e, L_ec17b833c7);
@@ -2197,7 +2249,7 @@ if (!("backlinks" in o0)) e.push(p + "/backlinks" + ': required');
 if (!("versions" in o0)) e.push(p + "/versions" + ': required');
 if ("page" in o0) d_s_8fbe9959c2(o0["page"], p + "/page", e);
 if ("notes" in o0) lf(o0["notes"], p + "/notes", e, L_446a505861);
-if ("facts" in o0) d_s_081344edc8(o0["facts"], p + "/facts", e);
+if ("facts" in o0) d_s_deef7a74e0(o0["facts"], p + "/facts", e);
 if ("links" in o0) {
 {
 const x1 = o0["links"];
@@ -2749,8 +2801,8 @@ if ("value" in o2) lf(o2["value"], p + "/basics" + '/' + i1 + "/value", e, L_446
 }
 }
 }
-if ("public" in o0) d_s_356160ac55(o0["public"], p + "/public", e);
-if ("private" in o0) d_s_356160ac55(o0["private"], p + "/private", e);
+if ("public" in o0) d_s_86052da0b5(o0["public"], p + "/public", e);
+if ("private" in o0) d_s_86052da0b5(o0["private"], p + "/private", e);
 }
 }
 }
@@ -3004,7 +3056,7 @@ if ("kind" in o2) lf(o2["kind"], p + "/questions" + '/' + i1 + "/kind", e, L_2d9
 if ("status" in o2) lf(o2["status"], p + "/questions" + '/' + i1 + "/status", e, L_581009d682);
 if ("createdAt" in o2) lf(o2["createdAt"], p + "/questions" + '/' + i1 + "/createdAt", e, L_ded8065fe9);
 if ("layer" in o2) lf(o2["layer"], p + "/questions" + '/' + i1 + "/layer", e, L_a61e29158b);
-if ("facts" in o2) d_s_081344edc8(o2["facts"], p + "/questions" + '/' + i1 + "/facts", e);
+if ("facts" in o2) d_s_deef7a74e0(o2["facts"], p + "/questions" + '/' + i1 + "/facts", e);
 if ("resolution" in o2) lf(o2["resolution"], p + "/questions" + '/' + i1 + "/resolution", e, L_446a505861);
 }
 }
@@ -3184,7 +3236,7 @@ const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b
 if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("restoredFrom" in o0)) e.push(p + "/restoredFrom" + ': required');
-if ("fact" in o0) d_s_feefced7ba(o0["fact"], p + "/fact", e);
+if ("fact" in o0) d_s_be6c138671(o0["fact"], p + "/fact", e);
 if ("page" in o0) d_s_8fbe9959c2(o0["page"], p + "/page", e);
 if ("restoredFrom" in o0) lf(o0["restoredFrom"], p + "/restoredFrom", e, L_14a4752348);
 }
@@ -3284,7 +3336,7 @@ if (!("layer" in o2)) e.push(p + "/hits" + '/' + i1 + "/layer" + ': required');
 if (!("score" in o2)) e.push(p + "/hits" + '/' + i1 + "/score" + ': required');
 if ("unconfirmed" in o2) lf(o2["unconfirmed"], p + "/hits" + '/' + i1 + "/unconfirmed", e, L_446a505861);
 if ("kind" in o2) lf(o2["kind"], p + "/hits" + '/' + i1 + "/kind", e, L_a9c6158447);
-if ("lesson" in o2) d_s_1d6f778451(o2["lesson"], p + "/hits" + '/' + i1 + "/lesson", e);
+if ("lesson" in o2) d_s_42a553444d(o2["lesson"], p + "/hits" + '/' + i1 + "/lesson", e);
 if ("subject" in o2) d_s_182344e02b(o2["subject"], p + "/hits" + '/' + i1 + "/subject", e);
 if ("sourceTitle" in o2) lf(o2["sourceTitle"], p + "/hits" + '/' + i1 + "/sourceTitle", e, L_446a505861);
 if ("by" in o2) lf(o2["by"], p + "/hits" + '/' + i1 + "/by", e, L_446a505861);
@@ -3443,7 +3495,7 @@ const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b
 if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("facts" in o0)) e.push(p + "/facts" + ': required');
-if ("facts" in o0) d_s_081344edc8(o0["facts"], p + "/facts", e);
+if ("facts" in o0) d_s_deef7a74e0(o0["facts"], p + "/facts", e);
 if ("pages" in o0) d_s_d03f18f311(o0["pages"], p + "/pages", e);
 if ("next" in o0) lf(o0["next"], p + "/next", e, L_446a505861);
 if ("total" in o0) lf(o0["total"], p + "/total", e, L_5585f7c65b);
@@ -3475,7 +3527,7 @@ if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("fact" in o0)) e.push(p + "/fact" + ': required');
 if (!("trashed" in o0)) e.push(p + "/trashed" + ': required');
-if ("fact" in o0) d_s_feefced7ba(o0["fact"], p + "/fact", e);
+if ("fact" in o0) d_s_be6c138671(o0["fact"], p + "/fact", e);
 if ("trashed" in o0) lf(o0["trashed"], p + "/trashed", e, L_d2db619344);
 }
 }
@@ -3640,7 +3692,7 @@ if ("trashedAt" in o2) lf(o2["trashedAt"], p + "/facts" + '/' + i1 + "/trashedAt
 if ("trashReason" in o2) lf(o2["trashReason"], p + "/facts" + '/' + i1 + "/trashReason", e, L_446a505861);
 if ("archivedAt" in o2) lf(o2["archivedAt"], p + "/facts" + '/' + i1 + "/archivedAt", e, L_ded8065fe9);
 if ("kind" in o2) lf(o2["kind"], p + "/facts" + '/' + i1 + "/kind", e, L_446a505861);
-if ("lesson" in o2) d_s_1d6f778451(o2["lesson"], p + "/facts" + '/' + i1 + "/lesson", e);
+if ("lesson" in o2) d_s_42a553444d(o2["lesson"], p + "/facts" + '/' + i1 + "/lesson", e);
 if ("subject" in o2) d_s_182344e02b(o2["subject"], p + "/facts" + '/' + i1 + "/subject", e);
 if ("sourceTitle" in o2) lf(o2["sourceTitle"], p + "/facts" + '/' + i1 + "/sourceTitle", e, L_446a505861);
 if ("by" in o2) lf(o2["by"], p + "/facts" + '/' + i1 + "/by", e, L_446a505861);
@@ -4062,18 +4114,19 @@ export const validators: Record<string, { in: Check; out: Check }> = {
   "memory.counts@1": { in: c_memory$counts_v1_in, out: c_memory$counts_v1_out },
   "memory.erase@1": { in: c_memory$erase_v1_in, out: c_memory$erase_v1_out },
   "memory.export_markdown@1": { in: c_memory$export_markdown_v1_in, out: c_memory$export_markdown_v1_out },
-  "memory.fact.accept@1": { in: c_memory$fact$accept_v1_in, out: d_s_5ca47d624a },
+  "memory.fact.accept@1": { in: c_memory$fact$accept_v1_in, out: d_s_91d568567d },
   "memory.fact.correct@1": { in: c_memory$fact$correct_v1_in, out: c_memory$fact$correct_v1_out },
   "memory.fact.get@1": { in: c_memory$fact$get_v1_in, out: c_memory$fact$get_v1_out },
-  "memory.fact.reject@1": { in: c_memory$fact$reject_v1_in, out: d_s_5ca47d624a },
-  "memory.facts.list@1": { in: c_memory$facts$list_v1_in, out: d_s_b57ca448da },
+  "memory.fact.reject@1": { in: c_memory$fact$reject_v1_in, out: d_s_91d568567d },
+  "memory.facts.list@1": { in: c_memory$facts$list_v1_in, out: d_s_bd72972bd5 },
   "memory.facts.remove@1": { in: c_memory$facts$remove_v1_in, out: c_memory$facts$remove_v1_out },
-  "memory.facts_as_of@1": { in: c_memory$facts_as_of_v1_in, out: d_s_b57ca448da },
+  "memory.facts_as_of@1": { in: c_memory$facts_as_of_v1_in, out: d_s_bd72972bd5 },
   "memory.find_by_subject@1": { in: c_memory$find_by_subject_v1_in, out: c_memory$find_by_subject_v1_out },
   "memory.forget@1": { in: c_memory$forget_v1_in, out: c_memory$forget_v1_out },
   "memory.graph@1": { in: d_s_16f85f944f, out: d_s_e88fa85a84 },
   "memory.graph_everything@1": { in: c_memory$graph_everything_v1_in, out: d_s_e88fa85a84 },
   "memory.graph_export@1": { in: d_s_16f85f944f, out: c_memory$graph_export_v1_out },
+  "memory.hearts.learn@1": { in: c_memory$hearts$learn_v1_in, out: c_memory$hearts$learn_v1_out },
   "memory.index_graph@1": { in: c_memory$index_graph_v1_in, out: c_memory$index_graph_v1_out },
   "memory.key.resolve@1": { in: c_memory$key$resolve_v1_in, out: c_memory$key$resolve_v1_out },
   "memory.key.set@1": { in: c_memory$key$set_v1_in, out: c_memory$key$set_v1_out },
@@ -4099,22 +4152,22 @@ export const validators: Record<string, { in: Check; out: Check }> = {
   "memory.place.archive@1": { in: c_memory$place$archive_v1_in, out: c_memory$place$archive_v1_out },
   "memory.place.list@1": { in: c_memory$place$list_v1_in, out: c_memory$place$list_v1_out },
   "memory.pointer@1": { in: c_memory$pointer_v1_in, out: c_memory$pointer_v1_out },
-  "memory.profile.add@1": { in: c_memory$profile$add_v1_in, out: d_s_31db0ab8cf },
+  "memory.profile.add@1": { in: c_memory$profile$add_v1_in, out: d_s_a098c85cd2 },
   "memory.profile.context@1": { in: c_memory$profile$context_v1_in, out: c_memory$profile$context_v1_out },
   "memory.profile.get@1": { in: c_memory$profile$get_v1_in, out: c_memory$profile$get_v1_out },
-  "memory.profile.move@1": { in: c_memory$profile$move_v1_in, out: d_s_31db0ab8cf },
-  "memory.profile.suggest@1": { in: c_memory$profile$suggest_v1_in, out: d_s_31db0ab8cf },
+  "memory.profile.move@1": { in: c_memory$profile$move_v1_in, out: d_s_a098c85cd2 },
+  "memory.profile.suggest@1": { in: c_memory$profile$suggest_v1_in, out: d_s_a098c85cd2 },
   "memory.promote@1": { in: c_memory$promote_v1_in, out: c_memory$promote_v1_out },
-  "memory.promotion.approve@1": { in: c_memory$promotion$approve_v1_in, out: d_s_5ca47d624a },
+  "memory.promotion.approve@1": { in: c_memory$promotion$approve_v1_in, out: d_s_91d568567d },
   "memory.promotion.reject@1": { in: c_memory$promotion$reject_v1_in, out: c_memory$promotion$reject_v1_out },
   "memory.promotion.undo@1": { in: c_memory$promotion$undo_v1_in, out: c_memory$promotion$undo_v1_out },
-  "memory.propose_fact@1": { in: c_memory$propose_fact_v1_in, out: d_s_21bd52ff1d },
+  "memory.propose_fact@1": { in: c_memory$propose_fact_v1_in, out: d_s_bf3ebb4de1 },
   "memory.question.resolve@1": { in: c_memory$question$resolve_v1_in, out: c_memory$question$resolve_v1_out },
   "memory.questions.list@1": { in: c_memory$questions$list_v1_in, out: c_memory$questions$list_v1_out },
   "memory.quote@1": { in: c_memory$quote_v1_in, out: c_memory$quote_v1_out },
   "memory.read_note@1": { in: c_memory$read_note_v1_in, out: c_memory$read_note_v1_out },
   "memory.recall.record@1": { in: c_memory$recall$record_v1_in, out: c_memory$recall$record_v1_out },
-  "memory.remember@1": { in: c_memory$remember_v1_in, out: d_s_21bd52ff1d },
+  "memory.remember@1": { in: c_memory$remember_v1_in, out: d_s_bf3ebb4de1 },
   "memory.restore@1": { in: c_memory$restore_v1_in, out: c_memory$restore_v1_out },
   "memory.restore_version@1": { in: c_memory$restore_version_v1_in, out: c_memory$restore_version_v1_out },
   "memory.search@1": { in: c_memory$search_v1_in, out: c_memory$search_v1_out },

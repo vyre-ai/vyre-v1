@@ -1172,6 +1172,8 @@ interface ShellSession {
   lines: string[];
   partial: string;
   typed: string;
+  /** The line holds a key nobody asked for just now. */
+  othersTyped?: boolean;
   running: AbortController | null;
   exitCode: number | null;
   listeners: Set<(text: string) => void>;
@@ -1215,7 +1217,7 @@ export function createShellHost(o: ShellOptions): TerminalHost {
   /** `typed`: the person typed the line, so it is on the screen already. */
   async function exec(
     s: ShellSession,
-    r: { command: string; cwd?: string; env: Readonly<Record<string, string>>; timeoutMs: number; clean?: boolean; signal?: AbortSignal },
+    r: { command: string; cwd?: string; env: Readonly<Record<string, string>>; timeoutMs: number; clean?: boolean; justAsked?: boolean; signal?: AbortSignal },
     typed = false,
   ): Promise<{ exitCode: number | null; output: string; truncated: boolean; durationMs: number }> {
     if (s.running) throw new Error("a command is still running in this session");
@@ -1250,6 +1252,7 @@ export function createShellHost(o: ShellOptions): TerminalHost {
         cwd: r.clean ? yesFolder(o.home, r.cwd) : r.cwd ?? s.cwd,
         env: r.env,
         ...(r.clean ? { clean: true } : {}),
+        ...(r.justAsked ? { justAsked: true } : {}),
         signal: ac.signal,
         onData: (t) => {
           out += t;
@@ -1299,21 +1302,25 @@ export function createShellHost(o: ShellOptions): TerminalHost {
       return { cwd };
     },
     // A person typing: the line is kept until Enter, then run like a command of their own. Backspace takes back a character; Ctrl-C stops what runs.
-    async input(terminalId, data) {
+    async input(terminalId, data, justAsked = false) {
       const s = must(terminalId);
       for (const ch of data) {
         if (ch === "\x03") {
           s.running?.abort();
           s.typed = "";
+          s.othersTyped = false;
           show(s, "^C\n");
           continue;
         }
         if (ch === "\r" || ch === "\n") {
           const line = s.typed;
+          // fresh only if every key of the line was, and the Enter too: a routine can not write a line and have the person's Enter vouch for it
+          const fresh = justAsked && !s.othersTyped;
           s.typed = "";
+          s.othersTyped = false;
           show(s, "\n");
           if (line.trim() !== "" && !s.running)
-            void exec(s, { command: line, env: {}, timeoutMs: 3_600_000 }, true).catch((e: unknown) =>
+            void exec(s, { command: line, env: {}, timeoutMs: 3_600_000, ...(fresh ? { justAsked: true } : {}) }, true).catch((e: unknown) =>
               show(s, `${e instanceof Error ? e.message : "the command failed"}\n`),
             );
           continue;
@@ -1327,6 +1334,7 @@ export function createShellHost(o: ShellOptions): TerminalHost {
           continue;
         }
         if (s.typed === "" && s.partial === "") show(s, "$ ");
+        if (!justAsked) s.othersTyped = true;
         s.typed += ch;
         show(s, ch);
       }
@@ -1631,9 +1639,9 @@ export function createLocalHost(
       adopted.add(a.terminalId);
       return r;
     },
-    input: async (id, data) => {
+    input: async (id, data, justAsked) => {
       await ready(id);
-      return (await of(id)).input(id, data);
+      return (await of(id)).input(id, data, justAsked);
     },
     interrupt: async (id) => {
       await ready(id);

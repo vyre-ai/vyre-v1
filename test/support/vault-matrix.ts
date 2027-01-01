@@ -1121,6 +1121,23 @@ export async function agentOn(rig: Rig, handle: string): Promise<string> {
   return id;
 }
 
+/** This person's own Assistant: a turn runs on their own AI account. Marked again each time: a person has one, and the mark moves. */
+async function assistantOn(rig: Rig, token: string, handle: string): Promise<string> {
+  const at = `${rig.d.url}${token}${handle}`;
+  let id = agents.get(at);
+  if (!id) {
+    const made = await ok(rig.d, token, "agents.create", {
+      name: `My ${handle.replace(/^#/, "").slice(0, 30)}`,
+      role: "You answer.",
+      sharing: "me",
+    });
+    id = made.agent.agentId as string;
+    agents.set(at, id);
+  }
+  await ok(rig.d, token, "agents.set_chief", { agentId: id });
+  return id;
+}
+
 /** A chat turn by this person on an agent that runs on the AI key: the reply names the hash of the key that reached the provider, or the turn's own failure line. */
 export async function chatUse(
   rig: Rig,
@@ -1128,9 +1145,11 @@ export async function chatUse(
   handle: string,
   pin?: { serverId: string },
   asks?: { hash: string; other: string },
+  own?: boolean,
 ): Promise<Outcome> {
   const d = rig.d;
-  const agentId = await agentOn(rig, handle);
+  // on the person's own computer only their own Assistant may work
+  const agentId = own ? await assistantOn(rig, token, handle) : await agentOn(rig, handle);
   const known = asks ? new Set((await payQuestions(d, token)).map((t) => t.id)) : new Set<string>();
   const reached = rig.p.seen.length;
   const th = await api(d, token, "chat.start", { kind: "chat", agentIds: [agentId], idempotencyKey: key("cs") });
@@ -1383,6 +1402,7 @@ export async function runCell(rig: Rig, c: Cell): Promise<Result> {
       (claude ?? saved).ai.handle,
       onServer && rig.kind === "personal" ? { serverId: rig.server!.nodeId } : undefined,
       asksFirst ? { hash: sha12(saved.ai.value), other: owner.tokens.desktop! } : undefined,
+      onComputer,
     );
     res.chat = okWith(sha12((claude ?? saved).ai.value), chat);
     const where = onComputer

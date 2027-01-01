@@ -28,7 +28,7 @@ type In = {
   postId: string;
   body: string;
   more?: string;
-  mark?: "idea" | "fun";
+  mark?: "idea" | "fun" | "work" | "incident";
   mentions?: Array<{
       kind: "person" | "agent";
       id: string;
@@ -68,7 +68,7 @@ type Out = {
     model?: string;
     engine?: string;
     threadId?: string;
-    mark?: "idea" | "fun";
+    mark?: "idea" | "fun" | "work" | "incident";
     mentions?: Array<{
         kind: "person" | "agent";
         id: string;

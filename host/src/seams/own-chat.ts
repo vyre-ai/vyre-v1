@@ -25,6 +25,19 @@ export function ownChat(as: (asker: string) => Call, aloneIn: (person: string, t
     closed,
     /** The same for a thing access can not judge by its id: a goal, a post, an event (seams/shared-open.ts). */
     named: (asker: string, thread: string, id: string) => namedThere({ ...own, closed, readers }, asker, thread, id),
+    /** Does this person alone read the chat, now and always so far? False whenever that can not be worked out. */
+    async readAlone(asker: string, thread: string): Promise<boolean> {
+      try {
+        if (!aloneIn(asker, thread) || !rule.everyone || !rule.readsChat) return false;
+        const a = await chatAudience(as(asker), thread);
+        if (a.space || a.project !== undefined || a.invite === true || a.people.length !== 1 || a.people[0] !== asker) return false;
+        const chat = { type: "thread", id: thread };
+        // the chat's own rule says who is let in (daemon/chat-door.ts); a role in the Space is not being let in
+        return rule.everyone().every((p) => p === asker || !rule.readsChat!([p], chat));
+      } catch {
+        return false;
+      }
+    },
     /** Is it known that people besides this one read the chat? */
     async othersRead(asker: string, thread: string): Promise<boolean> {
       return readByOthers(await chatAudience(as(asker), thread), asker);

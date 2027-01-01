@@ -5,6 +5,7 @@
 // @reads /modules/engine/migrations/0005_step_turns.sql
 // @reads /modules/engine/migrations/0007_mcp_oauth.sql
 // @reads /modules/engine/migrations/0033_baton_lead.sql
+// @reads /modules/engine/migrations/0048_swarm.sql
 // Durable rows of the engine module: the SQL behind the turn engine's ports (messages, thread queue, thread lease, parked tool calls),
 // plus the id minting and the period keys the handlers share. Every statement names an engine_* table, which is all ctx.db lets a module touch.
 // The migration file is the one source of the schema: ensure() runs it statement by statement (all IF NOT EXISTS), so a handler call on a fresh database works.
@@ -199,6 +200,10 @@ const SCHEMA = [
   "0044_named_key.sql",
   "0045_answer_talk.sql",
   "0046_word.sql",
+  "0047_hearts.sql",
+  "0048_pick_asked.sql",
+  "0048_swarm.sql",
+  "0049_typed_card.sql",
 ]
   .map((f) => readFileSync(new URL(`./migrations/${f}`, import.meta.url), "utf8"))
   .join("\n")
@@ -252,6 +257,11 @@ export function ensure(db: Db): void {
     db.all("SELECT command FROM engine_own_subagent WHERE thread_id = ?", "probe");
     db.all("SELECT item FROM engine_named_key WHERE thread = ?", "probe");
     db.all("SELECT talk_seq FROM engine_messages WHERE id = ?", "probe");
+    db.all("SELECT person FROM engine_hearts WHERE message_id = ?", "probe");
+    db.all("SELECT tries FROM engine_pick_wait WHERE message_id = ?", "probe");
+    db.all("SELECT task_id FROM engine_swarm WHERE id = ?", "probe");
+    db.all("SELECT claimed FROM engine_swarm_helper WHERE id = ?", "probe");
+    db.all("SELECT card FROM engine_typed_message WHERE thread_id = ?", "probe");
   } catch {
     // a database that has most of the tables (an older build) runs the whole list again: an ALTER that was already applied says "duplicate column" and is not a failure
     for (const stmt of SCHEMA) {
@@ -732,12 +742,17 @@ export function sqlWaits(db: Db): WaitStore {
   };
 }
 
+/** An agent's own notes and lookups: doing these twice changes nothing anyone sees. A shell and a file patch are not here, since either can send. */
+const HARMLESS = /^(mcp__vyre__)?(memory|plan|todo|ask|tool_search|update_plan)([._ ]|$)/;
+
 /** The journal of a turn's tool calls in SQL (agent/src/turn-engine/journal.ts). A call is written twice, at its start and at its end, under one key; a week-old row is swept as one is written. */
 export function sqlJournal(db: Db, now: () => number): JournalStore {
   ensure(db);
   const KEEP = 86_400_000; // a call is kept until its turn ends, and a turn a dead host left for 24 hours at most, then it goes
   return {
     put(e) {
+      // written before the call is made, and kept after the turn's list is dropped
+      if (e.state === "started" && e.safety !== "read" && !HARMLESS.test(e.name)) db.run("INSERT OR IGNORE INTO engine_thread_acted (thread_id, at) VALUES (?, ?)", e.threadId, e.at);
       db.run(
         `INSERT OR REPLACE INTO engine_turn_journal (turn_id, call_id, thread_id, name, input_json, safety, state, summary, own, at, ended_at, call_key, scrubbed)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,

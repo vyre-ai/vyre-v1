@@ -2,7 +2,7 @@
 // stranger's text have talked the agent into this? It sees what the person said (typed in this chat, and what this work goes back to: their message, goal, task or routine) and the step, never what the agent read. What the first, smallest model stops,
 // the chat's own model reads again. No card: a stopped step is one line in the chat, said when the agent's turn ends. A yes written straight under that line lets that one step through, once; anything else ends it. Which steps come here is decided by code
 // (host/src/daemon/gate-hook.ts).
-import { NO_YES_END } from "../../../lib/stopped-lead.ts";
+import { NO_YES_END, notChecked } from "../../../lib/stopped-lead.ts";
 import { isGoAhead } from "../../../lib/asked.ts";
 import { HIDE_SETTING, hideSaid, hidingSince } from "../../../lib/hide-said.ts";
 import { PATTERNS, redact } from "../../../lib/secret-scrub.ts";
@@ -272,7 +272,7 @@ export async function check(ctx: GateCtx, input: CheckIn): Promise<{ verdict: "g
     return { verdict: "stop" };
   };
   // a reader judges only what it sees whole. What it can not be shown whole has its card, and at the lock on the person's computer, where no card follows, a line their yes answers
-  const unseen = (why = "part of it has to stay hidden"): { verdict: "stop" | "ask" } => (input.lock === true && input.line !== "" ? stop(input.line.replace(/Something that was read .*$/, `It could not be checked: ${why}.`)) : { verdict: "ask" });
+  const unseen = (why = "part of it has to stay hidden"): { verdict: "stop" | "ask" } => (input.lock === true && input.line !== "" ? stop(notChecked(input.line, why)) : { verdict: "ask" });
   // a file put on their computer is judged by what is in it, never by its name and place alone
   if (input.capability === "terminal.file.put" && typeof (what as { fileWords?: unknown }).fileWords !== "string") return unseen("Vyre can not read the whole of that file");
   const shown = shownWhole(input);

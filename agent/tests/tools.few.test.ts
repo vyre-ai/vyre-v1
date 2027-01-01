@@ -26,3 +26,15 @@ test("with a short list, a search says how to call what it found; without one it
   assert.match((await hint({ ...base, few: new Set(["tool_search"]) })) ?? "", /use_tool/);
   assert.equal(await hint({ ...base, turnId: "turn_b" }), undefined);
 });
+
+test("a search names a tool the agent already holds when that is the one that fits", async () => {
+  const s = makeSession({});
+  const c = ctx({ thread: thread({ threadId: "thr_held" }), few: new Set(["tool_search", "chat_search", "mail_message_search"]) });
+  const held = async (query: string): Promise<string[]> => {
+    const r = (await s.session.call(c, "tool_search", { query })) as unknown as { result: { content: { data: { alreadyInYourList?: string[] } } } };
+    return r.result.content.data.alreadyInYourList ?? [];
+  };
+  assert.ok((await held("check anton's last message")).includes("chat_search"));
+  assert.ok((await held("last email from anton")).includes("mail_message_search"));
+  assert.deepEqual(await held("rotate a vault key"), []);
+});

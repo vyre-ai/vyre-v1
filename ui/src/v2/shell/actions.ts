@@ -13,7 +13,7 @@ import { openPath, pathChat, pathHome, pathPick } from "./path-open.ts";
 import { drawAsked, speaksTo, staying } from "./box.ts";
 import { recentFolders, usedFolder } from "../files/folder-memory.ts";
 import type { App } from "./app.ts";
-import { allPanes, closePane, closeTab, fill, focusPane, openPane, paneFor, shelvePane, toggleWall, unshelve } from "./stage.ts";
+import { allPanes, clearForPage, closePane, closeTab, fill, focusPane, openPane, pageOn, paneFor, shelvePane, toggleWall, unshelve } from "./stage.ts";
 import { clearAskNotice, notice } from "./ask.ts";
 import { sayHello } from "./hello.ts";
 import { openMore } from "./tabs.ts";
@@ -318,6 +318,13 @@ export function installActions(app: App): Actions {
     if (S.menu === "windows") app.renderLayers();
   };
 
+  /** Home in place of the page on screen. False when there is no page. */
+  const leavePage = (): boolean => {
+    if (S.stage.wallOver || !pageOn(S.stage)) return false;
+    closePane(S.stage, 0);
+    app.renderStage();
+    return true;
+  };
   const goScreen = (i: number, smooth: boolean): void => {
     S.screen = Math.max(0, Math.min(S.screens.length - 1, i));
     const sc = flIn.querySelector<HTMLElement>(".x7-screens");
@@ -630,7 +637,7 @@ export function installActions(app: App): Actions {
       }
       /* only the panel's button answers a question: the tile on Home opens the chat */
       const answering = "pick" in b.dataset && !!(ask?.choices || ask?.words);
-      const picks = answering ? (S.picked[id] ?? []) : [];
+      const picks = answering ? (S.picked[id] ?? (ask?.suggested ? [ask.suggested] : [])) : [];
       const text = answering && ask?.words ? (S.typed[id] ?? "").trim() : "";
       const answered = picks.length > 0 || text !== "";
       if (answering && !answered) return;
@@ -699,11 +706,15 @@ export function installActions(app: App): Actions {
       app.root.querySelector<HTMLElement>('.sg-tray [data-act="aside-fold"]')?.focus();
     },
     "open-tool": (b) => {
+      if (b.closest(".x7-scrn")) clearForPage(S.stage);
       if (b.dataset["k"] === "chats") return void openPalette(true);
       if (b.dataset["k"] === "ai") return app.go({ kind: "settings", id: "ai" });
       app.go({ kind: b.dataset["k"] ?? "", ...(b.dataset["p"] ? { id: b.dataset["p"] } : {}) });
     },
-    screen: (b) => goScreen(Number(b.dataset["s"]), true),
+    screen: (b) => {
+      const from = leavePage();
+      goScreen(Number(b.dataset["s"]), !from);
+    },
     "wall-again": () => void app.load(),
     "screen-new": (b) => {
       const open = typeof S.menu === "object" && S.menu !== null && "add" in S.menu;
@@ -720,8 +731,9 @@ export function installActions(app: App): Actions {
       const at = b.getBoundingClientRect();
       const base = app.root.getBoundingClientRect();
       app.closeLayers();
+      const box = b.dataset["box"] === "1";
       /* with no folder used yet the menu would hold one line, so the press goes straight there */
-      if (!open && !recentFolders().length && !app.ctx.folders?.computer) {
+      if (!box && !open && !recentFolders().length && !app.ctx.folders?.computer) {
         app.renderTop();
         app.renderLayers();
         return void app.go({ kind: "files" });
@@ -729,10 +741,21 @@ export function installActions(app: App): Actions {
       // over the box it was pressed on, or under the menu row
       const up = at.top - base.top > base.height / 2;
       const y = up ? base.bottom - at.top + 8 : at.bottom - base.top + 6;
-      if (!open) S.menu = { folders: { x: Math.max(8, Math.min(at.left - base.left, base.width - 278)), y, up } };
+      if (!open) S.menu = { folders: { x: Math.max(8, Math.min(at.left - base.left, base.width - 278)), y, up, ...(box ? { box } : {}) } };
       app.renderTop();
       app.renderLayers();
       app.root.querySelector<HTMLElement>(".x7-folders [role^=menuitem]")?.focus();
+    },
+    /* the @ list is the one way to name who answers: the menu row types the sign for the person */
+    "box-who": () => {
+      app.closeLayers();
+      app.renderTop();
+      app.renderLayers();
+      const field = app.root.querySelector<HTMLTextAreaElement>(".x7-field");
+      if (!field) return;
+      field.value += !field.value || /\s$/.test(field.value) ? "@" : " @";
+      field.focus();
+      field.dispatchEvent(new Event("input", { bubbles: true }));
     },
     /* the host's own connect sheet, with the system folder dialog; the folder opens once it is added */
     "computer-folder": () => {
@@ -750,8 +773,10 @@ export function installActions(app: App): Actions {
       app.renderLayers();
       S.naming ??= { name: "", busy: false, error: "" };
       /* asked for from inside a window too: the box is on Home, so Home comes forward */
-      toggleWall(S.stage, true);
-      app.renderStage();
+      if (!leavePage()) {
+        toggleWall(S.stage, true);
+        app.renderStage();
+      }
       goScreen(0, false);
       app.renderWall();
       app.root.querySelector<HTMLInputElement>(".x7-newname")?.focus();
@@ -793,6 +818,8 @@ export function installActions(app: App): Actions {
     },
     "wall-toggle": () => {
       app.closeLayers();
+      /* on a page the mark goes to Home */
+      if (leavePage()) return;
       toggleWall(S.stage);
       app.renderStage();
     },
@@ -971,6 +998,12 @@ export function installActions(app: App): Actions {
       }
     },
     "path-menu": (b) => void openPath(app, b),
+    "path-options": (b) => {
+      const l = app.live.get(b.dataset["id"] ?? "");
+      app.closeLayers();
+      app.renderLayers();
+      l?.surface?.options?.();
+    },
     "path-go": (b) => {
       const t = pathPick(app, idOf(b));
       if (!t) return;

@@ -3,19 +3,35 @@
 import { useCallback, useEffect, useState } from "react";
 import type { CapMap } from "../../../../../../generated/types.ts";
 import type { ConversationData } from "../conversation/data.tsx";
-import { switchToast } from "./model.ts";
+import { pickToast, switchToast } from "./model.ts";
 
 type SetIn = CapMap["threads.set_agent_replies"]["in"];
+type PickIn = CapMap["threads.set_pick_who"]["in"];
+type SwitchData = Pick<ConversationData, "call" | "toast">;
+type ChatSwitch = { on: boolean | null; set(on: boolean): void };
 
 /**
  * Whether agents reply in threads in this chat, and a way to change it. `row` is what the chat's own row says (threads.get, live): the page follows it. `null` when the row is not known yet or the chat has no
  * such choice. A press shows the new state at once and goes back if the write fails.
  */
-export function useReplySwitch(
-  data: Pick<ConversationData, "call" | "toast">,
+export function useReplySwitch(data: SwitchData, threadId: string, row: boolean | undefined): ChatSwitch {
+  const write = useCallback((next: boolean) => data.call("threads.set_agent_replies", { threadId, inThreads: next } satisfies SetIn), [data, threadId]);
+  return useChatSwitch(data, threadId, row, write, switchToast);
+}
+
+/** "Let Vyre pick who answers" in this chat, off until a person turns it on. */
+export function usePickSwitch(data: SwitchData, threadId: string, row: boolean | undefined): ChatSwitch {
+  const write = useCallback((next: boolean) => data.call("threads.set_pick_who", { threadId, on: next } satisfies PickIn), [data, threadId]);
+  return useChatSwitch(data, threadId, row, write, pickToast);
+}
+
+function useChatSwitch(
+  data: SwitchData,
   threadId: string,
   row: boolean | undefined,
-): { on: boolean | null; set(on: boolean): void } {
+  write: (on: boolean) => unknown,
+  toast: (on: boolean) => string,
+): ChatSwitch {
   const [mine, setMine] = useState<boolean | null>(null);
   useEffect(() => {
     setMine(null);
@@ -29,14 +45,12 @@ export function useReplySwitch(
         data.toast("Could not change that.");
       };
       try {
-        void Promise.resolve(
-          data.call("threads.set_agent_replies", { threadId, inThreads: next } satisfies SetIn),
-        ).then(() => data.toast(switchToast(next)), failed);
+        void Promise.resolve(write(next)).then(() => data.toast(toast(next)), failed);
       } catch {
         failed();
       }
     },
-    [data, threadId],
+    [data, write, toast],
   );
   return { on, set };
 }

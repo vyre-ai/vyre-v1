@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
-import { KEY, bootDevice, bootSpace, makeAgent, replyAfter, send, startChat } from "./support/runson.ts";
+import { KEY, bootDevice, bootSpace, ownAssistant, replyAfter, send, startChat } from "./support/runson.ts";
 
 test(
   "signed in on her computer: the engine there uses her own ~/.claude and no key from the Space; not signed in there: the Space's fill of her account",
@@ -12,7 +12,7 @@ test(
     const s = await bootSpace();
     const own = await bootDevice({ signedIn: "claude" });
     try {
-      const agentId = await makeAgent(s.d, "Own");
+      const agentId = await ownAssistant(s.d, "Own");
       await own.link(s);
       const threadId = await startChat(s, agentId, "rs-own");
       assert.equal(
@@ -35,7 +35,7 @@ test(
 
     const plain = await bootDevice();
     try {
-      const agentId = await makeAgent(s.d, "Filled");
+      const agentId = await ownAssistant(s.d, "Filled");
       await plain.link(s);
       const threadId = await startChat(s, agentId, "rs-fill");
       assert.equal(

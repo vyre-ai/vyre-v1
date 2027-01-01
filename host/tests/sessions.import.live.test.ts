@@ -109,3 +109,34 @@ test("Personal session import persists through restart, supports archive read an
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("every app the finder can read is accepted over the gateway, and each chat can be carried on", async () => {
+  const d = await boot(seededDir());
+  try {
+    const made = await call(d, "agents.create", { name: "Carrier", idempotencyKey: "every-app-agent" });
+    assert.equal(made.status, 200, JSON.stringify(made.data));
+    for (const provider of ["claude_code", "codex", "cowork", "grok", "opencode", "pi", "hermes", "chatgpt", "claude_ai"]) {
+      const out = await call(d, "sessions.import", {
+        provider,
+        sourceKey: `${provider}:one`,
+        consent: { previewedAt: 1, confirmedAt: 2 },
+        idempotencyKey: `apps-${provider}`,
+        sessions: [{ sourceSessionId: "one", title: "One", startedAt: 1, messages: [{ sourceMessageId: "m1", role: "user", text: "hello", at: 1 }] }],
+      });
+      assert.equal(out.status, 200, `${provider}: ${JSON.stringify(out.data)}`);
+      const live = await call(d, "sessions.continue", {
+        conversationId: out.data.sessions[0].conversationId,
+        destinationSpaceId: "spc_core",
+        destinationScope: "personal",
+        agentId: made.data.agent.agentId,
+      });
+      assert.equal(live.status, 200, `${provider}: ${JSON.stringify(live.data)}`);
+      const thread = await call(d, "chat.messages.list", { threadId: live.data.threadId });
+      assert.equal(thread.status, 200, `${provider}: ${JSON.stringify(thread.data)}`);
+      assert.match(JSON.stringify(thread.data), /hello/, `${provider}: the old words are in the chat`);
+      assert.equal(thread.data.messages.length, 1, `${provider}: the old chat is there, and nothing has answered before the person asks`);
+    }
+  } finally {
+    await d.stop();
+  }
+});

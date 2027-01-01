@@ -28,6 +28,7 @@ type In = {
   threadId: string;
   planId: string;
   note?: string;
+  byReviewer?: boolean;
 };
 ```
 
@@ -53,6 +54,7 @@ type Out = {
 {
   "name": "example",
   "input": {
+    "byReviewer": true,
     "note": "example",
     "planId": "pln_a1b2c3",
     "threadId": "thr_a1b2c3"

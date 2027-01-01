@@ -1,6 +1,6 @@
 # chat.question.ask
 
-Ask the person a question (single, multi or free text) and wait for the answer; offer true (or Want me to) waits on nothing; under three words or only a test is refused
+Ask the person a question and wait for the answer; offer true (or Want me to) waits on nothing; under three words or only a test is refused
 
 | | |
 |---|---|
@@ -34,6 +34,7 @@ type In = {
       detail?: string;
     }>;
   allowOther?: boolean;
+  suggested?: string;
   offer?: boolean;
   card?: {
     kind: "terminal" | "signin";
@@ -94,6 +95,7 @@ type Out = {
       }
     ],
     "prompt": "example",
+    "suggested": "example",
     "threadId": "thr_a1b2c3"
   },
   "output": {

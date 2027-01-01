@@ -625,6 +625,8 @@ export default defineManifest({
           movedFrom: t.opt(id.thread),
           // the message is an option an agent offered, pressed: it only ends earlier orders
           pressed: t.opt(t.bool()),
+          // the message is only an answer on a question or plan card: theirs, but not typed words, so it does not end the asking a reviewer redo started
+          card: t.opt(t.bool()),
           since: t.opt(
             t.ts({
               description:

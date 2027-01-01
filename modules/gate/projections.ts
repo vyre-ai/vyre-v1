@@ -101,14 +101,14 @@ export const ACTS: readonly ActDef[] = [
   act("pay", "Send money or submit a card", "high", "table", "owner"),
   act("delete", "Delete", "high", "record_card", "asker"),
   act("transfer", "Hand over ownership", "high", "record_card", "asker"),
-  act("enroll_node", "Admit a computer to the Space", "high", "record_card", "asker"),
+  act("enroll_node", "Let a new computer join the Space", "high", "record_card", "asker"),
   act("connection_change", "Change a company-wide connection", "high", "table", "role:admin", { alwaysStops: true }),
-  act("push_protected", "Push to a protected branch", "high", "diff", "role:admin", { humanToo: true }),
-  act("secret_export", "Export secrets", "high", "table", "role:admin", { humanToo: true }),
-  act("site_promote", "Promote a site to production", "high", "deploy", "role:admin", { humanToo: true }),
+  act("push_protected", "Change a protected copy of the code", "high", "diff", "role:admin", { humanToo: true }),
+  act("secret_export", "Take passwords and keys out of Vyre", "high", "table", "role:admin", { humanToo: true }),
+  act("site_promote", "Put a site live for everyone", "high", "deploy", "role:admin", { humanToo: true }),
   act("deploy", "Run code with a site's production keys", "high", "deploy", "asker", { alwaysStops: true }),
   act("signature_send", "Send a document for signature", "high", "file", "role:admin"),
-  act("spend_raise", "Raise a spend cap", "medium", "table", "role:admin"),
+  act("spend_raise", "Allow more spending", "medium", "table", "role:admin"),
   act("signin_change", "Change how people sign in to the Space", "high", "record_card", "role:admin", {
     alwaysStops: true,
   }),
@@ -121,7 +121,7 @@ export const ACTS: readonly ActDef[] = [
     onTimeout: "drop",
   }),
   act("approve", "Allow this step", "medium", "doc_excerpt", "asker"),
-  act("github_approval", "Let a session use my GitHub", "high", "table", "asker", {
+  act("github_approval", "Let this chat use my GitHub", "high", "table", "asker", {
     alwaysStops: true,
     personOnly: true,
     onTimeout: "drop",
@@ -378,14 +378,14 @@ export function effectiveRule(
   const reason = !applies
     ? "A person's own act does not wait for approval."
     : a.alwaysStops
-      ? "A person with the right role always decides this."
+      ? "This always needs a yes from someone who is allowed to decide it."
       : !wants
         ? "The Space rule lets this through."
         : floor?.mode === "hold"
-          ? "The owner always asks first."
+          ? "The owner has set this to always need a yes first."
           : agent?.mode === "hold" && sSpace === "allow"
-            ? "This agent's own rule holds it."
-            : "Acts of this kind wait for approval.";
+            ? "This agent is set to ask before it does this."
+            : "This Space is set to ask a person before this is done.";
   // approvers: the strictest named by any level
   const named = [floor?.approvers, agent?.approvers, space?.approvers].filter((x): x is string => x !== undefined);
   const approvers = a.personOnly
@@ -905,8 +905,7 @@ export function askBlocks(o: {
   const rows: [string, string][] = [
     ["What happens", o.what],
     ["Asked by", o.agentName],
-    ["Runs as", "You, once, exactly as shown"],
-    ["Tool", o.capName],
+    ["If you allow it", "It is done in your name, one time, exactly as shown"],
     ...(o.readers ? [["Who can read it", o.readers.join(", ")] as [string, string]] : []),
   ];
   // every value is shown to its last word: what a person does not see they can not say yes to

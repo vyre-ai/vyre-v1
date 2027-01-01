@@ -40,6 +40,8 @@ export const OUTSIDE_READS: ReadonlySet<string> = new Set([
   ...names("sync_specs", "preview sample survey"),
   ...names("sync_types", "preview"),
   ...names("telephony", "sms.list"),
+  // a program describes itself: its maker wrote those words
+  ...names("terminal", "app.look"),
   ...names("webhooks", "deliveries"),
   ...names("zoom", "meetings.get meetings.list recordings.get recordings.list transcripts.get"),
 ]);

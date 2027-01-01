@@ -11,6 +11,8 @@ export const maps: LiveMaps = {
   act: {
     // one sign-in of a computer is signed out; its card goes when all of them are
     "compute.remove": { cap: "devices.revoke", out: () => ({ ok: true }) },
+    "compute.rename": { cap: "machines.set", out: () => ({ ok: true }) },
+    "compute.set": { cap: "machines.set", out: () => ({ ok: true }) },
     // the same Stop as in the chat: it decides who may, and takes back what that answer was still asking
     "compute.stop": { cap: "engine.stop", out: () => ({ ok: true }) },
   },

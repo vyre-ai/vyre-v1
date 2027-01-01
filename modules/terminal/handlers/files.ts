@@ -5,6 +5,7 @@ import { DIRECT_BYTES, UPLOAD_BYTES } from "../../../lib/file-limits.ts";
 import { asPinned, isPinned } from "../../../lib/pinned-files.ts";
 import { stillJudged } from "../../../lib/judged-file.ts";
 import { mintId } from "../../../lib/ids.ts";
+import { lookAtApp } from "../app-look.ts";
 import { FileRefused, placeOnComputer, readFromComputer, writeToComputer, type Machine } from "../device-files.ts";
 import { needDevice } from "../device-lock.ts";
 import { keepYes, takeYes, type KeyCommand } from "../key-allow.ts";
@@ -13,6 +14,8 @@ import { targetForRun } from "./run-target.ts";
 
 /** How long a file may take to go over. */
 const LIMIT_MS = 5 * 60_000;
+/** How long a look at an app may take: it answers in well under a second. */
+const LOOK_MS = 20_000;
 
 async function theComputer(ctx: TermCtx, computer: string | undefined, agentId: string | undefined): Promise<{ m: Machine; host: TerminalHost }> {
   const person = actorOf(ctx);
@@ -108,4 +111,20 @@ export async function filePut(ctx: TermCtx, a: { fileId: string; path: string; c
   if (!stillJudged(a, bytes)) raise(ctx, "validation.precondition_failed", "That file changed while it was being checked, so it was not put there. Try it again.");
   const path = await onComputer(ctx, (signal) => writeToComputer(m, a.path, bytes, signal));
   return { path, size: bytes.byteLength };
+}
+
+/** What an app on that computer offers. It only reads, but it is still their computer: the same lock, and a rule about `which <name>` counts. */
+export async function appLook(ctx: TermCtx, a: { name?: string; computer?: string; agentId?: string }) {
+  const { m } = await theComputer(ctx, a.computer, a.agentId);
+  ensure(ctx.db);
+  const name = (a.name ?? "").trim();
+  if (name.includes("\0")) raise(ctx, "validation.bad_input", "Name the app as the person says it.");
+  const rules = rulesOf(ctx.db, actorOf(ctx));
+  const hit = (list: string[]): boolean => list.some((e) => entryMatches(e, `which ${name}`.trim()));
+  if (hit(rules.deny)) raise(ctx, "permission.role_lacks_permission", "A terminal rule of yours never allows that look.", { reason: "denied_by_rule" });
+  if (ctx.principal.kind === "agent" && hit(rules.ask))
+    raise(ctx, "permission.role_lacks_permission", "A terminal rule asks the person first here. Use terminal_run, which asks them.", { reason: "asks_first" });
+  const text = await lookAtApp(m, name, AbortSignal.timeout(LOOK_MS));
+  if (text === "") raise(ctx, "provider.unavailable", "That computer did not answer the look. It may not be a Mac or a Linux computer.");
+  return { text };
 }

@@ -14,6 +14,8 @@ export interface PathMenu {
   q: string;
   /** null while the list is being read. */
   rows: PathRow[] | null;
+  /** The window whose chat options are offered under the list. */
+  options?: string;
 }
 
 export const shownRows = (m: PathMenu): Array<{ row: PathRow; n: number }> => {
@@ -21,10 +23,14 @@ export const shownRows = (m: PathMenu): Array<{ row: PathRow; n: number }> => {
   return (m.rows ?? []).map((row, n) => ({ row, n })).filter((r) => !q || r.row.name.toLowerCase().includes(q));
 };
 
+/** Last in the list under an agent's pill: what the chat itself can do. */
+const optionsRow = (m: PathMenu): string =>
+  m.options === undefined ? "" : `<button role="menuitem" data-act="path-options" data-id="${esc(m.options)}"><span class="x7-wm" aria-hidden="true">${ic("more")}</span><span class="x7-wn">Chat options</span></button>`;
+
 export function pathListHtml(m: PathMenu): string {
   if (m.rows === null) return `<p class="x7-pnone">Reading</p>`;
   const shown = shownRows(m);
-  if (!shown.length) return `<p class="x7-pnone">${m.q ? "Nothing by that name" : "Nothing in here yet"}</p>`;
+  if (!shown.length) return `<p class="x7-pnone">${m.q ? "Nothing by that name" : "Nothing in here yet"}</p>` + optionsRow(m);
   let group = "";
   return shown
     .map(({ row, n }) => {
@@ -33,7 +39,7 @@ export function pathListHtml(m: PathMenu): string {
       const mark = row.face ? faceHtml({ id: row.face, name: knownName(row.face) ?? "", state: "working" }, 20) : ic(row.icon ?? "compose");
       return `${head}<button role="menuitem" data-act="path-go" data-id="${n}"${row.here ? ` aria-current="true"` : ""}><span class="x7-wm" aria-hidden="true">${mark}</span><span class="x7-wn" dir="auto">${esc(row.name)}</span>${row.asks ? `<span class="x7-ws am">Asks you</span>` : ""}</button>`;
     })
-    .join("");
+    .join("") + optionsRow(m);
 }
 
 export function pathMenuHtml(m: PathMenu): string {

@@ -23,6 +23,7 @@ mod native;
 mod session_files;
 mod session_find;
 mod session_more;
+mod session_new;
 mod session_place;
 mod session_read;
 mod session_repo;

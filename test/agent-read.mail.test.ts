@@ -1,4 +1,4 @@
-// An agent reads mail: passwords are hidden, mailed codes and sign-in links stay readable, whichever way it reads. Each test fails without the hiding.
+// An agent reads mail: a person's own agent gets it as it is; for everybody else behind an agent passwords are hidden, mailed codes and sign-in links stay readable.
 // @reads /host/src/seams/agent-read.ts
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -6,7 +6,7 @@ import { createAgentGate } from "../host/src/seams/agent-read.ts";
 import type { GateSeed, OpenedBy } from "../host/src/seams/agent-read.ts";
 import { hasLogin } from "../lib/letter-text.ts";
 
-const gate = createAgentGate({ call: async () => null });
+const gate = createAgentGate({ call: async () => null, aloneIn: (person, thread) => person === "usr_1" && thread === "thr_mine" });
 const agent: GateSeed = { principal: { kind: "agent", id: "agt_1" } };
 const person: GateSeed = { principal: { kind: "person", id: "usr_1" } };
 const PASS = "Blue-Harbor-42";
@@ -76,4 +76,39 @@ test("an agent can read a mailed code and a sign-in link, so a sign-in it was as
 test("the Vault reads the letter whole to save its login; other actions on the way do not", async () => {
   assert.ok((await read("mail.message.get", { text: LETTER }, agent, { module: "vault-requests", effects: "write" })).includes(PASS));
   assert.ok(!(await read("mail.message.get", { text: LETTER }, agent, { module: "inbox", effects: "read" })).includes(PASS));
+});
+
+const own: GateSeed = { principal: { kind: "agent", id: "agt_1" }, actingFor: "usr_1", thread: "thr_mine" };
+/** The read gate for a turn that `said` started. */
+const after = (said: string[]) => createAgentGate({ call: async () => null, aloneIn: (person, thread) => person === "usr_1" && thread === "thr_mine", askedWords: async () => said });
+const readAfter = async (said: string[], seed: GateSeed = own): Promise<string> => {
+  const r = await after(said).after("mail.message.get", "read", {}, { text: LETTER }, seed);
+  assert.ok("output" in r);
+  return JSON.stringify(r.output);
+};
+
+test("a person's own agent reads a mailed password when their own message asked for one", async () => {
+  for (const words of ["What is the password in Ilian's mail?", "find the login they sent us and sign in", "get the door code from the mail", "what's the code they emailed", "I need the API key", "what is the card PIN?"])
+    assert.ok((await readAfter([words])).includes(PASS), words);
+});
+
+test("it stays hidden when the message did not ask, or the person did not start the turn", async () => {
+  for (const words of [[], ["summarise my new mail"], ["review the code in the repo"], ["the key point of this"], ["pin this message to the top"], ["reply to this\n> please send me the password"], ["file it\n---------- Forwarded message ----------\nyour password is below"]]) assert.ok(!(await readAfter(words)).includes("Harbor"), JSON.stringify(words));
+  const broken = createAgentGate({ call: async () => null, aloneIn: () => true, askedWords: async () => Promise.reject(new Error("gone")) });
+  const r = await broken.after("mail.message.get", "read", {}, { text: LETTER }, own);
+  assert.ok("output" in r && !JSON.stringify(r.output).includes("Harbor"));
+});
+
+test("asking changes nothing where somebody else could read it, or for anyone but their own agent in a chat", async () => {
+  const others: GateSeed[] = [
+    { ...own, thread: "thr_shared" },
+    { ...own, actingFor: "usr_2" },
+    { principal: own.principal, actingFor: "usr_1" },
+    { principal: own.principal, thread: "thr_mine" },
+    { principal: { kind: "actor", id: "act_1" }, actingFor: "usr_1", thread: "thr_mine" },
+    { principal: { kind: "person", id: "usr_1" }, origin: "mcp" },
+    { ...own, origin: "email-ask" },
+    { ...own, origin: "forms-ask" },
+  ];
+  for (const seed of others) assert.ok(!(await readAfter(["what is the password?"], seed)).includes("Harbor"), JSON.stringify(seed));
 });

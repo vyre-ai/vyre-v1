@@ -31,6 +31,7 @@ function fleet(f: Parameters<typeof world>[0] = {}) {
       { id: "dev_ilianmac", name: "Ilian's MacBook Pro", person: ILIAN },
       { id: "dev_mayaair", name: "Maya's MacBook Air", person: MAYA },
     ],
+    agents: { agt_billing: MAYA, agt_scout: ILIAN },
     ...f,
   });
   w.feed(
@@ -761,4 +762,60 @@ test("removing a computer: every sign-in of one card is named, its owner and an 
   // devices.mine leaves a removed device out altogether
   devices.splice(0, devices.length);
   assert.deepEqual((await w.call("machines.list", {}, maya)).machines.filter((x: { kind: string }) => x.kind === "computer"), []);
+});
+
+test("a rename is the name everywhere the machine is listed, its old names are kept, and only someone who may name it is offered it", async () => {
+  const w = fleet();
+  const find = async (who: typeof admin) => (await w.call("machines.list", {}, who)).machines.find((m: { machineId: string }) => m.machineId === SRV);
+  const was = (await find(admin)).name;
+  assert.equal((await find(admin)).renamable, true);
+  await w.call("machines.set", { machineId: SRV, nickname: "Office box" }, admin);
+  await w.call("machines.set", { machineId: SRV, nickname: "Studio" }, admin);
+  const now = await find(admin);
+  assert.equal(now.name, "Studio");
+  assert.deepEqual(now.formerly, ["Office box", was]);
+  assert.equal((await w.call("machines.rooms", { ids: [SRV] }, admin)).rooms[0].nickname, "Studio");
+  await w.call("machines.set", { machineId: SRV, nickname: "Office box" }, admin);
+  assert.deepEqual((await find(admin)).formerly, ["Studio", was]);
+});
+
+test("who used a computer: each agent is counted once a minute where it works, and only who may see the computer is told", async () => {
+  const w = fleet();
+  w.state.fakes.turns = [
+    { agentId: "agent_a", where: { kind: "node", nodeId: ILIAN_MAC } },
+    { agentId: "agent_a", where: { kind: "node", nodeId: ILIAN_MAC } },
+    { agentId: "agent_b", where: { kind: "space" } },
+    { agentId: "agent_c", where: { kind: "space" }, waiting: true },
+  ] as never;
+  const look = async (machineId: string, who = admin) => (await w.call("machines.get", { machineId, doctor: false }, who)).used;
+  await w.call("machines.alerts_notify", {}, host);
+  await w.call("machines.alerts_notify", {}, host);
+  assert.deepEqual((await look("space"))["24h"], [{ agentId: "agent_b", minutes: 1 }], "one minute though asked twice; a waiting turn is not work");
+  w.advance(60_000);
+  await w.call("machines.alerts_notify", {}, host);
+  assert.deepEqual((await look(ILIAN_MAC, ilian))["7d"], [{ agentId: "agent_a", minutes: 2 }], "two turns of one agent are one minute each minute");
+  assert.equal(await look(ILIAN_MAC), undefined, "an admin is not told who worked on a member's own computer");
+  w.advance(25 * 60 * 60_000);
+  assert.deepEqual([(await look("space"))["24h"], (await look("space"))["7d"]], [[], [{ agentId: "agent_b", minutes: 2 }]]);
+});
+
+test("machines.set: a member cannot move an agent that is not theirs, or one kept on a computer they cannot change", async () => {
+  const w = fleet({ agents: { agt_kim: ILIAN, agt_mira: MAYA } });
+  await w.call("machines.set", { machineId: MAYA_AIR, pinAgent: { agentId: "agt_mira", pinned: true } }, maya);
+  await assert.rejects(w.call("machines.set", { machineId: SRV, pinAgent: { agentId: "agt_mira", pinned: true } }, ilian), /belongs to/);
+  await w.call("machines.set", { machineId: SRV, pinAgent: { agentId: "agt_kim", pinned: true } }, admin);
+  await assert.rejects(w.call("machines.set", { machineId: MAYA_AIR, pinAgent: { agentId: "agt_kim", pinned: true } }, maya), /belongs to/);
+});
+
+test("machines.set: a name with hidden characters, or one another computer has, is refused; the change says the old and new name", async () => {
+  const w = fleet();
+  await assert.rejects(w.call("machines.set", { machineId: SRV, nickname: "Office\u202Ebox" }, ilian), /hidden characters/);
+  await assert.rejects(w.call("machines.set", { machineId: SRV, nickname: "Maya's\u3164Air" }, ilian), /hidden characters/);
+  await assert.rejects(w.call("machines.set", { machineId: SRV, nickname: "M\u0430ya's MacBook Air" }, ilian), /mixed alphabets/);
+  await assert.rejects(w.call("machines.set", { machineId: SRV, nickname: "maya's  macbook air" }, ilian), /already has that name/);
+  await assert.rejects(w.call("machines.set", { machineId: SRV, nickname: "Maya\u2019s MacBook Air" }, ilian), /already has that name/);
+  await assert.rejects(w.call("machines.set", { machineId: SRV, nickname: "Space server" }, ilian), /already has that name/);
+  await w.call("machines.set", { machineId: SRV, nickname: "Office box" }, ilian);
+  const changed = w.state.events.filter((e) => e.name === "machine.changed").at(-1)!;
+  assert.doesNotMatch(JSON.stringify(changed.payload), /Berlin box|Office box/, "the event log is read by people who may not see the computer, so it carries no names");
 });

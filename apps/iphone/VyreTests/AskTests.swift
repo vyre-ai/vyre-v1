@@ -62,7 +62,7 @@ final class AskTests: XCTestCase {
     func testAToolAskListsEveryInputAndACutValueLeavesOnlyDeny() throws {
         let data = #"{"cap":"vault.share","input":{"item":"Stripe"},"ask":{"what":"Share a key"}}"#
         let card = try ask(data, table: #"[["item","Stripe"]]"#).card { _ in nil }
-        XCTAssertEqual(card.facts.map(\.value), ["You, once, exactly as shown", "Stripe"])
+        XCTAssertEqual(card.facts.map(\.value), ["It is done in your name, one time, exactly as shown", "Stripe"])
         XCTAssertTrue(card.canAllow)
         let long = String(repeating: "a", count: 399) + "…"
         XCTAssertFalse(try ask(data, table: #"[["item","\#(long)"]]"#).card { _ in nil }.canAllow)

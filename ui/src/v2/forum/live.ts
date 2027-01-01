@@ -40,6 +40,7 @@ export const maps: LiveMaps = {
     "forum.get": { cap: "forum.get" },
     "forum.topics": { cap: "forum.topics" },
     "forum.file": { cap: "forum.file" },
+    "forum.thread": { cap: "threads.get", out: (a) => ({ title: (a as { thread?: { title?: string } } | null)?.thread?.title ?? "" }) },
     "forum.agents": {
       cap: "agents.list",
       // as many as Team reads: an agent missing here has a face that can not be pressed

@@ -56,7 +56,7 @@ export function raise(
 
 // ---- schema ----
 
-const SCHEMA = readFileSync(new URL("./migrations/0001_machines.sql", import.meta.url), "utf8")
+const SCHEMA = (readFileSync(new URL("./migrations/0001_machines.sql", import.meta.url), "utf8") + ";\n" + readFileSync(new URL("./migrations/0002_use.sql", import.meta.url), "utf8"))
   .split(/;\s*\n/)
   .map((s) => s.replace(/^\s*--.*$/gm, "").trim())
   .filter((s) => s.length > 0);
@@ -71,6 +71,7 @@ export function ensure(db: Db): void {
       "SELECT id FROM machines_move WHERE id = ?",
       "SELECT machine_id FROM machines_busy WHERE machine_id = ?",
       "SELECT alert_id FROM machines_alert_seen WHERE alert_id = ?",
+      "SELECT machine_id FROM machines_use WHERE machine_id = ?",
     ])
       db.all(q, "probe");
   } catch {
@@ -79,7 +80,45 @@ export function ensure(db: Db): void {
   ready.add(db);
 }
 
+// ---- who used what ----
+
+const USE_KEPT = 30 * 24; // hours
+const USE_SPANS = { "24h": 24, "7d": 7 * 24, "30d": USE_KEPT } as const;
+
+/** One minute for each agent working on each machine. A second call in the same clock minute counts nothing. */
+export function countUse(db: Db, now: number, working: Array<{ machineId: string; agentId: string }>): void {
+  const minute = String(Math.floor(now / 60_000));
+  const last = db.all("SELECT value FROM machines_meta WHERE key = ?", "use_minute")[0] as { value: string } | undefined;
+  if (last?.value === minute) return;
+  db.run("INSERT OR REPLACE INTO machines_meta (key, value) VALUES (?, ?)", "use_minute", minute);
+  const hour = Math.floor(now / 3_600_000);
+  for (const one of new Set(working.map((w) => JSON.stringify([w.machineId, w.agentId])))) {
+    const [machineId, agentId] = JSON.parse(one) as [string, string];
+    db.run("INSERT INTO machines_use (machine_id, hour, agent_id, minutes) VALUES (?, ?, ?, 1) ON CONFLICT (machine_id, hour, agent_id) DO UPDATE SET minutes = minutes + 1", machineId, hour, agentId);
+  }
+  db.run("DELETE FROM machines_use WHERE hour <= ?", hour - USE_KEPT);
+}
+
+/** The agents that worked on a machine in each span, the longest first. */
+export function usedOf(db: Db, machineId: string, now: number): Record<keyof typeof USE_SPANS, Array<{ agentId: string; minutes: number }>> {
+  const hour = Math.floor(now / 3_600_000);
+  const of = (hours: number) => db.all("SELECT agent_id AS agentId, SUM(minutes) AS minutes FROM machines_use WHERE machine_id = ? AND hour > ? GROUP BY agent_id ORDER BY minutes DESC, agent_id", machineId, hour - hours).map((x) => ({ ...(x as { agentId: string; minutes: number }) }));
+  return { "24h": of(USE_SPANS["24h"]), "7d": of(USE_SPANS["7d"]), "30d": of(USE_SPANS["30d"]) };
+}
+
 // ---- rows ----
+
+const FORMER = 5;
+/** The names a machine had before the one it has, newest first. */
+export function formerNames(db: Db, id: string): string[] {
+  const r = db.all("SELECT value FROM machines_meta WHERE key = ?", `formerly:${id}`)[0] as { value: string } | undefined;
+  return r ? (JSON.parse(r.value) as string[]) : [];
+}
+/** Keeps `was` as an old name of the machine, and drops `is` from the old ones. */
+export function renamed(db: Db, id: string, was: string, is: string): void {
+  const kept = [was, ...formerNames(db, id)].filter((n, i, all) => n !== is && all.indexOf(n) === i).slice(0, FORMER);
+  db.run("INSERT OR REPLACE INTO machines_meta (key, value) VALUES (?, ?)", `formerly:${id}`, JSON.stringify(kept));
+}
 
 /** Which computer each signed-in device said it is (machine id to the id its Vyre keeps). A device that never said is not in it. */
 export function computersOf(db: Db): Map<string, string> {

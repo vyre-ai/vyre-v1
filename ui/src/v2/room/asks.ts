@@ -22,6 +22,8 @@ import { folderAsk, pressFolder } from "./folder.ts";
 export interface Asks {
   read(v: Pick<ThreadView, "messages"> | null): void;
   /** Allow or Deny. The words to show when nothing was sent, null when it was; a refusal is thrown after the card is read again. */
+  /** "Send by itself" or "Keep asking", on the offer made after a yes */
+  offered(task: string, keep: boolean): Promise<void>;
   answer(thread: string, ask: Extract<Message, { k: "ask" }>, yes: boolean | "always"): Promise<string | null>;
   /** A press on a choice of a question (`key`), or on its Answer button. Returns like `answer`. */
   question(thread: string, ask: Extract<Message, { k: "ask" }>, key?: string): Promise<string | null>;
@@ -317,9 +319,25 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
             return "Allowed this time. The rule could not be saved, so it will ask again.";
           }
         }
+        // the card leaves with the yes: what the server offers after it stands by itself
+        if (yes === true && task && !rule) {
+          const now = (await ctx.data.get("room.hold", { task }).catch(() => null)) as RawHold | null;
+          if (now?.offer) (state.sendOffers ??= {})[task] = { ...now.offer, thread, who: agentName(ask.by) };
+        }
         return null;
       } finally {
         busy.delete(id);
+      }
+    },
+    async offered(task, keep) {
+      const o = state.sendOffers?.[task];
+      if (!o || o.said || busy.has(task)) return;
+      busy.add(task);
+      try {
+        await ctx.data.act("room.offer.answer", { thread: o.thread, agent: o.agentId, act: o.act, target: o.target, ...(o.sender ? { sender: o.sender } : {}), ...(keep ? { keep: true } : {}) });
+        o.said = keep ? `It keeps asking before it sends to ${o.target}.` : `${o.who} now sends to ${o.target} without asking, in this chat.`;
+      } finally {
+        busy.delete(task);
       }
     },
     point(ask) {

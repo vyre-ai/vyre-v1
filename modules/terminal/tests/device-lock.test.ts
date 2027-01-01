@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { handlers } from "../impl.ts";
+import { bindOthers } from "../../../lib/others-here.ts";
 import { bindLook } from "../device-lock.ts";
 import { bindDeviceOwner, bindHost, bindPlace } from "../projections.ts";
 import type { TermCtx } from "../projections.ts";
@@ -39,7 +40,12 @@ function setup() {
   const agent = (call: TermCtx["call"], person = "usr_dana"): TermCtx => ({
     ...hn.as(AGENT, person),
     thread: "thr_chat",
-    ...(call ? { call } : {}),
+    // Dex is Dana's own Assistant here; every other agent is refused on her computer (the last test)
+    call: (async (cap: string, i: unknown) => {
+      if (cap === "agents.get") return { agent: { kind: "assistant", ownerId: "usr_dana" } };
+      if (!call) throw new Error("not here");
+      return (call as (c: string, i: unknown) => Promise<unknown>)(cap, i);
+    }) as NonNullable<TermCtx["call"]>,
   });
   return { hn, host, agent };
 }
@@ -194,7 +200,9 @@ test("a person's own hand is not asked anything; an outside tool in their name a
     h["terminal.open"]!({ ...hn.ctx, ...over }, { host: "device", deviceId: "dev_mac", idempotencyKey: `k${++n}` });
   assert.equal(await why(open({ origin: "user" })), "ran");
   assert.deepEqual(await why(open({ origin: "mcp" })), NOT_ASKED);
-  assert.deepEqual(await why(open({ byAgent: "agt_dex" })), NOT_ASKED);
+  assert.deepEqual(await why(open({ byAgent: "agt_dex" })), ["permission.role_lacks_permission", "shared_agent"]);
+  const own = (async () => ({ agent: { kind: "assistant", ownerId: "usr_dana" } })) as NonNullable<TermCtx["call"]>;
+  assert.deepEqual(await why(open({ byAgent: "agt_dex", call: own })), NOT_ASKED);
 });
 
 test("a yes the person gave to this very call counts, somebody else's yes does not", async () => {
@@ -222,4 +230,48 @@ test("what runs in the person's name without their hand is not their word: an au
     assert.deepEqual(await why(open({ ...hn.ctx, origin })), NOT_ASKED, String(origin));
   assert.equal(host.count("open") + host.count("run"), 0);
   assert.equal(await why(open(hn.ctx)), "ran");
+});
+
+test("an agent somebody else can change does not work on their computer, even on their own word", async () => {
+  const { host, agent } = setup();
+  const SHARED = ["permission.role_lacks_permission", "shared_agent"];
+  const as = (facts: unknown): TermCtx => {
+    const ctx = agent(asked("usr_dana"));
+    const call = ctx.call as (c: string, i: unknown) => Promise<unknown>;
+    return { ...ctx, call: (async (cap: string, i: unknown) => {
+      if (cap !== "agents.get") return call(cap, i);
+      if (facts instanceof Error) throw facts;
+      return { agent: facts };
+    }) as NonNullable<TermCtx["call"]> };
+  };
+  assert.deepEqual(await why(run(as({ kind: "teammate", ownerId: "usr_dana" }))), SHARED, "one they made: an admin can still change it");
+  assert.deepEqual(await why(run(as({ kind: "teammate", ownerId: "usr_pat" }))), SHARED);
+  assert.deepEqual(await why(run(as({ kind: "assistant", ownerId: "usr_pat" }))), SHARED);
+  assert.deepEqual(await why(run(as(new Error("no")))), SHARED, "what cannot be read is refused");
+  assert.equal(host.count("run"), 0);
+  assert.equal(await why(run(as({ kind: "assistant", ownerId: "usr_dana" }))), "ran");
+});
+
+test("with anyone else in the Space, every command waits for the person's own click: their words, a reader's go and somebody else's yes are not it", async () => {
+  const { host, agent } = setup();
+  const CLICK = ["permission.role_lacks_permission", "needs_click"];
+  bindOthers(() => true);
+  bindLook(async () => "go");
+  const mine = (): TermCtx => agent(asked("usr_dana"));
+  assert.deepEqual(await why(run(mine())), CLICK);
+  assert.deepEqual(await why(run(agent(answer({ kind: "message", routine: false, lookBy: "usr_dana" })))), CLICK);
+  assert.deepEqual(await why(run(agent(answer({ kind: "message", routine: true, routineBy: "usr_dana" })))), CLICK);
+  assert.deepEqual(await why(h["terminal.file.put"]!(mine(), { fileId: "fil_a", path: "~/b.txt", idempotencyKey: `k${++n}` })), CLICK);
+  // a stranger's start gets no card at all
+  assert.deepEqual(await why(run(agent(answer({ kind: "message", routine: false, beganBy: "usr_ravi" })))), NOT_ASKED);
+  const pressed = (by: string): TermCtx => ({ ...mine(), callerCap: "gate.release", approvedBy: by }) as TermCtx;
+  assert.deepEqual(await why(run(pressed("usr_ravi"))), CLICK);
+  assert.equal(host.count("run"), 0);
+  assert.equal(await why(run(pressed("usr_dana"))), "ran");
+  assert.equal(host.count("run"), 1);
+  // nobody to say who is here counts as somebody
+  bindOthers(null);
+  assert.deepEqual(await why(run(mine())), CLICK);
+  bindOthers(() => false);
+  bindLook(null);
 });

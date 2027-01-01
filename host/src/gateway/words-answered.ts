@@ -13,7 +13,7 @@ export const CHECKED: ReadonlySet<string> = new Set([
   "sites.artifact_publish", "sites.create", "sites.update", "sites.build", "sites.deploy", "sites.ship", "sites.preview_rebuild",
   "forms.create", "forms.update", "forms.design_set", "forms.fields_set", "forms.choices_set", "bookings.page_create", "dashboard.save", "tv.add", "tv.change", "views.save",
   "huddles.say", "forum.post", "forum.reply", "portal.post",
-  "channels.create", "channels.update", "threads.make_channel", "chat.share", "chat.message_person", "chat.start", "chat.handoff", "chat.fork", "chat.helper.start", "chat.helper.steer", "chat.helper.note",
+  "channels.create", "channels.update", "threads.make_channel", "chat.share", "chat.message_person", "chat.start", "chat.handoff", "chat.fork", "chat.helper.start", "engine.swarm.start", "chat.helper.steer", "chat.helper.note",
   "goals.create", "projects.create", "projects.from_channel", "projects.post_update", "projects.update.edit", "projects.overview_edit", "projects.overview_doc.save", "projects.overview_doc.templates.save",
   "calendar.create_event", "calendar.update_event", "calendar.create_calendar", "calendar.update_calendar",
   "agents.create", "agents.update", "agents.instruction.append", "agents.role_line.set", "skills.save", "skills.mine.add", "skills.mine.set", "skills.space.update",

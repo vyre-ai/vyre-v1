@@ -8,7 +8,7 @@ import { isPrivate } from "../../../agent/src/placement/index.ts";
 import { ensure, raise } from "../projections.ts";
 import { relayOf } from "../relay.ts";
 import type { Db, EngineCtx } from "../projections.ts";
-import { askerOf, devicesFrom, placementDecide, serversOf, spaceOf } from "./place.ts";
+import { askerOf, devicesFrom, placementDecide, givenNames, serversOf, spaceOf } from "./place.ts";
 import { setOnce } from "../node-turns.ts";
 import { engineIfBound } from "../projections.ts";
 import { forgetPlacement } from "../placement-cache.ts";
@@ -278,6 +278,10 @@ export async function placementOptions(
       online: s.online,
       ...(s.online ? {} : { reason: "Off" }),
     });
+  // the name a person gave a computer stands everywhere it is said
+  const idOf = (o: Option): string => (o.deviceId ? `device:${o.deviceId}` : (o.serverId ?? ""));
+  const given = await givenNames(ctx, options.map(idOf).filter(Boolean));
+  for (const o of options) if (!("current" in o && o.current)) o.name = given.get(idOf(o)) ?? o.name;
   const pin = await chosenFor(ctx, input.threadId);
   // where Automatic would put the next turn now, from the same order the engine uses, the pin set aside: the menu's Automatic row says it ("Now: Office iMac")
   const auto =

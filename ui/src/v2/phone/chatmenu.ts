@@ -2,6 +2,7 @@
 import { esc as E } from '../esc.ts';
 import { chatAddress } from '../message-link.ts';
 import { actsFor, askFor, callFor, doneFor, factsOf, mayRename, pickFor, reportFromHere, type Call, type ChatAct, type ChatFacts } from '../chatmenu/chatmenu.ts';
+import { placeRows, type Places } from '../room/runs-on.ts';
 import { I } from './icons.ts';
 import type { Host } from './click.ts';
 import { shape } from '../shape.ts';
@@ -14,7 +15,9 @@ export interface MenuUi {
   /** The screen it was opened on; it is drawn nowhere else. */
   at: string;
   facts: ChatFacts | null;
-  step: '' | ChatAct | 'done';
+  step: '' | ChatAct | 'done' | 'runs';
+  /** Where this chat runs, when there is more than one place to choose; never for a chat with other people. */
+  runs?: ReturnType<typeof placeRows>;
   text: string;
   err: string;
   busy: boolean;
@@ -39,6 +42,10 @@ function body(m: MenuUi, about: PanelAbout): { title: string; html: string } {
     const then = m.done.then ? `<button class="ak-else" data-a="cmthen">${E(m.done.then.label)}</button>` : '';
     return { title: f.name || 'Chat', html: `<p class="hint big" role="status">${E(m.done.words)}</p>${then}${undo}<button class="ak-go" data-a="cmx">Done</button>` };
   }
+  if (m.step === 'runs') {
+    const list = (m.runs ?? []).map((r, i) => row('cmrun', `data-i="${i}" aria-pressed="${r.on}"${r.off ? ' disabled' : ''}`, r.name, false, [r.on ? 'Chosen' : '', r.note].filter(Boolean).join(' \u00b7 '))).join('');
+    return { title: 'Runs on', html: list };
+  }
   const k = m.step === '' || m.step === 'done' ? null : m.step;
   if (k === 'rename') return { title: 'Rename', html: `<div class="fld"><input data-in="cmname" value="${E(m.text)}" data-old="${E(f.name)}" autocomplete="off" aria-label="Name"><button class="go2" data-a="cmsave">Save</button></div>` };
   const pick = k ? pickFor(k, f) : null;
@@ -48,7 +55,9 @@ function body(m: MenuUi, about: PanelAbout): { title: string; html: string } {
   const chrome = m.chrome ? row('chromeopen', `data-id="${E(m.chrome)}"`, 'Chrome and terminal') : '';
   if (m.title) return { title: '', html: panelHtml(f, m.agents ?? [], m.text, about) + chrome };
   const lines = (): string => actsFor(f).map((a) => row('cmact', `data-k="${a.k}"`, a.label, a.danger === true)).join('');
-  return { title: f.name || 'Chat', html: chrome + row('cmlink', '', 'Copy link') + row('copyctx', '', 'Copy context') + lines() + row('cmreport', '', 'Report a problem') };
+  const at = m.runs?.find((r) => r.on);
+  const runs = at ? row('cmruns', '', 'Runs on', false, at.name === 'Automatic' ? [at.name, at.note.replace('Now: ', 'now ')].join(', ') : at.name) : '';
+  return { title: f.name || 'Chat', html: chrome + runs + row('cmlink', '', 'Copy link') + row('copyctx', '', 'Copy context') + lines() + row('cmreport', '', 'Report a problem') };
 }
 
 export function viewChatMenu(m: MenuUi | null, at: string, about: PanelAbout = { people: { me: '', names: {} }, messages: [] }): string {
@@ -107,6 +116,35 @@ export function makeChatMenuClick(h: Host): (e: MouseEvent) => void {
     } catch (e) {
       m.err = words(e);
     }
+    render();
+    await places(m);
+  };
+
+  /** Read after the menu is up, so a slow answer holds nothing back. A refused read leaves the line out. */
+  const places = async (m: MenuUi): Promise<void> => {
+    if (!m.facts) return;
+    const [got, space] = (await Promise.all([
+      h.ctx().data.get('room.places', { thread: m.facts.threadId }).catch(() => null),
+      h.ctx().data.get('room.space', {}).catch(() => null),
+    ])) as [Places | null, { name: string } | null];
+    if (u.menu !== m || !got || !Array.isArray(got.options) || !got.private || got.options.length < 2) return;
+    m.runs = placeRows(got, space?.name, '');
+    render();
+  };
+
+  const move = async (m: MenuUi, i: number): Promise<void> => {
+    const to = m.runs?.[i];
+    if (m.busy || !to || !m.facts) return;
+    m.busy = true;
+    m.err = '';
+    try {
+      await h.ctx().data.act('room.place.set', { thread: m.facts.threadId, ...to.pick });
+    } catch (e) {
+      m.err = words(e);
+    }
+    // what the server says afterwards is what stays on screen
+    await places(m);
+    m.busy = false;
     render();
   };
 
@@ -235,11 +273,16 @@ export function makeChatMenuClick(h: Host): (e: MouseEvent) => void {
     if (a === 'retitle') return void open(true);
     const m = u.menu;
     if (!m) return;
-    const step = m.step === 'done' ? '' : m.step;
+    const step = m.step === 'done' || m.step === 'runs' ? '' : m.step;
     if (a === 'cmx') return close();
     // Chrome opens over the chat, so the menu goes with it; after this press is done with, or the button is gone before it is read
     // so does Copy context: its note says what happened, and the menu would stand over it
     if (a === 'chromeopen' || a === 'copyctx') return queueMicrotask(close);
+    if (a === 'cmruns') {
+      m.step = 'runs';
+      return render();
+    }
+    if (a === 'cmrun') return void move(m, Number(b.dataset['i']));
     if (a === 'cmlink') return void link(m);
     if (a === 'cmreport') {
       close();

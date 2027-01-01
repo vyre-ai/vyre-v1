@@ -1,8 +1,8 @@
 // The way an agent's own shell drives its Space browser over the DevTools protocol. A ticket comes from the protected control line (main.ts cdp_ticket) and names one profile and the
 // workspace gateway listener that will forward to here. The ticket is single use and short lived; the view port serves the /json/version handshake and the WebSocket only with it.
 // Any request carrying an Origin header is refused: a page in some browser is never a DevTools client. Takeover and Stop close every live relay at once.
-// Every message in both directions passes the gate (agentgate.ts): cookie and sensitive header values are hidden, Vault-filled values are scrubbed, Browser.close and local files are refused,
-// and while the Vault fills or signs in, the line is paused.
+// Every message in both directions passes the gate (agentgate.ts): only listed commands reach the browser, cookie and sensitive header values are hidden and Vault-filled values scrubbed.
+// Each connection works inside a browser session of its own (agentline.ts): it sees and reaches only what it opened, and everything it set up ends with it. While the Vault fills or signs in, the line is paused.
 import { randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Duplex } from "node:stream";
@@ -11,7 +11,8 @@ import type { WsConn } from "../../agent-computer/agentd/ws.ts";
 import type { CdpTap } from "../../agent-computer/agentd/cdp.ts";
 import { badInput } from "../../agent-computer/agentd/errors.ts";
 import type { Profile, ProfileManager } from "./profiles.ts";
-import { createGateState, gateClientMessage, gateServerMessage } from "./agentgate.ts";
+import { createGateState, gateClientMessage, gateServerMessage, seeCookies } from "./agentgate.ts";
+import { createLine } from "./agentline.ts";
 
 const TTL_MS = 60_000;
 const MAX_TICKETS = 256;
@@ -203,15 +204,30 @@ export function createAgentCdp(manager: ProfileManager, log: (m: string) => void
           ready.state.busy += 1;
           manager.touch(e.profileId);
           let closed = false;
-          let stopTapMsg: () => void = () => undefined;
           let stopTapClose: () => void = () => undefined;
           const gate = createGateState();
+          const refuse = (id: unknown, session: unknown, message: string): void => {
+            if (!ws.send(JSON.stringify({ id, error: { code: -32000, message }, ...(typeof session === "string" ? { sessionId: session } : {}) }))) ws.close(1011);
+          };
+          const line = createLine({
+            tap: t,
+            toAgent(m) {
+              if (!ws.send(JSON.stringify(gateServerMessage(m, gate, secretsOf(ready, manager.now()))))) ws.close(1011);
+              manager.touch(e.profileId);
+            },
+            refuse,
+            cookies: (result) => seeCookies(gate, result),
+            fail: () => ws.close(1011),
+            held: () => ready.vaultBusy > 0,
+            blocked: () => ready.state.stopped || ready.state.takeover !== null,
+            end: () => ws.close(1008),
+          });
           const c: Connection = { ws, finish: () => undefined };
           const finish = (): void => {
             if (closed) return;
             closed = true;
-            stopTapMsg();
             stopTapClose();
+            line.close();
             tap?.close();
             remove(e.profileId, c);
             ready.state.busy = Math.max(0, ready.state.busy - 1);
@@ -224,18 +240,7 @@ export function createAgentCdp(manager: ProfileManager, log: (m: string) => void
             live.set(e.profileId, set);
           }
           set.add(c);
-          stopTapMsg = tap.onMessage((m) => {
-            if (closed) return;
-            if (ready.state.stopped || ready.state.takeover !== null) {
-              ws.close(1008);
-              return;
-            }
-            if (ready.vaultBusy > 0) return;
-            const gated = gateServerMessage(m, gate, secretsOf(ready, manager.now()));
-            if (!ws.send(JSON.stringify(gated))) ws.close(1011);
-            manager.touch(e.profileId);
-          });
-          stopTapClose = tap.onClose(() => {
+          stopTapClose = t.onClose(() => {
             if (!closed) ws.close(1011);
           });
           ws.onClose(finish);
@@ -258,28 +263,24 @@ export function createAgentCdp(manager: ProfileManager, log: (m: string) => void
             }
             const msg = parsed as Record<string, unknown>;
             // The id comes back in the browser's answer, outside this handler: only what can be written back goes to the browser.
-            if (msg["id"] !== undefined && typeof msg["id"] !== "number" && typeof msg["id"] !== "string") {
+            if (typeof msg["id"] !== "number") {
               ws.close(1008);
               return;
             }
             if (ready.vaultBusy > 0) {
-              const id = msg["id"];
-              if (typeof id === "number" || typeof id === "string") {
-                if (!ws.send(JSON.stringify({ id, error: { code: -32000, message: "The line is paused while the Vault fills or signs in." } }))) ws.close(1011);
-              }
+              refuse(msg["id"], msg["sessionId"], "The line is paused while the Vault fills or signs in.");
               return;
             }
-            const verdict = gateClientMessage(msg, gate);
+            const verdict = gateClientMessage(msg);
+            if (verdict.answer !== undefined) {
+              if (!ws.send(JSON.stringify({ id: msg["id"], result: verdict.answer, ...(typeof msg["sessionId"] === "string" ? { sessionId: msg["sessionId"] } : {}) }))) ws.close(1011);
+              return;
+            }
             if (!verdict.forward) {
-              if (verdict.id !== undefined && verdict.error !== undefined) {
-                if (!ws.send(JSON.stringify({ id: verdict.id, error: { code: -32000, message: verdict.error } }))) ws.close(1011);
-              } else ws.close(1008);
+              refuse(msg["id"], msg["sessionId"], verdict.error ?? "Not allowed.");
               return;
             }
-            if (!tap?.send(verdict.msg ?? msg)) {
-              ws.close(1011);
-              return;
-            }
+            line.send(msg);
             manager.touch(e.profileId);
           });
         } catch {

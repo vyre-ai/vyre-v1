@@ -33,6 +33,8 @@ const machineRow = t.obj({
   kind,
   name: t.str(),
   nickname: t.opt(t.str({ maxLength: 40 })),
+  formerly: t.opt(t.arr(t.str())),
+  renamable: t.opt(t.bool()),
   ownerId: t.opt(t.id("usr")),
   personal: t.bool({ description: "A person's own linked computer" }),
   mine: t.bool({ description: "Yours: a computer or server you added" }),
@@ -76,6 +78,7 @@ const point = t.obj({
   vyreCpuPct: t.opt(t.num()),
   vyreMemBytes: t.opt(t.num()),
 });
+const usedRows = t.arr(t.obj({ agentId: id.agent, minutes: t.int({ minimum: 0 }) }));
 const alertRow = t.obj({
   alertId: t.str(),
   machineId: t.str(),
@@ -86,6 +89,8 @@ const alertRow = t.obj({
   next: t.str(),
 });
 const V = { level: "view", tool: "engineer" } as const;
+// an agent finds and sets a computer when its person asks (ask 100); the handler holds it to that person's own rights
+const ASKED = { level: "view", tool: "computer" } as const;
 
 export default defineManifest({
   id: "machines",
@@ -119,9 +124,9 @@ export default defineManifest({
   capabilities: [
     read(
       "machines.list",
-      "Every machine you may see: load, what Vyre runs on it, what it can run, room left; agent computers under their host. An admin sees all, a member their own; on a member's computer an admin sees only name, online, capacity and Vyre's work",
+      "Every computer you may see, by given name: load, what Vyre runs and can run, room left; agent computers under their host. Admins see all, members their own; on a member's computer an admin sees only name, online, capacity and Vyre's work",
       {
-        ...V,
+        ...ASKED,
         in: {},
         out: {
           machines: t.arr(machineRow),
@@ -144,6 +149,7 @@ export default defineManifest({
           machine: machineRow,
           series: t.obj({ "1h": t.arr(point), "24h": t.arr(point), "7d": t.arr(point), "30d": t.arr(point) }),
           alerts: t.arr(alertRow),
+          used: t.opt(t.obj({ "24h": usedRows, "7d": usedRows, "30d": usedRows })),
           work: t.arr(
             t.obj({
               kind: t.enm("turn", "site", "automation"),
@@ -181,7 +187,7 @@ export default defineManifest({
       "machines.set",
       "Name a machine, set the most turns or agent computers it takes at once, drain it (no new work, what runs finishes) or pin an agent to it. A server is an admin's (and its owner's); a person's own computer is theirs, and an admin may only drain it",
       {
-        ...V,
+        ...ASKED,
         in: {
           machineId: t.str(),
           nickname: t.opt(t.nullable(t.str({ maxLength: 40 }))),
@@ -193,6 +199,7 @@ export default defineManifest({
         out: { machine: machineRow },
         emits: ["machine.changed"],
         audit: "always",
+        risk: "medium",
         idem: "natural",
         errors: ["validation.not_found", "permission.no_grant", "validation.bad_input"],
       },
@@ -211,6 +218,7 @@ export default defineManifest({
             t.obj({
               machineId: t.str(),
               name: t.str(),
+              nickname: t.opt(t.str()),
               score: t.int({ minimum: 0, maximum: 100 }),
               why: t.str(),
               turns: t.int({ minimum: 0 }),

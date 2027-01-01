@@ -331,7 +331,7 @@ test("a type whose rows still hold a dropped key reads its schema once, not once
     const { out: r, cpuMs } = await timeCpuAsync(() => scrubStep(h.ctx, 5));
     worst = Math.max(worst, cpuMs);
     if (r.done) break;
-    h.advance(1_000);
+    if (r.waiting) h.advance(1_000);
   }
   assert.equal(stale(h), 0, "every document was rebuilt");
   assert.ok(schemaReads <= 10, `the schema was read ${schemaReads} times for 300 records`);
