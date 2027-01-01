@@ -12,7 +12,9 @@ const front = () => mac ? sh("lsappinfo info -only name $(lsappinfo front)") : s
 const d = CuaDriver.create(undefined);
 const call = async (n, a) => { const t = Date.now(); try { const r = await d.callTool(n, JSON.stringify(a)); return { ms: Date.now() - t, err: r.isError, text: r.text ?? "", s: r.structuredJson ? JSON.parse(r.structuredJson) : {} }; } catch (e) { return { ms: Date.now() - t, err: true, text: String(e.message ?? e) + " " + JSON.stringify(e.inner ?? ""), s: {} }; } };
 const rows = [];
-const win = async (re) => { const w = await call("list_windows", {}); if (w.err) console.log("list_windows", w.text.slice(0, 300)); return (w.s.windows ?? []).filter((x) => re.test(x.app_name) && x.width > 80 && x.height > 80)[0]; };
+let dumped = false;
+const win = async (re) => { const w = await call("list_windows", {}); if (w.err) console.log("list_windows", w.text.slice(0, 300)); const all = w.s.windows ?? []; if (!dumped) { dumped = true; console.log("list_windows said", JSON.stringify(w.s).slice(0, 1500), w.text.slice(0, 600)); }
+  return all.filter((x) => re.test(x.app_name ?? x.owner ?? "") && (x.width ?? x.bounds?.width ?? 0) > 80 && (x.height ?? x.bounds?.height ?? 0) > 80)[0]; };
 const look = async (w, tag) => { const r = await call("get_window_state", { pid: w.pid, window_id: w.window_id }); const tree = r.s.tree_markdown ?? r.text; writeFileSync(`${out}/${tag}.txt`, tree); return { tree, snap: r.s.snapshot_id, ms: r.ms, n: r.s.element_count, err: r.err && r.text.slice(0, 300) }; };
 const token = (v, re) => { const m = v.tree.split("\n").find((l) => /\[\d+\]/.test(l) && re.test(l)); return m ? `${v.snap}:${/\[(\d+)\]/.exec(m)[1]}` : undefined; };
 /** one step, with what must stay as it was */
