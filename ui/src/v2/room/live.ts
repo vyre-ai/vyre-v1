@@ -605,7 +605,7 @@ const speaks: LiveMap = { cap: "talk.status", input: () => ({}), out: (raw) => o
 const talk: LiveMap = {
   cap: "talk.status",
   input: () => ({}),
-  out: (raw) => obj(raw)["on"] === true && obj(raw)["source"] !== "none",
+  out: (raw) => (obj(raw)["on"] !== true ? "off" : obj(raw)["source"] === "none" ? "unset" : "on"),
 };
 
 /** What a guest may do in a chat (guest.ts): the level the server gives the caller on it. */
@@ -729,6 +729,7 @@ export const maps: LiveMaps = {
     "room.hold.bring_back": { cap: "tasks.snooze", input: (i) => ({ taskId: str(obj(i)["task"]), until: null }), out: () => ({ ok: true }) },
     // a yes or no to a plan: the plan itself
     "room.look.mark": { cap: "agents.look.mark", input: (i) => ({ ideaId: str(obj(i)["idea"]), mark: str(obj(i)["mark"]) }), out: () => ({ ok: true }) },
+    "room.allow.set": { cap: "gate.allow.set", input: (i) => ({ act: str(obj(i)["act"]), target: str(obj(i)["target"]), agentId: str(obj(i)["agent"]), ...(str(obj(i)["sender"]) ? { sender: str(obj(i)["sender"]) } : {}), ...(obj(i)["here"] ? { threadId: str(obj(i)["thread"]) } : { recipient: true }) }), out: () => ({ ok: true }) },
     "room.ask-again": { cap: "gate.allow.remove", input: (i) => ({ id: str(obj(i)["rule"]) }), out: () => ({ ok: true }) },
     "room.post.take": { cap: "forum.take_back", input: (i) => ({ postId: str(obj(i)["post"]), on: obj(i)["on"] === true }), out: () => ({ ok: true }) },
     "room.plan.approve": { cap: "chat.approve_plan", input: (i) => ({ threadId: str(obj(i)["thread"]), planId: str(obj(i)["plan"]) }), out: () => ({ ok: true }) },

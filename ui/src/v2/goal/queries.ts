@@ -1,4 +1,5 @@
 // Every piece of data the goal surface reads and every action it takes, as typed names. sample.ts answers all of them; live.ts maps what the product can answer.
+import type { Crew } from "./crew.ts";
 import type { PauseState } from "../pause.ts";
 // A person or an agent is a plain id; snap.names says what to call each one.
 
@@ -115,6 +116,8 @@ export interface Mine {
 
 export interface GoalSnap {
   id: string;
+  /** the project it belongs to; none for a goal with no project */
+  projectId?: string;
   /** the goal's short name; the sentence is its finish line in full */
   title: string;
   sentence: string;
@@ -280,6 +283,8 @@ export interface OfProject {
 }
 
 export interface Queries {
+  /** who is on the project, and who could be added; null where it cannot be told */
+  "goal.crew": { in: { projectId: string }; out: Crew | null };
   "goal.of_project": { in: { projectId: string }; out: OfProject };
   "goal.snap": { in: { id: string }; out: GoalSnap };
   "goal.pieces": { in: { id: string }; out: Piece[] };
@@ -299,6 +304,7 @@ export interface Actions {
   /** the person takes a piece, or hands it back to an agent */
   "goal.assign": { in: { id: string; piece: string; to: WhoId }; out: { ok: true } };
   /** a person says something to an agent about one of its notes */
+  "goal.crew.add": { in: { projectId: string; principal: string }; out: { ok: true } };
   "goal.say": { in: { id: string; to: WhoId; about: string }; out: { ok: true } };
   /** the budget in dollars */
   "goal.budget": { in: { id: string; value: number }; out: { ok: true } };

@@ -22,7 +22,7 @@ import { folderAsk, pressFolder } from "./folder.ts";
 export interface Asks {
   read(v: Pick<ThreadView, "messages"> | null): void;
   /** Allow or Deny. The words to show when nothing was sent, null when it was; a refusal is thrown after the card is read again. */
-  answer(thread: string, ask: Extract<Message, { k: "ask" }>, yes: boolean): Promise<string | null>;
+  answer(thread: string, ask: Extract<Message, { k: "ask" }>, yes: boolean | "always"): Promise<string | null>;
   /** A press on a choice of a question (`key`), or on its Answer button. Returns like `answer`. */
   question(thread: string, ask: Extract<Message, { k: "ask" }>, key?: string): Promise<string | null>;
   /** The cross on a card: it is set aside unanswered. */
@@ -240,9 +240,9 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
     async answer(thread, ask, yes) {
       const { id, task } = ask;
       if (ask.voice) return once(id, () => voices.give(ask));
-      if (ask.install) return once(id, () => installs.press(ask, yes));
-      if (ask.chrome) return once(id, () => chrome.press(thread, ask, yes));
-      if (ask.need || ask.connect || ask.access) return once(id, () => (ask.need ? needs : ask.connect ? connects : access).answer(ask, yes));
+      if (ask.install) return once(id, () => installs.press(ask, yes !== false));
+      if (ask.chrome) return once(id, () => chrome.press(thread, ask, yes !== false));
+      if (ask.need || ask.connect || ask.access) return once(id, () => (ask.need ? needs : ask.connect ? connects : access).answer(ask, yes !== false));
       // too late: nothing is sent, and it says why
       const late = task ? state.holds[task]?.gone : undefined;
       if (late) return late;
@@ -298,6 +298,8 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
           delete state.edits?.[task];
         }
         const digest = yes && task ? drawn.get(task)?.digest : undefined;
+        // the rule is the one the card offered when it was pressed
+        const rule = yes === "always" && task ? state.holds[task]?.always?.rule : undefined;
         try {
           const out = (await ctx.data.act("room.answer", { thread, ask: id, answer: yes ? "yes" : "no", ...(digest ? { digest } : {}) })) as { invited?: { link: string; email: string } } | undefined;
           if (task && out?.invited) (state.links ??= {})[task] = { ...out.invited, thread };
@@ -306,6 +308,14 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
           // the card drawn again may already say this: never the same sentence twice
           if (task && e instanceof Error && state.holds[task]?.note === e.message) return null;
           throw e;
+        }
+        // the yes first: a refused one must leave no rule behind
+        if (rule) {
+          try {
+            await ctx.data.act("room.allow.set", { thread: ask.in ?? thread, agent: ask.by, act: rule.act, target: rule.target, ...(rule.sender ? { sender: rule.sender } : {}), ...(rule.here ? { here: true } : {}) });
+          } catch {
+            return "Allowed this time. The rule could not be saved, so it will ask again.";
+          }
         }
         return null;
       } finally {

@@ -1,4 +1,5 @@
 import { CastName } from '../cast.ts';
+import { isPhoneWidth } from "../../SidePane/layout.ts";
 import type { Surface, SurfaceCtx } from "../surface.ts";
 import { makePartsIcons } from "./parts-icons.ts";
 import { makePartsPages } from "./parts-pages.ts";
@@ -216,7 +217,7 @@ function render(el: Dyn, opts: Dyn) {
   adding.keep();
   el.innerHTML = `<main class="vg-page vs-page">${card /* standard-ok: every value in these strings is escaped where it is put in (esc, cleanDeep) */}
     <section class="vs-blk"><h2 class="vs-h">${E(SPACE)}</h2>${north}</section>
-    <section class="vs-blk"><h2 class="vs-h">You</h2>${you}</section>${SAMPLE ? "" : OLD_PAGES}</main>`;
+    <section class="vs-blk"><h2 class="vs-h">You</h2>${you}</section>${SAMPLE ? "" : oldPages()}</main>`;
   iconize(el);
   adding.mount(el, S.ai.who === 'everyone');
   el.scrollTop = sc;
@@ -226,9 +227,17 @@ function render(el: Dyn, opts: Dyn) {
 }
 
 /* what the new screens have no place for yet is opened on its old page, with the way back there (apps/app/src/v2/front.ts) */
-const OLD_PAGES = `<section class="vs-blk"><h2 class="vs-h">On the old pages</h2>${[["console", "Console", "Keys for everyone, computers and security."], ["calendar", "Calendar", "Booking pages."]]
-  .map(([at, name, say]) => `<p class="vs-s"><b class="vs-nm"><a href="/${at}?old" style="color:inherit">${name}</a></b><span class="vs-st">${say}</span><span class="vs-pc"></span></p>`)
-  .join("")}</section>`;
+/** The Console is not offered to somebody who may not open it, and on a phone, where it does not open, it says so instead of linking there. */
+const oldPages = (): string => {
+  const phone = isPhoneWidth((globalThis as Dyn).innerWidth || 0);
+  return `<section class="vs-blk"><h2 class="vs-h">On the old pages</h2>${[["console", "Console", "Keys for everyone, computers and security."], ["calendar", "Calendar", "Booking pages."]]
+    .filter(([at]) => at !== "console" || (ctx.may?.("console.access") ?? true))
+    .map(([at, name, say]) => {
+      const away = at === "console" && phone;
+      return `<p class="vs-s"><b class="vs-nm">${away ? name : `<a href="/${at}?old" style="color:inherit">${name}</a>`}</b><span class="vs-st">${say}${away ? " Use it from your computer." : ""}</span><span class="vs-pc"></span></p>`;
+    })
+    .join("")}</section>`;
+};
 
 /* ---------- start tokens and timers ---------- */
 function applyStart(opts: Dyn) {

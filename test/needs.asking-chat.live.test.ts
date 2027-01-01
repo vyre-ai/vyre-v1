@@ -17,7 +17,8 @@ test("a held email says which chat it was asked in", async () => {
     await connect(d);
     const agent = await newAgent(d, "Drafter");
     const box = (await ok("mail.mailbox.create", { kind: "shared", address: "hello@acme.test", title: "Hello", privacy: "space" })).mailbox;
-    const threadId = (await ok("chat.start", { kind: "chat", agentIds: [agent.id] })).thread.threadId as string;
+    const project = await ok("projects.create", { type: "project", title: "Book the clinics", lead: agent.id });
+    const threadId = (await ok("channels.get", { channelId: project.channelId })).channel.mainThreadId as string;
     await ok("threads.set_mode", { threadId, mode: "auto" });
     const send = { mailboxId: box.id, to: [{ address: "dana@fox.test" }], subject: "Your letter", text: "Dear Dana", idempotencyKey: "ac-send" };
     await ok("chat.post", { threadId, body: `TOOL mail_send ${JSON.stringify(send)}`, mentions: [{ kind: "agent", id: agent.id }] });
@@ -30,6 +31,7 @@ test("a held email says which chat it was asked in", async () => {
       () => hostLog(d),
     );
     assert.equal(item.task.askThreadId, threadId, "the list names the asking chat");
+    assert.equal(item.task.askProjectId, project.projectId, "and the project whose main chat it is, so Home finds the goal");
     const task = (await ok("tasks.get", { taskId: item.task.id })).task;
     assert.equal(task.askThreadId, threadId, "and so does the task read");
     assert.equal(task.workingNotes?.["gate.asked_in"], undefined, "the note it is kept in is not handed out");

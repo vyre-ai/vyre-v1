@@ -144,3 +144,18 @@ test("who is working stays on one line in a narrow window", async () => {
   await shoot(s.page, "feel-narrow");
   await s.close();
 });
+
+for (const theme of ["light", "dark"] as const)
+  test(`the microphone in ${theme}: beside Send as in the drawing, and without a voice key a press says what is missing`, async () => {
+    const s = await openSurface("room", { id: "web", theme, size: { width: 1440, height: 900 } });
+    await s.waitFor(".rm-comp .mic");
+    const gap = await s.page.evaluate(() => document.querySelector(".rm-comp .send")!.getBoundingClientRect().left - document.querySelector(".rm-comp .mic")!.getBoundingClientRect().right);
+    assert.ok(gap >= 0 && gap < 12, `${gap}px between them`);
+    await shoot(s.page, `mic-${theme}`);
+    await s.click(".rm-comp .mic");
+    await s.waitFor(".rm-notice");
+    assert.match(await s.page.innerText(".rm-notice"), /Talk needs a voice key first\.\s*Add a key/);
+    await shoot(s.page, `mic-${theme}-pressed`);
+    assert.deepEqual(s.errors(), []);
+    await s.close();
+  });

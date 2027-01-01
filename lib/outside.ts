@@ -31,6 +31,9 @@ export const OUTSIDE_READS: ReadonlySet<string> = new Set([
   ...names("resend", "get_email inbound.get_email"),
   ...names("runs", "step_io"),
   ...names("sheets", "read_rows"),
+  // what a link or a marketplace holds is a stranger's words; a person's own dropped files are not (onlyOwnFiles)
+  ...names("install", "get"),
+  ...names("skills", "preview"),
   ...names("sites", "logs"),
   ...names("sources", "deliveries.list link.list_pending preview_mapping"),
   ...names("stripe", "customer.get customer.list invoice.get invoice.list payment_intent.get payment_intent.list subscription.get subscription.list"),
@@ -48,6 +51,8 @@ export const OUTSIDE_CALLS: ReadonlySet<string> = new Set([
   // our terminal can reach the internet: what a command says is never read, running one or reading its screen marks the chat
   ...names("terminal", "run keys input read capture status log.read attach stream job.start job.list job.stop"),
   "runbooks.runs.get",
+  // reading a link to install from it: the answer is what the page says about itself
+  ...names("install", "check_update from_link"),
   ...names("computers.chrome", "act api batch eval eval_net open tabs"),
 ]);
 
@@ -97,6 +102,10 @@ export const onlyUses = (cap: string, input: unknown): boolean => {
 /** Declared as a write, because it may read the number again, but it takes no words from who looks: a look that changes nothing leaves nothing of theirs on the goal. The module is the host's word, as below. */
 export const onlyLooksAtProgress = (cap: { name: string; module?: string | undefined }): boolean => cap.name === "goals.progress" && cap.module === "goals";
 
+export const onlyOwnFiles = (cap: string, input: unknown): boolean => {
+  const i = (input !== null && typeof input === "object" ? input : {}) as { link?: unknown; marketplace?: unknown };
+  return cap === "skills.preview" && !i.link && !i.marketplace;
+};
 export const bringsOutside = (cap: string, effects: string): boolean => OUTSIDE_CALLS.has(cap) || (effects === "read" && OUTSIDE_READS.has(cap));
 
 /** The calls that make a chat, or words in a chat, out of another chat: what is made carries what was said there. Any other write that names a chat is saying where, not what from (kernel/conformance/source-sorted.json).

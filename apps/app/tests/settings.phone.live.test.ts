@@ -1,5 +1,5 @@
 // Every line of the 2.0 Settings that leads to another page, pressed at phone width on a real Vyre, as owner, admin and member. A person's own lines open their own page; an owner's
-// Console lines are a sentence, since the Console does not open on a phone.
+// Console lines are a sentence, since the Console does not open on a phone. A person's own settings are parts of 2.0 Settings now: each opens and says something.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -14,6 +14,7 @@ const OWN: Readonly<Record<string, string>> = {
   signin: "signin",
   "ai-tools": "outside",
 };
+const PERSONAL = ["appearance", "notifications", "profile", "security"];
 const PASSWORD = "correct horse battery 9";
 const PHONE = { viewport: { width: 420, height: 900 }, reducedMotion: "reduce" } as const;
 
@@ -40,15 +41,18 @@ test("phone: no line in Settings leads nowhere", { timeout: 300_000 }, async (t)
   };
   type Page = Awaited<ReturnType<typeof open>>;
 
-  const walk = async (who: string, page: Page): Promise<{ pressed: string[]; said: string }> => {
+  const walk = async (who: string, page: Page): Promise<{ said: string; personal: Record<string, string> }> => {
     const home = async () => {
       await page.goto(`${web.origin}/v2/w/settings`);
       await page.locator("[data-a=part]").first().waitFor({ timeout: 40_000 });
     };
     await home();
+    await page.waitForTimeout(1000);
+    if (await page.locator('a[href^="/console"]').count()) faults.push(`${who}: Settings links to the Console, which does not open on a phone`);
+    if (who === "member") assert.doesNotMatch(await page.locator("body").innerText(), /Keys for everyone/, "a member is not offered the Console");
     const parts = [...new Set(await page.locator("[data-a=part]").evaluateAll((all) => all.map((x) => (x as { dataset: Record<string, string> }).dataset["part"]!)))];
-    const pressed: string[] = [];
     let said = "";
+    const personal: Record<string, string> = {};
     for (const part of parts) {
       const show = async () => {
         await home();
@@ -60,7 +64,9 @@ test("phone: no line in Settings leads nowhere", { timeout: 300_000 }, async (t)
       const panel = await show();
       // the lines arrive with the company's own data
       await page.waitForTimeout(600);
-      said += `${await panel.innerText()}\n`;
+      const words = await panel.innerText();
+      said += `${words}\n`;
+      if (PERSONAL.includes(part)) personal[part] = words;
       if (shots) await page.screenshot({ path: `${shots}/${who}-${part}.png` });
       const ids = await panel.locator("[data-a=older]").evaluateAll((all) => all.map((x) => (x as { dataset: Record<string, string> }).dataset["id"]!));
       for (const id of ids) {
@@ -81,22 +87,19 @@ test("phone: no line in Settings leads nowhere", { timeout: 300_000 }, async (t)
         await page.getByTestId("back-to-vyre").click();
         const back = await page.locator(`[data-panel="${part}"]`).waitFor({ timeout: 40_000 }).then(() => true, () => false);
         if (!back) faults.push(`${who}: "${id}": the way back does not reopen "${part}"`);
-        pressed.push(id);
       }
     }
-    return { pressed, said };
+    return { said, personal };
   };
 
   try {
     const owner = await open();
-    await owner.goto(claimOnEdge(space.claim!, web.origin), { timeout: 60_000 });
-    await owner.getByTestId("claim-name").fill("Olivia Owner");
-    await owner.getByTestId("claim-username").fill("olivia");
-    await owner.getByTestId("claim-password").fill(PASSWORD);
-    await owner.getByTestId("claim-confirm").fill(PASSWORD);
-    await owner.getByTestId("claim-next").click();
-    await owner.getByTestId("claim-create").click();
-    await owner.getByTestId("shell").or(owner.getByTestId("mobile-shell")).first().waitFor({ timeout: 60_000 });
+    // a new company's link opens the first start, which has its own walk; this one claims on the plain 2.0 form
+    await owner.goto(claimOnEdge(space.claim!, web.origin).replace("/claim/", "/v2/claim/").replace("#", "?welcome=0#"), { timeout: 60_000 });
+    for (const [k, value] of [["cname", "Olivia Owner"], ["cuser", "olivia"], ["cpw", PASSWORD], ["cpw2", PASSWORD]] as const) await owner.locator(`[data-k=${k}]`).fill(value);
+    await owner.locator("[data-a=cgo]").click();
+    await owner.locator("[data-a=csaved]").click();
+    await owner.locator("[data-a=csaved]").waitFor({ state: "detached" });
 
     const callAs = (page: Page, cap: string, input: unknown) =>
       page.evaluate(
@@ -156,9 +159,9 @@ test("phone: no line in Settings leads nowhere", { timeout: 300_000 }, async (t)
         const kept = (globalThis as unknown as { localStorage: Record<string, unknown> & { removeItem(k: string): void } }).localStorage;
         for (const k of Object.keys(kept)) if (k.startsWith("vyre.welcome.member.")) kept.removeItem(k);
       });
-      const { pressed, said } = await walk(who, page);
-      const own = [...new Set(pressed)].sort();
-      assert.deepEqual(own.filter((id) => id in OWN), Object.keys(OWN).sort(), `${who}: the personal lines`);
+      const { said, personal } = await walk(who, page);
+      assert.deepEqual(Object.keys(personal).sort(), PERSONAL, `${who}: the personal parts`);
+      for (const [part, words] of Object.entries(personal)) assert.ok(words.trim().length > 40 && !/could not|couldn.t|not loaded/i.test(words), `${who}: "${part}" says ${JSON.stringify(words.slice(0, 200))}`);
       if (who === "member") assert.doesNotMatch(said, /on a computer\./, "a member is offered nothing to change elsewhere");
       else assert.match(said, /Change this on a computer\./, `${who} is told where to do it`);
     });

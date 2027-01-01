@@ -7,6 +7,7 @@ import { recordsNamed, taskAbove } from "../gateway/task-opens.ts";
 import { clearsItsCard, seatOf, waitsForAnother } from "../../../lib/whose-list.ts";
 import { isPolicyFile, isSettingsWriter, isSkillFile, skillBringsServers } from "../../../lib/policy-files.ts";
 import { pageAudience } from "../../../lib/page-audience.ts";
+import { classifyLink } from "../../../lib/skill-import.ts";
 import type { AlsoShown } from "../../../lib/page-files.ts";
 import { handOverRefusal, routineRefusal } from "./routine-refusal.ts";
 import type { MayWithAgent } from "./routine-refusal.ts";
@@ -47,6 +48,39 @@ export function authorityWhens(call: Call, held: (seed: Seed) => boolean, upFrom
     if (!seed.thread) return false;
     const found = rec(await call("gate.text.outside", { ids: upFrom(seed.thread) })).outside;
     return !Array.isArray(found) || found.length > 0;
+  };
+
+  // Reading a GitHub link to say what it holds installs nothing, and the Install press comes after, so it needs no card of its own in the asker's own chat (guard, 1 Jan 2027). It keeps the card for any other
+  // address, for an outside app or service, with no chat to check, once outside words were read, and when anyone else is or was in the chat: a private repository is read with the asker's own GitHub sign-in.
+  out["install.link_held"] = async (input, seed) => {
+    if (!held(seed)) return false;
+    const url = rec(input).url;
+    if (seed.principal.kind !== "agent" || typeof url !== "string" || classifyLink(url)?.kind !== "github") return true;
+    return (await readOutside(seed)) || !(await askerAlone(seed));
+  };
+  /** Is this chat, and every chat above it, the asker's and their agents' only: nobody else in it, nothing it belongs to whose people read it, and nobody else's words. What can not be read counts as not. */
+  const askerAlone = async (seed: Seed): Promise<boolean> => {
+    const asker = seed.actingFor;
+    if (!seed.thread || !callAs || !asker?.startsWith("usr_")) return false;
+    const another = (who: unknown): boolean => {
+      const id = String(rec(who).id);
+      return id.startsWith("usr_") && id !== asker;
+    };
+    const chain = upFrom(seed.thread);
+    for (const [at, threadId] of chain.entries()) {
+      const thread = rec(rec(await callAs("threads.get", { threadId }, asker)).thread);
+      // anything a chat belongs to (a channel, project, task, goal, run, record or folder) has readers who are not in it
+      if (["channelId", "projectId", "scopeType", "recordId", "folderId"].some((k) => thread[k] !== undefined) || !Array.isArray(thread.members) || thread.members.some(another)) return false;
+      // only a private chat at the top is read by its members alone (may-read.ts, isPrivateRoot)
+      if (at === chain.length - 1) {
+        const mine = thread.members.some((m) => rec(m).id === asker) || (thread.kind === "ask" && thread.starter === asker);
+        if (thread.parentThreadId !== undefined || (thread.kind !== "chat" && thread.kind !== "ask") || !mine) return false;
+      }
+      const page = rec(await callAs("chat.messages.list", { threadId, limit: 200 }, asker));
+      // somebody who has left leaves their words behind; a chat too long to look through asks
+      if (!Array.isArray(page.messages) || page.hasMore !== false || page.messages.some((m) => another(rec(m).author))) return false;
+    }
+    return true;
   };
 
   // What an agent puts in front of people (the published Dashboard, a TV, a company number) waits for a person once its chat has read a stranger's words.

@@ -22,6 +22,7 @@ import { eraseAgent, onAgentRestored, unseatErased } from "./handlers/erase-agen
 import { forgetMentions } from "./handlers/pace.ts";
 import { onCardAnswered, onDirectReply, sendDue } from "./handlers/agent-dm.ts";
 import { keyAnsweredByOther } from "./handlers/connect-line.ts";
+import { onChangesetSettled } from "./handlers/review-line.ts";
 import { askerOf, channelBy, ensure, threadBy } from "./projections.ts";
 import type { ChatCtx } from "./projections.ts";
 import { floorOfPerson } from "./handlers/floor.ts";
@@ -160,6 +161,11 @@ export const consumers = {
   "chat.agent_dm_answer": {
     on: ["task.approved", "task.rejected", "task.sent_back", "vault.request_fulfilled", "vault.request_declined"],
     run: async (ctx: ChatCtx, event: Parameters<typeof onCardAnswered>[1] & Parameters<typeof keyAnsweredByOther>[1]) => [...(await onCardAnswered(ctx, event)), ...(await keyAnsweredByOther(ctx, event))],
+  },
+  /** The files a reply said wait for your OK were approved or thrown away: its line says so. */
+  "chat.review_line": {
+    on: ["changeset.approved", "changeset.discarded"],
+    run: (ctx: ChatCtx, event: Parameters<typeof onChangesetSettled>[1]) => onChangesetSettled(ctx, event),
   },
   /** An agent spoke in a discussion thread: the "talking it over" line in the chat becomes what they decided, or says they did not settle it (G57). */
   "chat.discussion_outcome": {

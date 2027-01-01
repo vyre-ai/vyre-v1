@@ -106,7 +106,7 @@ export function viewKnow(v: View, bar: string): string {
     .map(([k, t]) => `<button class="tb${tab === k ? " on" : ""}" role="tab" aria-selected="${tab === k}" data-a="tab" data-id="${k}">${t}</button>`).join("");
   const nS = `<button class="pw" data-a="tab" data-id="skills">${cnt(v, "skill")} ${cnt(v, "skill") === 1 ? "skill" : "skills"}</button>`;
   const nC = `<button class="pw" data-a="tab" data-id="connectors">${cnt(v, "connector")} ${cnt(v, "connector") === 1 ? "connector" : "connectors"}</button>`;
-  return `<div class="kh">${esc(v.place.org || "This Space")} follows ${nS} and has ${nC}: ${cntKind(v, "app")} ${cntKind(v, "app") === 1 ? "app" : "apps"} its agents learned and ${cntKind(v, "connection")} MCP ${cntKind(v, "connection") === 1 ? "server" : "servers"}.</div>
+  return `<div class="kh">${nS} and ${nC}</div>
     <div class="ks">${esc(secondLine(v))}</div>
     ${bar}
     ${v.undo ? `<div class="kmsg">${esc(v.undo.text)} <button class="ibt" data-a="undo" title="Undo" aria-label="Undo">${I.undo}</button></div>` : ""}

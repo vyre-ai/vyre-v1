@@ -96,6 +96,9 @@ export function readGate(root: HTMLElement, now: () => number, later: (ms: numbe
       if (!rest(box)) read.add(key);
       on.hidden = read.has(key);
       yes.hidden = !on.hidden;
+      // a rule is a yes too: offered only once the words were read
+      const more = card.querySelector<HTMLElement>(".askmore");
+      if (more) more.hidden = yes.hidden;
     }
   };
   const onScroll = (e: Event): void => {

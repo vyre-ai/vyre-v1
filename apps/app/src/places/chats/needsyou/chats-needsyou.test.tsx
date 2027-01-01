@@ -162,7 +162,7 @@ test("every row is a ui/Row with a face, a second line and a time; a quick actio
     has(out, 'data-testid="row-need-n1-notelead"') && has(out, "var(--warn)"),
     "the verb you act with starts the second line in its colour: accent for Approve and Review, warning for Unblock (P-L9b_23)",
   );
-  assert.ok(has(out, ">Approve<") && has(out, ">Unblock<"));
+  assert.ok(has(out, ">Allow<") && has(out, ">Unblock<"));
   assert.ok(has(out, 'data-testid="quick-n1"') && has(out, 'data-testid="quick-n7"'));
   assert.ok(has(out, ">9:12<"), "the time of the request is the clock time, as the prototype shows it");
 });
@@ -398,7 +398,7 @@ test("who holds a request and whether it needs Take", () => {
 test("words and times", () => {
   const s = createSample();
   const c = { now: SAMPLE_NOW, offsetMin: 0 };
-  assert.equal(rowNote(item(s, "n5"), "Research", c), "Approve · Research · Quarterly worksheet, due Nov 12");
+  assert.equal(rowNote(item(s, "n5"), "Research", c), "Allow · Research · Quarterly worksheet, due Nov 12");
   assert.equal(doneLine(item(s, "n2").task, { key: "review", label: "Looks good" }, "Docs"), "Marked reviewed.");
   assert.equal(
     doneLine(item(s, "n7").task, { key: "signin", label: "Sign in again" }, "Billing"),

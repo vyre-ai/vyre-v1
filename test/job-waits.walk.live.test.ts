@@ -60,9 +60,14 @@ for (const [name, s] of Object.entries(sizes)) {
       await waits.click();
       await seen(QUESTION).first().waitFor();
       await both("2-opened");
+      // the chat beside a job is narrow: its waiting card stays whole, close button and answers included
+      const cut = await page.evaluate(() => Array.from(document.querySelectorAll(".rm-asks .askc")).filter((c) => c.getBoundingClientRect().right > c.closest(".rm-asks")!.getBoundingClientRect().right).length);
+      assert.equal(cut, 0, "a waiting card runs off the side of its chat");
       await page.getByRole("button", { name: /Green/ }).filter({ visible: true }).first().click();
       await seen("Green it is.").first().waitFor();
-      await page.goBack();
+      // on a computer the job stood open beside the main chat, which never left; on a phone it took the screen, and Back returns
+      if (name === "phone") await page.goBack();
+      else assert.equal(await seen(JOB).count() > 0, true, "the main chat is still there beside the job");
       await count.first().waitFor();
       assert.equal(await waits.count(), 0, "nothing waits any more");
       await both("3-answered");

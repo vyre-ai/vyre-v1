@@ -33,7 +33,7 @@ const PLACES: [string, string[]][] = [
   ["Apps", ["Connected apps", "GitHub", "Developers"]],
   ["Computers", ["Overview", "Servers", "Agent computers", "CI runners", "Diagnostics"]],
   ["Security", ["Sign-in", "Access reviews", "Audit log"]],
-  ["Space", ["General", "Transfer or delete"]],
+  ["Space", ["General", "Start fresh", "Transfer or delete"]],
 ];
 
 export interface ParityOptions {

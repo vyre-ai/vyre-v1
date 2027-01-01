@@ -1,5 +1,6 @@
 // The held call as its task carries it, in a person's words. The same task fields and the same reading as the 1.0 approval card (apps/app chats conversation approval-model.ts); written here
 // because that file reaches modules that only run on a server (lib/mcp-hubs.ts, lib/hold-words.ts import node:net), and a surface is bundled for the browser.
+import { shownCommand } from "../../../../lib/shown-command.ts";
 import type { Later } from "../../../../lib/later-words.ts";
 import { goalDraftLines, goalTermLines } from "../../../../lib/goal-terms.ts";
 import { cardRows } from "../../../../lib/hold-rows.ts";
@@ -89,13 +90,14 @@ export function wantsLine(agent: string, cap: string, input: Obj = {}): string {
 const KIND: Record<string, string> = { skill: "a skill", plugin: "a plugin", mcp_local: "a local MCP server", mcp_remote: "a remote MCP server", site: "a site" };
 const FOR: Record<string, string> = { me: "Just you", agent: "This agent", space: "Everyone in the Space" };
 /** The held install, from the card the plan put in the act: what it is, what it does, what it needs, the exact commit and who gets it. */
-function installLines(input: Obj): { label: string; text: string }[] {
+function installLines(input: Obj): { label: string; text: string; whole?: boolean }[] {
   const c = obj(input["card"]);
   const needs = obj(c["needs"]);
   const list = (v: unknown): string => (Array.isArray(v) ? v.map(text).filter(Boolean).join(", ") : "") || "none";
   const commit = text(c["commit"]);
   return [
     { label: "What", text: `${text(c["name"])} (${KIND[text(c["kind"])] ?? text(c["kind"])})` },
+    ...(c["runs"] ? [{ label: "Runs this command", text: shownCommand(c["runs"] as { command: string; args: string[] }), whole: true }] : []),
     { label: "It does", text: text(c["summary"]) },
     { label: "Needs", text: `Network: ${list(needs["domains"])}. Vault: ${list(needs["vaultKeys"])}.` },
     { label: commit ? "Pinned to" : "Version", text: commit ? commit.slice(0, 7) : "Not pinned. It is their server." },

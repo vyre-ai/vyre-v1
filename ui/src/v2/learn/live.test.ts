@@ -156,7 +156,7 @@ test("the surface renders and works from the live provider", async () => {
   const el = new FakeEl();
   mount(el as unknown as HTMLElement, { ...ctxOf(data), view: "know" });
   await flush();
-  assert.match(el.text, /follows 3 skills and has 1 connector\s?: 0 apps its agents learned and 1 MCP server\./);
+  assert.match(el.text, /3 skills and 1 connector/);
   assert.match(el.text, /Cold email checklist|cold/);
   el.press("open", "sko_1");
   await flush();

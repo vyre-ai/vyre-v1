@@ -1,5 +1,6 @@
 // What a held approval says before Allow: who it goes to, what it says, when, the lines of an edit, the address of a page. The same task fields and the same words the 1.0 approval card reads
-// (lib/outward.ts, held.ts), so a person never approves blind. "Always allow" is not here.
+// (lib/outward.ts, held.ts), so a person never approves blind. What "Always allow" would keep is worked out here too.
+import { senderOf } from "../../../../lib/grants.ts";
 import { askLine, diffLines, excerptLines, goneLines, heldOf, hostWords, keyReadHostOf, saysAll, wantsLine } from "./held.ts";
 import { GONE, goneWords, onlyWhich } from "../../../../lib/gone-words.ts";
 import { heldMail } from "./mail-edit.ts";
@@ -16,6 +17,8 @@ import type { SurfaceData } from "../surface.ts";
 import type { AccessNeed, ConnectNeed, KeyNeed, KeyBind, KeyRead, RawHold } from "./queries.ts";
 
 export interface HoldView {
+  /** what the card's "..." offers: its words, and the rule a press keeps. `here`: for this chat only */
+  always?: { label: string; rule: { act: string; target: string; sender?: string; recipient?: true; here?: true } };
   /** the one kind of request that may be a slim bar (ask-bar.ts); everything without this mark is read on a card */
   slim?: true;
   /** a key an agent is missing: the card is the Vault's request, not an approval */
@@ -151,12 +154,16 @@ function readHold(raw: RawHold, w: HoldWords): HoldView {
     const data = raw.blocks[0]?.data as { holdId?: unknown } | undefined;
     const mail = ow.channel === "email" && !raw.closed ? heldMail(String(data?.holdId ?? ""), held.input) : null;
     const verb = verbOfChannel(ow, name);
+    // one agent, one receiver, one kind of act: nothing wider. Never for money, an invite or a plan for later
+    const only = !ow.event && ow.to.length === 1 && ow.to[0]!.kind !== "thread" ? (ow.to[0]!.id ?? ow.to[0]!.address ?? "").toLowerCase() : "";
+    const always = only && held.act !== "pay" && !held.later && w.agent !== "You" ? { label: `Always allow ${w.agent} to ${verb}`, rule: { act: held.act, target: only, ...(senderOf(held.input) ? { sender: senderOf(held.input) } : {}), recipient: true as const } } : null;
     const reply = !!mail && !!(held.input["inReplyTo"] || held.input["replyToMessageId"]) && verb.startsWith("email ");
     return {
       ...base,
       ...(reply ? { title: `Reply to ${verb.slice("email ".length)}`, ...(when ? {} : { yes: "Send" }) } : {}),
       // what goes out is read on a card, whatever little it says
       unsure: true,
+      ...(always ? { always } : {}),
       ...(ow.channel !== "event" && (ow.to.length || !held.input["to"]) ? { message: true as const } : {}),
       ...(mail ? { mail } : {}),
       question: `${w.agent} wants to ${verb}`,
@@ -188,8 +195,10 @@ function readHold(raw: RawHold, w: HoldWords): HoldView {
   const rows = held.plain ? (held.detail ? [{ label: "Detail", text: held.detail }] : []) : (held.rows ?? (deletes && !held.what ? goneLines(held, w.agent) : excerptLines(held.input, held.cap)));
   // a delete is sure only when the server found the name and the call says nothing else. An agent erased for good is always read on a card
   const sure = deletes ? !!named && held.act === "delete" && onlyWhich(held.cap, held.input) : !!(held.what || held.plain || held.wants) || saysAll(held.cap, held.input, rows.length);
+  const here = held.act === "approve" && !deletes && !keyKind && !held.later && held.cap !== "forum.post" && held.cap !== "forum.reply" && w.agent !== "You";
   const view: HoldView = {
     ...base,
+    ...(here ? { always: { label: `Always allow ${w.agent} to do this in this chat`, rule: { act: "approve", target: held.cap, here: true as const } } } : {}),
     ...(held.cap === "vault.letter_logins.save" ? { yes: "Save the login from the email" } : {}),
     question: named ? `${w.agent} wants to ${named}` : held.what ? askLine(w.agent, held.what) : held.plain ? `${w.agent} asks: ${raw.title}` : held.wants ? `${w.agent} wants to ${held.wants}` : wantsLine(w.agent, held.cap, held.input),
     to: [],

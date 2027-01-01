@@ -270,10 +270,22 @@
 :is(.v2-room, [data-askgroup]) .rm-askgo:hover { background: var(--hover); color: var(--ink); }
 :is(.v2-room, [data-askgroup]) .rm-askgo svg { width: 16px; height: 16px; }
 :is(.v2-room, [data-askgroup]) :is(.rm-asks, [data-askcard]) .askwords { max-height: max(96px, calc(50dvh - 300px)); overflow-y: auto; overscroll-behavior: contain; }
+/* a phone: a short email (to, subject, a few lines, the mailbox) is read whole, so Email stands there without a scroll */
+@media (max-width: 600px) { :is(.v2-room, [data-askgroup]) :is(.rm-asks, [data-askcard]) .askwords { max-height: max(96px, min(240px, calc(46dvh - 100px))); } }
+/* an install card: the command is whole, and a long description stops at a whole line and fades */
+:is(.v2-room, [data-askgroup]) :is(.rm-asks, [data-askcard]) .askwords.whole { max-height: none; overflow: visible; }
+:is(.v2-room, [data-askcard]) .askc .askclamp { max-height: 6lh; overflow-y: auto; padding-bottom: 1lh; -webkit-mask-image: linear-gradient(var(--ink) calc(100% - 1lh), transparent); mask-image: linear-gradient(var(--ink) calc(100% - 1lh), transparent); }
+:is(.v2-room, [data-askcard]) .askc .askrun code { display: block; white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
 /* a short plan is read whole, also on a phone */
 :is(.v2-room, [data-askgroup]) :is(.rm-asks, [data-askcard]) .askwords:has(> :is(.plan, .gitem)) { max-height: max(190px, calc(60dvh - 300px)); }
 :is(.v2-room, [data-askgroup])[data-askgroup] .rm-asknav .rm-askgo { width: 44px; height: 44px; border-radius: 22px; }
 :is(.v2-room, [data-askcard]) .askc [hidden] { display: none; }
+:is(.v2-room, [data-askcard]) .askc .askmore { position: relative; margin-left: auto; }
+:is(.v2-room, [data-askcard]) .askc .askmore summary { list-style: none; cursor: pointer; display: grid; place-items: center; min-width: 32px; min-height: 32px; border-radius: 9px; color: var(--ink2); }
+:is(.v2-room, [data-askcard]) .askc .askmore summary::-webkit-details-marker { display: none; }
+:is(.v2-room, [data-askcard]) .askc .askmore summary:hover, :is(.v2-room, [data-askcard]) .askc .askmore[open] summary { background: var(--hover); color: var(--ink); }
+:is(.v2-room, [data-askcard]) .askc .askmore button { position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 20; width: max-content; max-width: min(320px, 72vw); padding: 10px 14px; border: 0; border-radius: 12px; background: var(--main); color: var(--ink); font: inherit; text-align: left; cursor: pointer; box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent), 0 8px 26px color-mix(in srgb, var(--ink) 16%, transparent); }
+:is(.v2-room, [data-askcard]) .askc .askmore button:hover { background: var(--hover); }
 .v2-room .rm-ask:not(.open) > .askc { display: none; }
 :is(.v2-room, [data-askcard], [data-asklinks]) .askc { display: flex; gap: 12px; margin-bottom: 10px; padding: 14px 16px; border-radius: 16px; background: var(--main); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--amber) 45%, transparent), 0 8px 26px color-mix(in srgb, var(--ink) 8%, transparent); font-size: 14.5px; line-height: 1.45; }
 /* a job made in the chat */
@@ -420,7 +432,7 @@
 .v2-room .rm-unled .ql { min-height: 28px; padding: 0 2px; font-size: 13px; color: var(--ink3); text-align: right; }
 .v2-room .rm-unled .ql:hover, .v2-room .rm-unled .ql[aria-expanded="true"] { color: var(--ink); }
 .v2-room .rm-runs { margin-top: 6px; margin-bottom: 0; padding: 0 10px; font-size: 12px; line-height: 1.6; color: var(--ink3); overflow-wrap: anywhere; }
-.v2-room .rm-follows { margin-top: 6px; margin-bottom: 0; font-size: 12px; line-height: 1.6; color: var(--ink3); overflow-wrap: anywhere; }
+.v2-room .rm-follows { margin-top: 6px; margin-bottom: 0; padding: 0 10px; font-size: 12px; line-height: 1.6; color: var(--ink3); overflow-wrap: anywhere; }
 .v2-room .rm-follows button { display: inline; padding: 4px 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .v2-room .rm-follows button:hover { color: var(--ink); text-decoration: underline; }
 .v2-room .rm-shorter { display: flex; justify-content: flex-end; }
@@ -628,7 +640,7 @@
 :is(.v2-room, [data-askcard]) .askc.vak .jic { display: flex; justify-content: center; }
 /* a waiting card starts where the drawing starts it: under the words of a message, as wide as a card in the chat, not as wide as the message box */
 .v2-room .rm-asks > .askc, .v2-room .rm-asks > .rm-ask > .askc { margin-left: 0; margin-right: auto; }
-@media (min-width: 601px) { .v2-room .rm-asks > .askc, .v2-room .rm-asks > .rm-ask > .askc { max-width: 440px; margin-left: calc(max(0px, 50% - 356px) + 40px); } }
+@media (min-width: 601px) { .v2-room .rm-asks > .askc, .v2-room .rm-asks > .rm-ask > .askc { width: auto; max-width: 440px; margin-left: calc(max(0px, 50% - 356px) + 40px); } }
 .v2-room .rm { position: relative; }
 /* words that changed while the card waited, and several requests on one card */
 :is(.v2-room, [data-askcard], [data-asklinks]) .askc .askwhy { margin: 0; color: var(--ink2); font-size: 12px; line-height: 16px; }

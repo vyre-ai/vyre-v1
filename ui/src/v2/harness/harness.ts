@@ -1,5 +1,6 @@
 // The harness page: mounts one surface by address on the sample provider. ?mod=&view=&id=&theme=&start=a,b
 // Built by build.ts, which writes the surface table (every ui/src/v2/<mod>/ with an index.ts) into the entry; nothing here names a surface.
+import type { TalkSocket } from "../../Composer/talk.ts";
 import { keepWindowFocus } from "../window-focus.ts";
 import { createCopy } from "../copy.ts";
 import { replace } from "../outbox.ts";
@@ -137,6 +138,8 @@ export async function boot(registry: Registry): Promise<void> {
         copy: createCopy(),
       }),
       askAgent: (text) => void state.events.push({ action: { type: "asked", text } }),
+      // as in the app, so the microphone stands in the message box; no sample has a voice key, so nothing is ever opened
+      speechSocket: (url, protocols) => new WebSocket(url, protocols) as unknown as TalkSocket,
       onAction: (action) => void state.events.push({ action }),
       onOpen: (open) => void state.events.push({ open }),
     };

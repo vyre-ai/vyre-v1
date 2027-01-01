@@ -26,7 +26,7 @@ import { COMMAND_CAPS, OUTWARD_ACTS, heldAfterOutside, linksIn, opensIn, plainOn
 import { unknownFields } from "../../../lib/step-fields.ts";
 import { declaredOnly } from "./declared-input.ts";
 import { goalTerms } from "../../../lib/goal-terms.ts";
-import { bringsOutside } from "../../../lib/outside.ts";
+import { bringsOutside, onlyOwnFiles } from "../../../lib/outside.ts";
 import { isHostOwnService } from "../../../lib/trust.ts";
 import type { Asker, ReadAs } from "./read-as.ts";
 import {
@@ -469,7 +469,7 @@ export function createGateHook(d: GateHookDeps): GateHook {
   const readsOutside = (cap: CapabilityDef): boolean => bringsOutside(cap.name, cap.effects);
   /** The name on the mark. What a command fetched from another machine is somebody else's words, not only what a command printed (check-hook.ts NOT_COMMANDS). */
   const marksAs = (cap: CapabilityDef, input: unknown): string | null =>
-    fetches(typedIn(cap.name, input)) ? `fetched.${cap.name}` : readsOutside(cap) ? cap.name : null;
+    fetches(typedIn(cap.name, input)) ? `fetched.${cap.name}` : readsOutside(cap) && !onlyOwnFiles(cap.name, input) ? cap.name : null;
   /** inputs whose Gate `when` held (the Gate applied to them); see GateHook.whenApplied */
   const applied = new WeakSet<object>();
   return {

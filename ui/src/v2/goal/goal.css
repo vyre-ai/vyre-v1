@@ -309,3 +309,23 @@
 .v2-goal .g-new input,.v2-goal .g-new select{height:42px;border-radius:12px;border:0;background:var(--field);padding:0 14px;box-shadow:inset 0 0 0 1px var(--line);outline:none;font:inherit;color:inherit}
 .v2-goal .g-new input{flex:1 1 240px;min-width:0}
 .v2-goal .g-new input:focus,.v2-goal .g-new select:focus{box-shadow:inset 0 0 0 1.5px var(--ink3)}
+
+/* Who is on the project: a phone line and its sheet, and the page coming up from the bottom there */
+.v2-goal .g-crew{display:none;align-items:center;justify-content:space-between;gap:10px;margin:10px 0 2px}
+.v2-goal .g-crew button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.v2-goal .g-crew-who{display:flex;align-items:center;gap:8px;min-width:0;min-height:40px;padding:0;color:var(--ink3);font-size:14px;text-align:left}
+.v2-goal .g-crew-f{display:flex;gap:4px;flex:none}
+.v2-goal .g-crew .g-crew-add{flex:none;min-height:40px;padding:0 14px;border:1px solid var(--line);border-radius:20px;font-weight:600;font-size:14px}
+.v2-goal .g-crew-scrim{position:fixed;inset:0;z-index:40;border:0;padding:0;background:var(--scrim)}
+.v2-goal .g-crew-sheet{position:fixed;left:0;right:0;bottom:0;z-index:41;max-height:70vh;overflow:auto;background:var(--raised);border-radius:18px 18px 0 0;padding:16px 18px calc(22px + env(safe-area-inset-bottom));box-shadow:var(--pop);animation:g-up .2s ease-out}
+.v2-goal .g-crew-sheet h4{margin:10px 0 4px;font-size:13px;color:var(--ink3)}
+.v2-goal .g-crew-sheet p{margin:0 0 4px;font-size:13px;color:var(--ink3)}
+.v2-goal .g-crew-sheet ul{list-style:none;margin:0;padding:0}
+.v2-goal .g-crew-sheet li{display:flex;align-items:center;gap:10px;min-height:48px}
+.v2-goal .g-crew-sheet li b{flex:1;min-width:0;font-weight:600;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.v2-goal .g-crew-sheet li span:last-child{color:var(--ink3);font-size:13px}
+.v2-goal .g-crew-sheet li button{font:inherit;font-size:14px;font-weight:600;color:inherit;background:none;border:1px solid var(--line);border-radius:18px;min-height:36px;padding:0 16px;cursor:pointer}
+@container (max-width:560px){.v2-goal .g-crew{display:flex}}
+@keyframes g-up{from{transform:translateY(40%);opacity:.4}to{transform:none;opacity:1}}
+@media (max-width:640px){.v2-goal{animation:g-up .24s ease-out}}
+@media (prefers-reduced-motion:reduce){.v2-goal,.v2-goal .g-crew-sheet{animation:none}}

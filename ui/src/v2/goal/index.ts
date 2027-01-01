@@ -6,6 +6,7 @@ import { keep } from "./keep.ts";
 import { noGoal } from "./none.ts";
 import type { Activity, Board, Earlier, GoalSnap, Note, Piece, WhoId } from "./queries.ts";
 import { addEarlier, joinPages } from "./timeline.ts";
+import type { Crew } from "./crew.ts";
 import { goalPane, newUi, planView, tile, typedDollars, typedNumber } from "./view.ts";
 import type { Data, Tab, Ui } from "./view.ts";
 
@@ -107,6 +108,32 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     "goal.notes": (v) => (data.notes = v as Record<WhoId, Note[]>),
     "goal.board": (v) => (data.board = v as Board),
   };
+  /** Who is on the goal's project: read once the goal says which project it belongs to, and again after an add. */
+  const readCrew = async (): Promise<void> => {
+    const g = id();
+    const projectId = data.snap?.projectId;
+    if (!projectId) return void (data.crew = null);
+    try {
+      const v = (await ctx.data.get("goal.crew", { projectId })) as Crew | null;
+      if (alive && g === id()) data.crew = v;
+    } catch { // standard-ok: the goal still shows without the line
+    }
+  };
+  const addCrew = async (principal: string): Promise<void> => {
+    const projectId = data.crew?.projectId;
+    if (!projectId || ui.adding) return;
+    ui.adding = principal;
+    ui.crewFailed = "";
+    draw();
+    try {
+      await ctx.data.act("goal.crew.add", { projectId, principal });
+    } catch (e) {
+      ui.crewFailed = (e as { sentence?: string }).sentence ?? "They could not be added. Try again.";
+    }
+    await readCrew();
+    ui.adding = "";
+    draw();
+  };
   const names = ["goal.snap", "goal.pieces", "goal.notes", "goal.board"];
 
   /** Who is reading, and what the people of the Space are called; without them a line says "Someone". */
@@ -160,6 +187,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
         }
       }),
     ]);
+    await readCrew();
     if (tookPending && data.snap) {
       tookPending = false;
       try {
@@ -217,7 +245,12 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     if (a === "start") return void control("goal.go");
     if (a === "answer") return void control("goal.answer", { task: b.dataset.task, key: k, ...(k === "cannot" ? { note: "Can't do this" } : {}) });
     if (a === "mine") return void ((ui.tab = "plan"), (ui.open[`check:${k}`] = true), draw());
-    if (a === "goal") open({ kind: "goal", id: id() });
+    if (a === "crew" || a === "crew-close") {
+      ui.crew = a === "crew";
+      ui.crewFailed = "";
+      draw();
+    } else if (a === "crew-add") void addCrew(k);
+    else if (a === "goal") open({ kind: "goal", id: id() });
     else if (a === "tab") {
       ui.tab = k as Tab;
       draw();

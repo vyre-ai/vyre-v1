@@ -1,6 +1,6 @@
 # install.apply
 
-Install what a plan says, for the person, for one agent, or for everyone in the Space (admin only). An agent asking is held at the Gate as a card with the plan; the person presses Install
+Install a plan for the person, one agent, or everyone (admin only). An agent asking is held for the person to press Install
 
 | | |
 |---|---|
@@ -36,6 +36,7 @@ type In = {
       vaultKeys: Array<string>;
       files: Array<string>;
     };
+    runs?: unknown;
   };
   for: "me" | "agent" | "space";
   agentId?: string;
@@ -86,6 +87,7 @@ type Out = {
           "example"
         ]
       },
+      "runs": {},
       "summary": "example"
     },
     "for": "me",

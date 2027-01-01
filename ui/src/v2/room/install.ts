@@ -1,5 +1,6 @@
 // The card of an app or skill an agent read from a link and asks to install: what it is in a few words, what it needs, and Install or Not now. The plan is read by its id, so it is right after a reload.
 import type { CapMap } from "../../../../generated/types.ts";
+import { shownCommand } from "../../../../lib/shown-command.ts";
 import type { SurfaceCtx } from "../surface.ts";
 import type { HoldView } from "./hold.ts";
 import type { Message } from "./queries.ts";
@@ -41,8 +42,11 @@ export function installView(s: CardState, a: Ask, face: VNode | string | null): 
       "div",
       { cls: "qbody" },
       h("b", null, p ? `${a.yes} ${what(s, a, p)}?` : a.question),
+      // the command is outside the box below: nothing may cut it or scroll it out of sight
+      p?.runs ? h("div", { cls: "askrun" }, h("span", null, "It runs this command on the computer:"), h("code", null, shownCommand(p.runs))) : null,
       p
-        ? h("div", { cls: "askwords", attrs: { tabindex: "0" } }, h("span", null, p.summary), h("span", { cls: "cmd-on" }, `From ${p.repo}. It reaches ${list(p.needs.domains)} on the web and uses the keys: ${list(p.needs.vaultKeys)}.`), p.problems?.length ? h("span", { cls: "cmd-on" }, String(p.problems[0])) : null)
+        // what it can touch comes first: the box scrolls, and a long summary must not push it out of sight
+        ? h("div", { cls: "askwords whole" }, h("span", { cls: "cmd-on" }, `From ${p.repo}. It reaches ${list(p.needs.domains)} on the web and uses the keys: ${list(p.needs.vaultKeys)}.`), p.problems?.length ? h("span", { cls: "cmd-on" }, String(p.problems[0])) : null, h("span", { cls: "cmd-on askclamp", attrs: { tabindex: "0" } }, p.summary))
         : h("span", { attrs: { role: "status" } }, "Reading what it is…"),
       h("div", { cls: "prb" }, p ? button("do", true, a.yes) : null, button("undo", false, a.no)),
     ),

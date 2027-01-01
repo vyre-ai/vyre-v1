@@ -118,7 +118,7 @@ export function kindWord(t: Task): string {
   if (t.blocked && t.kind === "unblock") return "Blocked";
   switch (t.kind) {
     case "approve":
-      return "Approve";
+      return "Allow";
     case "review":
       return "Review";
     case "answer":
@@ -180,7 +180,7 @@ export function reasonWord(r: Reason, due: number | undefined, c: Clock): string
   }
 }
 
-/** The second line of a row, as the prototype writes it: the verb you act with (Approve, Review, Unblock), who made it, then what it is (its summary, else why it is urgent). */
+/** The second line of a row, as the prototype writes it: the verb you act with (Allow, Review, Unblock), who made it, then what it is (its summary, else why it is urgent). */
 export function rowNote(i: Item, who: string, c: Clock): string {
   const t = i.task;
   const verb = t.kind === "unblock" ? "Unblock" : kindWord(t);

@@ -1035,6 +1035,12 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     }
     case "license":
       return void ctx.onOpen({ kind: "settings", view: "general" });
+    case "voice-key":
+      state.notice = null;
+      repaint();
+      if (!ctx.voiceSetup) return void ctx.onOpen({ kind: "settings", id: "ai" });
+      if (await ctx.voiceSetup()) await talk.look();
+      return;
     case "next-press":
       state.notice = null;
       repaint();
@@ -1070,7 +1076,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
       const v = state.view;
       const ask = v?.messages.find((m) => m.k === "ask" && m.id === data["id"]);
       if (!v || ask?.k !== "ask") return;
-      const held = await asks.answer(v.thread.id, ask, data["answer"] === "yes");
+      const held = await asks.answer(v.thread.id, ask, data["answer"] === "always" ? "always" : data["answer"] === "yes");
       if (!held) return reread(v.thread.id);
       state.notice = held;
       return repaint();

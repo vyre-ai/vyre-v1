@@ -6,6 +6,7 @@ const P = (d: string, w = 1.7): string =>
 
 export const I = {
   huddle: `<svg class="ic" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" aria-hidden="true">${HUDDLE_PATHS.map((d) => `<path d="${d}"/>`).join("")}</svg>`,
+  wave: '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M4 10v4M8 6v12M12 8.5v7M16 7v10M20 10.5v3"/></svg>',
   more: '<svg class="ic" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>',
   back: P('<path d="M12 4.5L6.5 10l5.5 5.5"/>'),
   chev: P('<path d="M7.5 4.5L13 10l-5.5 5.5"/>'),

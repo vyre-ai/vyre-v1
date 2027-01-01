@@ -431,3 +431,9 @@ test('a real main chat: a request that is not a message there stands above the b
   assert.match(html, /data-a="pinok" data-id="t1">Allow<.*1 more for this project/s);
   assert.doesNotMatch(viewThread({ ...t, thread: { id: 'thr_2', n: 'Side', who: [] } } as unknown as typeof t, {}, '', undefined, false, null, undefined, '', '', asks), /class="pinc /);
 });
+
+// the screen button of a chat reads these two; without them a real server never shows it (only the test data answered)
+test('the phone asks the server who is using Chrome and who is in the project', () => {
+  assert.equal(maps.get!['shell.chrome']?.cap, 'computers.browser.profiles');
+  assert.equal(maps.get!['shell.members']?.cap, 'projects.members.list');
+});

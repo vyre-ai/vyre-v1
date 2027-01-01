@@ -248,18 +248,14 @@ export function boxFace(t: Thread, draft: string, p: People = NOBODY): string {
   return `<button class="cm-f" data-a="tag" data-k="${E(k)}" aria-label="${E(label)}" title="${E(label)}">${who(k, 30, 'awake', p)}</button>`;
 }
 
-/** What goes on in the box, as the computer says it (../room/composer.ts placeholderFor). */
-function placeholderFor(t: Thread, to: string, live: boolean, p: People): string {
+/** The hint in the box. Shorter than the computer's: a phone shows one line. */
+function placeholderFor(t: Thread, to: string, p: People): string {
   if (t.project.id !== 'c') return 'Message the team';
   const who = answers(t, to, p);
   if (!who) return 'Message the team';
-  const name = sayName(who, p);
-  if (!to && live) return 'Tell ' + name + ' something while it works';
-  if (to) return 'Message ' + name;
-  const full = nameOf(who, p);
-  const topic = t.thread.n;
-  if (!t.messages.length || topic === full || topic === 'New chat') return 'Message ' + name;
-  return 'Go on with ' + cut(topic, 40);
+  // one line of a phone's box holds about this many letters: a longer hint is cut mid-sentence, so say less
+  const words = 'Message ' + sayName(who, p);
+  return words.length <= 18 ? words : 'Message';
 }
 
 function needLine(t: Thread, asks: Asks | null): string {
@@ -276,7 +272,7 @@ export function viewThread(t: Thread, open: Record<string, boolean>, draft: stri
   const last = t.messages.at(-1);
   const shown = last?.k === 'fail' && last.turn && last.by && open['atwork:' + last.by] ? { ...open, ['r' + last.turn]: true } : open;
   const to = colleagueOf(t.thread.who, t.thread.people, p.me);
-  const box = boxFor(t, p.me, away)?.hint ?? placeholderFor(t, to, !!Object.keys(open).some((k) => k.startsWith('atwork:')), p);
+  const box = boxFor(t, p.me, away)?.hint ?? placeholderFor(t, to, p);
   // the request this chat was opened with; one already answered is no longer in the list of what waits
   const mineAsks = asks?.asks.filter((x) => x.job === t.project.id) ?? [];
   const own = t.ask && (!asks || asks.asks.some((x) => x.id === t.ask!.id)) ? t.ask : undefined;
@@ -302,7 +298,7 @@ export function viewThread(t: Thread, open: Record<string, boolean>, draft: stri
   const answered = t.messages.findLastIndex((m) => m.k === 'm' && m.by !== (p.me ?? 'jordan'));
   const inline = t.messages.map((m, i) => (stands(m) ? '' : message(m, shown, i, p, t.drafts ?? {}, t.absent, m === pick, i < answered, t.kept)));
   const group = waiting.length ? `<div data-askgroup>${waiting.map((id) => `<div data-askcard="${E(id)}"></div>`).join('')}</div>${moreFor(mineAsks.filter((x) => !waiting.includes(x.id)).length)}` : '';
-  return `<div class="sc"><div class="edge"></div>${needLine(t, asks)}<div class="at pg thr"><div class="chat${short || (d && !long) ? ' has-dr' : ''}">${t.older === undefined ? '' : '<button class="ms-earlier" data-a="earlier">Show earlier messages</button>'}${talk(inline, t.messages, going)}${t.messages.length || going || a ? '' : untouched(t, p, !!d)}${long ? line : ''}<div data-asklinks></div></div></div>${top(t.of && !t.of.back ? nameOf(t.of.agent, p) : t.thread.n || (to ? nameOf(to, p) : 'Chat'), t.of ? '' : t.project.n, `${chrome ? `<button class="rbtn vg vg-btn" data-a="chromeopen" data-id="${E(chrome)}" aria-label="Chrome and terminal" title="Chrome and terminal">${I.monitor}</button>` : ''}<button class="rbtn vg vg-btn" data-a="chatmenu" aria-label="Chat options" title="Chat options">${I.more}</button><button class="rbtn vg vg-btn" data-a="huddle" data-id="${E(t.thread.id)}" aria-label="Huddle" title="Huddle">${I.huddle}</button>`, !t.of ? (t.project.n && t.project.id !== 'c' ? { goal: t.project.id } : { renames }) : t.of.back ? { up: { thread: `c:${t.of.back}`, n: nameOf(t.of.agent, p) } } : { threads: t.of.agent })}<div class="cm-dock">${t.thread.hidingOff ? `<p class="ms-unhid" role="status">${HIDING_OFF}</p>` : ''}${group || pinned}${short ? `<button class="sh-name" data-a="shorter">Rename to ${E(short.to)}</button>` : ''}${line && !long ? line : ''}${composer(box, draft, true, t.of && faceKnown(t.of.agent) ? COLOURS[recipe(t.of.agent).colour]?.body : '', boxFace(t, draft, p))}${under}</div></div>`;
+  return `<div class="sc"><div class="edge"></div>${needLine(t, asks)}<div class="at pg thr"><div class="chat${short || (d && !long) ? ' has-dr' : ''}">${t.older === undefined ? '' : '<button class="ms-earlier" data-a="earlier">Show earlier messages</button>'}${talk(inline, t.messages, going)}${t.messages.length || going || a ? '' : untouched(t, p, !!d)}${long ? line : ''}<div data-asklinks></div></div></div>${top(t.of && !t.of.back ? nameOf(t.of.agent, p) : t.thread.n || (to ? nameOf(to, p) : 'Chat'), t.of ? '' : t.project.n, `<button class="rbtn vg vg-btn" data-a="chatmenu" aria-label="Chat options" title="Chat options">${I.more}</button>${chrome ? `<button class="rbtn vg vg-btn" data-a="chromeopen" data-id="${E(chrome)}" aria-label="Chrome and terminal" title="Chrome and terminal">${I.monitor}</button>` : ''}<button class="rbtn vg vg-btn" data-a="huddle" data-id="${E(t.thread.id)}" aria-label="Huddle" title="Huddle">${I.wave}</button>`, !t.of ? (t.project.n && t.project.id !== 'c' ? { goal: t.project.id } : { renames }) : t.of.back ? { up: { thread: `c:${t.of.back}`, n: nameOf(t.of.agent, p) } } : { threads: t.of.agent })}<div class="cm-dock">${t.thread.hidingOff ? `<p class="ms-unhid" role="status">${HIDING_OFF}</p>` : ''}${group || pinned}${short ? `<button class="sh-name" data-a="shorter">Rename to ${E(short.to)}</button>` : ''}${line && !long ? line : ''}${composer(box, draft, true, t.of && faceKnown(t.of.agent) ? COLOURS[recipe(t.of.agent).colour]?.body : '', boxFace(t, draft, p))}${under}</div></div>`;
 }
 
 /** A chat read again carries codes for names and no members: keep what the screen already says. */

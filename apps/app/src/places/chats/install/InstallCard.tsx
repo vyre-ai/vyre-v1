@@ -24,6 +24,7 @@ import {
   losesWords,
 } from "./model.ts";
 import type { Plan, RunOn, Scope } from "./model.ts";
+import { shownCommand } from "../../../../../../lib/shown-command.ts";
 
 export type InstallData = Pick<ConversationData, "call"> & {
   openSkills?(name: string): void;
@@ -310,6 +311,7 @@ export function InstallCard({
       </Text>
       <View style={st.grid}>
         {plan.kind !== "skill" ? <Row k="Type" v={KIND_WORDS[plan.kind]} /> : null}
+        {plan.runs ? <Row k="Runs" v={shownCommand(plan.runs)} mono testID={`install-runs-${id}`} /> : null}
         <Row k="Source" v={`${plan.repo}${plan.path ? `/${plan.path}` : ""}`} mono />
         <Row
           k="Needs"

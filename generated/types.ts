@@ -27789,6 +27789,7 @@ export type InstallApplyIn = {
       vaultKeys: Array<string>;
       files: Array<string>;
     };
+    runs?: unknown;
   };
   for: "me" | "agent" | "space";
   agentId?: string;
@@ -27836,6 +27837,10 @@ export type InstallCheckUpdateOut = {
         domains: Array<string>;
         vaultKeys: Array<string>;
         files: Array<string>;
+      };
+      runs?: {
+        command: string;
+        args: Array<string>;
       };
     };
     who: Array<{
@@ -27903,6 +27908,10 @@ export type InstallFromLinkOut = {
         vaultKeys: Array<string>;
         files: Array<string>;
       };
+      runs?: {
+        command: string;
+        args: Array<string>;
+      };
     };
     who: Array<{
         key: "me" | "agent" | "space";
@@ -27968,6 +27977,10 @@ export type InstallGetOut = {
         domains: Array<string>;
         vaultKeys: Array<string>;
         files: Array<string>;
+      };
+      runs?: {
+        command: string;
+        args: Array<string>;
       };
     };
     who: Array<{

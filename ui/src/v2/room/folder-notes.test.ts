@@ -46,7 +46,7 @@ const TWO: Record<string, Folder> = {
 
 test("the line lists two levels, the outer folder first", async () => {
   const { room: r } = await room(TWO);
-  assert.equal(textOf(q(r, "rm-follows")[0]!), "In Sales · Follows agents.MD in Clients, CLAUDE.md in Sales");
+  assert.equal(textOf(q(r, "rm-follows")[0]!), "Runs on Studio, in Sales · Follows agents.MD in Clients, CLAUDE.md in Sales");
 });
 
 test("pressing a name opens that file", async () => {
@@ -58,7 +58,7 @@ test("pressing a name opens that file", async () => {
 
 test("a folder with no notes is still named, and pressing it opens the folder; a chat with no folder has no line", async () => {
   const { room: r, opened } = await room({ sales: { name: "Sales", files: [["a.md", "x"]] } });
-  assert.equal(textOf(q(r, "rm-follows")[0]!), "In Sales");
+  assert.equal(textOf(q(r, "rm-follows")[0]!), "Runs on Studio, in Sales");
   await r.act("open-chat-folder", acts(r, "open-chat-folder")[0]!.data);
   assert.deepEqual(opened.at(-1), { kind: "files", id: "sales" });
   assert.equal(q((await room(TWO, null)).room, "rm-follows").length, 0);
@@ -66,19 +66,19 @@ test("a folder with no notes is still named, and pressing it opens the folder; a
 
 test("a project's main chat does not name its folder, and still lists the notes it follows", async () => {
   const { room: r } = await room(TWO, "sales", true);
-  assert.equal(textOf(q(r, "rm-follows")[0]!), "Follows agents.MD in Clients, CLAUDE.md in Sales");
+  assert.equal(textOf(q(r, "rm-follows")[0]!), "Runs on Studio · Follows agents.MD in Clients, CLAUDE.md in Sales");
   assert.equal(q((await room({ sales: { name: "Sales", files: [] } }, "sales", true)).room, "rm-follows").length, 0);
 });
 
 test("a parent the person may not open is not listed", async () => {
   const { room: r } = await room({ ...TWO, clients: { ...TWO["clients"]!, closed: true } });
-  assert.equal(textOf(q(r, "rm-follows")[0]!), "In Sales · Follows CLAUDE.md in Sales");
+  assert.equal(textOf(q(r, "rm-follows")[0]!), "Runs on Studio, in Sales · Follows CLAUDE.md in Sales");
 });
 
 test("more than four shows the nearest four and counts the rest", async () => {
   const both = (n: string): [string, string][] => [["CLAUDE.md", n + " one"], ["AGENTS.md", n + " two"]];
   const { room: r } = await room({ a: { name: "A", files: both("a") }, b: { name: "B", parentId: "a", files: both("b") }, sales: { name: "C", parentId: "b", files: both("c") } });
-  assert.equal(textOf(q(r, "rm-follows")[0]!), "In C · Follows CLAUDE.md in B, AGENTS.md in B, CLAUDE.md in C, AGENTS.md in C and 2 more");
+  assert.equal(textOf(q(r, "rm-follows")[0]!), "Runs on Studio, in C · Follows CLAUDE.md in B, AGENTS.md in B, CLAUDE.md in C, AGENTS.md in C and 2 more");
 });
 
 test("back from Files the chat was only hidden: a removed note leaves the line", async (t) => {
@@ -92,7 +92,7 @@ test("back from Files the chat was only hidden: a removed note leaves the line",
   folders["sales"]!.files = [];
   heard.get("popstate")!();
   await settle();
-  assert.equal(textOf(q(r, "rm-follows")[0]!), "In Sales · Follows agents.MD in Clients");
+  assert.equal(textOf(q(r, "rm-follows")[0]!), "Runs on Studio, in Sales · Follows agents.MD in Clients");
   r.destroy();
   assert.equal(heard.has("popstate"), false);
 });
@@ -103,5 +103,13 @@ test("the open chat pressed again reads its notes again", async () => {
   folders["sales"]!.files = [];
   r.setCtx({ view: r.state.view!.thread.id });
   await settle();
-  assert.equal(textOf(q(r, "rm-follows")[0]!), "In Sales · Follows agents.MD in Clients");
+  assert.equal(textOf(q(r, "rm-follows")[0]!), "Runs on Studio, in Sales · Follows agents.MD in Clients");
+});
+
+test("the computer and the folder are said on one line under the box", async () => {
+  const { room: r } = await room(TWO);
+  r.state.stamps = Object.fromEntries(r.state.view!.messages.map((m) => [m.id, { model: "m", on: "the Harbor Co server" }]));
+  assert.match(textOf(q(r, "rm-foot")[0]!), /Runs on the Harbor Co server, in Sales · Follows /);
+  assert.equal(q(r, "rm-follows").length, 1);
+  assert.equal(q(r, "rm-runs").length, 1);
 });

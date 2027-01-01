@@ -94,7 +94,8 @@ test("after Start fresh a signed-in member gets the first start again, finished 
     const agentId = (await ok(s, "agents.assistant_of", { personId: me }, theirs)).agentId as string;
     assert.ok(agentId, who + ": the new agent is their own");
     assert.equal((await ok(s, "agents.get", { agentId }, theirs)).agent.name, name);
-    const asked = page.waitForResponse((r) => r.url().includes("assistant_of"), { timeout: 30_000 });
+    // the Home page asks for it inside its one combined read (modules/home/handlers/page.ts), so either answer means the app has been told
+    const asked = page.waitForResponse((r) => /assistant_of|home\/page/.test(r.url()), { timeout: 30_000 });
     await page.reload();
     await asked;
     await page.waitForTimeout(1500);

@@ -187,6 +187,7 @@ export function makeSample(): SampleSet {
 
   return {
     "goal.snap": (i: unknown) => state(idOf(i)),
+    "goal.crew": () => null,
     "goal.of_project": () => ({ name: "Website", none: "yes" }),
     "goal.pieces": (i: unknown) => (idOf(i) === "draft" ? [] : pieces),
     "goal.answer": () => ({ ok: true }),
@@ -205,6 +206,7 @@ export function makeSample(): SampleSet {
       if (p) p.owner = a.to;
       return { ok: true };
     },
+    "goal.crew.add": () => ({ ok: true }),
     "goal.say": (i: unknown) => {
       const a = i as { to: WhoId; about: string };
       const n = (notes[a.to] ?? []).find((x) => x.text === a.about);

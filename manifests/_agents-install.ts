@@ -44,7 +44,7 @@ const plan = t.obj({
   skills: t.arr(t.str()),
   problems: t.arr(t.str()),
   card: t.obj(
-    { name: t.str(), kind: t.str(), summary: t.str(), commit: t.str(), needs },
+    { name: t.str(), kind: t.str(), summary: t.str(), commit: t.str(), needs, runs: t.opt(t.obj({ command: t.str(), args: t.arr(t.str()) })) },
     {
       description:
         "Copy this into install.apply as card: the held act carries it, so the card draws without a second fetch",
@@ -73,7 +73,7 @@ export const installCapabilities: CapabilityDef[] = [
     "install.from_link",
     "Read a GitHub link (pinned to a commit) or an MCP server address and say what it is: a skill, a plugin, a local MCP server, a remote MCP server or a site, what it does, what it needs (network, Vault keys, files) and who can get it. Nothing is installed",
     {
-      gate: { act: "authority", scope: "rules", when: "gate.by_actor(input)" },
+      gate: { act: "authority", scope: "rules", when: "install.link_held(input)" },
       in: { url: t.str({ examples: ["https://github.com/anthropics/skills/tree/main/pdf"] }) },
       out: { plan },
       perm: null,
@@ -95,11 +95,11 @@ export const installCapabilities: CapabilityDef[] = [
   ),
   write(
     "install.apply",
-    "Install what a plan says, for the person, for one agent, or for everyone in the Space (admin only). An agent asking is held at the Gate as a card with the plan; the person presses Install",
+    "Install a plan for the person, one agent, or everyone (admin only). An agent asking is held for the person to press Install",
     {
       in: {
         planId: insId,
-        card: t.opt(t.obj({ name: t.str(), kind: t.str(), summary: t.str(), commit: t.str(), needs })),
+        card: t.opt(t.obj({ name: t.str(), kind: t.str(), summary: t.str(), commit: t.str(), needs, runs: t.opt(t.json()) })),
         for: t.enm("me", "agent", "space"),
         agentId: t.opt(id.agent),
         runOn: t.opt(t.enm("sandbox", "space")),

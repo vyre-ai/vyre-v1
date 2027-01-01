@@ -92,9 +92,7 @@ const boxWords = (t: Thread, open: Record<string, boolean> = {}, closed: string[
   assert.ok(m, "the box has a placeholder");
   return m[1]!;
 };
-const cutWord = (text: string, at: number): string => (text.length > at ? text.slice(0, at - 1).trimEnd() + "\u2026" : text);
-
-test("the box says what the computer says: the lead, who is in the chat, its work and its topic", () => {
+test("the box says who the message goes to, in words short enough for one line", () => {
   const said = [{ k: "m" as const, by: "usr_ben", at: "", t: "Hello" }];
   // a project chat is for the team; a solo chat names its lead, else its only open agent, else the team
   assert.equal(boxWords({ ...soloThread(["agt_mira"]), project: { id: "prj_1", n: "Calls" } }), "Message the team");
@@ -103,18 +101,11 @@ test("the box says what the computer says: the lead, who is in the chat, its wor
   assert.equal(boxWords(soloThread(["agt_anna", "agt_mira", "agt_otto"], { lead: "agt_anna" }), {}, ["agt_anna"]), "Message the team");
   assert.equal(boxWords(soloThread(["agt_anna", "agt_mira"]), {}, ["agt_anna"]), "Message Mira");
   assert.equal(boxWords(soloThread(["agt_anna", "agt_mira"]), {}, ["agt_anna", "agt_mira"]), "Message the team");
-  // while it works the box says so
-  assert.equal(boxWords(soloThread(["agt_mira"], { lead: "agt_mira" }, said), { "atwork:mira": true }), "Tell Mira something while it works");
-  // a chat with words goes on with its topic, unless the topic is just its name or a new chat
-  assert.equal(boxWords(soloThread(["agt_mira"], { n: "Version 3 copy" }, said)), "Go on with Version 3 copy");
-  assert.equal(boxWords(soloThread(["agt_mira"], { n: "Version 3 copy" }, [])), "Message Mira");
-  assert.equal(boxWords(soloThread(["agt_mira"], { n: "Mira" }, said)), "Message Mira");
-  assert.equal(boxWords(soloThread(["agt_mira"], { n: "New chat" }, said)), "Message Mira");
-  const longTopic = "A very long topic name that will be cut at forty characters or so";
-  assert.equal(boxWords(soloThread(["agt_mira"], { n: longTopic }, said)), "Go on with " + cutWord(longTopic, 40));
-  // a very long agent name is cut with dots, and a person is called by their first name
+  // one line of a phone's box: a topic, work going on or a long name never makes a hint that is cut mid-sentence
+  assert.equal(boxWords(soloThread(["agt_mira"], { lead: "agt_mira" }, said), { "atwork:mira": true }), "Message Mira");
+  assert.equal(boxWords(soloThread(["agt_mira"], { n: "Version 3 copy" }, said)), "Message Mira");
   const longName = "Use for recording transactions, reconciling accounts and keeping the books";
-  assert.equal(boxWords(soloThread(["agt_mira"], { lead: "agt_mira" }), {}, [], { agt_mira: longName }), "Message " + cutWord(longName, 30));
+  assert.equal(boxWords(soloThread(["agt_mira"], { lead: "agt_mira" }), {}, [], { agt_mira: longName }), "Message");
   assert.equal(boxWords({ ...soloThread([], { n: "Lunch", people: ["usr_ben", "usr_priya"] }, said) }), "Message Priya");
 });
 

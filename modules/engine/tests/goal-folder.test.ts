@@ -318,6 +318,8 @@ test("goal folder: a write that waits for review is said in the turn, with the c
       state: "review",
       text: "2 files are not saved to the folder yet. They wait for your OK: new.txt, plan.md.",
       changesetId: "chg_1",
+      saved: "2 files are saved to the folder: new.txt, plan.md.",
+      dropped: "2 files were not saved to the folder, the changes were discarded: new.txt, plan.md.",
     },
   ]);
 });

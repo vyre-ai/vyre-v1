@@ -132,6 +132,8 @@ const SPLIT: Record<string, string> = {
   "dashboard.answer": "gate.persons_draft(input)",
   "dashboard.discard": "gate.persons_draft(input)",
   "dashboard.save": "gate.persons_draft(input)",
+  // reading a GitHub link installs nothing; the asker's own chat needs no card (guard, 1 Jan 2027; host/tests/gate.link-ask.test.ts)
+  "install.from_link": "install.link_held(input)",
   "numbers.approve": "gate.after_outside(input)",
   "numbers.dismiss": "gate.after_outside(input)",
   "numbers.mine": "gate.after_outside(input)",

@@ -145,7 +145,9 @@ test("the real app on a booted daemon: sign-in screen, then Home, Chats, Records
       assert.match(await desk.getByTestId("space-error").innerText(), /127\.0\.0\.1 is not answering/);
       await desk.getByTestId("space-address").fill(web.origin);
       await desk.getByTestId("resolve-space").click();
-      await desk.getByTestId("si-user").waitFor({ timeout: 15_000 });
+      // this Space has no owner yet, so the screen that stays is "claim it first"; the username boxes show only until the Space says so, and a busy machine never sees them
+      await desk.getByRole("heading", { name: "Nobody owns Fresh Co yet", exact: true }).waitFor({ timeout: 15_000 });
+      assert.equal(await desk.getByTestId("si-user").count(), 0, "no username to fill in before there is an owner");
       assert.equal(await desk.getByTestId("shell").count(), 0, "discovery does not authenticate or open the shell");
       assert.equal(
         await desk.evaluate(() => localStorage.getItem("vyre.session.v1")),

@@ -163,7 +163,7 @@ export function createCards(root: HTMLElement, ctx: () => SurfaceCtx, awayChange
     if (b.dataset["act"] === "signopen") return asks.signin(thread, ask, () => fill());
     if (b.dataset["act"] === "qaway") return send(ask, asks.putAway(thread, ask));
     if (b.dataset["act"] === "qaback") return send(ask, asks.bringBack(ask));
-    send(ask, b.dataset["act"] === "answer" ? asks.answer(thread, ask, b.dataset["answer"] === "yes") : asks.question(thread, ask, b.dataset["key"]));
+    send(ask, b.dataset["act"] === "answer" ? asks.answer(thread, ask, b.dataset["answer"] === "always" ? "always" : b.dataset["answer"] === "yes") : asks.question(thread, ask, b.dataset["key"]));
   };
   const send = (ask: CardMessage, away: Promise<string | null>): void => {
     void away.then(

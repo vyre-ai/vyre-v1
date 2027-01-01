@@ -670,7 +670,7 @@ function planOut(ctx: AgentsCtx, id: string, p: Plan, state: string) {
       : {}),
     ...(p.diff ? { diff: p.diff } : {}),
     // what the held act carries, so its card draws without a second fetch: an agent copies this into install.apply, and apply refuses a card that does not match the plan
-    card: { name: p.name, kind: p.kind, summary: p.summary, commit: p.commit, needs: p.needs },
+    card: { name: p.name, kind: p.kind, summary: p.summary, commit: p.commit, needs: p.needs, ...(p.runs ? { runs: p.runs } : {}) },
   };
 }
 
@@ -1031,7 +1031,9 @@ export async function apply(ctx: AgentsCtx, input: In) {
       c.kind !== p.kind ||
       c.commit !== p.commit ||
       c.summary !== p.summary ||
-      JSON.stringify(c.needs) !== JSON.stringify(p.needs)
+      JSON.stringify(c.needs) !== JSON.stringify(p.needs) ||
+      // the held card shows the command, so a card without it, or with another one, is not this plan's
+      JSON.stringify(c.runs) !== JSON.stringify(p.runs)
     )
       raise(ctx, "validation.bad_input", "The card did not match the plan, so nothing was installed.", {
         reason: "card_mismatch",

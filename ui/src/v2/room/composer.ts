@@ -1,5 +1,6 @@
 // The message box: the words on top, one row of tools under them. One box for a private chat, a group, a project and a side thread (../composer.css).
 import { HIDING_OFF } from "./sent-for.ts";
+import { NO_VOICE } from "./talk.ts";
 import { pressIn } from "../../../../lib/words/next-step.ts";
 import { boxAnswer, waiting } from "./box-answer.ts";
 import { COLOURS, faceKnown, recipe } from "../faces/shapes.ts";
@@ -123,9 +124,11 @@ function box(s: RoomState): VNode | null {
   const sending = !!s.sending[thread];
   const canSend = !sending && (s.draft.trim() !== "" || files.length > 0);
   const listening = !!s.talk?.on;
-  const talks = listening || (!!s.talk?.can && !s.guest);
+  const can = !!s.talk?.can && !s.guest;
+  // without a voice key the microphone still stands there: a press says what is missing
+  const mic = listening || can || (!!s.talk?.unset && !s.guest);
   // while there is nothing to send, the Send button is the voice button (DESIGN-ONE-LINE part 4)
-  const voice = talks && !listening && !working && !canSend && !sending && !s.guest;
+  const voice = can && !listening && !working && !canSend && !sending;
   const pick = !!c.lead && choosesLead(s);
   const one = inThread(s);
   // a chat with one agent says the name at its top already
@@ -152,7 +155,7 @@ function box(s: RoomState): VNode | null {
       one ? null : pick ? leadPick(s, c.lead) : said ? leadWord(s, who) : null,
       h("span", { cls: "cx-gap" }),
       aiButton(s),
-      talks ? iconButton("talk", listening ? "Stop listening" : "Talk", "mic", { cls: "mic" + (listening ? " on" : ""), attrs: { id: "rm-mic", "aria-pressed": String(listening), title: listening ? "Stop listening" : "Talk" } }) : null,
+      mic ? iconButton("talk", listening ? "Stop listening" : "Talk", "mic", { cls: "mic" + (listening ? " on" : ""), attrs: { id: "rm-mic", "aria-pressed": String(listening), title: listening ? "Stop listening" : "Talk" } }) : null,
       working ? h("button", { cls: "send stop", act: "stop", attrs: { type: "button", "aria-label": "Stop", title: "Stop" } }, icon("stop")) : null,
       voice ? h("button", { cls: "send", act: "voice", attrs: { type: "button", "aria-label": "Voice mode", title: "Voice mode" } }, icon("voice")) : h("button", { cls: "send" + (canSend ? "" : " off"), act: "send", attrs: { type: "button", "aria-label": "Send", title: "Send", ...(canSend ? {} : { "aria-disabled": "true" }) } }, icon("up")),
     ),
@@ -170,16 +173,17 @@ function noticeView(s: RoomState, said: string): VNode {
     { cls: "rm-notice", attrs: { role: "status" } },
     press?.text ?? said,
     again ? h("button", { cls: "undo", act: "send", attrs: { type: "button" } }, "Try again") : null,
+    said === NO_VOICE ? h("button", { cls: "undo", act: "voice-key", attrs: { type: "button" } }, "Add a key") : null,
     press ? h("button", { cls: "undo", act: "next-press", data: { go: press.kind }, attrs: { type: "button" } }, press.label) : null,
   );
 }
 
 /** Which computer the agent runs on: where its newest answer was written. Nothing when that is not known. */
-function runsLine(s: RoomState): VNode | null {
+function runsOn(s: RoomState): string {
   const who = answerer(s);
   const last = who ? s.view?.messages.findLast((m) => m.k === "m" && m.by === who && !!s.stamps && s.stamps[m.id] !== undefined && s.stamps[m.id] !== "loading") : undefined;
   const stamp = last && s.stamps?.[last.id];
-  return stamp && stamp !== "loading" && stamp.on ? h("p", { cls: "rm-runs" }, "Runs on " + stamp.on) : null;
+  return stamp && stamp !== "loading" && stamp.on ? "Runs on " + stamp.on : "";
 }
 
 export function composerView(s: RoomState): VNode {
@@ -201,7 +205,6 @@ export function composerView(s: RoomState): VNode {
     asideView(s),
     s.shorter ? h("div", { cls: "rm-shorter" }, h("button", { cls: "ql", act: "shorter", data: { id: s.shorter.id, name: s.shorter.to }, attrs: { type: "button" } }, "Rename to " + s.shorter.to)) : null,
     box(s),
-    runsLine(s),
-    folderNotesLine(s),
+    folderNotesLine(s, runsOn(s)),
   );
 }

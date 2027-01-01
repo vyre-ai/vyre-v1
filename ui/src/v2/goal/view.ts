@@ -1,5 +1,6 @@
 // The goal's screens as markup, written from the data and the surface's own state. Same DOM and class names as the prototype (prototypes/next-goal/goal.js).
 // Every value that comes from data goes through esc(); the few literals here are static.
+import { crewRow, crewSheet, type Crew } from "./crew.ts";
 import { stillAsks } from "../../../../lib/goal-allows.ts";
 import { money } from "../money.ts";
 import { pauseLine } from "../pause.ts";
@@ -33,11 +34,17 @@ export interface Ui {
   line?: string;
   /** the `capped` start token: spent shows as the whole budget */
   capped: boolean;
+  /** the sheet of who is on the project is open; the one being added; why adding failed */
+  crew: boolean;
+  adding: string;
+  crewFailed: string;
   /** pieces assigned in this session, so the plan says where the work stands */
   moved: Record<string, boolean>;
 }
 
 export interface Data {
+  /** who is on the goal's project; none until read, or for a goal with no project */
+  crew?: Crew | null;
   snap: GoalSnap;
   /** the host clock at the last paint */
   now?: number;
@@ -52,7 +59,7 @@ export interface Data {
   people: Record<WhoId, string>;
 }
 
-export const newUi = (): Ui => ({ tab: "overview", open: {}, planOpen: {}, n: null, date: null, started: false, edit: -1, budEdit: "", history: "", capped: false, moved: {} });
+export const newUi = (): Ui => ({ tab: "overview", open: {}, planOpen: {}, n: null, date: null, started: false, edit: -1, budEdit: "", history: "", capped: false, moved: {}, crew: false, adding: "", crewFailed: "" });
 
 const P = (d: string, w = 1.6): string => `<svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const I = {
@@ -324,11 +331,12 @@ function headHtml(d: Data, ui: Ui): string {
   const you = s.lead === s.owner;
   const ends = s.ended ? s.ended.replace(/^Deadline missed/, "Missed") : s.drafted ? s.started : `Ends on ${s.endsOn}`;
   const full = !!ui.open.full;
+  const crew = d.crew ? crewRow(d.crew, d.me) : "";
   const more = title === s.sentence ? "" : `<button class="g-tx" ${act("fold", "full")} aria-expanded="${full}">Full goal</button>`;
   const pause = s.pause?.may && s.pause.live ? `<button class="g-tx" data-ga="pause">Pause</button>` : "";
   const far = s.count ? `${came(s)}<span><b>${esc(s.count.num)}</b> ${esc(s.count.of)}</span>` : s.n > 0 ? `${marks(s.n, s.got)}<span><b>${s.got}</b> of ${s.n}</span>` : "";
   const got = ui.tab !== "overview" && far ? `<div class="g-got${s.ended ? " over" : ""}">${far}</div>` : "";
-  return `<h1>${esc(title)}</h1><p class="g-by">${whoFace(d, s.lead, 20)}<span>${esc(lead)} ${s.ended ? "led" : you ? "lead" : "leads"}. ${esc(ends)}.${more ? ` ${more}` : ""}</span>${pause}</p>${more && full ? `<p class="g-full">${esc(s.sentence)}</p>` : ""}${got}`;
+  return `<h1>${esc(title)}</h1><p class="g-by">${whoFace(d, s.lead, 20)}<span>${esc(lead)} ${s.ended ? "led" : you ? "lead" : "leads"}. ${esc(ends)}.${more ? ` ${more}` : ""}</span>${pause}</p>${more && full ? `<p class="g-full">${esc(s.sentence)}</p>` : ""}${crew}${got}`;
 }
 
 function pausedHtml(d: Data): string {
@@ -346,6 +354,7 @@ export function goalPane(d: Data, ui: Ui): string {
   const tab = (k: Tab, l: string): string => `<button class="${t === k ? "on" : ""}" ${act("tab", k)} role="tab" aria-selected="${t === k}">${l}</button>`;
   const body = t === "plan" ? planTab(d, ui) : t === "board" ? boardTab(d, ui) : t === "activity" ? `<div class="g-act">${activityTab(d, ui)}</div>` : overview(d, ui);
   return `<div class="g-pane"><header class="g-hd">${headHtml(d, ui)}${draftHtml(d)}${stuckHtml(d)}${pausedHtml(d)}${ui.notice ? `<p role="status">${esc(ui.notice)}</p>` : ""}</header>
+    ${d.crew && ui.crew ? crewSheet(d.crew, d.me, ui.adding, ui.crewFailed, d.snap.ended ? undefined : { id: d.snap.lead, name: nameOf(d, d.snap.lead) }) : ""}
     <nav class="g-tabs" role="tablist">${tab("overview", "Overview")}${tab("plan", "Plan")}${tab("board", "Decisions")}${tab("activity", "Activity")}</nav>${body}</div>`;
 }
 

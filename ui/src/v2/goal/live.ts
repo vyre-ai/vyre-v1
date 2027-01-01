@@ -1,5 +1,6 @@
 // The goal surface over the product's capabilities. What fits today: a goal's finish line and number (goals.get), its tasks as the Plan's pieces, who is asked (waiting), money spent, the activity.
 // What does not exist yet is listed in GAPS.md, and each such field is left empty here (never the sample), so a real goal never shows invented words.
+import type { Crew, CrewRow } from "./crew.ts";
 import { offersGoal, OVER } from "./offer.ts";
 import type { CapMap } from "../../../../generated/types.ts";
 import { goalInput } from "./new-goal.ts";
@@ -12,6 +13,7 @@ import { knowFaces } from "../faces/shapes.ts";
 import type { LiveMap, LiveMaps } from "../provider/types.ts";
 import { countOf, countsDown, mineOf, planOf, stuckOf } from "./facts.ts";
 import type { Activity, ActivityRow, Board, BoardLine, Draft, GoalSnap, Now, Note, Objective, OfProject, Piece, PieceState, Spend, WhoId } from "./queries.ts";
+import { mintUuid } from "../../../../lib/ids.ts";
 
 type Who = { kind: string; id: string };
 interface TaskLine { taskId: string; key?: string; title: string; state: string; assigned?: Who; blocked: boolean; left?: boolean; threadId?: string; criteria?: { text: string; how?: string; met: boolean }[]; setBy?: Who; was?: Who }
@@ -202,7 +204,7 @@ export function snapOf(g: GoalsGet, now: number, name: (k: string) => string, id
     estimate: null, rehearsalLine: "", rehearsal: "",
   };
   return {
-    id: goal.id, title: goal.title, sentence: goal.finish.line || goal.title, n, got, unit, day: Math.max(1, Math.floor((now - goal.createdAt) / DAY) + 1), days: Math.max(1, Math.ceil((goal.deadline - goal.createdAt) / DAY)),
+    id: goal.id, ...(goal.projectId ? { projectId: goal.projectId } : {}), title: goal.title, sentence: goal.finish.line || goal.title, n, got, unit, day: Math.max(1, Math.floor((now - goal.createdAt) / DAY) + 1), days: Math.max(1, Math.ceil((goal.deadline - goal.createdAt) / DAY)),
     endsOn: dayMonth(goal.deadline, zone), pause, ...(manual && goal.mayCount === true && (pause.live || pause.paused) ? { counted: true } : {}), pace, started: `${goal.status === "draft" ? "Drafted" : "Started"} on ${dayMonth(goal.createdAt, zone)}`, ...(goal.status === "draft" ? { drafted: true } : {}), ...(ended ? { ended } : {}), lead: goal.leadAgentId, owner: goal.owner,
     budget: goal.budget.spendMicros ? goal.budget.spendMicros / 1e6 : null, spent, reportAt: goal.rhythm.every === "day" ? (goal.rhythm.at ?? "") : "",
     asOf: `As of ${weekdayDate(now, zone)}, ${clock(now, zone)}`,
@@ -289,6 +291,26 @@ async function moneyOf(call: Call | undefined, g: GoalsGet): Promise<SpendAnswer
 }
 
 /** A project's name and its goal: the one that runs. When all are over, who may change the project gets "ended" and may add another; anyone else gets the latest. Only the goals this person may open come back, so an empty list alone does not say there is none. */
+/** The people and agents on a project with their names, who else could be added, and whether this person may add. */
+async function crewOf(a: unknown, projectId: string, call: Call | undefined): Promise<Crew> {
+  const rows = (a as { members?: { principal: string; kind: CrewRow["kind"]; role: string }[] } | null)?.members ?? [];
+  if (!call) return { projectId, members: [], others: [], canAdd: false };
+  const canAdd = await call("access.reach", { items: [{ type: "project", id: projectId }] }).then((r) => (r as { items: { level?: string }[] }).items[0]?.level === "manage", () => false);
+  const read = <T>(cap: string, input: unknown, pick: (r: unknown) => T[]): Promise<T[]> => call(cap, input).then(pick, () => []);
+  const [named, people, agents] = await Promise.all([
+    read("access.principals.list", { ids: rows.map((m) => m.principal) }, (r) => (r as { principals?: { id: string; name: string }[] }).principals ?? []),
+    canAdd ? read("members.list", { limit: 500 }, (r) => (r as { people?: { id: string; name: string }[] }).people ?? []) : Promise.resolve([]),
+    read("agents.list", { teammates: "include", limit: 500 }, (r) => (r as { agents?: { agentId: string; name: string; face?: string; projectId?: string }[] }).agents ?? []),
+  ]);
+  knowFaces(agents);
+  const names = new Map([...people, ...named, ...agents.map((x) => ({ id: x.agentId, name: x.name }))].map((p) => [p.id, p.name]));
+  const on = new Set(rows.map((m) => m.principal));
+  const others: CrewRow[] = canAdd
+    ? [...people.map((p): CrewRow => ({ id: p.id, name: p.name, kind: "person" })), ...agents.filter((x) => !x.projectId).map((x): CrewRow => ({ id: x.agentId, name: x.name, kind: "agent" }))].filter((p) => !on.has(p.id))
+    : [];
+  return { projectId, members: rows.map((m) => ({ id: m.principal, name: names.get(m.principal) ?? "Someone", kind: m.kind, role: m.role })), others, canAdd };
+}
+
 async function goalOfProject(a: unknown, projectId: string, call: Call | undefined): Promise<OfProject> {
   const name = (a as { project?: { title?: string } } | null)?.project?.title ?? "";
   if (!call) return { name, none: "unknown" };
@@ -324,6 +346,7 @@ export function createMaps(own?: Call): LiveMaps {
           return { ...snapOf(g, asOf(g), (k) => whoName(k, d[k]), [...ids, ...Object.keys(d)], money), ...(stuck ? { stuck } : {}), mine };
         },
       },
+      "goal.crew": { cap: "projects.members.list", input: (i) => ({ projectId: (i as { projectId: string }).projectId }), out: (a, i, _also, call = own) => crewOf(a, (i as { projectId: string }).projectId, call) },
       "goal.of_project": { cap: "projects.get", input: (i) => ({ projectId: (i as { projectId: string }).projectId }), out: (a, i, _also, call = own) => goalOfProject(a, (i as { projectId: string }).projectId, call) },
       "goal.pieces": { ...goal, out: async (a, _i, _also, call = own) => piecesOf(a as GoalsGet, await namer(call, idsOf(a as GoalsGet), (a as GoalsGet).goal.id)) },
       "goal.board": {
@@ -347,6 +370,7 @@ export function createMaps(own?: Call): LiveMaps {
     },
     act: {
       "goal.answer": act("tasks.act", (i) => ({ taskId: i.task, action: i.key, ...(i.note ? { note: i.note } : {}) })),
+      "goal.crew.add": act("projects.members.set", (i) => ({ projectId: i.projectId, principal: i.principal, role: "member", idempotencyKey: `${i.projectId}:add:${i.principal}:${mintUuid()}` })),
       "goal.assign": act("tasks.assign", (i) => ({ taskId: i.piece, slot: "assigned", to: { kind: String(i.to).startsWith("agt_") ? "agent" : "person", id: i.to } })),
       "goal.budget": {
         ...act("goals.update", (i) => i),

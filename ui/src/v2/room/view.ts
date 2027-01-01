@@ -172,7 +172,8 @@ export interface RoomState {
   secrets?: Map<string, string>;
   draft: string;
   /** Talk: whether a microphone is offered, and whether it is listening. */
-  talk?: { can: boolean; on: boolean };
+  /** can: a voice hears this person. unset: no voice key yet, so a press on the microphone says so. */
+  talk?: { can: boolean; on: boolean; unset?: boolean };
   /** Read aloud: offered, and the message being read */
   read?: { can: boolean; now?: string };
   /** messages sent from here while an agent worked (queued.ts) */
@@ -730,10 +731,14 @@ function askParts(s: CardState, a0: Extract<Message, { k: "ask" }>): VNode {
       // shown by read-gate.ts in Allow's place while words are still below
       hold?.gone ? h("p", { cls: "askwhy", attrs: { role: "status" } }, hold.gone) : null,
       a.task && s.failed?.[a.task] ? h("p", { cls: "askwhy", attrs: { role: "status" } }, s.failed[a.task]!) : null,
-      h("div", { cls: "prb" }, first, h("button", { cls: "do", data: { readon: "1" }, attrs: { type: "button", hidden: "" } }, "Read to the end"), no ? (hold?.gone ? h("button", { cls: "undo", attrs: { type: "button", disabled: "" } }, no) : h("button", { cls: "undo", act: "answer", data: { id: a.id, answer: "no" }, attrs: { type: "button" } }, no)) : null, editor && !hold?.gone ? h("span", { cls: "edhint" }, "Tap the text to edit") : null),
+      h("div", { cls: "prb" }, first, h("button", { cls: "do", data: { readon: "1" }, attrs: { type: "button", hidden: "" } }, "Read to the end"), no ? (hold?.gone ? h("button", { cls: "undo", attrs: { type: "button", disabled: "" } }, no) : h("button", { cls: "undo", act: "answer", data: { id: a.id, answer: "no" }, attrs: { type: "button" } }, no)) : null, editor && !hold?.gone ? h("span", { cls: "edhint" }, "Tap the text to edit") : null, hold?.always && !held && !hold.gone && !detail?.hidden && !a.turnOn ? alwaysMore(a.id, hold.always.label) : null),
     ),
   );
 }
+
+/** The card's "...": end this kind of ask. Never on a press that must be held. */
+const alwaysMore = (id: string, label: string): VNode =>
+  h("details", { cls: "askmore", data: { key: `more-${id}` } }, h("summary", { attrs: { "aria-label": "More", title: "More" } }, "\u22ef"), h("button", { attrs: { type: "button" }, act: "answer", data: { id, answer: "always", always: "1" } }, label));
 
 /** The bar Cmd F opens. The count is written by the mount, which is who sees the words on the page. */
 export function findView(s: RoomState): VNode | null {

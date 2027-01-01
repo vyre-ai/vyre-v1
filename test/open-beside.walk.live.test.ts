@@ -41,3 +41,19 @@ for (const size of [{ width: 1440, height: 900 }, { width: 420, height: 900 }]) 
     });
   });
 }
+
+test("a task opened beside the chat with no name given is called by its own name in the line", { timeout: 200_000 }, async (t) => {
+  await newOwner(t, { size: { width: 1440, height: 900 }, cli }, async ({ page, origin, ask, shot }) => {
+    await page.goto(`${origin}/v2`);
+    const agent = (await ask<{ agents: Array<{ agentId: string }> }>("agents.list", {})).agents[0]!.agentId;
+    const task = (await ask<{ task: { id: string } }>("tasks.create", { kind: "work", title: "Call the baker", assigned: { kind: "agent", id: agent }, idempotencyKey: "name-1" })).task.id;
+    const thread = await ask<{ threadId?: string; thread?: { threadId: string } }>("threads.main", { agentId: agent, idempotencyKey: "name-0" });
+    const threadId = thread.threadId ?? thread.thread!.threadId;
+    await page.getByText("Bring in your files").filter({ visible: true }).first().waitFor();
+    const box = page.locator("textarea, [contenteditable=true]").filter({ visible: true }).last();
+    await box.fill(`tool open_tab ${JSON.stringify({ threadId, targetType: "task", targetId: task })}`);
+    await box.press("Enter");
+    await page.getByText("Opened Call the baker").filter({ visible: true }).first().waitFor({ timeout: 40_000 });
+    await shot("opened-name-1440");
+  });
+});

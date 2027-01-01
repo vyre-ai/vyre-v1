@@ -23,3 +23,17 @@ test("Copy context is in Chat options, not a button on the bar, and a long name 
   await p.waitForSelector(".bs", { state: "detached" });
   await p.close();
 });
+
+test("the top bar: Chat options first, then the agent's screen and Huddle side by side, as drawn", async () => {
+  const p = await withHome(() => {}, {
+    "shell.chrome": [{ agentId: "mira", busy: true, working: true }],
+    "shell.members": ["mira"],
+    "phone.thread": { project: { id: "prj_calls", n: "Book 10 demo calls" }, thread: { id: "v3", n: "Version 3 copy", st: "", who: ["mira"], asks: [] }, messages: [{ k: "day", t: "Today" }] },
+  }, "thread", "prj_calls:v3");
+  await p.waitForSelector('.at-top [data-a="chromeopen"]');
+  const order = await p.evaluate(() => Array.from(document.querySelectorAll(".at-top [data-a]") as unknown as ArrayLike<HTMLElement>).map((b) => b.dataset["a"]).filter((a) => ["chatmenu", "chromeopen", "huddle"].includes(a!)));
+  assert.deepEqual(order, ["chatmenu", "chromeopen", "huddle"]);
+  // voice is the sound-wave of the drawing: lines only, not the two faces
+  assert.equal(await p.locator('.at-top [data-a="huddle"] path[d^="M4 10v4"]').count(), 1);
+  await p.close();
+});

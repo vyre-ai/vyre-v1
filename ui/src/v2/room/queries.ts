@@ -251,7 +251,8 @@ export interface Queries {
   "room.goal": { in: { id: string }; out: { projectId?: string; lead?: string } | null };
   "room.record": { in: { projectId: string }; out: { name: string; recordId?: string; channelId?: string; folderId?: string; lead?: string; mark?: string } | null };
   "room.files_open": { in: { recordId: string; folderId: string }; out: FilesOpen | null };
-  "room.talk": { in: undefined; out: boolean };
+  /** on: a voice hears this person; unset: nobody added a voice key yet; off: this person turned Talk off */
+  "room.talk": { in: undefined; out: "on" | "unset" | "off" };
   /** is there a voice that speaks: Read aloud is offered only then */
   "room.speaks": { in: undefined; out: boolean };
   "room.here": { in: { thread: string }; out: { agents: string[]; channel?: string } | null };
@@ -340,6 +341,7 @@ export interface Running { id: string; /** the agent, "" when the viewer is not 
 export interface Moved { how: "moved" | "cut_in" | "nothing"; moved: number }
 
 export interface Actions {
+  "room.allow.set": { in: { thread: string; agent: string; act: string; target: string; sender?: string; here?: boolean }; out: { ok: boolean } };
   "room.ask-again": { in: { rule: string }; out: { ok: boolean } };
   "room.unkeep": { in: { id: string }; out: { ok: boolean } };
   "room.goal.start": { in: { id: string }; out: { ok: boolean } };

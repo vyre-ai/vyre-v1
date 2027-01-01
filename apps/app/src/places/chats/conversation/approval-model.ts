@@ -1,5 +1,6 @@
 // The approval card of a chat (rc.8): when a turn parks on a hold the person answers it in the chat, with what the agent wants to do, a short excerpt, and Allow or Deny. This file is the words,
 // without a renderer. The hold is a task of kind approve (tasks.get); its first block carries { act, cap, input }; the actions are approve and reject.
+import { shownCommand } from "../../../../../../lib/shown-command.ts";
 import { cardRows } from "../../../../../../lib/hold-rows.ts";
 import { goalTermLines } from "../../../../../../lib/goal-terms.ts";
 import { readable } from "../../../../../../lib/hold-fold.ts";
@@ -176,6 +177,7 @@ function installLines(input: Obj): Array<{ label: string; text: string }> {
   const commit = text(c["commit"]);
   return [
     { label: "What", text: `${text(c["name"])} (${KIND[text(c["kind"])] ?? text(c["kind"])})` },
+    ...(c["runs"] ? [{ label: "Runs this command", text: shownCommand(c["runs"] as { command: string; args: string[] }) }] : []),
     { label: "It does", text: text(c["summary"]) },
     { label: "Needs", text: `Network: ${list(needs["domains"])}. Vault: ${list(needs["vaultKeys"])}.` },
     { label: commit ? "Pinned to" : "Version", text: commit ? commit.slice(0, 7) : "Not pinned. It is their server." },

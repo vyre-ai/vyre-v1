@@ -23,6 +23,8 @@ const workflows = fs
  * Walks no per-push job can run, each with where it runs instead. Take a file off when it is named in a workflow; the test fails while a listed file is already named, or is gone.
  */
 export const PENDING: Readonly<Record<string, string>> = {
+  "test/always-allow.walk.live.test.ts":
+    "Allow it for good on a card, then Ask me again, at computer and phone width: needs the exported app, a real daemon and Chromium; run by hand before ready",
   "test/open-beside.walk.live.test.ts":
     "an agent opening a file beside the chat, at computer and phone width: needs the exported app, a real daemon and Chromium; run by hand before ready",
   "test/file-ask.walk.live.test.ts":

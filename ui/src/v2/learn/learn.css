@@ -254,6 +254,16 @@
 .v2-learn.nw .k1{grid-column:1}.v2-learn.nw .k2{display:none}.v2-learn.nw .k3{grid-column:2;grid-row:auto}.v2-learn.nw .k4{grid-column:3;grid-row:auto;align-items:center}
 .v2-learn.nw .kk{display:none}
 
+/* a phone: the name on its own line, the detail under it, then the state */
+@container (max-width:520px){
+  .v2-learn.nw .kr{grid-template-columns:minmax(0,1fr) auto;row-gap:2px;padding:10px 0}
+  .v2-learn.nw .k1{grid-column:1/3;display:block}
+  .v2-learn.nw .kn{max-width:none;white-space:normal;overflow-wrap:anywhere}
+  .v2-learn.nw .kl{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:anywhere}
+  .v2-learn.nw .k3{grid-column:1}
+  .v2-learn.nw .k4{grid-column:2}
+}
+
 /* r77: the one field stays in reach at the foot of the pane */
 
 .v2-learn .kk{font-size:12.5px;font-weight:400;color:var(--ink3);margin-left:8px}

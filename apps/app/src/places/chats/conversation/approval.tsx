@@ -3,6 +3,7 @@
 // collapses to one line ("Allowed · edit Q4 pricing.docx"). The same task is in Needs you; answering in either place answers both: the card reads the task on every change in the Space, so it never offers a
 // choice that is gone, and a press that was too late hears "Already decided.".
 import { FOLD_LINES, fold, showAllLabel } from "../../../../../../lib/hold-fold.ts";
+import { senderOf } from "../../../../../../lib/grants.ts";
 import { hostWords } from "./host-words.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactElement } from "react";
@@ -393,7 +394,14 @@ export function ApprovalCard({
             // the yes first: a refused one must leave no rule behind
             await answer("approve");
             await Promise.resolve(
-              data.call("gate.allow.set", { act: held.act, target: only, agentId, recipient: true }),
+              data.call("gate.allow.set", {
+                act: held.act,
+                target: only,
+                agentId,
+                recipient: true,
+                // the rule holds for the mailbox or number this one leaves from, or the next send still asks
+                ...(senderOf(held.input) ? { sender: senderOf(held.input) } : {}),
+              }),
             ).catch(() => setRuleLost(true));
           }
         : undefined;

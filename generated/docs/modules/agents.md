@@ -75,7 +75,7 @@ Requires: chat, engine, mcp, memory, notes, runs, terminal.
 - [agents.update](../capabilities/agents.update.md): Change an agent: name, model, fallback, account, tools, vault key names, limits, memory capture, handoffs; a broken agent.toml keeps the last good version running
 - [agents.versions](../capabilities/agents.versions.md): List versions of an agent definition (AGENT.md, agent.toml) for rollback
 - [agents.visibility.set](../capabilities/agents.visibility.set.md): Admin toggle "All in the Space" for agent lists (logged)
-- [install.apply](../capabilities/install.apply.md): Install what a plan says, for the person, for one agent, or for everyone in the Space (admin only). An agent asking is held at the Gate as a card with the plan; the person presses Install
+- [install.apply](../capabilities/install.apply.md): Install a plan for the person, one agent, or everyone (admin only). An agent asking is held for the person to press Install
 - [install.check_update](../capabilities/install.check_update.md): Read an install's repository again. A newer commit gives an update plan with the diff; nothing changes until the plan is applied
 - [install.from_link](../capabilities/install.from_link.md): Read a GitHub link (pinned to a commit) or an MCP server address and say what it is: a skill, a plugin, a local MCP server, a remote MCP server or a site, what it does, what it needs (network, Vault keys, files) and who can get it. Nothing is installed
 - [install.get](../capabilities/install.get.md): One plan, as its card draws it: what it is, what it needs, the commit, who can get it, and for an update the diff

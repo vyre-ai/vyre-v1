@@ -15,6 +15,7 @@ import type { CapMap } from '../../../../generated/types.ts';
 import type { LiveMap, LiveMaps, LiveCall, LiveClient } from '../provider/types.ts';
 import { absentMaps } from '../room/absent-live.ts';
 import { jobActs } from '../room/job-live.ts';
+import { chromeActs } from '../room/chrome-card-live.ts';
 import { uploadActs } from '../upload-maps.ts';
 import { maps as roomMaps, messageOf, projectThreadOf, threadOf } from '../room/live.ts';
 import type { Message, Thread as RoomThread, ThreadView } from '../room/queries.ts';
@@ -244,6 +245,9 @@ export const maps: LiveMaps = {
       ...shellProjects,
       out: async (raw, i, also): Promise<Home> => ({ space: '', needs: 0, asksApart: true, messages: 0, cards: ((await through(shellProjects, raw, i, also)) as Project[]).map(cardOf), placeholder: 'Ask or start anything' }),
     },
+    // the screen button of a chat: who is using Chrome now, and who is in the project, read as the computer reads them
+    'shell.chrome': get(shellMaps, 'shell.chrome'),
+    'shell.members': get(shellMaps, 'shell.members'),
     'phone.gone': get(shellMaps, 'shell.projects.archived'),
     'phone.made': get(shellMaps, 'shell.faces'),
     'phone.hello': get(shellMaps, 'shell.hello'),
@@ -489,6 +493,10 @@ export const maps: LiveMaps = {
     'room.access.no': act(roomMaps, 'room.access.no'),
     'room.turnon': roomMaps.act!['room.turnon']!,
     ...jobActs,
+    // the approval card is the room's own, so every button on it needs its way here too (card-acts.test.ts)
+    ...chromeActs,
+    'room.allow.set': act(roomMaps, 'room.allow.set'),
+    'room.hold.edit': act(roomMaps, 'room.hold.edit'),
     'room.stop': act(roomMaps, 'room.stop'),
     'room.signin.take': act(roomMaps, 'room.signin.take'),
     'room.signin.give': act(roomMaps, 'room.signin.give'),

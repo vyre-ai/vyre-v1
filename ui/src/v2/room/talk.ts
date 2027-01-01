@@ -1,5 +1,5 @@
 // Talking instead of typing: the words land in this chat's box and nothing is ever sent by itself. The listening is 1.0's engine (Composer/talk.ts); here is only when it runs and which chat its words belong to.
-import { LINE, openWebMic, placed, startTalk } from "../../Composer/talk.ts";
+import { openWebMic, placed, startTalk } from "../../Composer/talk.ts";
 import type { TalkDeps, TalkRun, TalkSession } from "../../Composer/talk.ts";
 import type { SurfaceCtx } from "../surface.ts";
 import type { Box } from "./box.ts";
@@ -7,6 +7,9 @@ import type { RoomState } from "./view.ts";
 
 /** A press longer than this is a hold: letting go stops. A shorter one keeps listening until the next press. */
 const HOLD_MS = 260;
+
+/** Said when the microphone is pressed before anyone added a voice key. The button beside it opens the sheet that takes one. */
+export const NO_VOICE = "Talk needs a voice key first.";
 
 export interface RoomTalk {
   /** The pointer went down on the microphone, and came up again anywhere. */
@@ -18,6 +21,8 @@ export interface RoomTalk {
   typed(value: string): void;
   /** Escape: stops and takes back only what was said. False when it was not listening. */
   cancel(): boolean;
+  /** Asks again whether a voice hears this person: a key was just added. */
+  look(): Promise<unknown>;
   /** Stops at once and keeps the words: a send, another chat, the room closing. */
   stop(): void;
 }
@@ -51,24 +56,43 @@ export function createRoomTalk(o: TalkRoom): RoomTalk {
   state.talk = { can: false, on: false };
 
   // offered only where this app can reach a voice service and the person has a voice that hears
-  if (o.ctx().speechSocket) {
-    void o.ctx().data.get("room.talk").then((can) => {
-      if (can !== true) return;
-      state.talk = { can: true, on: run !== null };
-      o.repaint();
-    }, () => undefined);
+  if (o.ctx().speechSocket) void look();
+
+  /** The same question where no answer counts as no voice: the microphone then stays as it is. */
+  function look(): Promise<boolean> {
+    return ask().catch(() => false);
+  }
+
+  /** Asks whether a voice hears this person, and shows the microphone to match. */
+  async function ask(): Promise<boolean> {
+    const is = await o.ctx().data.get("room.talk");
+    if (run) return true;
+    state.talk = { can: is === "on", on: false, unset: is === "unset" };
+    o.repaint();
+    return is === "on";
+  }
+
+  /** No key when the room opened. One may have been added since, so it asks again before it says so. */
+  async function startUnset(): Promise<void> {
+    const at = state.view?.thread.id;
+    const can = await look();
+    if (!at || !o.box.on(at)) return;
+    if (can) return start();
+    if (!state.talk?.unset) return;
+    state.notice = NO_VOICE;
+    o.repaint();
   }
 
   /** A closed session has its minutes counted. One the page could not close is closed by the server's own sweep. */
   const close = (sessionId: string | undefined): void => {
     if (sessionId) void o.ctx().data.act("room.talk.end", { sessionId }).catch(() => null);
   };
-  const over = (can = true): void => {
+  const over = (can = true, unset = false): void => {
     turn++;
     run = null;
     close(session);
     session = undefined;
-    state.talk = { can, on: false };
+    state.talk = { can, on: false, unset };
     o.repaint();
   };
   const stop = (): void => {
@@ -78,6 +102,7 @@ export function createRoomTalk(o: TalkRoom): RoomTalk {
   };
 
   function start(): void {
+    if (state.talk?.unset && !state.guest) return void startUnset();
     const v = state.view;
     const socket = o.ctx().speechSocket;
     if (run || !socket || !state.talk?.can || state.guest || !v || !o.box.on(v.thread.id)) return;
@@ -134,8 +159,8 @@ export function createRoomTalk(o: TalkRoom): RoomTalk {
         },
         needsKey() {
           if (!mineStill()) return;
-          state.notice = LINE.notSetUp;
-          over(false);
+          state.notice = NO_VOICE;
+          over(false, true);
         },
       },
       { warm },
@@ -171,6 +196,7 @@ export function createRoomTalk(o: TalkRoom): RoomTalk {
       stop();
       return true;
     },
+    look,
     stop,
   };
 }

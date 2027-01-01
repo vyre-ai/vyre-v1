@@ -830,6 +830,8 @@ export function turnLines(r: SyncResult, shown = "goal/"): Array<Record<string, 
           ? `${names} is not saved to the folder yet. It waits for your OK.`
           : `${of.length} files are not saved to the folder yet. They wait for your OK: ${names}.`,
       changesetId,
+      saved: of.length === 1 ? `${names} is saved to the folder.` : `${of.length} files are saved to the folder: ${names}.`,
+      dropped: of.length === 1 ? `${names} was not saved to the folder: the change was discarded.` : `${of.length} files were not saved to the folder, the changes were discarded: ${names}.`,
     });
   }
   if (r.trashed.length > 0) {

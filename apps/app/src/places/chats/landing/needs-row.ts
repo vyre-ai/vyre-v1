@@ -5,7 +5,7 @@ import { isKeyAsk } from "../../../../../../lib/key-command.ts";
 export type NeedsItem = CapMap["tasks.needs_you"]["out"]["items"][number];
 
 export const KIND_LABEL: Record<NeedsItem["task"]["kind"], string> = {
-  approve: "Approve",
+  approve: "Allow",
   review: "Review",
   answer: "Answer",
   unblock: "Blocked",
@@ -22,7 +22,7 @@ export interface NeedsRow {
   sub: string;
   actionKey: string;
   actionLabel: string;
-  /** Approve acts in place; Review, Answer, Unblock and Sign open the item in Needs you, where the thing to look at is. */
+  /** Allow acts in place; Review, Answer, Unblock and Sign open the item in Needs you, where the thing to look at is. */
   inline: boolean;
   requester: string;
   reason: NeedsItem["reason"];

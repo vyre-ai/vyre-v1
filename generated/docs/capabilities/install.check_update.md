@@ -67,6 +67,10 @@ type Out = {
         vaultKeys: Array<string>;
         files: Array<string>;
       };
+      runs?: {
+        command: string;
+        args: Array<string>;
+      };
     };
     who: Array<{
         key: "me" | "agent" | "space";
@@ -133,6 +137,12 @@ type Out = {
           "vaultKeys": [
             "example"
           ]
+        },
+        "runs": {
+          "args": [
+            "example"
+          ],
+          "command": "example"
         },
         "summary": "example"
       },

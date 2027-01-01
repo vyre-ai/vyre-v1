@@ -1,8 +1,8 @@
 {
-  "version": "2.0.1-beta.35",
+  "version": "2.0.1-beta.36",
   "lines": [
     "This is a beta: an early version, with changes that are still being tested.",
-    "Repairs in the phone, chats and Settings.",
-    "92 changes since the beta before this one."
+    "Repairs in chats, the phone and Settings.",
+    "19 changes since the beta before this one."
   ]
 }

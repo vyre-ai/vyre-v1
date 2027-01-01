@@ -11,7 +11,7 @@ Read a GitHub link (pinned to a commit) or an MCP server address and say what it
 | Grant level | use |
 | Risk | low |
 | Resource | space |
-| Gate | authority (rules) when gate.by_actor(input) |
+| Gate | authority (rules) when install.link_held(input) |
 | Idempotency | none |
 | Offline | online |
 | Audit | always |
@@ -65,6 +65,10 @@ type Out = {
         domains: Array<string>;
         vaultKeys: Array<string>;
         files: Array<string>;
+      };
+      runs?: {
+        command: string;
+        args: Array<string>;
       };
     };
     who: Array<{
@@ -131,6 +135,12 @@ type Out = {
           "vaultKeys": [
             "example"
           ]
+        },
+        "runs": {
+          "args": [
+            "example"
+          ],
+          "command": "example"
         },
         "summary": "example"
       },

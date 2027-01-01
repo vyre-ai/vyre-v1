@@ -36868,7 +36868,7 @@
       "blocks": [],
       "cap": "install.apply",
       "deferred": false,
-      "description": "Install what a plan says, for the person, for one agent, or for everyone in the Space (admin only). An agent asking is held at the Gate as a card with the plan; the person presses Install",
+      "description": "Install a plan for the person, one agent, or everyone (admin only). An agent asking is held for the person to press Install",
       "effects": "write",
       "inputSchema": {
         "properties": {
@@ -36924,6 +36924,9 @@
                   "files"
                 ],
                 "type": "object"
+              },
+              "runs": {
+                "description": "Any JSON value"
               },
               "summary": {
                 "type": "string"

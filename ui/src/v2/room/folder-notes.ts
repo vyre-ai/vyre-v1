@@ -143,15 +143,17 @@ export function followsShown(all: FollowedFile[]): { shown: { id: string; label:
   return { shown: kept.map((f) => ({ id: f.fileId, label: `${f.name} in ${f.folderName}` })), more: all.length > kept.length ? ` and ${all.length - kept.length} more` : "" };
 }
 
-export function folderNotesLine(s: RoomState): VNode | null {
+/** The one quiet line under the box: which computer, which folder, and the instructions it follows. */
+export function folderNotesLine(s: RoomState, runs = ""): VNode | null {
   const { folder, files: all } = s.follows && s.follows.thread === s.view?.thread.id ? s.follows : NO_FOLDER;
-  if (!folder && !all.length) return null;
+  if (!runs && !folder && !all.length) return null;
   const { shown, more } = followsShown(all);
   return h(
     "p",
-    { cls: "rm-follows" },
-    folder ? ["In ", h("button", { act: "open-chat-folder", data: { id: folder.id }, attrs: { type: "button" } }, folder.name)] : [],
-    folder && all.length ? " · " : "",
+    { cls: [runs ? "rm-runs" : "", folder || all.length ? "rm-follows" : ""].filter(Boolean).join(" ") },
+    runs,
+    folder ? [runs ? ", in " : "In ", h("button", { act: "open-chat-folder", data: { id: folder.id }, attrs: { type: "button" } }, folder.name)] : [],
+    (runs || folder) && all.length ? " · " : "",
     all.length ? "Follows " : "",
     shown.flatMap((f, i) => [
       i ? ", " : "",

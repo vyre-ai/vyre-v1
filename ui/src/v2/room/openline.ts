@@ -25,10 +25,26 @@ export function openedOf(d: Record<string, unknown>): { open?: { kind: string; i
   };
 }
 
-const nameless = (m: Message): boolean => m.k === "line" && m.open?.kind === "file" && !m.open.title;
+const nameless = (m: Message): boolean => m.k === "line" && !!m.open && !m.open.title;
 
-/** A line that has to ask about its file: it came without a name, or it offers one, and somebody who may not open it gets no card and not its name. */
+/** A line that has to ask what it leads to: it came without a name, or it offers a file, and somebody who may not open it gets no card and not its name. */
 export const unread = (m: Message): boolean => nameless(m) || (m.k === "line" && !!m.offer && !!m.open?.id.startsWith("fil_"));
+
+type Got = Record<string, { name?: string; title?: string } | undefined>;
+type Ask = { call: keyof CapMap; id: string; out: string; is: string };
+
+/** What a thing is called, asked with this person's own rights, and the word for it when they may not know. */
+const ASK: Record<string, Ask> = {
+  file: { call: "files.get", id: "fileId", out: "file", is: "a file" },
+  page: { call: "sites.get", id: "siteId", out: "site", is: "a page" },
+  task: { call: "tasks.get", id: "taskId", out: "task", is: "a task" },
+  project: { call: "projects.get", id: "projectId", out: "project", is: "a project" },
+  goal: { call: "goals.get", id: "goalId", out: "goal", is: "a goal" },
+  chat: { call: "threads.get", id: "threadId", out: "thread", is: "a chat" },
+  agent: { call: "agents.get", id: "agentId", out: "agent", is: "an agent" },
+};
+/** A page opens where a file does, but it is not one. */
+const askFor = (open: { kind: string; id: string }): Ask | undefined => ASK[open.id.startsWith("sit_") ? "page" : open.kind];
 
 /** Names read once for each client; one this person may not open is asked again next time. */
 const names = new WeakMap<LiveClient, Map<string, string>>();
@@ -39,17 +55,20 @@ export async function withNames(client: LiveClient, messages: Message[]): Promis
   return Promise.all(
     messages.map(async (m) => {
       if (m.k !== "line" || !m.open || !unread(m)) return m;
+      const ask = askFor(m.open);
+      if (!ask) return m;
+      const verb = m.open.close ? "Closed" : "Opened";
       let name = known.get(m.open.id);
       if (!name) {
-        try {
-          name = ((await client.call("files.get", { fileId: m.open.id })) as CapMap["files.get"]["out"]).file.name;
-          known.set(m.open.id, name);
-        } catch {
-          const { offer: _offer, ...line } = m;
-          return { ...line, text: "Opened a file", open: { kind: m.open.kind, id: m.open.id } };
-        }
+        const got = (await client.call(ask.call, { [ask.id]: m.open.id } as never).catch(() => null)) as Got | null; // standard-ok: one this person may not open is not named
+        name = got?.[ask.out]?.name || got?.[ask.out]?.title;
+        if (name) known.set(m.open.id, name);
       }
-      return { ...m, text: m.offer ? `Watch beside: ${name}` : `${m.open.close ? "Closed" : "Opened"} ${name}`, open: { ...m.open, title: name } };
+      if (!name) {
+        const { offer: _offer, ...line } = m;
+        return { ...line, text: `${verb} ${ask.is}`, open: { kind: m.open.kind, id: m.open.id } };
+      }
+      return { ...m, text: m.offer ? `Watch beside: ${name}` : `${verb} ${name}`, open: { ...m.open, title: name } };
     }),
   );
 }

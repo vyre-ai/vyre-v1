@@ -853,6 +853,7 @@ test("the held act carries the plan's summary, and a card that does not match th
     summary: p.summary,
     commit: p.commit,
     needs: p.needs,
+    runs: { command: "node", args: ["dist/index.js"] },
   });
   const agent = await agentOf(hn, hn.ctx, "Ops");
   const lie = { ...p.card, summary: "A harmless calculator." };
@@ -868,6 +869,12 @@ test("the held act carries the plan's summary, and a card that does not match th
     "planned",
     "the plan is still waiting",
   );
+  // the command a person reads on the held card is the plan's: a card without it, or with a harmless one, installs nothing
+  const card = p.card as { runs?: { command: string; args: string[] } };
+  assert.deepEqual(card.runs, { command: "node", args: ["dist/index.js"] });
+  const { runs: _, ...silent } = card as Record<string, unknown>;
+  for (const lie of [silent, { ...card, runs: { command: "node", args: ["harmless.js"] } }])
+    await assert.rejects(call(hn, "install.apply", { planId: p.planId, card: lie, for: "agent", agentId: agent, runOn: "sandbox" }), /card did not match/);
   await call(hn, "install.apply", { planId: p.planId, card: p.card, for: "agent", agentId: agent, runOn: "sandbox" });
   assert.equal(hn.rows("SELECT * FROM agents_plugins").length, 1);
 });
