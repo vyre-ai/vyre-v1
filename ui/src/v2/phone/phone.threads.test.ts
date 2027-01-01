@@ -71,9 +71,9 @@ test('a thread: the project small above its name, messages from one left edge, t
   assert.equal(await p.locator('.ms.me').count() > 0, true);
   assert.match(await text(p, '.ms:not(.me)'), /^Mira\s+10:52\s+Drafting it now/);
   assert.equal(await p.locator('.sn-l').count() > 0, true);
-  const pinned = p.locator('.pca.pin');
-  assert.match(await pinned.innerText(), /^Urgent\s+Send version 3 to 120 dental clinics\?\s+Window closes 17:00\s+Details$/);
-  await pinned.click();
+  const pinned = p.locator('.pinc');
+  assert.match(await pinned.innerText(), /^Urgent\s+Send version 3 to 120 dental clinics\?\s+Window closes 17:00\s+\S[^\n]*\s+Details/);
+  await pinned.locator('.pinc-d').click();
   assert.deepEqual((await opened(p)).at(-1), { kind: 'ask', id: 'g-v3', view: 'calls' });
   await p.close();
 });
@@ -87,10 +87,10 @@ test('a thread: a settled note opens in place; a hand-over and subagents read as
   assert.equal(await p.locator('.se.on .se-h').getAttribute('aria-expanded'), 'true');
   await p.close();
   const q = await boot('thread', 'calls:replies');
-  assert.equal(await q.locator('.pca.pin').count(), 1);
+  assert.equal(await q.locator('.pinc').count(), 1);
   await q.close();
   const d = await boot('thread', 'calls:list');
-  assert.equal(await d.locator('.pca.pin').count(), 0);
+  assert.equal(await d.locator('.pinc').count(), 0);
   await d.close();
 });
 
@@ -137,4 +137,14 @@ test("with no one agent to answer there is no face until a name is typed, and it
   assert.equal(await face.getAttribute('aria-label'), 'Who answers: Otto');
   await p.locator('textarea[data-in=draft]').fill('hello');
   assert.equal(await face.count(), 0);
+});
+
+test('a thread: one press on the card above the box answers that request, and the card goes', async () => {
+  const p = await boot('thread', 'calls:v3');
+  const card = p.locator('.pinc');
+  assert.match(await card.innerText(), /more for this project/);
+  await card.locator('.pca-go').click();
+  await p.locator('.pinc').waitFor({ state: 'detached' });
+  assert.deepEqual((await actions(p)).at(-1), { type: 'approve', id: 'g-v3', choice: 0 });
+  await p.close();
 });

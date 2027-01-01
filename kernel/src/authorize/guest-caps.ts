@@ -59,6 +59,7 @@ export const GUEST_CAPS: Readonly<Record<string, GuestWhat>> = Object.freeze({
   "chat.noted": "never",
   "chat.open_as_chat": "never",
   "chat.open_tab": "never",
+  "chat.beside": "never",
   "chat.pin": "never",
   "chat.pins.list": "view", // see what is pinned
   "chat.plan.propose": "never",

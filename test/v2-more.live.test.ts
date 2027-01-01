@@ -61,7 +61,7 @@ test("every More line lands on a page with something on it", { timeout: 600_000 
         else if (place === "calendar") await page.locator('.cl:not(:has([data-key="wait"], [data-key="failed"]))').filter({ visible: true }).first().waitFor({ timeout: 30_000 });
         // Forms as it was read: the list, or the line that says there is none. A failed read has neither
         else if (place === "forms") await page.locator("[data-list]").or(page.getByText("No forms yet.")).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
-        else if (place === "learn:apps") await page.getByRole("button", { name: "Add a connector" }).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
+        else if (place === "learn:apps") await page.getByRole("button", { name: "Add a skill or connector" }).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
         // these two have no list: the log has its filters, spend has its total
         else if (place === "settings:audit" || place === "settings:spend") await page.getByText(place === "settings:audit" ? /audit log/i : /Spent this month/).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
         else if (place !== null) await page.locator(".tk-list, .tk-q[data-key=none]").filter({ visible: true }).first().waitFor({ timeout: 30_000 });

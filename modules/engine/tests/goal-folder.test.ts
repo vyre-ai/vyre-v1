@@ -299,3 +299,25 @@ test("goal folder: a chat from before the update keeps its record, read once fro
   assert.equal(other.bytes.toString(), "pay", "a file outside the goal was written");
   assert.equal(fs.existsSync(path.join(work, ".vyre-goal.json")), false);
 });
+
+test("goal folder: a write that waits for review is said in the turn, with the change to approve", async () => {
+  const w = world(),
+    work = tmp();
+  w.put("fld_root", "plan.md", "plan");
+  await startOfTurn(w.ports, turn(work));
+  const act = w.ports.act;
+  w.ports.act = async (cap, input, who) => {
+    if (cap !== "files.write" && cap !== "files.create") return act(cap, input, who);
+    return { file: { fileId: `fil_w`, version: 1 }, changesetId: "chg_1" };
+  };
+  fs.writeFileSync(g(work, "plan.md"), "plan two");
+  fs.writeFileSync(g(work, "new.txt"), "hello");
+  const r = await endOfTurn(w.ports, turn(work));
+  assert.deepEqual(turnLines(r!), [
+    {
+      state: "review",
+      text: "2 files are not saved to the folder yet. They wait for your OK: new.txt, plan.md.",
+      changesetId: "chg_1",
+    },
+  ]);
+});

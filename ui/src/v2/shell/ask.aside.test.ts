@@ -22,8 +22,8 @@ type Act = { a: string; input: unknown };
 const acts = (h: Harness): Promise<Act[]> => h.page.evaluate(() => (window as unknown as { __shell: { acts: Act[] } }).__shell.acts);
 
 const ASKS = [
-  { id: "t1", project: "calls", by: "mira", text: "Send version 3 to 120 clinics?", detail: "Send version 3 to 120 clinics?", action: "Approve", waited: "40 min", kind: "approve" },
-  { id: "t2", project: "calls", by: "mira", text: "Version 3 is ready for your look", action: "Approve", kind: "work" },
+  { id: "t1", project: "calls", by: "mira", text: "Send version 3 to 120 clinics?", detail: "Send version 3 to 120 clinics?", action: "Allow", waited: "40 min", kind: "approve" },
+  { id: "t2", project: "calls", by: "mira", text: "Version 3 is ready for your look", action: "Looks good", kind: "work" },
 ];
 
 t("the cross sets an ask aside without an answer, the fold keeps it, and Bring back returns it", () =>

@@ -18,7 +18,7 @@ test('a drafted goal waits for Start on the phone: counted, on the card, and Sta
   assert.equal(await p.locator('button[aria-label="1 needs you"]').count(), 1);
   assert.match(await text(p, '.pca'), /Ready to start/);
   assert.equal(await p.locator('.pc-m').count(), 0, 'no big Draft word beside Ready to start');
-  await p.getByRole('button', { name: 'Start', exact: true }).click();
+  await p.locator('button.pca-go').click();
   assert.deepEqual(await p.evaluate(() => (window as unknown as { __ev: Ev[] }).__ev.flatMap((e) => (e.action?.['type'] === 'start' ? [e.action] : []))), [{ type: 'start', id: 'g_draft' }]);
   await p.close();
 });

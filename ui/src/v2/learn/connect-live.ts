@@ -23,6 +23,8 @@ export const connectMaps: Required<Pick<LiveMaps, "get" | "act">> = {
     "learn.mcp.update": as("plugins.connection.update"),
     "learn.mcp.forget": as("plugins.connection.forget"),
     "learn.mcp.signin": as("engine.mcp.oauth_start"),
+    "learn.link.read": as("install.from_link"),
+    "learn.link.apply": as("install.apply"),
     "learn.vault.folder": as("vault.folders.create"),
     "learn.vault.put": as("vault.item.put"),
     "learn.vault.share": as("vault.share"),

@@ -22,7 +22,8 @@ export async function readBrain(data: SurfaceData, state: RoomState, redraw: () 
   if (!thread || state.guest || state.composer?.to) return;
   // another chat was opened, or another agent picked, while this was on its way: its answer is not this one
   const still = (): boolean => state.view?.thread.id === thread && state.composer?.lead === agent;
-  const got = (await data.get("room.brain", { thread, agent: projectLead(state) }).catch(() => "failed" as const)) as Brain | null | "failed" | undefined;
+  const ask = (wait?: true) => data.get("room.brain", { thread, agent: projectLead(state), ...(wait ? { wait } : {}) }).catch(() => "failed" as const) as Promise<Brain | null | "failed" | undefined>;
+  const got = await ask();
   // the read failed: the menu keeps what it showed, and the next message or opening asks again
   if (got === "failed" || got === undefined || !still() || !state.composer) return;
   if (!got) {
@@ -32,12 +33,23 @@ export async function readBrain(data: SurfaceData, state: RoomState, redraw: () 
     state.accountUsed = null;
     return redraw();
   }
+  show(state, got, agent);
+  redraw();
+  if (!got.coming) return;
+  // a new account's own list, with the model it uses, comes a moment later: asked once more, and dropped when something was picked meanwhile
+  const full = await ask(true);
+  if (!full || full === "failed" || !still() || !state.composer || state.model !== got.model || state.account !== got.account || state.effort !== (got.effort ?? "")) return;
+  show(state, full, agent);
+  redraw();
+}
+
+function show(state: RoomState, got: Brain, agent: string | undefined): void {
+  if (!state.composer) return;
   state.composer = { ...state.composer, ...(got.agent ? { agent: got.agent, agentFor: agent ?? "" } : {}), models: got.models, accounts: got.accounts };
   state.model = got.model;
   state.account = got.account;
   state.effort = isEffort(got.effort) ? got.effort : "";
   state.accountUsed = got.used ? { account: got.account, ...got.used } : null;
-  redraw();
 }
 
 /** After a message: with no lead of their own, a person's Assistant comes into the chat with it and answers from then on. The lists are read again only when somebody else answers than the menu is about. */

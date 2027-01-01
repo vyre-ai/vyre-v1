@@ -118,7 +118,7 @@ export function groupView(s: CardState, e: Entry): VNode {
     ),
     mayPutAway(s, e.asks) ? h("button", { cls: "x qaway", act: "gaway", data: { id: e.id }, attrs: { type: "button", "aria-label": "Set all aside", title: "Set all aside" } }, icon("close")) : null,
   );
-  const drawn = vak(card, by, nameOf(s, by));
+  const drawn = vak(card, by, nameOf(s, by), e.asks.some((a) => s.holds[a.task!]!.urgent));
   return { ...drawn, cls: drawn.cls + " askgroup" };
 }
 

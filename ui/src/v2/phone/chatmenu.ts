@@ -48,7 +48,7 @@ function body(m: MenuUi, about: PanelAbout): { title: string; html: string } {
   const chrome = m.chrome ? row('chromeopen', `data-id="${E(m.chrome)}"`, 'Chrome and terminal') : '';
   if (m.title) return { title: '', html: panelHtml(f, m.agents ?? [], m.text, about) + chrome };
   const lines = (): string => actsFor(f).map((a) => row('cmact', `data-k="${a.k}"`, a.label, a.danger === true)).join('');
-  return { title: f.name || 'Chat', html: chrome + row('cmlink', '', 'Copy link') + lines() + row('cmreport', '', 'Report a problem') };
+  return { title: f.name || 'Chat', html: chrome + row('cmlink', '', 'Copy link') + row('copyctx', '', 'Copy context') + lines() + row('cmreport', '', 'Report a problem') };
 }
 
 export function viewChatMenu(m: MenuUi | null, at: string, about: PanelAbout = { people: { me: '', names: {} }, messages: [] }): string {
@@ -237,7 +237,8 @@ export function makeChatMenuClick(h: Host): (e: MouseEvent) => void {
     const step = m.step === 'done' ? '' : m.step;
     if (a === 'cmx') return close();
     // Chrome opens over the chat, so the menu goes with it; after this press is done with, or the button is gone before it is read
-    if (a === 'chromeopen') return queueMicrotask(close);
+    // so does Copy context: its note says what happened, and the menu would stand over it
+    if (a === 'chromeopen' || a === 'copyctx') return queueMicrotask(close);
     if (a === 'cmlink') return void link(m);
     if (a === 'cmreport') {
       close();

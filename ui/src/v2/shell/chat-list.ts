@@ -4,7 +4,7 @@ import { knownName } from "../faces/shapes.ts";
 /** The talk before the one of now in an agent's one chat: its name, the message it began at, and when it was last spoken in. */
 export interface Before { title: string; messageId: string; at: number }
 
-export interface ChatRow { id: string; title: string; at: number; agents: string[]; people: string[]; projectId?: string; /** The project this is the main chat of. */ mainOf?: string; before?: Before; /** Something in it, or in its replies, is not read yet. */ unread?: boolean; /** The person put it away: it is listed apart, under "Archived". */ archived?: true; /** A channel is archived for everyone, so its row offers no Archive. */ channel?: true }
+export interface ChatRow { id: string; title: string; at: number; agents: string[]; people: string[]; projectId?: string; /** The project this is the main chat of. */ mainOf?: string; /** The goal whose own chat this is. */ goalId?: string; before?: Before; /** Something in it, or in its replies, is not read yet. */ unread?: boolean; /** The person put it away: it is listed apart, under "Archived". */ archived?: true; /** A channel is archived for everyone, so its row offers no Archive. */ channel?: true }
 
 /** The name the server gives a chat nobody named. */
 const UNNAMED = "New chat";
@@ -16,7 +16,7 @@ export function chatRows(answer: unknown): ChatRow[] {
   const a = (answer ?? {}) as Record<string, unknown>;
   const words = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
   return GROUPS.flatMap((g) => (Array.isArray(a[g]) ? (a[g] as Record<string, unknown>[]) : []).map((r): Record<string, unknown> => ({ ...r, archived: g === "archived" })))
-    .map((r): ChatRow => ({ ...(r["archived"] ? { archived: true } : {}), ...(r["kind"] === "channel" ? { channel: true } : {}), id: String(r["threadId"] ?? ""), title: String(r["title"] || UNNAMED), at: Number(r["lastAt"] ?? 0), agents: words(r["agents"]), people: words(r["people"]), ...(r["projectId"] ? { projectId: String(r["projectId"]) } : {}), ...(r["projectId"] && r["kind"] === "channel" ? { mainOf: String(r["projectId"]) } : {}), ...(r["before"] ? { before: r["before"] as Before } : {}), ...(Number(r["unread"]) > 0 || Number(r["repliesUnread"]) > 0 ? { unread: true } : {}) }))
+    .map((r): ChatRow => ({ ...(r["archived"] ? { archived: true } : {}), ...(r["kind"] === "channel" ? { channel: true } : {}), id: String(r["threadId"] ?? ""), title: String(r["title"] || UNNAMED), at: Number(r["lastAt"] ?? 0), agents: words(r["agents"]), people: words(r["people"]), ...(r["projectId"] ? { projectId: String(r["projectId"]) } : {}), ...(r["projectId"] && r["kind"] === "channel" ? { mainOf: String(r["projectId"]) } : {}), ...(r["goalId"] ? { goalId: String(r["goalId"]) } : {}), ...(r["before"] ? { before: r["before"] as Before } : {}), ...(Number(r["unread"]) > 0 || Number(r["repliesUnread"]) > 0 ? { unread: true } : {}) }))
     .filter((r) => r.id)
     .sort((x, y) => y.at - x.at);
 }

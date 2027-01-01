@@ -12,6 +12,7 @@ export const handlers: Handlers<HandlerCtx> = {
   "forum.follow": async (ctx) => { throw new VyreErr(notImplemented("forum.follow", ctx.trace)); },
   "forum.from_chat": async (ctx) => { throw new VyreErr(notImplemented("forum.from_chat", ctx.trace)); },
   "forum.get": async (ctx) => { throw new VyreErr(notImplemented("forum.get", ctx.trace)); },
+  "forum.make_job": async (ctx) => { throw new VyreErr(notImplemented("forum.make_job", ctx.trace)); },
   "forum.post": async (ctx) => { throw new VyreErr(notImplemented("forum.post", ctx.trace)); },
   "forum.react": async (ctx) => { throw new VyreErr(notImplemented("forum.react", ctx.trace)); },
   "forum.reply": async (ctx) => { throw new VyreErr(notImplemented("forum.reply", ctx.trace)); },

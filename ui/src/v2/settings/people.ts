@@ -137,7 +137,7 @@ export function makePeople(c: Dyn) {
     let h = unlicensed ? L(`To add another person, this workspace needs a license. ${btn("Enter a license code", "tm-license", "", "pri")}`)
       : L(`Invite someone by ${pw("email or link", "tm-invite")}.`, "g");
     if (f.inviting && !unlicensed) h += `<div class="vs-d">${f.link ? made() : form()}</div>`;
-    return h + invites.map((i) => L(`${E(i.email ?? "A link")} is invited${roleName(i.role) ? ` as ${E(roleName(i.role))}` : ""}, until ${E(fmtAt(i.expiresAt))}.${f.back === i.id ? "" : ` ${pw("New link", "tm-again", `data-id="${E(i.id)}"`, "q")} ${pw("Take back", "tm-back", `data-id="${E(i.id)}"`, "q")}`}`, "g")
+    return h + invites.map((i) => L(`${i.email ? `${E(i.email)} is invited` : "A link to join"}${roleName(i.role) ? ` as ${E(roleName(i.role))}` : ""}${i.email ? "," : " works"} until ${E(fmtAt(i.expiresAt))}.${f.back === i.id ? "" : ` ${pw("New link", "tm-again", `data-id="${E(i.id)}"`, "q")} ${pw("Take back", "tm-back", `data-id="${E(i.id)}"`, "q")}`}`, "g")
       + (f.back === i.id ? `<div class="vs-d">${L("Take the invite back? The link stops working.")}${L(`${btn("Take it back", "tm-backgo", "", "pri")} ${pw("Keep it", "tm-backx", "", "q")}`)}</div>` : "")).join("");
   }
 

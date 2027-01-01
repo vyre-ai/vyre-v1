@@ -4,6 +4,7 @@ import type { ForumCtx, Place, PostRow, Reach } from "../projections.ts";
 import { matching } from "../match.ts";
 import { NO_TOPIC, topicRow } from "../topics.ts";
 import { choicesOut } from "./choices.ts";
+import { jobUnder } from "./job.ts";
 import { filesOf } from "./files.ts";
 import { mayShow } from "./from-open.ts";
 import { skillOn } from "./teach.ts";
@@ -173,7 +174,9 @@ export async function get(ctx: ForumCtx, input: { postId: string }) {
     return out;
   };
   given(ctx, [r]); // what is above and under a post is read by the same people
+  const job = await jobUnder(ctx, (r as PostRow & { job_task_id?: string | null }).job_task_id ?? null);
   return {
+    ...(job ? { job } : {}),
     post: { ...postOut(ctx, r, true), ...(await mayShow(ctx, r, below(r))) },
     above: above.map((x) => postOut(ctx, x)),
     replies: (kids.get(r.id) ?? []).map((x) => ({ ...postOut(ctx, x), replies: below(x), then: chain(x).map((y) => postOut(ctx, y)) })),

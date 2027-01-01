@@ -121,7 +121,7 @@ export function watchThread(ctx: SurfaceCtx, list: { name: string; input: unknow
     });
   };
   tick();
-  const still = h.guest ? (): void => undefined : keepViewing(async () => { if (ok()) await ctx.data.act("room.viewing", { thread: id }).catch(refused); }, (ms, fn) => ctx.later(ms, fn));
+  const still = h.guest ? (): void => undefined : keepViewing(async () => { if (ok()) await ctx.data.act("room.viewing", { thread: id, ...(ctx.onScreen ? { beside: ctx.onScreen.list() } : {}) }).catch(refused); }, (ms, fn) => ctx.later(ms, fn), ctx.onScreen ? () => JSON.stringify(ctx.onScreen?.list()) : undefined);
   return [
     () => stream.close(),
     ctx.data.watch("room.live", { thread: id, replies: true }, (v) => ok() && live(v)),

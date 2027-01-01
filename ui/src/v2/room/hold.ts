@@ -26,6 +26,8 @@ export interface HoldView {
   access?: AccessNeed;
   /** Talk has no voice key, and whether this person may add it */
   voice?: { provider: string; scope: "mine" | "space"; canAdd: boolean };
+  /** it cannot wait: the card says so before its heading */
+  urgent?: true;
   /** already decided: the card is not shown */
   closed?: boolean;
   /** it ended while the pointer was on it: the card stays, dead, with this line, until the pointer moves away */
@@ -50,6 +52,8 @@ export interface HoldView {
   mine?: true;
   /** the card's first line: who wants to do what */
   question: string;
+  /** an email that answers one: the heading of its card, "Reply to Dana Kim" (the sentence above stays for lists and the answered line) */
+  title?: string;
   /** what its button says, when Allow is not plain enough */
   yes?: string;
   what: string;
@@ -111,7 +115,7 @@ function grouped(hv: HoldView, raw: RawHold): HoldView {
 }
 
 export function holdView(raw: RawHold, w: HoldWords): HoldView {
-  const view = grouped(readHold(raw, w), raw);
+  const view: HoldView = { ...grouped(readHold(raw, w), raw), ...(raw.urgent ? { urgent: true as const } : {}) };
   // the server's summary of a hold is often the question itself
   // (the summary may use the agent's longer name: "Anna's Assistant" for "Assistant", and begins the act with a capital letter)
   const said = view.what.replace(/\.$/, "");
@@ -146,13 +150,16 @@ function readHold(raw: RawHold, w: HoldWords): HoldView {
       : (planned(ow.schedule, true) ?? scheduleLine(ow.schedule, { yours: w.yours, theirs: null }));
     const data = raw.blocks[0]?.data as { holdId?: unknown } | undefined;
     const mail = ow.channel === "email" && !raw.closed ? heldMail(String(data?.holdId ?? ""), held.input) : null;
+    const verb = verbOfChannel(ow, name);
+    const reply = !!mail && !!(held.input["inReplyTo"] || held.input["replyToMessageId"]) && verb.startsWith("email ");
     return {
       ...base,
+      ...(reply ? { title: `Reply to ${verb.slice("email ".length)}`, ...(when ? {} : { yes: "Send" }) } : {}),
       // what goes out is read on a card, whatever little it says
       unsure: true,
       ...(ow.channel !== "event" && (ow.to.length || !held.input["to"]) ? { message: true as const } : {}),
       ...(mail ? { mail } : {}),
-      question: `${w.agent} wants to ${verbOfChannel(ow, name)}`,
+      question: `${w.agent} wants to ${verb}`,
       to: ow.to.map((r) => (r.name && r.address ? `${r.name} (${r.address})` : name(r))),
       copies: copyRows(ow),
       rows: [

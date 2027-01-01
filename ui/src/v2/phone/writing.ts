@@ -90,7 +90,7 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
     head.append(materialize(doc, writingDots()));
     const body = doc.createElement('div');
     body.className = 'ms-t';
-    body.append(materialize(doc, h('div', { cls: 'md livet' }, mdNodes(l.words ?? '', { name: named(host.people()), streaming: true }))));
+    body.append(materialize(doc, h('div', { cls: 'md livet' }, mdNodes(l.words ?? '', { emoji: true, name: named(host.people()), streaming: true }))));
     row.append(head, body);
     return row;
   };

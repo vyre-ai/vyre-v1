@@ -109,15 +109,15 @@ test('on a live Space the move and its Stop are the computer\'s own calls', asyn
 
 test('a question over the box and the end of the chat keep clear of every line above the box', async () => {
   const { s, frame } = await working();
-  await s.waitFor('.pca.pin');
+  await s.waitFor('.pinc');
   await frame({ type: 'start', agentId: 'mira' });
   await frame({ type: 'step', steps: [COMMAND] });
   await s.waitFor('.wk-dock .wk-move');
   await s.click('.wk-dock .wk-move');
   await s.waitFor('.wk-dock .wk-left');
   await s.page.evaluate('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
-  const at = await s.page.evaluate<{ pin: number; pinTop: number; dock: number; last: number }>(`(() => { const t = document.querySelector('.at.thr'); t.scrollTop = t.scrollHeight; const r = (q) => document.querySelector(q).getBoundingClientRect(); return { pin: r('.pca.pin').bottom, pinTop: r('.pca.pin').top, dock: r('.cm-dock').top, last: r('.thr .chat > :last-child').bottom }; })()`);
-  assert.ok(at.pin <= at.dock, JSON.stringify(at));
+  const at = await s.page.evaluate<{ pin: number; pinTop: number; dock: number; last: number }>(`(() => { const t = document.querySelector('.at.thr'); t.scrollTop = t.scrollHeight; const r = (q) => document.querySelector(q).getBoundingClientRect(); return { pin: r('.pinc').bottom, pinTop: r('.pinc').top, dock: r('.cm-dock').top, last: r('.thr .chat > :last-child').bottom }; })()`);
+  assert.ok(at.pinTop >= at.dock - 1, JSON.stringify(at));
   assert.ok(at.last <= at.pinTop, JSON.stringify(at));
   await s.close();
 });

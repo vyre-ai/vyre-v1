@@ -28,6 +28,7 @@ import { stoppedOf } from "./stopped.ts";
 import { isKeyAsk } from "../../../../lib/key-command.ts";
 import { forumPostRows } from "../../../../lib/forum-post-rows.ts";
 import { visibleWords } from "../../../../lib/visible-text.ts";
+import { TERMS } from "../../../../lib/words/terms.ts";
 import { sharedAsk } from "../shared-ask.ts";
 import { skillsMap } from "../skill-list.ts";
 
@@ -73,7 +74,8 @@ export function projectOf(g: Rec): Project {
   return {
     id,
     ...(str(g.projectId) ? { projectId: str(g.projectId) } : {}),
-    short: str(g.title).split(/\s+/).slice(0, 2).join(" "),
+    /* no cut of our own: the first two words of a goal are not its name ("Book 10"); the line that shows it ends in an ellipsis */
+    short: str(g.title),
     title: str(g.title),
     team,
     ...headOf(g, p, hasNumber, tasks),
@@ -103,7 +105,7 @@ export function recordCard(r: Rec): Project {
   const title = str(r.title);
   const word = WORDS[str(r.status)] ?? "On the way";
   return {
-    id, projectId: id, short: title.split(/\s+/).slice(0, 2).join(" "), title, team: [], line: str(r.summary), spent: 0, running: 0,
+    id, projectId: id, short: title, title, team: [], line: str(r.summary), spent: 0, running: 0,
     ...(open ? { num: String(open), of: open === 1 ? "open task" : "open tasks" } : { num: "", of: "No open tasks" }), trend: word,
   };
 }
@@ -112,6 +114,12 @@ export function recordCard(r: Rec): Project {
 export function cardsOf(goals: unknown, projects: unknown): Project[] {
   const cards = list(rec(goals).goals).map((g) => projectOf(rec(g)));
   const covered = new Set(cards.map((c) => c.projectId));
+  /* a project with one goal is called by its own name; two goals of one project keep their own, or both would read the same */
+  const names = new Map(list(rec(projects).projects).map(rec).map((r) => [str(r.projectId), str(r.title)]));
+  for (const c of cards) {
+    const own = c.projectId ? names.get(c.projectId) : "";
+    if (own && cards.filter((x) => x.projectId === c.projectId).length === 1) c.short = own;
+  }
   return [...cards, ...list(rec(projects).projects).map(rec).filter((r) => str(r.projectId) && !covered.has(str(r.projectId))).map(recordCard)];
 }
 
@@ -140,7 +148,7 @@ function saidOf(t: Rec): { text: string; detail?: string } {
 function workOf(t: Rec): Pick<Ask, "text" | "detail" | "action" | "yes" | "no" | "readIn"> {
   const said = saidOf(t);
   const state = str(t.state);
-  if (state !== "todo" && state !== "doing") return { ...said, action: "Approve", no: { key: "reject", label: OWN.review!.no.label } };
+  if (state !== "todo" && state !== "doing") return { ...said, action: TERMS.workYes.screen, no: { key: "reject", label: OWN.review!.no.label } };
   if (rec(t.assigned).kind !== "agent") return { ...said, action: "Done", yes: { key: "complete", label: "Done" } };
   const chat = str(t.workerThread) || askedIn(t);
   return { ...said, action: "Open", readIn: chat ? { threadId: chat } : {} };
@@ -222,7 +230,8 @@ function goesOf(t: Rec): Ask["goes"] {
 
 /** The agent that waits on the person: the one that asked, or the one whose hand-in is to be checked. */
 export function waiter(t: Rec): { by?: string; since: number | undefined } {
-  const own = str(t.kind) === "work" ? str(rec(t.assigned).id) : str(t.createdBy);
+  // a held act is made for the approver, so the Gate says which agent asked (modules/gate hold.ts)
+  const own = str(t.kind) === "work" ? str(rec(t.assigned).id) : str(rec(t.workingNotes)["gate.asked_by"]) || str(t.createdBy);
   const since = str(t.kind) === "work" ? t.updatedAt : t.createdAt;
   return { ...(own.startsWith("agt_") ? { by: own } : {}), since: typeof since === "number" ? since : undefined };
 }
@@ -239,7 +248,7 @@ function warningAt(t: Rec): Ask["opens"] {
 }
 
 function askOf(t: Rec): Ask {
-  const project = str(t.goalId) || str(rec(t.workingNotes)["goal.id"]) || str(t.projectId);
+  const project = str(t.goalId) || str(rec(t.workingNotes)["goal.id"]) || str(t.projectId) || str(t.askProjectId);
   const read = { readIn: askedIn(t) ? { threadId: askedIn(t) } : {} };
   const question = questionOf(t);
   const goes = goesOf(t);
@@ -254,7 +263,7 @@ function askOf(t: Rec): Ask {
     return { ...base, ...saidOf(t), action: "Open", ...read, ...question, ...see, ...no };
   }
   // a plan is named by its title, and its steps stand under it, one a line
-  if (rec(list(t.blocks)[0]).type === "plan" && str(t.title)) return { ...base, text: str(t.title), ...(str(t.summary) ? { detail: str(t.summary), steps: true } : {}), action: "Approve" };
+  if (rec(list(t.blocks)[0]).type === "plan" && str(t.title)) return { ...base, text: str(t.title), ...(str(t.summary) ? { detail: str(t.summary), steps: true } : {}), action: TERMS.planYes.screen };
   const own = isKeyAsk(t) ? undefined : answersOf(t);
   /* a key request, a post for the Forum, a new agent, and an email whose words may differ from an older card (it has a digest), are read whole before a yes */
   /* a request with its own answers is named by its title (who is stuck); the reason stands under it */
@@ -265,7 +274,7 @@ function askOf(t: Rec): Ask {
   }
   // what is read first has no yes here, so what a yes would do is said where the yes is
   const why = rec(t.source).kind === "gate" && str(t.why) !== PLAIN_RULE && !readsFirst(t) ? str(t.why) : "";
-  return { ...base, ...saidOf(t), ...(why ? { detail: why } : {}), ...(isKeyAsk(t) || readsFirst(t) || str(t.digest) ? { action: "Open", ...read } : { action: "Approve" }) };
+  return { ...base, ...saidOf(t), ...(why ? { detail: why } : {}), ...(isKeyAsk(t) || readsFirst(t) || str(t.digest) ? { action: "Open", ...read } : { action: TERMS.allow.screen }) };
 }
 
 /** One agent on one goal or project is one cause: its asks are shown as one card. */

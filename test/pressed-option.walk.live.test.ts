@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { newOwner } from "./walk-kit.ts";
 import { scriptedModel, waitFor } from "./support/live.ts";
 import { join } from "./support/people.ts";
+import { WAITING_LINE } from "../ui/src/v2/send-why.ts";
 import type { Caller } from "./support/people.ts";
 import type { Daemon } from "../host/src/daemon/daemon.ts";
 
@@ -75,17 +76,18 @@ for (const [name, s] of Object.entries(sizes)) {
       await page.getByRole("button", { name: /^(Allow|Yes|Send|Approve)/ }).filter({ visible: true }).first().waitFor();
       await shot(`${name}-2-waits`);
 
-      // pressed while the line is down: the words come back beside the half-written ones, and sent together from there they are still the agent's words
+      // pressed while the line is down: they are still the agent's words when they go out later. The computer puts them back beside the half-written ones; the phone keeps the message and sends it by itself
       const late = page.getByRole("button", { name: LATE, exact: true }).filter({ visible: true });
       await write(AGAIN);
       await late.waitFor();
       await box.fill(HALF);
       await page.context().setOffline(true);
       await late.click();
-      await waitFor(async () => ((await box.inputValue()).includes(LATE) ? true : null));
+      if (name === "phone") await page.getByText(WAITING_LINE).filter({ visible: true }).first().waitFor();
+      else await waitFor(async () => ((await box.inputValue()).includes(LATE) ? true : null));
       assert.ok((await box.inputValue()).includes(HALF), "the half-written words are still there");
       await page.context().setOffline(false);
-      await box.press("Enter");
+      if (name !== "phone") await box.press("Enter");
       await waitFor(async () => ((await waiting()) === 2 ? true : null));
       assert.equal(await noahHas("The line is back"), false, "Noah hears nothing before the yes");
       await shot(`${name}-3-line-back`);

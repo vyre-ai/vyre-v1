@@ -181,6 +181,12 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
             // new words are read from the start: a long text is opened again before Allow
             delete state.unfolded?.[task];
             void load.get(task)?.();
+          } else if (shown && drawn.get(task)?.urgent !== next.urgent) {
+            // only how pressing it is: the same words, so nothing has to be read again
+            const { urgent: _, ...rest } = shown;
+            state.holds[task] = next.urgent ? { ...rest, urgent: true } : rest;
+            drawn.set(task, next);
+            repaint();
           }
         }));
         void load.get(task)?.().finally(() => {

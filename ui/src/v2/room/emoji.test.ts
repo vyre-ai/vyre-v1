@@ -13,6 +13,16 @@ test("a message of only emoji is large, and each one has its own movement", () =
   assert.deepEqual(signs(`${PARTY} ${HEART} ${FIREWORKS}`), [[PARTY, "rm-emo pop"], [HEART, "rm-emo beat"], [FIREWORKS, "rm-emo glow"]]);
 });
 
+test("faces bounce, hands and people do not", () => {
+  assert.deepEqual(signs("\u{1F600}\u263A\uFE0F\u{1F970}\u{1F926}\u{1F64F}").map(([, c]) => c), ["rm-emo bounce", "rm-emo bounce", "rm-emo bounce", "rm-emo pop", "rm-emo pop"]);
+});
+
+test("an older phone can read the pattern and finds the same signs as the newest one", () => {
+  const all = Array.from({ length: 0x1fb00 - 0x2000 }, (_, i) => String.fromCodePoint(i + 0x2000)).flatMap((c) => [c, c + "\uFE0F", c + "\u{1F3FD}"]).filter((s) => /^\p{RGI_Emoji}$/v.test(s));
+  assert.ok(all.length > 1000);
+  assert.deepEqual(all.filter((s) => !onlyEmoji(s) || signs(s).length !== 1), []);
+});
+
 test("signs made of several parts stay one", () => {
   assert.deepEqual(signs(FAMILY + THAI + WAVE).map(([t]) => t), [FAMILY, THAI, WAVE]);
 });

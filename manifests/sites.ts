@@ -809,7 +809,11 @@ export default defineManifest({
       "sites.chat_viewing",
       "The app says a chat is open (every 30 s), and what it opened for an agent",
       {
-        in: { threadId: id.thread, opened: t.opt(t.str()) },
+        in: {
+          threadId: id.thread,
+          opened: t.opt(t.str()),
+          beside: t.opt(t.arr(t.obj({ targetType: t.str({ maxLength: 24 }), targetId: t.str({ maxLength: 200 }), title: t.opt(t.str({ maxLength: 200 })), byAgent: t.opt(t.bool()) }))),
+        },
         out: { ok: t.bool() },
         on: ["thread", "/threadId"],
         level: "view",

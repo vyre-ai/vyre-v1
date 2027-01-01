@@ -33,6 +33,7 @@ import {
   insertMessage,
   insertPlan,
   insertThread,
+  lastCounted,
   lastMessage,
   lastMessages,
   membersOf,
@@ -1139,7 +1140,10 @@ export async function helperStart(
 ) {
   ensure(ctx.db);
   const parent = open(ctx, input.threadId);
-  if (parent.kind === "helper") raise(ctx, "validation.bad_input", "A helper chat does not start helpers of its own.");
+  // a helper may start helpers of its own, one level and no further; a teammate with its own copy of the code starts from the chat only
+  const above = parent.kind === "helper" && parent.parentThreadId !== undefined ? threadBy(ctx.db, parent.parentThreadId) : null;
+  if (parent.kind === "helper" && (input.crew === true || above === null || above.kind === "helper"))
+    raise(ctx, "validation.bad_input", "This helper cannot start a helper of its own. Do the work yourself, or tell the agent that started you.");
   const title = input.title.trim();
   const instruction = input.instruction.trim();
   if (title === "" || title.length > 120)
@@ -1226,16 +1230,25 @@ export async function helperStart(
   // the limit no helper starts until a person replies or presses Continue. A person starting a helper starts the count again.
   let depth = 0;
   if (ctx.principal.kind === "agent") {
-    const prev = lastMessage(ctx.db, parent.id);
+    const prev = lastCounted(ctx.db, parent.id);
     depth = (prev?.depth ?? 0) + 1;
     const limit = await hopLimit(ctx);
+    // the second level counts against the same budget: the chat at the top, and every helper's helper started there since a person last wrote
+    const top = above ?? parent;
+    const deeper = ctx.db.all(
+      `SELECT COUNT(*) AS n FROM chat_thread g JOIN chat_thread c ON g.parentThreadId = c.id WHERE c.parentThreadId = ? AND c.kind = 'helper' AND g.kind = 'helper'
+         AND g.createdAt > COALESCE((SELECT MAX(createdAt) FROM chat_message WHERE "thread" = ? AND kind IN ('text', 'quiet') AND author LIKE 'usr\\_%' ESCAPE '\\' AND depth = 0), 0)`,
+      top.id,
+      top.id,
+    )[0] as { n: number };
+    const used = Math.max(depth, above ? (lastCounted(ctx.db, above.id)?.depth ?? 0) + 1 : 0) + deeper.n;
     // validation.bad_input: the code chat.helper.start already declares (the contract is frozen)
-    if (depth >= limit)
+    if (used >= limit)
       raise(
         ctx,
         "validation.bad_input",
         `The agents have taken ${limit} turns since a person wrote. A person has to reply or press Continue before another helper starts.`,
-        { limit, depth },
+        { limit, depth: used },
       );
   }
 
@@ -1348,6 +1361,8 @@ export async function helperSteer(ctx: ChatCtx, input: { threadId: string; body:
     raise(ctx, "validation.precondition_failed", "Only someone in the chat this helper works in can message it.");
   if (t.closedAt !== undefined)
     raise(ctx, "validation.precondition_failed", "This helper has finished. Ask in the chat that started it.");
+  // an agent that calls this acts for the person but does not speak as them: its words are kept as its own note. A line in the person's name restarts the count of agent turns.
+  if (ctx.principal.kind === "agent") return helperNote(ctx, { threadId: t.id, body: input.body, kind: "followup" });
   const typed = input.body.trim();
   if (typed === "" || typed.length > 20_000) raise(ctx, "validation.bad_input", "Write what to ask it.");
   const lead = agentsOf(ctx.db, t.id)[0];
@@ -1516,7 +1531,7 @@ export async function helperNote(
       data["parentMessageId"] = q.messageId;
       data["parentBlockId"] = q.blockId;
     } else {
-      const depth = (lastMessage(ctx.db, parent.id)?.depth ?? 0) + 1;
+      const depth = (lastCounted(ctx.db, parent.id)?.depth ?? 0) + 1;
       if (depth > (await hopLimit(ctx)))
         raise(
           ctx,
@@ -1629,7 +1644,8 @@ export async function helperRestart(
   if (!t || t.kind !== "helper" || t.parentThreadId === undefined || t.parentThreadId !== input.threadId)
     raise(ctx, "validation.not_found", "That is not a helper of this chat.");
   const asker = askerOf(ctx);
-  if (!asker.startsWith("usr_") || t.starter !== asker)
+  // the restart line is written in the person's name, so only the person presses it
+  if (ctx.principal.kind === "agent" || !asker.startsWith("usr_") || t.starter !== asker)
     raise(ctx, "validation.precondition_failed", "Only the person the helper works for can change its model.");
   if (input.model === undefined && input.account === undefined)
     raise(ctx, "validation.bad_input", "Say which model to use.");
@@ -1792,7 +1808,7 @@ export async function handoff(
   }
 
   // A handoff is one more hop after whatever the chat holds now; past the hop limit a person has to speak first.
-  const depth = (lastMessage(ctx.db, source.id)?.depth ?? 0) + 1;
+  const depth = (lastCounted(ctx.db, source.id)?.depth ?? 0) + 1;
   const limit = await hopLimit(ctx);
   if (depth > limit)
     raise(

@@ -173,7 +173,7 @@ export interface App {
   syncNav(): void;
   closeLayers(): void;
   /** Opens a place. The answer says whether it is there now; see SurfaceCtx.onOpen. */
-  go(t: Target, how?: { agent?: boolean }): void | boolean | Promise<boolean>;
+  go(t: Target, how?: { agent?: boolean; from?: string }): void | boolean | Promise<boolean>;
   setAway(on: boolean): void;
   goNav(dir: -1 | 1): boolean;
   goTo(j: number): void;

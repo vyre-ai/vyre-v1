@@ -129,6 +129,13 @@ export interface Item {
   ts?: number;
 }
 
+/** Done without asking, because this person said "Always allow": the rule, the agent, and whether the rule still stands. */
+export interface Ran {
+  rule: string;
+  by: string;
+  state: "on" | "off" | "unknown";
+}
+
 export type Message =
   | (Item & { k: "m"; work?: Worked; /** when its agent saved something to memory (./kept.ts) */ saved?: { from: number; to: number }; by: string; /** the person whose automation sent it, when an agent wrote the words */ sentFor?: string; text: string; blocks?: Block[]; /** the Chief of Staff said this by itself (./cos-note.ts) */ cos?: import("./cos-note.ts").CosNote; /** the drafted goal this message is about: it opens it, where Start is */ goal?: string; seenBy?: string[]; /** the answers in the thread under it */ replies?: Replies; /** the agents this message calls by name */ calls?: string[]; /** it reached somebody by name (the server names the writer's own Assistant on it when nobody leads), or is a copy from a thread */ taken?: boolean; /** who gave it a heart */ hearts?: string[]; pinned?: boolean; edited?: boolean; /** the message it answers */ replyTo?: string; /** the model got it with a password taken out */ passwordHidden?: boolean; modelSaw?: string; /** its place in the chat, once the server has it: Read aloud asks by it */ seq?: number })
   | (Item & { k: "note"; by?: string; /** the line of a fresh start (../fresh.ts) */ fresh?: true; text: string; facts: { why: string; used: string; allowedBy: string; checked: string } })
@@ -141,7 +148,7 @@ export type Message =
   /** the job an automation gave an agent: `text` is the whole brief and `goal` the job itself (./job-brief.ts) */
   | (Item & { k: "brief"; by: string; text: string; goal: string })
   /** a quiet line: a handover, subagents, or "Moved here from ..." (it opens the other thread when it names one) */
-  | (Item & { k: "line"; text: string; /** a wait for a full AI account (account-full.ts) */ full?: { turn: string; until: string; name: string; account: string; by: string }; /** the one thing to press on a line that waits (status.ts) */ wait?: { key: string; label: string }; /** a card that was put off: it has a button that opens it again */ again?: true | "away"; /** the request for a yes it is about */ request?: string; /** the agent whose live browser this line is a picture of */ live?: string; thread?: string; /** what an agent opened beside the chat: pressing the line opens it */ open?: { kind: string; id: string; title?: string }; /** the person it was opened for */ for?: string; /** offered, not opened: a card with the reason and a button */ offer?: { why: string; page?: true }; /** what an agent posted for others: the line names it and has Take back */ post?: { id: string; by: string; back: boolean } })
+  | (Item & { k: "line"; text: string; /** the one fact it says was saved to memory (./kept.ts) */ noted?: KeptFact; /** a wait for a full AI account (account-full.ts) */ full?: { turn: string; until: string; name: string; account: string; by: string }; /** the one thing to press on a line that waits (status.ts) */ wait?: { key: string; label: string }; /** a card that was put off: it has a button that opens it again */ again?: true | "away"; /** the request for a yes it is about */ request?: string; /** the agent whose live browser this line is a picture of */ live?: string; thread?: string; /** what an agent opened beside the chat: pressing the line opens it */ open?: { kind: string; id: string; title?: string; close?: boolean }; /** the person it was opened for */ for?: string; /** offered, not opened: a card with the reason and a button */ offer?: { why: string; page?: true }; /** what an agent posted for others: the line names it and has Take back */ post?: { id: string; by: string; back: boolean }; /** what an agent did without asking under the person's own rule (ran.ts) */ ran?: Ran })
   /** a turn that ended without a reply: what happened in plain words, why, and the turn to try again when it can be */
   | (Item & { k: "fail"; by?: string; /** the server's next step, said when no button on the card does it */ step?: string; /** the reply's own ways out: the Vault, the model menu, Install, run it somewhere else */ ways?: { key: string; label: string; turn: string; steps?: string }[]; text: string; why?: string; turn?: string; fix?: string; ask?: string; askName?: string; ai?: true; /** the one account that failed: its button opens it in Settings, AI accounts */ go?: { key: "replace_key" | "sign_in"; label: string; at: string } });
 
@@ -228,10 +235,10 @@ export interface Composer {
 }
 
 /** The two lists of the composer for one chat and the agent written to, with the chat's thinking level and how much of the account is used. */
-export type Brain = Pick<Composer, "agent" | "models" | "accounts" | "model" | "account"> & { effort?: string; used?: { pct: number; resetsAt?: number } | null };
+export type Brain = Pick<Composer, "agent" | "models" | "accounts" | "model" | "account"> & { effort?: string; used?: { pct: number; resetsAt?: number } | null; /** the account's own list is still on its way: ask again with `wait` */ coming?: true };
 
 /** Which model wrote a reply, and how hard it thought, read from the turn recorded for that message. */
-export interface Wrote { model: string; effort?: string }
+export interface Wrote { /** empty when the engine never said */ model: string; effort?: string; /** the computer or server it was written on, when that was recorded */ on?: string }
 
 export interface Queries {
   /** whether the project runs or is paused (pause.ts); null where there is nothing to pause */
@@ -276,7 +283,7 @@ export interface Queries {
   "room.full": { in: { thread: string; agent: string }; out: { pct: number } | null };
   /** who answers this person here, as the AI menu needs it: "" when nobody who is here does */
   "room.answering": { in: { thread: string; agent: string }; out: string };
-  "room.brain": { in: { thread: string; agent: string }; out: Brain | null };
+  "room.brain": { in: { thread: string; agent: string; wait?: true }; out: Brain | null };
   /** which model really wrote one reply (engine.turn.of_message); null when no turn is recorded */
   "room.kept": { in: Record<string, never>; out: KeptFact[] };
   "room.wrote": { in: { thread: string; messageId: string }; out: Wrote | null };
@@ -333,6 +340,7 @@ export interface Running { id: string; /** the agent, "" when the viewer is not 
 export interface Moved { how: "moved" | "cut_in" | "nothing"; moved: number }
 
 export interface Actions {
+  "room.ask-again": { in: { rule: string }; out: { ok: boolean } };
   "room.unkeep": { in: { id: string }; out: { ok: boolean } };
   "room.goal.start": { in: { id: string }; out: { ok: boolean } };
   "room.pause": { in: { project: string }; out: { ok: boolean } };
@@ -410,7 +418,7 @@ export interface Actions {
   "room.read_aloud": { in: { threadId: string; messageId: string; seq: number; part: number }; out: { part: number; parts: number; audio: string; cut: boolean } };
   "room.seen": { in: { thread: string }; out: { ok: boolean } };
   "room.rename": { in: { id: string; name: string }; out: { ok: true } };
-  "room.viewing": { in: { thread: string; opened?: string }; out: { ok: boolean } };
+  "room.viewing": { in: { thread: string; opened?: string; beside?: Array<{ targetType: string; targetId: string; title?: string; byAgent?: boolean }> }; out: { ok: boolean } };
   "room.retry": { in: { thread: string; turn: string }; out: { ok: boolean } };
   "room.run_on_server": { in: { thread: string }; out: { ok: boolean } };
   "room.run_here": { in: { thread: string }; out: { ok: boolean } };
@@ -430,6 +438,8 @@ export interface RawHold {
   shared?: true;
   /** put away until this moment */
   snoozedUntil?: number;
+  /** its task is marked urgent */
+  urgent?: true;
   summary?: string;
   blocks: { type: string; data: unknown }[];
   /** the mark of the words as read now; sent back with Allow, so the server refuses anything else */

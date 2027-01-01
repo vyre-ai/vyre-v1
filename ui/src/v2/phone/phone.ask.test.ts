@@ -138,7 +138,7 @@ test('ask: Set aside is no answer; the ask waits on Home under one line, and Bri
   const line = p.locator('[data-a="asidelist"]');
   assert.equal(await line.innerText(), 'Set aside, 1');
   assert.equal(await p.locator('[data-a="askback"]').count(), 0, 'folded until it is opened');
-  assert.equal(await p.locator('.hm-lic').innerText(), '3 things need you');
+  assert.equal(await p.locator('.hm-lic').count(), 0, 'the count on the top line says it, not a second line');
   await line.click();
   await p.locator('[data-a="askback"]').click();
   await line.waitFor({ state: 'detached' });

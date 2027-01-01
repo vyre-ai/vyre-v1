@@ -9502,6 +9502,37 @@
       "v": 1
     },
     {
+      "blocks": [
+        "tab_opened"
+      ],
+      "cap": "chat.beside",
+      "deferred": false,
+      "description": "What is open beside the chat; close: one you opened",
+      "effects": "write",
+      "inputSchema": {
+        "properties": {
+          "close": {
+            "type": "string"
+          },
+          "threadId": {
+            "examples": [
+              "thr_a1b2c3"
+            ],
+            "pattern": "^thr_[a-z0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "threadId"
+        ],
+        "type": "object"
+      },
+      "name": "beside",
+      "planMode": "blocked",
+      "toolset": "chats",
+      "v": 1
+    },
+    {
       "blocks": [],
       "cap": "bookings.cancel",
       "deferred": false,
@@ -62090,6 +62121,33 @@
       "effects": "write",
       "inputSchema": {
         "properties": {
+          "beside": {
+            "items": {
+              "properties": {
+                "byAgent": {
+                  "type": "boolean"
+                },
+                "targetId": {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                "targetType": {
+                  "maxLength": 24,
+                  "type": "string"
+                },
+                "title": {
+                  "maxLength": 200,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "targetType",
+                "targetId"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
           "opened": {
             "type": "string"
           },

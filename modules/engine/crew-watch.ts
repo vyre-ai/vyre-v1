@@ -103,6 +103,14 @@ export function createCrewWatcher(o: {
       }
     ).thread;
     if (th?.kind !== "helper" || !th.parentThreadId) return;
+    // a helper whose own helpers still work has nothing final to say: their reports wake it, and the turn after the last one reports
+    if (state === "done") {
+      const own = (await o.host.call("engine.helpers.status", { threadId: e.threadId }, asker).catch(() => ({ helpers: [] }))) as {
+        helpers?: Array<{ state?: string }>;
+      };
+      const queued = o.db.all("SELECT 1 FROM engine_thread_queue WHERE thread_id = ? AND state = 'queued' LIMIT 1", e.threadId).length > 0;
+      if (own.helpers?.some((h) => h.state === "working" || h.state === "needs_you") || (own.helpers?.length && queued)) return;
+    }
     let text = "";
     if (e.messageId) {
       try {

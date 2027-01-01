@@ -108,7 +108,7 @@ export async function retry(h: SendHost): Promise<RetryResult> {
   return result;
 }
 
-const NO_LEAD = 'No agent leads this project yet. Pick one on a computer.';
+const NO_LEAD = 'Nobody leads this project yet, and you have no agent of your own. Pick a lead on a computer.';
 const why = (e: unknown): string => notSentReason(e, NOT_SENT);
 
 /** The project's main chat, as an address of the phone's chat screen. A read that fails says why. */
@@ -119,7 +119,7 @@ export async function mainChat(ctx: SurfaceCtx, projectId: string): Promise<stri
   return `${projectId}:${channel.thread}`;
 }
 
-/** A chat in a project is with the agent that leads it, asked for the way the computer asks. */
+/** A chat in a project is with the agent that leads it, asked for the way the computer asks. With no lead, your own agent answers there (the server picks it up), so only somebody with no agent is refused. */
 export async function newProjectChat(ctx: SurfaceCtx, id: string): Promise<string> {
   const read = (name: string, input: unknown): Promise<unknown> => ctx.data.get(name, input).catch(() => null);
   // a project with no goal is named by its own id: there is no goal to ask for
@@ -128,7 +128,7 @@ export async function newProjectChat(ctx: SurfaceCtx, id: string): Promise<strin
   const record = (await read('phone.record', { projectId })) as { name?: string; channelId?: string } | null;
   const channel = record?.channelId ? await read('phone.channel', { channelId: record.channelId }) : null;
   const lead = leadOfProject(channel, goal, record);
-  if (record?.name && !lead) throw Object.assign(new Error(NO_LEAD), { sentence: NO_LEAD });
+  if (record?.name && !lead && !(await ctx.data.get('phone.assistant', {}))) throw Object.assign(new Error(NO_LEAD), { sentence: NO_LEAD });
   const made = (await ctx.data.act('phone.newThread', { project: projectId, ...(lead ? { lead } : {}), ...(record?.name ? { real: true } : {}) })) as { id?: string } | null;
   if (!made?.id) throw new Error('no thread');
   return made.id;

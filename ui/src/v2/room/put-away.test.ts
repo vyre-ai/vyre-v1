@@ -18,7 +18,7 @@ const PARKED = { type: "turn_status", data: { state: "waiting", taskId: "tk_1" }
 const PLAN = { type: "plan", data: { planId: "pl_1", title: "Move the files", taskId: "tk_1", steps: [{ text: "List them" }] } };
 
 async function open(o: { plan?: boolean; assigned?: string; approver?: string } = {}) {
-  const world: { setAside?: boolean } = {};
+  const world: { setAside?: boolean; urgent?: boolean } = {};
   const sent: [string, unknown][] = [];
   const listeners: (() => void)[] = [];
   const block = o.plan ? PLAN : CARD;
@@ -31,7 +31,7 @@ async function open(o: { plan?: boolean; assigned?: string; approver?: string } 
       if (cap === "chat.messages.list") return Promise.resolve({ messages: [message], hasMore: false });
       if (cap === "engine.live_turns") return Promise.resolve({ turns: [] });
       if (cap === "tasks.get")
-        return Promise.resolve({ task: { id: "tk_1", kind: "approve", source: { kind: o.plan ? "chat" : "gate", id: "hld_1" }, state: "awaiting_approval", title: "Approve: Create an agent", assigned: { type: "person", id: o.assigned ?? "usr_me" }, ...(o.approver ? { approver: { kind: o.approver, id: "x_1" } } : {}), blocks: [HELD], actions: [], ...(world.setAside ? { setAside: true, snoozedUntil: Date.UTC(2100, 0, 1) } : {}) } });
+        return Promise.resolve({ task: { id: "tk_1", kind: "approve", source: { kind: o.plan ? "chat" : "gate", id: "hld_1" }, state: "awaiting_approval", title: "Approve: Create an agent", assigned: { type: "person", id: o.assigned ?? "usr_me" }, ...(o.approver ? { approver: { kind: o.approver, id: "x_1" } } : {}), blocks: [HELD], actions: [], ...(world.urgent ? { priority: "urgent" } : {}), ...(world.setAside ? { setAside: true, snoozedUntil: Date.UTC(2100, 0, 1) } : {}) } });
       if (cap === "tasks.snooze") {
         sent.push([cap, input]);
         const { aside } = input as { aside?: boolean };
@@ -58,7 +58,12 @@ async function open(o: { plan?: boolean; assigned?: string; approver?: string } 
     await settle();
     await settle();
   };
-  return { room, sent, world, press, cards: () => q(room, "askc").length + q(room, "askbar").length, lines: () => q(room, "ref").map(textOf) };
+  const changed = async (): Promise<void> => {
+    listeners.forEach((l) => l());
+    await settle();
+    await settle();
+  };
+  return { room, sent, world, press, changed, cards: () => q(room, "askc").length + q(room, "askbar").length, lines: () => q(room, "ref").map(textOf) };
 }
 
 for (const plan of [false, true]) {
@@ -77,6 +82,19 @@ for (const plan of [false, true]) {
     assert.equal(c.cards(), 1);
   });
 }
+
+test("a request that becomes urgent while its card is open says so, and stops saying so", async () => {
+  const c = await open();
+  const said = (): string => q(c.room, "urg").map(textOf).join("|");
+  assert.equal(said(), "");
+  c.world.urgent = true;
+  await c.changed();
+  assert.equal(said(), "Urgent");
+  assert.equal(q(c.room, "chg").length, 0, "its words are the same, so it does not say Changed");
+  c.world.urgent = false;
+  await c.changed();
+  assert.equal(said(), "");
+});
 
 test("somebody else's card has no cross: only the one it waits for may put it away", async () => {
   const c = await open({ assigned: "usr_other" });

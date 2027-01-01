@@ -63,6 +63,23 @@ for (const theme of ["light", "dark"] as const)
   });
 
 for (const theme of ["light", "dark"] as const)
+  test(`a shared chat in ${theme}: one quiet line says it was saved, and a press shows the words with Undo`, async () => {
+    const s = await openSurface("room", { id: "calls", view: "bounce", theme, size: { width: 1440, height: 900 } });
+    await s.waitFor(".rm-keptn");
+    assert.equal((await s.page.innerText(".rm-keptn")).trim(), "Saved to memory");
+    await s.click(".rm-keptn .ref");
+    assert.match(await s.page.innerText(".rm-keptn .rm-keptl"), /Bounced addresses are checked on Mondays\.\s*Undo/);
+    const lefts = await s.page.evaluate(() => [".ref", ".rm-keptl"].map((x) => document.querySelector(".rm-keptn " + x)!.getBoundingClientRect().left));
+    assert.equal(lefts[1], lefts[0], "the opened words start where the line starts");
+    await shoot(s.page, `feel-${theme}-memory-shared`);
+    await s.click(".rm-keptn .undo");
+    await s.waitFor(".rm-keptn .gone");
+    assert.match(await s.page.innerText(".rm-keptn .gone"), /Removed/);
+    assert.deepEqual(s.errors(), []);
+    await s.close();
+  });
+
+for (const theme of ["light", "dark"] as const)
   test(`a thread in ${theme}: a box of one line, and only emoji come large, without a bubble, and move`, async () => {
     const s = await openSurface("room", { id: "web", theme, motion: true, size: { width: 1440, height: 900 } });
     await s.waitFor(".rm-side .rm-srow");
@@ -82,9 +99,9 @@ for (const theme of ["light", "dark"] as const)
     await s.waitFor(".bub.big .rm-emo.beat");
     const look = await s.page.evaluate(() => {
       const c = getComputedStyle(document.querySelector(".bub.big")!);
-      return { size: c.fontSize, back: c.backgroundColor, moves: Array.from(document.querySelectorAll(".bub.big .rm-emo")).map((e) => getComputedStyle(e).animationName) };
+      return { size: c.fontSize, back: c.backgroundColor, moves: Array.from(document.querySelectorAll(".bub.big .rm-emo")).map((e) => e.getAnimations().length) };
     });
-    assert.deepEqual(look, { size: "44px", back: "rgba(0, 0, 0, 0)", moves: ["rm-emo-pop", "rm-emo-beat", "rm-emo-glow"] });
+    assert.deepEqual(look, { size: "44px", back: "rgba(0, 0, 0, 0)", moves: [1, 1, 1] });
     await s.page.waitForFunction(() => Array.from(document.querySelectorAll(".bub.big .rm-emo")).every((e) => e.getAnimations().every((a: Animation) => a.playState === "finished")));
     await shoot(s.page, `feel-${theme}-emoji`);
     await s.click(".bub.big .rm-emo.pop");

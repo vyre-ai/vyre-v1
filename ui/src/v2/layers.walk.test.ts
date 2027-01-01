@@ -52,6 +52,22 @@ test("a card closes by its button, Esc, a press elsewhere, its opener and Back",
   await s.close();
 });
 
+test("a card on a covered, inert screen is not closed by a press on what covers it, and takes no Back", async () => {
+  const s = await openSurface("forum", { now: "2026-12-17T09:00:00Z" });
+  await s.waitFor(".f-pt");
+  const later = (): Promise<unknown> => s.page.evaluate("new Promise((done) => setTimeout(done, 50))");
+  await s.click(OPENER);
+  await s.waitFor(".f-card");
+  await s.page.evaluate("document.querySelector('.f-card').closest('body > *').setAttribute('inert', '')");
+  await later();
+  assert.equal(await s.page.evaluate("history.state && history.state.v2layer || 0"), 0, "its Back step was given back");
+  await s.page.evaluate("(() => { const b = document.createElement('button'); b.textContent = 'on top'; document.body.append(b); b.click(); b.remove(); })()");
+  await later();
+  assert.equal(await s.page.evaluate("document.querySelectorAll('.f-card').length"), 1, "a press above it closed it");
+  assert.deepEqual(s.errors(), []);
+  await s.close();
+});
+
 test("the Enter that only picks a word reaches no screen", async () => {
   const s = await openSurface("forum", { now: "2026-12-17T09:00:00Z" });
   await s.waitFor(".f-pt");

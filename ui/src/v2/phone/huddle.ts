@@ -16,7 +16,7 @@ export interface HuddleUi {
 const msg = (by: string, text: string, at?: string): string =>
   by === 'jordan'
     ? `<div class="ms me"><div class="ms-t">${E(text)}</div></div>`
-    : `<div class="ms" data-k="${E(by)}"><div class="ms-m">${who(by, 22)}<b>${E(nameOf(by))}</b>${at ? `<span>${E(at)}</span>` : ''}</div><div class="ms-t md">${mdHtml(text, { name: named() })}</div></div>`;
+    : `<div class="ms" data-k="${E(by)}"><div class="ms-m">${who(by, 22)}<b>${E(nameOf(by))}</b>${at ? `<span>${E(at)}</span>` : ''}</div><div class="ms-t md">${mdHtml(text, { emoji: true, name: named() })}</div></div>`;
 
 export function viewHuddle(h: Huddle, u: HuddleUi): string {
   const said = h.lines.slice(0, h.said);

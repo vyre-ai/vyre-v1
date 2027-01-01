@@ -50,7 +50,7 @@ export interface Ask {
   kind?: string | undefined;
   /** Several people can answer it, so one of them cannot set it aside for all. */
   shared?: true | undefined;
-  /** A question with its own two answers (Raise once, Stop): the server's word for each and what its button says. Without them the buttons are Approve and No; with a yes alone there is nothing to refuse. */
+  /** A question with its own two answers (Raise once, Stop): the server's word for each and what its button says. Without them the buttons are Allow and No; with a yes alone there is nothing to refuse. */
   yes?: Answer | undefined;
   no?: Answer | undefined;
   /** A question answered on a page of its own: the main button opens it. */

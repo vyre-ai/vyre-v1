@@ -1184,6 +1184,12 @@
     },
     {
       "deferred": false,
+      "name": "beside",
+      "summary": "What is open beside the chat; close: one you opened",
+      "toolset": "chats"
+    },
+    {
+      "deferred": false,
       "name": "bookings_cancel",
       "summary": "Cancel a booking",
       "toolset": "automations"

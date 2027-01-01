@@ -9319,6 +9319,21 @@ export type ChatAsksOfOut = {
   next?: string;
   total?: number;
 };
+export type ChatBesideIn = {
+  threadId: string;
+  close?: string;
+};
+export type ChatBesideOut = {
+  onScreen: boolean;
+  beside: Array<{
+      targetType: string;
+      targetId: string;
+      title?: string;
+      yours: boolean;
+    }>;
+  closed?: boolean;
+  reason?: "not_on_screen" | "not_there" | "not_yours";
+};
 export type ChatBoardLineIn = {
   threadId: string;
   idempotencyKey: string;
@@ -20004,6 +20019,19 @@ export type ForumGetOut = {
         who: Array<string>;
       }>;
   };
+  job?: {
+    taskId: string;
+    title: string;
+    state: string;
+    assigned: {
+      kind: string;
+      id: string;
+    };
+    checker?: {
+      kind: string;
+      id: string;
+    };
+  };
   above: Array<{
       postId: string;
       rootId: string;
@@ -20185,6 +20213,26 @@ export type ForumGetOut = {
             }>;
         }>;
     }>;
+};
+export type ForumMakeJobIn = {
+  postId: string;
+  agentId?: string;
+  checkerAgentId?: string;
+};
+export type ForumMakeJobOut = {
+  job: {
+    taskId: string;
+    title: string;
+    state: string;
+    assigned: {
+      kind: string;
+      id: string;
+    };
+    checker?: {
+      kind: string;
+      id: string;
+    };
+  };
 };
 export type ForumPostIn = {
   body: string;
@@ -43913,6 +43961,12 @@ export type SitesBuildOut = {
 export type SitesChatViewingIn = {
   threadId: string;
   opened?: string;
+  beside?: Array<{
+      targetType: string;
+      targetId: string;
+      title?: string;
+      byAgent?: boolean;
+    }>;
 };
 export type SitesChatViewingOut = {
   ok: boolean;
@@ -48785,6 +48839,7 @@ export type TasksActOut = {
     title: string;
     digest?: string;
     askThreadId?: string;
+    askProjectId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -48869,6 +48924,7 @@ export type TasksAgentOnItOut = {
     title: string;
     digest?: string;
     askThreadId?: string;
+    askProjectId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -48953,6 +49009,7 @@ export type TasksArchiveOut = {
     title: string;
     digest?: string;
     askThreadId?: string;
+    askProjectId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -49040,6 +49097,7 @@ export type TasksAskOut = {
     title: string;
     digest?: string;
     askThreadId?: string;
+    askProjectId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -49128,6 +49186,7 @@ export type TasksAssignOut = {
     title: string;
     digest?: string;
     askThreadId?: string;
+    askProjectId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -49211,6 +49270,7 @@ export type TasksBlockOut = {
     title: string;
     digest?: string;
     askThreadId?: string;
+    askProjectId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -49381,6 +49441,7 @@ export type TasksCreateOut = {
     title: string;
     digest?: string;
     askThreadId?: string;
+    askProjectId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -49465,6 +49526,7 @@ export type TasksDecideOut = {
     title: string;
     digest?: string;
     askThreadId?: string;
+    askProjectId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -49553,6 +49615,7 @@ export type TasksDelegateOut = {
     title: string;
     digest?: string;
     askThreadId?: string;
+    askProjectId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -49646,6 +49709,7 @@ export type TasksDependenciesAddOut = {
     title: string;
     digest?: string;
     askThreadId?: string;
+    askProjectId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -49729,6 +49793,7 @@ export type TasksDependenciesRemoveOut = {
     title: string;
     digest?: string;
     askThreadId?: string;
+    askProjectId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -49822,6 +49887,7 @@ export type TasksDoneWhenOut = {
     title: string;
     digest?: string;
     askThreadId?: string;
+    askProjectId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -49905,6 +49971,7 @@ export type TasksEscalateOut = {
     title: string;
     digest?: string;
     askThreadId?: string;
+    askProjectId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -49988,6 +50055,7 @@ export type TasksFollowersAddOut = {
     title: string;
     digest?: string;
     askThreadId?: string;
+    askProjectId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -50071,6 +50139,7 @@ export type TasksFollowersRemoveOut = {
     title: string;
     digest?: string;
     askThreadId?: string;
+    askProjectId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -50153,6 +50222,7 @@ export type TasksGetOut = {
     title: string;
     digest?: string;
     askThreadId?: string;
+    askProjectId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -50334,6 +50404,7 @@ export type TasksLinksAddOut = {
     title: string;
     digest?: string;
     askThreadId?: string;
+    askProjectId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -50418,6 +50489,7 @@ export type TasksLinksRemoveOut = {
     title: string;
     digest?: string;
     askThreadId?: string;
+    askProjectId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -50512,6 +50584,7 @@ export type TasksListOut = {
       title: string;
       digest?: string;
       askThreadId?: string;
+      askProjectId?: string;
       summary?: string;
       why?: string;
       state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -50598,6 +50671,7 @@ export type TasksMyWorkOut = {
       title: string;
       digest?: string;
       askThreadId?: string;
+      askProjectId?: string;
       summary?: string;
       why?: string;
       state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -50689,6 +50763,7 @@ export type TasksNeedsYouOut = {
         title: string;
         digest?: string;
         askThreadId?: string;
+        askProjectId?: string;
         summary?: string;
         why?: string;
         state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -50812,6 +50887,7 @@ export type TasksPlanOut = {
     title: string;
     digest?: string;
     askThreadId?: string;
+    askProjectId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -50900,6 +50976,7 @@ export type TasksReleaseOut = {
     title: string;
     digest?: string;
     askThreadId?: string;
+    askProjectId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -50982,6 +51059,7 @@ export type TasksRestoreOut = {
     title: string;
     digest?: string;
     askThreadId?: string;
+    askProjectId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -51071,6 +51149,7 @@ export type TasksReviewOut = {
     title: string;
     digest?: string;
     askThreadId?: string;
+    askProjectId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -51156,6 +51235,7 @@ export type TasksSnoozeOut = {
     title: string;
     digest?: string;
     askThreadId?: string;
+    askProjectId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -51246,6 +51326,7 @@ export type TasksStillNeededOut = {
         title: string;
         digest?: string;
         askThreadId?: string;
+        askProjectId?: string;
         summary?: string;
         why?: string;
         state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -51340,6 +51421,7 @@ export type TasksSubmitOut = {
     title: string;
     digest?: string;
     askThreadId?: string;
+    askProjectId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -51423,6 +51505,7 @@ export type TasksTakeOut = {
     title: string;
     digest?: string;
     askThreadId?: string;
+    askProjectId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -51508,6 +51591,7 @@ export type TasksTransitionOut = {
     title: string;
     digest?: string;
     askThreadId?: string;
+    askProjectId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -51590,6 +51674,7 @@ export type TasksUnarchiveOut = {
     title: string;
     digest?: string;
     askThreadId?: string;
+    askProjectId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -51695,6 +51780,7 @@ export type TasksUpdateOut = {
     title: string;
     digest?: string;
     askThreadId?: string;
+    askProjectId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -51787,6 +51873,7 @@ export type TasksWorkingNotesDeleteOut = {
     title: string;
     digest?: string;
     askThreadId?: string;
+    askProjectId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -51872,6 +51959,7 @@ export type TasksWorkingNotesSetOut = {
     title: string;
     digest?: string;
     askThreadId?: string;
+    askProjectId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -58257,6 +58345,7 @@ export interface CapMap {
   "chat.ask_level": { in: ChatAskLevelIn; out: ChatAskLevelOut };
   "chat.ask_suggest": { in: ChatAskSuggestIn; out: ChatAskSuggestOut };
   "chat.asks_of": { in: ChatAsksOfIn; out: ChatAsksOfOut };
+  "chat.beside": { in: ChatBesideIn; out: ChatBesideOut };
   "chat.board_line": { in: ChatBoardLineIn; out: ChatBoardLineOut };
   "chat.catch_up": { in: ChatCatchUpIn; out: ChatCatchUpOut };
   "chat.chapters": { in: ChatChaptersIn; out: ChatChaptersOut };
@@ -58828,6 +58917,7 @@ export interface CapMap {
   "forum.follow": { in: ForumFollowIn; out: ForumFollowOut };
   "forum.from_chat": { in: ForumFromChatIn; out: ForumFromChatOut };
   "forum.get": { in: ForumGetIn; out: ForumGetOut };
+  "forum.make_job": { in: ForumMakeJobIn; out: ForumMakeJobOut };
   "forum.post": { in: ForumPostIn; out: ForumPostOut };
   "forum.react": { in: ForumReactIn; out: ForumReactOut };
   "forum.reply": { in: ForumReplyIn; out: ForumReplyOut };

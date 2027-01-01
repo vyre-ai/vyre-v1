@@ -1,4 +1,5 @@
-import { viewHome } from './home.ts';
+import { viewThread } from './threads.ts';
+import { card, viewHome, withAsks } from './home.ts';
 // The phone's live maps through the shared live provider, with a fake client answering the shapes the modules return. No browser.
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -6,12 +7,12 @@ import { createTestClock } from '../clock.ts';
 import { createLiveProvider } from '../provider/index.ts';
 import type { DataProvider } from '../provider/index.ts';
 import { maps } from './live.ts';
-import { viewAsk } from './ask.ts';
+import { viewAsk, whoAsks } from './ask.ts';
 import type { AskUi } from './ask.ts';
 import { bodyOf, emptyData, loadScreen } from './screens.ts';
 import type { Ui } from './screens.ts';
 import type { SurfaceCtx } from '../surface.ts';
-import type { Asks, Board3, Home, Mail, Piece, ProjectState, Thread, Threads } from './types.ts';
+import type { Asks, Board3, Card, Home, Mail, Piece, ProjectState, Thread, Threads } from './types.ts';
 
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 11, 17, 10, 0);
@@ -87,6 +88,21 @@ test('the ask: what needs the person, from tasks.needs_you; Allow and Deny are t
 
 const open = (): AskUi => ({ id: '', pick: {}, ev: false, more: false, how: false, say: false, notes: {}, done: '' });
 
+test('a held email asked in a goal\'s own chat carries that goal, so the ask can name it', async () => {
+  const held = { task: { id: 't7', kind: 'approve', state: 'awaiting_approval', title: 'Juno wants to email Dana', askThreadId: 'thr_goal', workingNotes: { 'gate.asked_by': 'agt_bot' } } };
+  const w = world({ 'tasks.needs_you': () => ({ items: [held], total: 1 }), 'threads.get': () => ({ thread: { threadId: 'thr_goal', scopeType: 'goal', scopeId: 'gol_1' } }) });
+  const d = (await w.p.get('phone.asks', {})) as Asks;
+  assert.deepEqual([d.asks[0]!.by, d.asks[0]!.job], ['agt_bot', 'gol_1']);
+  assert.deepEqual(w.calls.find((c) => c.cap === 'threads.get')?.input, { threadId: 'thr_goal' });
+});
+
+test('a held email asked in a project chat carries that project, so its goal can be named', async () => {
+  const held = { task: { id: 't8', kind: 'approve', state: 'awaiting_approval', title: 'Juno wants to email Dana', askThreadId: 'thr_main' } };
+  const w = world({ 'tasks.needs_you': () => ({ items: [held], total: 1 }), 'threads.get': () => ({ thread: { threadId: 'thr_main', scopeType: 'project', scopeId: 'g1', projectId: 'g1' } }) });
+  const d = (await w.p.get('phone.asks', {})) as Asks;
+  assert.equal(d.asks[0]!.job, 'g1');
+});
+
 test('a plan waiting for you offers Go ahead and Change it, as its card does, and asks what should change', async () => {
   const w = world({ 'tasks.act': () => ({}), 'tasks.needs_you': () => ({ items: [{ task: { id: 't9', kind: 'approve', state: 'awaiting_approval', title: 'Collect the invoices', summary: '1. Collect all invoices\n2. Match the bank', blocks: [{ type: 'plan' }] } }], total: 1 }) });
   const d = (await w.p.get('phone.asks', {})) as Asks;
@@ -125,6 +141,21 @@ test('an ask that several people can answer is marked, so the phone offers no Se
   assert.ok(screen({ ...d, asks: d.asks.map(({ shared: _, ...a }) => a) }).includes('askaside'));
 });
 
+test('an urgent request says Urgent on Home and on its own page, and an ordinary one does not', async () => {
+  const task = (id: string, projectId: string, priority?: string) => ({ task: { id, kind: 'approve', state: 'awaiting_approval', title: `Send ${id}?`, projectId, ...(priority ? { priority } : {}) } });
+  const w = world({ 'tasks.needs_you': () => ({ items: [task('t1', 'p1', 'high'), task('t2', 'p2', 'urgent')], total: 2 }) });
+  const d = (await w.p.get('phone.asks', {})) as Asks;
+  assert.deepEqual(d.asks.map((a) => [a.id, a.urgent]), [['t2', true], ['t1', undefined]]);
+  const word = '<em class="urg">Urgent</em>';
+  assert.ok(viewAsk(d, open()).includes(word));
+  assert.ok(!viewAsk({ ...d, asks: d.asks.slice(1) }, open()).includes(word));
+  assert.ok(!viewAsk(d, open()).includes('ak-cost'), 'no reason was recorded, so none is made up');
+  const tile = (id: string, ask?: Card['ask']): Card => ({ id, n: id, num: '1', of: 'of 2', st: '', now: '', ...(ask ? { ask } : {}) });
+  const home = (cards: Card[]): string => cards.length ? withAsks({ space: '', needs: 0, asksApart: true, messages: 0, cards, placeholder: '' }, d).cards.map((c) => card(c)).join('') : '';
+  assert.equal(home([tile('p1'), tile('p2')]).split(word).length, 2);
+  assert.ok(home([tile('g9', { id: 't2', q: 'Send t2?' })]).includes(word), "a goal's own question too");
+});
+
 test('an ask keeps its task kind so the click can choose', async () => {
   const w = world({ 'tasks.needs_you': () => ({ items: [{ task: { id: 't1', kind: 'approve', title: 'Send it?' } }, { task: { id: 't2', kind: 'work', title: 'Version 3 is ready' } }], total: 2 }) });
   const a = (await w.p.get('phone.asks', {})) as Asks;
@@ -134,7 +165,7 @@ test('an ask keeps its task kind so the click can choose', async () => {
 test('a message about a drafted goal keeps the goal, so the phone can open it', async () => {
   const w = world({ 'chat.messages.list': () => ({ messages: [{ messageId: 'm1', kind: 'text', author: { id: 'mira', kind: 'agent' }, body: 'I wrote the plan.', blocks: [{ type: 'goal', v: 1, data: { kind: 'draft', goalId: 'gol_9' } }], createdAt: 2, threadSeq: 1 }] }) });
   const th = (await w.p.get('phone.thread', { id: 'g1:th1' })) as Thread;
-  assert.deepEqual(th.messages, [{ k: 'm', id: 'm1', by: 'mira', at: '', t: 'I wrote the plan.', goal: 'gol_9' }]);
+  assert.deepEqual(th.messages, [{ k: 'm', id: 'm1', by: 'mira', at: '', ts: 2, t: 'I wrote the plan.', goal: 'gol_9' }]);
 });
 
 test('threads and a thread are the room\'s maps; a new thread and a say go through the room\'s actions', async () => {
@@ -143,7 +174,7 @@ test('threads and a thread are the room\'s maps; a new thread and a say go throu
   assert.equal(t.threads[0]!.n, 'Version 3 copy');
   assert.deepEqual(t.threads[0]!.who, ['mira']);
   const th = (await w.p.get('phone.thread', { id: 'g1:th1' })) as Thread;
-  assert.deepEqual(th.messages, [{ k: 'm', id: 'm1', by: 'mira', at: '', t: 'Drafting it now.' }]);
+  assert.deepEqual(th.messages, [{ k: 'm', id: 'm1', by: 'mira', at: '', ts: 2, t: 'Drafting it now.' }]);
   assert.equal((w.calls.find((c) => c.cap === 'chat.messages.list')?.input as { threadId: string }).threadId, 'th1');
   assert.deepEqual(await w.p.act('phone.newThread', { project: 'g1' }), { id: 'th2' });
   await w.p.act('phone.say', { text: 'Hold it', thread: 'g1:th1' });
@@ -372,4 +403,31 @@ test("an imported chat on the phone keeps its old source id, and the full old ch
   const full = (await w.p.get("phone.old_full", { conversationId: "isc_9" })) as { messages: Array<{ messageId: string }> };
   assert.deepEqual(full.messages.map((m) => m.messageId), ["im_1", "im_2"]);
   assert.deepEqual(w.calls.find((c) => c.cap === "sessions.get")?.input, { conversationId: "isc_9" });
+});
+
+test('the request page names who asks and for which goal', async () => {
+  const w = world({ 'tasks.needs_you': () => ({ items: [{ task: { id: 't7', kind: 'approve', state: 'awaiting_approval', title: 'Send it?', goalId: 'g1', createdBy: 'agt_frost' } }], total: 1 }) });
+  const d = (await w.p.get('phone.asks', {})) as Asks;
+  assert.equal(d.asks[0]!.by, 'agt_frost');
+  const named = whoAsks(d, { me: 'usr_me', names: { agt_frost: 'Frost' } }, { cards: [{ id: 'g1', n: 'Collect the invoices' }] } as unknown as Home);
+  assert.match(viewAsk(named, open()), /class="ak-by" data-k="agt_frost">.*<b>Frost<\/b>, Collect the invoices</);
+});
+
+test('a goal with activity, readings and money shows all three on its Home card', async () => {
+  const w = world({ 'goals.list': () => ({ goals: [{ id: 'g1', title: 'Book 10 demo calls', status: 'active', progress: { value: 3, target: 10 }, state: 'On pace', now: 'Sage is checking 94 new emails.', trend: [{ value: 0 }, { value: 1 }, { value: 3 }], spentMicros: 212_000_000, budgetMicros: 600_000_000 }] }) });
+  const h = (await w.p.get('phone.home', {})) as Home;
+  const c = h.cards[0]!;
+  assert.deepEqual([c.series, c.now, c.spend], [[0, 1, 3], 'Sage is checking 94 new emails.', '$212 of $600']);
+  const html = viewHome(h, '', '');
+  assert.match(html, /<svg[^>]*>.*<path/s);
+  assert.match(html, /Sage is checking 94 new emails\./);
+  assert.match(html, /\$212 of \$600/);
+});
+
+test('a real main chat: a request that is not a message there stands above the box, one press for yes', () => {
+  const t = { project: { id: 'prj_1', n: 'Harborline' }, thread: { id: 'thr_1', n: 'Main', main: true, who: [] }, messages: [] } as unknown as Parameters<typeof viewThread>[0];
+  const asks = { total: 2, asks: ['t1', 't2'].map((id) => ({ id, by: '', job: 'prj_1', jobN: '', q: 'Send it?', evS: '', ch: [] })) } as unknown as Parameters<typeof viewThread>[9];
+  const html = viewThread(t, {}, '', undefined, false, null, undefined, '', '', asks);
+  assert.match(html, /data-a="pinok" data-id="t1">Allow<.*1 more for this project/s);
+  assert.doesNotMatch(viewThread({ ...t, thread: { id: 'thr_2', n: 'Side', who: [] } } as unknown as typeof t, {}, '', undefined, false, null, undefined, '', '', asks), /class="pinc /);
 });

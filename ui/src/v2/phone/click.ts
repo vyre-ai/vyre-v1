@@ -1,7 +1,9 @@
 // Every press on the phone, by its data-a name. The surface hands over what the handlers may touch.
+import { moveAgain } from '../room/emoji-move.ts';
 import { markChosen } from '../room/cos-note.ts';
 import { opensAs } from '../md.ts';
 import { addAbsent } from '../room/absent.ts';
+import { takeBack } from '../room/kept-read.ts';
 import { startInBox } from '../begin.ts';
 import { writeInBox } from './typing.ts';
 import { mailLeave, mailSend, mailUnsend } from './mail-send.ts';
@@ -92,7 +94,8 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
   };
   return (e: MouseEvent): void => {
       // a thing named in a reply is drawn by the shared markdown, which marks it data-act
-      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-a],[data-act="open-ref"],[data-act="pick-option"]');
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-a],[data-act="emoji"],[data-act="open-ref"],[data-act="pick-option"]');
+      if (b?.dataset['act'] === 'emoji') return moveAgain(b);
       if (b?.dataset['act'] === 'pick-option') return send(b.dataset['text'] ?? '');
       if (b?.dataset['act'] === 'open-ref') {
         const to = b.dataset['id'] ?? '';
@@ -165,6 +168,10 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
           h.ctx().onOpen(to === 'members' ? { kind: 'settings', view: 'members' } : to === 'ai' ? { kind: 'settings', id: 'ai' } : { kind: to });
           break;
         }
+        // the face or name on a message: who they are, what they do and who sees them
+        case 'whois':
+          h.ctx().onOpen({ kind: 'team', id: b.dataset['id'] ?? '' });
+          break;
         case 'begin': {
           const way = b.dataset['b'] ?? '';
           if (way === 'team') {
@@ -189,6 +196,9 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
         }
         case 'hq-new':
           h.newTalk();
+          break;
+        case 'folder-line':
+          h.ctx().onOpen({ kind: 'files', id: b.dataset['id'] ?? '' });
           break;
         case 'msgfile':
         case 'file-line':
@@ -227,6 +237,15 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
           if (line?.k === 'note' && line.open) h.ctx().onOpen({ ...line.open });
           break;
         }
+        case 'unkeep': {
+          const undone = takeBack(h.ctx().data, D.thread?.kept ?? {}, id);
+          render();
+          void undone.then((wrong) => {
+            u.note = wrong;
+            render();
+          });
+          break;
+        }
         case 'addabsent': {
           const a = D.thread?.absent;
           if (!a?.mayAdd) break;
@@ -240,6 +259,22 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
             u.note = (e as { sentence?: string }).sentence ?? (e instanceof Error ? e.message : String(e));
             render();
           });
+          break;
+        }
+        case 'ask-again': {
+          const thread = h.ctx().id ?? '';
+          b.setAttribute('disabled', '');
+          void h.ctx().data.act('room.ask-again', { rule: b.dataset['id'] ?? '' })
+            .then(() => h.ctx().data.get('phone.thread', { id: thread }))
+            .then((t) => {
+              u.note = '';
+              if (h.ctx().id === thread) D.thread = keepNames(t as Thread, D.thread);
+              render();
+            }, (e: unknown) => {
+              b.removeAttribute('disabled');
+              u.note = (e as { sentence?: string }).sentence ?? (e instanceof Error ? e.message : String(e));
+              render();
+            });
           break;
         }
         case 'wait':
@@ -443,8 +478,14 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
           });
           break;
         }
+        case 'pinok':
         case 'approve': {
           if (u.ask.hold) break;
+          // one press on the card is the yes it shows: a choice left on the request's own page does not count
+          if (b.dataset['a'] === 'pinok') {
+            delete u.ask.pick[id];
+            u.ask.id = id;
+          }
           const start = D.starts?.find((x) => x.id === id);
           if (start) {
             h.ctx().onAction({ type: 'start', id: start.start });

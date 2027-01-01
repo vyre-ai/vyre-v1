@@ -69,6 +69,7 @@ const taskRow = t.obj({
   title: t.str(),
   digest: t.opt(t.str()),
   askThreadId: t.opt(t.str()),
+  askProjectId: t.opt(t.str()),
   summary: t.opt(t.str()),
   why: t.opt(t.str()),
   state: taskState,

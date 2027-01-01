@@ -132,9 +132,29 @@ test("what is always allowed is listed and removed", async () => {
   assert.ok(words(el).includes("Nothing is always allowed."), words(el));
 });
 
+test("each always allow says where it applies, grouped by place, and one can be taken back", async () => {
+  let rows: Record<string, unknown>[] = [
+    { id: "gnt_c", act: "send", target: "*", kind: "always", threadId: "thr_1", agentId: "agt_1" },
+    { id: "gnt_p", act: "push_protected", target: "main", kind: "always", projectId: "prj_1" },
+    { id: "gnt_e", act: "send", target: "bob@firm.com", kind: "always" },
+    { id: "gnt_a", act: "post", target: "#news", kind: "always", agentId: "agt_1" },
+  ];
+  const { el, acted } = await permissions({ "gaterules.allowed": () => ({ rules: rows }), "gaterules.projects": { projects: [{ projectId: "prj_1", title: "Spring fair" }] } });
+  const said = words(el);
+  const order = ["Everywhere", "Any agent can message bob@firm.com", "In Spring fair", "Any agent can push to main", "For Atlas", "Atlas can post to #news", "In one chat", "Atlas can message anyone"];
+  const at = order.map((w) => said.indexOf(w));
+  assert.ok(at.every((n, i) => n >= 0 && (i === 0 || n > at[i - 1]!)), said);
+  rows = rows.filter((r) => r.id !== "gnt_e");
+  press(el, "Ask me again");
+  await settle();
+  assert.equal(acted("gaterules.allow-remove").length, 1);
+  assert.ok(words(el).includes("Done. Agents ask again."), words(el));
+});
+
 test("approvals go through the gate capabilities", () => {
   assert.equal(maps.get?.["gaterules.rules"]?.cap, "gate.rules.list");
   assert.equal(maps.act?.["gaterules.set"]?.cap, "gate.rules.set");
   assert.equal(maps.get?.["gaterules.allowed"]?.cap, "gate.allow.list");
+  assert.equal(maps.get?.["gaterules.projects"]?.cap, "projects.list");
   assert.equal(maps.act?.["gaterules.allow-remove"]?.cap, "gate.allow.remove");
 });

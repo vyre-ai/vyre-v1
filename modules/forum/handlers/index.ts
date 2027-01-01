@@ -6,6 +6,7 @@ import { choose } from "./choices.ts";
 import { file } from "./files.ts";
 import { show } from "./show.ts";
 import { fromChat, takeBack } from "./taken.ts";
+import { makeJob } from "./job.ts";
 import { takeSkill } from "./teach.ts";
 import { follow, topics } from "./topics.ts";
 
@@ -24,4 +25,5 @@ export const handlers = {
   "forum.show": show,
   "forum.take_back": takeBack,
   "forum.from_chat": fromChat,
+  "forum.make_job": makeJob,
 };

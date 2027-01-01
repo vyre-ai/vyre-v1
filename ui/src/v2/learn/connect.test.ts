@@ -62,7 +62,7 @@ function world(over: Record<string, (input: Sent) => unknown> = {}) {
 test("the screen offers to add a connector, to see connected apps, the browser's sites and the Space's rules", async () => {
   const w = world(); await flush();
   for (const a of ["x.add", "x.apps", "x.sites", "x.rules"]) assert.ok(w.el.has(a), a);
-  assert.match(w.el.text, /Add a connector/);
+  assert.match(w.el.text, /Add a skill or connector/);
 });
 
 test("a member who is not an admin sees no Space rules", async () => {
@@ -158,15 +158,59 @@ test("import a settings file and pick one server from it", async () => {
   assert.equal(el.sent("plugins.connection.add_mine")[0].url, "https://two.example.com/mcp");
 });
 
-test("a server that refuses without a key is switched to sign-in, and the sign-in link is https", async () => {
+test("a server that refuses without a key asks for one: the typed key replaces the connection, and a wrong one can be tried again", async () => {
+  let good = "";
+  const taken = new Set<string>();
+  const w = world({
+    "vault.item.put": (i) => { const n = String(i.name); if (taken.has(n)) throw new Error("This folder already has an item with that name."); taken.add(n); return { item: { id: "itm_1", name: n, handle: "#" + n } }; },
+    "engine.mcp.tools": (i) => ({ servers: [{ key: i.server, ok: !!good, ...(good ? { tools: [{}] } : { error: "Server answered 401" }) }] }),
+  }); await flush();
+  await w.press("x.add"); await w.press("x.way", "paste");
+  w.el.type("paste", "https://mcp.example.com/mcp"); await w.press("x.read"); await w.press("x.go");
+  assert.match(w.el.text, /asks for a key/);
+  w.el.type("k0", "wrong-key-000"); await w.press("x.go");
+  assert.match(w.el.text, /refused that key/);
+  good = "yes";
+  w.el.type("k0", SECRET); await w.press("x.go");
+  assert.match(w.el.text, /It works\. 1 tool\./);
+  assert.equal(w.sent("plugins.connection.forget").length, 2, "each try replaces the one before");
+  assert.match(w.sent("plugins.connection.add_mine")[2]!.headers!.Authorization as unknown as string, /^Bearer #/);
+  assert.equal(JSON.stringify(w.sent("plugins.connection.add_mine")).includes(SECRET), false);
+});
+
+test("a server that signs in with an account is switched to sign-in, and the sign-in link is https", async () => {
   setSpaceLinkTools({ origin: "https://space.example.com", artifactLink: () => "", copy: () => {} });
   const w = world({ "engine.mcp.tools": (i) => ({ servers: [{ key: i.server, ok: false, error: "Server answered 401", tools: [] }] }) }); await flush();
   await w.press("x.add"); await w.press("x.way", "paste");
   w.el.type("paste", "https://mcp.example.com/mcp"); await w.press("x.read"); await w.press("x.go");
+  await w.press("x.oauth");
   assert.equal(w.sent("plugins.connection.update")[0].auth, "oauth");
   await w.press("x.signin");
   assert.equal(w.sent("engine.mcp.oauth_start")[0].redirectUri, "https://space.example.com/oauth/callback");
   assert.match(w.el.innerHTML, /href="https:\/\/signin\.example\.com\/go" target="_blank" rel="noopener noreferrer"/);
+});
+
+test("a pasted GitHub link is read, shown, and installed only on Add; a link to SKILL.md means its folder", async () => {
+  const w = world({
+    "install.from_link": () => ({ plan: { planId: "ins_1", kind: "skill", name: "pdf", summary: "Read and fill PDFs.", repo: "acme/skills", needs: { domains: [], vaultKeys: [], files: [] }, problems: [] } }),
+    "install.apply": () => ({ installed: { kind: "skill" } }),
+  }); await flush();
+  await w.press("x.add"); await w.press("x.way", "paste");
+  w.el.type("paste", "https://github.com/acme/skills/blob/main/skills/pdf/SKILL.md"); await w.press("x.read");
+  assert.equal(w.sent("install.from_link")[0]!.url as unknown as string, "https://github.com/acme/skills/tree/main/skills/pdf");
+  assert.match(w.el.text, /Read and fill PDFs\./);
+  assert.equal(w.sent("install.apply").length, 0);
+  await w.press("x.go");
+  assert.equal(w.sent("install.apply")[0]!.for as unknown as string, "me");
+  assert.match(w.el.text, /Your agents can use it\./);
+});
+
+test("a second server with a name that is taken gets a number", async () => {
+  const w = world({ "plugins.connection.add_mine": (i) => { if (String(i.name) === "mcp") throw new Error("A connection called mcp already exists."); return { connection: { connectionId: "mcs_9", name: i.name } }; } }); await flush();
+  await w.press("x.add"); await w.press("x.way", "paste");
+  w.el.type("paste", "https://mcp.example.com/mcp"); await w.press("x.read"); await w.press("x.go");
+  const names = w.sent("plugins.connection.add_mine").map((c) => String(c.name));
+  assert.equal(names.length, names[0] === "mcp" ? 2 : 1);
 });
 
 test("a connector's page tests it, signs in again and removes it after a yes", async () => {

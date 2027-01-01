@@ -22,6 +22,8 @@ export const act = async <T>(h: Host, name: string, input: unknown): Promise<T> 
 export const text = (s: string | undefined): string => esc(stripBidi(s ?? ""));
 export const button = (a: string, label: string, o: { id?: string; v?: string; cls?: string; on?: boolean } = {}): string =>
   `<button class="btn${o.cls ? " " + o.cls : ""}${o.on ? " cur" : ""}" data-a="${a}"${o.id === undefined ? "" : ` data-id="${esc(o.id)}"`}${o.v === undefined ? "" : ` data-v="${esc(o.v)}"`}${o.on === undefined ? "" : ` aria-pressed="${o.on}"`}>${text(label)}</button>`;
+/** A lesser way out: drawn as words, so one button on the screen stays the clear next step. */
+export const plain = (a: string, label: string): string => button(a, label, { cls: "txt" });
 export const acts = (...xs: string[]): string => `<div class="acts">${xs.filter(Boolean).join("")}</div>`;
 export const note = (s: string): string => (s ? `<div class="find-n" role="status">${text(s)}</div>` : "");
 export const heading = (s: string): string => `<div class="kh">${text(s)}</div>`;

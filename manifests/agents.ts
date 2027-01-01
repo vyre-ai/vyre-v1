@@ -1488,6 +1488,19 @@ export default defineManifest({
       planMode: "blocked",
       blocks: ["tab_opened"],
     }),
+    atool("beside", "What your person has open beside this chat. close: a targetId marked yours, once done", {
+      in: { close: t.opt(t.str()) },
+      out: {
+        onScreen: t.bool(),
+        beside: t.arr(t.obj({ targetType: t.str(), targetId: t.str(), title: t.opt(t.str()), yours: t.bool() })),
+        closed: t.opt(t.bool()),
+        reason: t.opt(t.enm("not_on_screen", "not_there", "not_yours")),
+      },
+      cap: "chat.beside",
+      effects: "write",
+      planMode: "blocked",
+      blocks: ["tab_opened"],
+    }),
     atool(
       "terminal_run",
       "Run a command in a terminal session on the agent computer, the Space server or the person computer; secrets by #handle only",

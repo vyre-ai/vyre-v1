@@ -46,6 +46,7 @@ const WORDS: Record<string, [plain: string, before?: string, field?: string]> = 
 };
 /** A link to a request for a yes is a request. Who it waits for is on its card. */
 const REQUEST: (typeof WORDS)[string] = ["Asked for an OK", "Asked for an OK:", "title"];
+const PUT_AWAY: (typeof WORDS)[string] = ["Closed a tab", "Closed", "title"];
 /** The steps of an agent's work: its answer stands above them. The registry does not list them, so a test names them. */
 const STEPS = ["tool_call", "tool_result", "tool_steps"];
 /** Drawn by the chat itself, or a mark that is about the message and not a thing in it. */
@@ -79,7 +80,7 @@ export function unseenLine(b: Seen, body = ""): string | null {
   if (DRAWN.has(b.type) || inWords(b, body)) return null;
   const words = Object.hasOwn(WORDS, b.type) ? WORDS[b.type] : undefined;
   if (!words) return unknown(b.type);
-  const [plain, before, field] = b.type === "link_card" && obj(b.data)["icon"] === "approval" ? REQUEST : words;
+  const [plain, before, field] = b.type === "link_card" && obj(b.data)["icon"] === "approval" ? REQUEST : b.type === "tab_opened" && obj(b.data)["closed"] === true ? PUT_AWAY : words;
   const name = field ? obj(b.data)[field] : undefined;
   const said = linked(b) ?? (typeof name === "string" && name.trim() ? `${before ?? ""} ${name.replace(/\s+/g, " ")}`.trim() : plain);
   if (said === body.replace(/\s+/g, " ").trim()) return null; // the message says it in the same words

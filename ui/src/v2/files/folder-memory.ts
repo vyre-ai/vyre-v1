@@ -7,40 +7,39 @@ export interface Folder {
   name: string;
 }
 
-const FOLDERS = "vyre.folders";
-const WHO = "vyre.files.who";
+// One entry for both: the host gives this module one slot, so two names would write over each other.
+const NAME = "vyre.folders";
 const KEPT = 5;
 let disk: Disk | null = null;
 export function keepFoldersIn(d: Disk | null): void {
   disk = d;
 }
 
-function read(key: string): unknown {
+function read(): { folders: Folder[]; who: string } {
+  let v: unknown = null;
   try {
-    return JSON.parse(disk?.getItem(key) ?? "null");
+    v = JSON.parse(disk?.getItem(NAME) ?? "null");
   } catch {
-    return null; // unreadable: nothing was kept
+    v = null; // unreadable: nothing was kept
   }
+  const o = (Array.isArray(v) ? { folders: v } : (v ?? {})) as { folders?: unknown; who?: unknown };
+  const folders = Array.isArray(o.folders) ? (o.folders as Folder[]).filter((f) => typeof f?.id === "string" && typeof f?.name === "string") : [];
+  return { folders, who: typeof o.who === "string" ? o.who : "" };
 }
-function keep(key: string, value: unknown): void {
+function keep(value: { folders: Folder[]; who: string }): void {
   try {
-    disk?.setItem(key, JSON.stringify(value));
+    disk?.setItem(NAME, JSON.stringify(value));
   } catch {
     return; // storage that is full: these are only shortcuts
   }
 }
 
 /** Newest first. */
-export function recentFolders(): Folder[] {
-  const list = read(FOLDERS);
-  return Array.isArray(list) ? (list as Folder[]).filter((f) => typeof f?.id === "string" && typeof f?.name === "string") : [];
-}
+export const recentFolders = (): Folder[] => read().folders;
 export function usedFolder(f: Folder): void {
-  if (f.id && f.name) keep(FOLDERS, [{ id: f.id, name: f.name }, ...recentFolders().filter((x) => x.id !== f.id)].slice(0, KEPT));
+  const had = read();
+  if (f.id && f.name) keep({ ...had, folders: [{ id: f.id, name: f.name }, ...had.folders.filter((x) => x.id !== f.id)].slice(0, KEPT) });
 }
 
-export function lastWho(): string {
-  const w = read(WHO);
-  return typeof w === "string" ? w : "";
-}
-export const keepWho = (id: string): void => keep(WHO, id);
+export const lastWho = (): string => read().who;
+export const keepWho = (id: string): void => keep({ ...read(), who: id });

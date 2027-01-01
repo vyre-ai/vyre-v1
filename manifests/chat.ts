@@ -2328,6 +2328,26 @@ export default defineManifest({
       },
     ),
     write(
+      "chat.beside",
+      "What is open beside the chat; close: one you opened",
+      {
+        in: { ...threadT, close: t.opt(t.str()) },
+        out: {
+          onScreen: t.bool(),
+          beside: t.arr(t.obj({ targetType: t.str(), targetId: t.str(), title: t.opt(t.str()), yours: t.bool() })),
+          closed: t.opt(t.bool()),
+          reason: t.opt(t.enm("not_on_screen", "not_there", "not_yours")),
+        },
+        on: ["thread", "/threadId"],
+        level: "use",
+        emits: ["message.received", "thread.unarchived", "tab.opened"],
+        tool: "chats",
+        mcpName: "beside",
+        agent: { planMode: "blocked", blocks: ["tab_opened"] },
+        idem: "natural",
+      },
+    ),
+    write(
       "chat.handoff",
       "Open a linked thread for another agent, or for yourself by naming none. Hop limit applies",
       {
@@ -3364,7 +3384,7 @@ export default defineManifest({
     block("poke", { agentId: id.agent, by: id.user, note: t.opt(t.str()) }, "{{by}} poked an agent"),
     block(
       "tab_opened",
-      { targetType: t.str(), targetId: t.str(), title: t.str(), agentId: id.agent },
+      { targetType: t.str(), targetId: t.str(), title: t.str(), agentId: id.agent, closed: t.opt(t.bool()) },
       "Opened {{title}} beside the chat",
       { opens: { tab: "target", input: { type: "/targetType", id: "/targetId" } } },
     ),

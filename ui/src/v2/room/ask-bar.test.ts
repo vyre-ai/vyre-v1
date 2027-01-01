@@ -15,6 +15,10 @@ test("a plain request is a bar, and says every word it has", () => {
   assert.equal(words({ what: "For the clinic", rows: [{ label: "Name", text: "List" }], when: "Today 9:00 AM" }, { price: "$12" })?.sub, "For the clinic \u00b7 $12 \u00b7 Name: List \u00b7 Today 9:00 AM");
 });
 
+test("an urgent request says so first, seen and spoken", () => {
+  assert.deepEqual(words({ urgent: true, what: "For the clinic" }), { title: "Make a folder", sub: "For the clinic", whole: "Urgent. Mira wants to make a folder. For the clinic", urgent: true });
+});
+
 test("what a bar cannot show whole stays a card", () => {
   const row = { label: "Name", text: "x" };
   const parts: Partial<HoldView>[] = [{ to: ["dana@tidewater.example"] }, { subject: "News" }, { body: "Hello" }, { address: "https://shop.example" }, { copies: [{ label: "Cc", text: "x" }] }, { diff: { lines: [], more: 0 } }, { needsFile: { fileId: "f", next: "" } }, { needsKey: { kind: "read", input: {} } }, { note: "It changed" }, { unsure: true }, { yes: "Turn on" }, { rows: [row, row, row] }, { what: "word ".repeat(30) }, { what: "one\ntwo" }];

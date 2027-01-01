@@ -49,7 +49,7 @@ function connItem(r: Row): Item {
   const reach: Reach = r.share.includes("everyone") ? "everyone" : r.scope === "space" ? "people" : "me";
   const note = r.health === "ok" ? "" : r.healthNote ? ` ${r.healthNote}` : ` ${r.health.replace(/_/g, " ")}.`;
   return {
-    id: r.connectionId || r.key, kind: "connection", name: r.title || r.name, line: (r.address ? `${host(r.address) || r.address}.` : "") + note, by: who(r.agentId || r.owner || "you", r.owner || "You", !!r.agentId),
+    id: r.connectionId || r.key, kind: "connection", name: r.title || r.name, line: (r.address ? `${host(r.address) || r.address}.` : "") + note, by: who(r.agentId || r.owner || "you", r.agentId ? "An agent" : r.scope === "space" ? "An admin" : "You", !!r.agentId),
     reach, who: REACH_WORDS[reach], state: r.enabled ? "inuse" : "retired", used: 0, worked: 0, failed: 0, last: ago(r.usedAt), via: "MCP",
     moreTools: r.tools ?? 0, parts: [], needs: { keys: r.keys, hosts: [host(r.address) || r.address].filter(Boolean), knows: [] },
     agents: r.usedBy.map((a) => ({ id: a, name: a, on: true })), versions: [], suggestions: [],

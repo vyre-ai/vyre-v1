@@ -42,6 +42,7 @@ type Out = {
     title: string;
     digest?: string;
     askThreadId?: string;
+    askProjectId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -155,6 +156,7 @@ type Out = {
         "code": "hand",
         "why": "example"
       },
+      "askProjectId": "example",
       "askThreadId": "example",
       "assigned": {
         "id": "usr_a1b2c3",

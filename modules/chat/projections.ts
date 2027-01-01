@@ -1217,6 +1217,17 @@ export function lastMessages(db: Db, thread: string, n = 50, before?: number): M
 }
 
 /** The newest message of a thread, or null. */
+/** The last line that counts for the agents' turn limit: what somebody said. A line Vyre writes by itself (a task card, a notice) is saved at depth 0 and may carry a person's name, so counting from it would start the count again with nobody writing. */
+export function lastCounted(db: Db, thread: string): MessageRec | null {
+  const r = (
+    db.all(
+      "SELECT * FROM chat_message WHERE thread = ? AND deleted_at IS NULL AND kind <> 'system' AND (kind <> 'quiet' OR (author LIKE 'usr\\_%' ESCAPE '\\' AND depth = 0)) ORDER BY threadSeq DESC LIMIT 1",
+      thread,
+    ) as Row[]
+  )[0];
+  return r ? messageOf(r) : null;
+}
+
 export function lastMessage(db: Db, thread: string): MessageRec | null {
   const r = (
     db.all(

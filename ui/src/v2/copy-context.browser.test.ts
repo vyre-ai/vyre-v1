@@ -1,11 +1,17 @@
-// "Copy context" as a person meets it: one press on a chat's header puts the page on the clipboard, a note says so, and the page can be read. Computer and phone.
+// "Copy context" as a person meets it: one press on a chat's header, or in the phone's Chat options, puts the page on the clipboard, a note says so, and the page can be read. Computer and phone.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { closeBrowser, openSurface } from "./harness/browser.ts";
+import type { Opened } from "./harness/browser.ts";
 
 test.after(closeBrowser);
 
-const PRESS = 'button[aria-label="Copy context"]';
+/** On a computer it is a button in the chat's head; on a phone a row in Chat options. */
+const press = async (s: Opened, mod: string): Promise<void> => {
+  if (mod === "room") return void (await s.click('button[aria-label="Copy context"]'));
+  await s.click('[data-a=chatmenu]');
+  await s.click('[data-a="copyctx"]');
+};
 /** A clipboard that keeps what it was given, or refuses. */
 const clipboard = (works: boolean): void => {
   const w = window as unknown as { __copied?: string };
@@ -26,7 +32,7 @@ for (const [mod, o] of [["room", {}], ["phone", { view: "thread", id: "calls:v3"
   test(`${mod}: one press copies the page, the note says so and shows it`, async () => {
     const s = await openSurface(mod, o);
     await s.page.evaluate(clipboard, true);
-    await s.click(PRESS);
+    await press(s, mod);
     await s.waitFor(".v-cpop");
     assert.match(await s.page.evaluate(copied), /A chat, from Vyre/);
     assert.match(await s.text(".v-cpop"), /Copied\. Paste it into any AI app\./);
@@ -43,7 +49,7 @@ for (const [mod, o] of [["room", {}], ["phone", { view: "thread", id: "calls:v3"
   test(`${mod}: a browser that blocks the copy says so and offers the page`, async () => {
     const s = await openSurface(mod, o);
     await s.page.evaluate(clipboard, false);
-    await s.click(PRESS);
+    await press(s, mod);
     await s.waitFor(".v-cpop");
     assert.match(await s.text(".v-cpop"), /blocked the copy/);
     await s.click(".v-cpop button");
@@ -59,7 +65,7 @@ for (const [mod, o] of [["room", {}], ["phone", { view: "thread", id: "calls:v3"
       const get = data.get.bind(data);
       data.get = (n, i) => (n.endsWith(".brief") ? Promise.resolve(n.startsWith("phone") ? { text: "# A chat, from Vyre\n\nBuilt by code." } : "# A chat, from Vyre\n\nBuilt by code.") : get(n, i));
     });
-    await s.click(PRESS);
+    await press(s, mod);
     await s.waitFor(".v-cpop");
     assert.equal(await s.text(".v-cpop"), "Nothing to copy yet.");
     assert.equal(await s.page.evaluate(copied), "");

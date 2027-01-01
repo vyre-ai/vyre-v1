@@ -1,5 +1,6 @@
 // The prototype's Demo calls project and its five threads, and an in-memory provider that answers every query and action.
 // The room renders fully from this alone. No timers: every answer is immediate so tests are exact.
+import { onlyEmoji } from "./emoji.ts";
 import { TEST_START } from "../clock.ts";
 import { connectChat, sampleConnect } from "./sample-connect.ts";
 import { asOne, rowsOf } from "./turns.ts";
@@ -107,8 +108,10 @@ function viewOf(t: RawThread, thread: Thread): ThreadView {
   // the newest reply of this chat saved something, so the memory mark can be seen
   const told = messages.filter((m) => m.k === "m" && m.by !== ME).at(-1);
   if (t.id === "v3" && told?.k === "m") told.saved = { from: 0, to: 2 };
+  // a chat other people share says it in a line of its own
+  if (t.id === "bounce") messages.push({ k: "line", id: "bounce-noted", day, at: "", text: "Bounced addresses are checked on Mondays.", noted: { id: "fact_shared", text: "Bounced addresses are checked on Mondays.", at: 1 } });
   if (t.state === "needsYou" && t.question)
-    messages.push({ k: "ask", id: t.id + "-ask", day, at: "now", by: t.faces[0] ?? "mira", question: t.question, what: "Nothing goes out until you approve.", yes: "Approve", no: "Not yet", ...(t.id === "v3" ? { price: "Sending costs about $3." } : {}), ...(t.id === "replies" ? { task: "tk_dana" } : {}) });
+    messages.push({ k: "ask", id: t.id + "-ask", day, at: "now", by: t.faces[0] ?? "mira", question: t.question, what: "Nothing goes out until you approve.", yes: "Allow", no: "Not yet", ...(t.id === "v3" ? { price: "Sending costs about $3." } : {}), ...(t.id === "replies" ? { task: "tk_dana" } : {}) });
   if (t.id === "followup") messages.push({ k: "ask", id: "followup-key", day, at: "now", by: "mira", question: "Waiting for your OK", what: "", yes: "Allow", no: "Deny", task: "tk_key" });
   return { thread, messages, ...(since ? { since } : {}), ...(t.liveLine ? { live: { by: t.liveLine.who, text: t.liveLine.text } } : {}) };
 }
@@ -123,9 +126,9 @@ function views(): Record<string, ThreadView> {
 
 const COMPOSER: Composer = {
   lead: "mira",
-  models: [{ id: "auto", name: "Picked for the task" }, { id: "fast", name: "The fastest" }, { id: "careful", name: "The most careful" }, { id: "claude-opus-5-6", name: "Claude Opus 5.6" }, { id: "claude-sonnet-5-6", name: "Claude Sonnet 5.6" }, { id: "claude-haiku-5-5", name: "Claude Haiku 5.5" }],
+  models: [{ id: "claude-opus-5-6", name: "Claude Opus 5.6" }, { id: "claude-sonnet-5-6", name: "Claude Sonnet 5.6" }, { id: "claude-haiku-5-5", name: "Claude Haiku 5.5" }],
   accounts: [{ id: "work", name: "Claude", sub: "Work", driver: "claude_code" }, { id: "personal", name: "Claude", sub: "Personal", driver: "claude_code", code: "expired" }, { id: "openai", name: "OpenAI", sub: "Key", driver: "openai" }],
-  model: "auto",
+  model: "claude-opus-5-6",
   account: "work",
 };
 // the sample's real models know the engine's four thinking levels
@@ -273,7 +276,7 @@ export function createSampleData(): SampleData {
       case "room.forward_to":
         return threads.map((t) => ({ id: t.id, name: t.name, readers: [...new Set([ME, ...t.faces])] }));
       case "room.folder_notes":
-        return [];
+        return { folder: null, files: [] };
       case "room.full":
         return null;
       case "room.brain": {
@@ -285,7 +288,7 @@ export function createSampleData(): SampleData {
         const m = v.messages.find((x) => x.k === "m" && x.id === String(i["messageId"]));
         const model = COMPOSER.models.find((x) => (x.efforts ?? []).length);
         if (!m || !model) return null;
-        return { model: model.id, effort: "high" };
+        return { model: model.id, effort: "high", on: "Studio" };
       }
       case "room.kept":
         return [{ id: "fact_demo", text: "Demo calls are booked on weekday mornings.", at: 1, thread: "v3" }];
@@ -373,7 +376,7 @@ export function createSampleData(): SampleData {
               }
               th.moved = "now";
               // an agent already at work reads it at its next step: nothing comes back yet
-              if (!v.live) v.messages.push({ k: "m", id: "n" + ++n, day: "Today", at: "now", by: COMPOSER.lead, text: "On it." });
+              if (!v.live) v.messages.push({ k: "m", id: "n" + ++n, day: "Today", at: "now", by: COMPOSER.lead, text: onlyEmoji(text) ? "\u{1F600}" : "On it." });
               const me = v.messages.filter((m) => m.k === "m" && m.by === ME);
               const lastMine = me[me.length - 1];
               if (lastMine && lastMine.k === "m") lastMine.seenBy = [COMPOSER.lead];
@@ -546,6 +549,7 @@ export function createSampleData(): SampleData {
             case "room.project.make":
               return { projectId: "atlas" };
             case "room.goal.start":
+            case "room.ask-again":
             case "room.unkeep":
             case "room.pause":
             case "room.resume":
@@ -564,7 +568,7 @@ export function createSampleData(): SampleData {
 }
 
 const QUERY_NAMES = ["room.kept", "room.waits", "room.running", "room.crew", "room.work", "room.forward_to", "chatmenu.chat", "room.goal", "room.record", "room.channel", "room.team", "room.managers", "room.old_chats", "room.filecount", "room.goalcount", "room.goalstates", "room.files_open", "room.project.threads", "room.hold", "room.need.key", "room.need.connect", "room.connect.told", "room.need.access", "room.hold.key", "room.hold.bind", "room.hold.text", "room.live", "room.pause", "room.head", "room.threads", "room.thread", "room.old_full", "room.brief", "room.brain", "room.wrote", "room.ai.models", "room.ai.used", "room.full", "room.folder_notes", "room.composer", "room.people", "room.last", "room.skills"];
-const ACTION_NAMES = ["room.hold.put_away", "room.hold.bring_back", "room.unkeep", "chatmenu.archive", "chatmenu.unarchive", "room.message.heart", "room.message.edit", "room.message.delete", "room.message.pin", "room.message.unpin", "room.message.task", "room.message.forward", "room.lead", "room.mark", "room.key.give", "room.key.no", "room.connect.give", "room.connect.ask", "room.connect.again", "room.access.give", "room.access.no", "room.brain.set", "room.compact", "room.old_chat.continue", "room.project.propose", "room.project.make", "room.send", "room.home.say", "room.talk.session", "room.talk.end", "room.read_aloud", "room.aside.ask", "room.aside.keep", "room.aside.close", "room.now", "room.background", "room.running.stop", "room.unqueue", "room.unsay", "room.stop", "room.warm", "room.crew.stop", "room.answer", "room.thread.new", "room.thread.fork", "room.thread.continue", "room.seen", "room.viewing", "room.retry", "room.run_on_server", "room.untrash", "room.run_here", "room.pause", "room.resume", "room.goal.start", "chatmenu.rename", "room.hold.end", "room.hold.change", "room.hold.add", "room.hold.fail"];
+const ACTION_NAMES = ["room.ask-again", "room.hold.put_away", "room.hold.bring_back", "room.unkeep", "chatmenu.archive", "chatmenu.unarchive", "room.message.heart", "room.message.edit", "room.message.delete", "room.message.pin", "room.message.unpin", "room.message.task", "room.message.forward", "room.lead", "room.mark", "room.key.give", "room.key.no", "room.connect.give", "room.connect.ask", "room.connect.again", "room.access.give", "room.access.no", "room.brain.set", "room.compact", "room.old_chat.continue", "room.project.propose", "room.project.make", "room.send", "room.home.say", "room.talk.session", "room.talk.end", "room.read_aloud", "room.aside.ask", "room.aside.keep", "room.aside.close", "room.now", "room.background", "room.running.stop", "room.unqueue", "room.unsay", "room.stop", "room.warm", "room.crew.stop", "room.answer", "room.thread.new", "room.thread.fork", "room.thread.continue", "room.seen", "room.viewing", "room.retry", "room.run_on_server", "room.untrash", "room.run_here", "room.pause", "room.resume", "room.goal.start", "chatmenu.rename", "room.hold.end", "room.hold.change", "room.hold.add", "room.hold.fail"];
 
 /** The same answers as a SampleSet, for the shared harness and provider (ui/src/v2/provider). One state per page load. */
 export const sample: Record<string, (input: unknown) => Promise<unknown>> = (() => {

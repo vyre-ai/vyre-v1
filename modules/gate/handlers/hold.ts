@@ -463,6 +463,8 @@ export async function park(ctx: GateCtx, input: In): Promise<unknown> {
   const backstopAt = now + rule.emailBackstopHours * HOUR;
   const id = newHoldId();
   const agentName = ask ? await nameOf(ctx, ask.by) : "";
+  // the card belongs to the approver and is made in no agent's name: who is waiting is said beside it, for Needs you to show
+  const waitingAgent = ask?.by.kind === "agent" ? ask.by.id : principal.kind === "agent" ? principal.id : undefined;
   // an agent's own hold says who wants what, from the real input; an automation's keeps the act's own words
   // an ask marked named says what the call does, by name, as the agent own hold would: only who it runs as differs
   const plain = ask?.named === true ? undefined : ask;
@@ -609,7 +611,7 @@ export async function park(ctx: GateCtx, input: In): Promise<unknown> {
           : sentence || `Approve: ${holdTitle(input.capName, input.input, a.title)}`,
         summary,
         why: ask
-          ? "Only you can do this here. Approve runs it as you, once, exactly as shown."
+          ? "Only you can do this here. Allow runs it as you, once, exactly as shown."
           : input.capName === "agents.delete_for_good"
             ? [startedBy ? `${startedBy}.` : outsideRead(ctx, input.threadId), erasedWith(names.erase)].filter(Boolean).join(" ")
             : startedBy
@@ -621,7 +623,7 @@ export async function park(ctx: GateCtx, input: In): Promise<unknown> {
         blocks: await draw(id),
         source: { kind: "gate", id },
         // made with the card, never after it: Needs you opens the chat the act was asked in, and person_only refuses any reassigning (tasks.assign, delegate, escalate)
-        notes: theirs || input.threadId ? clean({ "gate.person_only": theirs ? "1" : undefined, "gate.asked_in": input.threadId ? String(input.threadId) : undefined }) : undefined,
+        notes: theirs || input.threadId || waitingAgent ? clean({ "gate.person_only": theirs ? "1" : undefined, "gate.asked_in": input.threadId ? String(input.threadId) : undefined, "gate.asked_by": waitingAgent }) : undefined,
         expiresAt,
         idempotencyKey: `gate:${id}`,
       }),

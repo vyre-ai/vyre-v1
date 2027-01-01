@@ -67,6 +67,12 @@
 .v2-shell .x7-roomv .v2-room .rm-head .rm-mid{justify-self:auto;max-width:170px}
 /* the buttons keep their width, so a long title is cut before them */
 .v2-shell .x7-roomv .v2-room .rm-head .rm-right{flex:none}
+/* with room to spare they stand as far apart as the window buttons beside them */
+@media (min-width:1280px){
+  .v2-shell .sg-pane:has(.tw-pillpath):not(:has(~.sg-pane.x7-beside)) .x7-roomv .v2-room .rm-head .rm-right{gap:10px;margin-right:-5px}
+  /* and the pill starts where the messages start: half of their 712px left of the middle, and 24px more for the arrow before it. It never slides under the project icon */
+  .v2-shell .sg-pane:has(.tw-pillpath):not(:has(~.sg-pane.x7-beside)) .x7-roomv .x7-capslot.mid{justify-content:flex-start;margin-left:0;left:max(var(--notch-x,0px) + 54px,50% - 380px)!important} /* standard-ok: it must beat the left the notch rule sets */
+}
 /* what the pill leaves free: the chat's own buttons, and on a project the picker beside them; Pause is one button more */
 .v2-shell .x7-roomv{--x7-btns:160px;--x7-pick:330px}
 .v2-shell .x7-roomv:has(.rm-hud[data-act="pause"]){--x7-btns:220px;--x7-pick:390px}

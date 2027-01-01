@@ -6,7 +6,7 @@ import type { VNode } from "./vnode.ts";
 /** What the server says this guest may do in the open chat. "asking" until it has answered. */
 export type GuestLevel = "asking" | "none" | "view" | "reply";
 
-const MAY: ReadonlySet<string> = new Set(["thread", "note", "dismiss", "mcopy", "earlier", "chapter"]);
+const MAY: ReadonlySet<string> = new Set(["thread", "note", "dismiss", "mcopy", "earlier", "chapter", "pick-day"]);
 /** And what needs a say in the chat: the server lets a guest who may write do these to messages. */
 const WRITES: ReadonlySet<string> = new Set([
   "send",

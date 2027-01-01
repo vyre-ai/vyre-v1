@@ -87,8 +87,8 @@ export function mountNew(box: HTMLElement, ctx: SurfaceCtx, o: { members: readon
 
   const q = <T extends HTMLElement>(sel: string): T | null => box.querySelector<T>(sel);
   const shownName = (p: Person): string => p.name || "New agent";
-  /** a name that is only the job is said once */
-  const jobIsName = (p: Person): boolean => shownName(p).toLowerCase() === p.role.trim().toLowerCase();
+  /** a job that already starts with the name ("A developer to support the dev team") is said once */
+  const jobIsName = (p: Person): boolean => (p.role.trim().toLowerCase().replace(/^(a|an|the) /, "") + " ").startsWith(shownName(p).toLowerCase() + " ");
   const addLabel = (p: Person): string => (failed ? "Try again" : p.name ? `Add ${p.name}` : "Add");
   const alert = (): string => `<p class="err" role="alert"${error ? "" : " hidden"}>${esc(error)}</p>`;
 

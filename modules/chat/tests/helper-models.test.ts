@@ -351,3 +351,21 @@ test("a plain read goes to the parent account's fast model by itself and the row
   assert.equal(await run({ ...cat("claude-opus-5-5"), suggest: undefined }, reading), undefined);
   assert.equal(await run(cat("claude-opus-5-5"), { ...reading, crew: true }), undefined, "a crew writes code");
 });
+
+test("an agent that messages or restarts a helper never writes in the person's name", async () => {
+  const hn = world("same_provider");
+  const threadId = await chatOf(hn);
+  const h = (await startHelper(hn, threadId, { account: "#Mine_Claude", model: "claude-haiku-5-5" })).helper["threadId"] as string;
+  const people = () => hn.rows("SELECT id FROM chat_message WHERE thread IN (?, ?) AND author LIKE 'usr%'", threadId, h).length;
+  const before = people();
+  await g["chat.helper.steer"](hn.agent(INTAKE), { threadId: h, body: "go on" });
+  assert.deepEqual(
+    hn.rows("SELECT author, kind FROM chat_message WHERE thread = ? AND body = ?", h, "go on").map((r) => [r["author"], r["kind"]]),
+    [[INTAKE, "agent"]],
+  );
+  assert.equal(
+    (await failure(() => g["chat.helper.restart"](hn.agent(INTAKE), { threadId, helperId: h, model: "claude-opus-5-5", account: "#Mine_Claude" }))).code,
+    "validation.precondition_failed",
+  );
+  assert.equal(people(), before, "no line in a person's name came from an agent");
+});

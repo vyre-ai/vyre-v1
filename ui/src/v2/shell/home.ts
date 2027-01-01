@@ -1,6 +1,6 @@
 // The top of Home: one sentence on how things stand, and the first-run checklist as one line. Pure markup.
 import { state } from "./tile.ts";
-import type { Checklist, FileLine, Project } from "./types.ts";
+import type { Ask, Checklist, FileLine, Project } from "./types.ts";
 import { esc, ic } from "./util.ts";
 
 const COUNT = ["", "One thing", "Two things", "Three things", "Four things", "Five things", "Six things"];
@@ -92,3 +92,7 @@ export function checklistHtml(c: Checklist | null, open: boolean): string {
     + `<button class="w" data-act="ck-all" aria-expanded="${open}">${open ? "See less" : "See all"}</button> `
     + `<button class="w" data-act="ck-hide">Hide this</button></p>${open ? `<ul>${items.map(row).join("")}</ul>` : ""}`);
 }
+
+/** Each card with what waits for the person in it: asked for the goal itself, else in a chat of its project. */
+export const withRequests = (cards: readonly Project[], asks: readonly Ask[]): Project[] =>
+  cards.map((p) => ({ ...p, ask: asks.find((a) => a.project === p.id) ?? asks.find((a) => !!a.project && a.project === p.projectId) ?? p.ask }));

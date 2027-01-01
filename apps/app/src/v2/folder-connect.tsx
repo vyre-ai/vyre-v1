@@ -1,4 +1,4 @@
-// Connecting a folder an agent asked for, from the new chat: the Files mount sheet over the page, then the folder is shared with that agent.
+// Connecting a folder from the new app: the Files mount sheet over the page. For a folder an agent asked for, it is then shared with that agent; a person's own "open a folder" shares nothing.
 import { createElement, useRef, useState } from "react";
 import type { ReactElement } from "react";
 import type { SurfaceCtx } from "../../../../ui/src/v2/surface.ts";
@@ -21,6 +21,7 @@ export function useFolderConnect(rt: ShellRuntime | null): { folders: Folders | 
       const got = await new Promise<{ folderId: string; name: string } | null>((done) => setAsk({ source, done }));
       const now = live.current;
       if (!got || !now) return null;
+      if (!agent) return { ...got, shared: false };
       const shared = await shareWithAgents({ call: (cap, input) => now.call(cap, input) }, [{ type: "folder", id: got.folderId }], [{ id: agent, name: agent }], `folder-ask:${agent}`).then(
         () => true,
         () => false,

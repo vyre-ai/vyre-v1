@@ -111,3 +111,25 @@ test("on the phone a question the message box answers has no field of its own", 
   assert.equal(await s.count("[data-askcard] input.qown"), 1, "where the box does not answer it, the card still takes words");
   await s.close();
 });
+
+const named = `
+import { createCards } from "./card.ts";
+const root = document.createElement("div");
+document.querySelector(".v2").replaceChildren(root);
+const blocks = [{ type: "doc_excerpt", v: 1, data: { act: "send", cap: "mail.send", input: { mailboxId: "mbx_1", to: [{ name: "Dana Kim", address: "dana@fox.test" }], subject: "The price", text: "Hi Dana" } } }];
+const ctx = { now: () => 0, later: () => () => undefined, data: { get: async () => ({ title: "Send", blocks, digest: "d1", closed: false }), watch: () => () => undefined, act: async () => ({}) } };
+const cards = createCards(root, () => ctx);
+root.innerHTML = "<div class=\\"at thr\\"><div data-askcard=\\"m1\\"></div></div>";
+cards.draw("th", [{ k: "ask", id: "m1", by: "agt_a", question: "Send?", what: "", task: "tk_1", yes: "Allow", no: "Deny" }], "usr_me", { agt_a: "Ivan’s Assistant", usr_me: "Ivan Ivers" });
+`;
+
+test("on the phone a request says the whole name of the agent that asks", async () => {
+  const s = await openSurface("room", { view: "room", id: "c:th_key", size: { width: 390, height: 800 } });
+  const { outputFiles } = await build({ stdin: { contents: named, resolveDir: import.meta.dirname, loader: "js" }, bundle: true, write: false, format: "iife" });
+  await s.page.evaluate(outputFiles[0]!.text);
+  await s.waitFor("[data-askcard] .askc .askwords");
+  await s.page.waitForFunction(() => /Dana Kim/.test(document.querySelector("[data-askcard] .askc b")?.textContent ?? ""));
+  assert.equal(await s.text("[data-askcard] .askc b"), "Let Ivan’s Assistant email Dana Kim?");
+  assert.deepEqual(s.errors(), []);
+  await s.close();
+});

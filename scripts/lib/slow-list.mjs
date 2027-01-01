@@ -42,6 +42,9 @@ export const LONG = new Set([
   "test/connector.export.live.test.ts",
   "test/handoffs-thousand.killed.live.test.ts",
   "test/mail.personal.journey2.live.test.ts",
+  // fill a large company (about 100 s), then run a red go again up to three times: killed at 240 s on the build box (28 Dec 2026 to 1 Jan 2027) before it could say what froze
+  "test/loop.guard.live.test.ts",
+  "test/loop.guard.server.live.test.ts",
   "test/message-kept.killed.live.test.ts",
   "test/month-leaver-crash.live.test.ts",
   "test/month-leaver.live.test.ts",

@@ -668,6 +668,7 @@ export const NO_TOOL: ReadonlyArray<readonly [RegExp, string]> = [
   [/^forum\.topics$/, "The list at the side of the screen, for a person looking; an agent names a topic when it posts and sees the topic on each post it reads"],
   [/^forum\.follow$/, "Following or muting is each person's own choice; an agent is refused"],
   [/^forum\.(take_back|from_chat)$/, "The line in a chat where a person takes back what their agent posted; an agent is refused"],
+  [/^forum\.make_job$/, "A person turns a post into a job; an agent is refused, and makes its own tasks with the task tools"],
   [/^forum\.show$/, "Showing a post to everyone is the press of the one person it was written for; an agent is refused"],
   [/^vault\.(handle\.check|key_used|watch_run|key_expiry\.sweep)$/, SYSTEM], // the terminal asks it before a command runs, so a refusal records no use; not something a model calls
   [exact(GATE_CALLS), GATE],

@@ -13,13 +13,13 @@ export function named(d: Record<string, unknown>): Record<string, unknown> {
 }
 
 /** What a tab_opened line leads to, by the same ids a pressed name opens, and who it was opened for. */
-export function openedOf(d: Record<string, unknown>): { open?: { kind: string; id: string; title?: string }; for?: string; offer?: { why: string }; text?: string } {
+export function openedOf(d: Record<string, unknown>): { open?: { kind: string; id: string; title?: string; close?: boolean }; for?: string; offer?: { why: string }; text?: string } {
   const id = str(d["targetId"]);
   const kind = opensAs(id);
   const title = str(named(d)["title"]);
   if (!kind) return {};
   return {
-    open: { kind, id, ...(title ? { title } : {}) },
+    open: { kind, id, ...(title ? { title } : {}), ...(d["closed"] === true ? { close: true } : {}) },
     ...(str(d["personId"]) ? { for: str(d["personId"]) } : {}),
     ...(d["offer"] === true ? { offer: { why: str(d["why"]) }, text: `Watch beside: ${title}` } : {}),
   };
@@ -49,7 +49,7 @@ export async function withNames(client: LiveClient, messages: Message[]): Promis
           return { ...line, text: "Opened a file", open: { kind: m.open.kind, id: m.open.id } };
         }
       }
-      return { ...m, text: m.offer ? `Watch beside: ${name}` : `Opened ${name}`, open: { ...m.open, title: name } };
+      return { ...m, text: m.offer ? `Watch beside: ${name}` : `${m.open.close ? "Closed" : "Opened"} ${name}`, open: { ...m.open, title: name } };
     }),
   );
 }

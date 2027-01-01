@@ -340,6 +340,12 @@ function stopReach(
   return { ...(target === undefined ? {} : { agentId: target }), ...(guest ? { askedBy: actorOf(ctx) } : {}) };
 }
 
+const isHelper = (ctx: EngineCtx, threadId: string): Promise<boolean> =>
+  ctx.call("threads.get", { threadId }).then(
+    (r) => (r as { thread?: { kind?: string } }).thread?.kind === "helper",
+    () => false,
+  );
+
 async function stopWith(
   ctx: EngineCtx,
   threadId: string,
@@ -367,7 +373,13 @@ async function stopWith(
     ctx.emit("turn.cancelled", threadId, { turnId: c.turnId, threadId, agentId: c.agentId, by, ...why });
   // helpers and jobs the engine left running in the background after its turn are stopped with the rest, only that agent's when one was named (a guest's Stop reaches only turns they asked for, never the chat's background work)
   const background = reach.askedBy === undefined && o.reason === undefined ? await stopBackground(threadId, reach.agentId) : 0;
-  return { stopped: r.stopped.length + r.released.length + r.dropped.length + (r.starting ?? 0) + background }; // a turn marked while starting counts: it will not run
+  // a helper that is stopped takes its own helpers with it, so none reports back and wakes it again. Never from the chat itself: its helpers go on unless Stop all is pressed there.
+  let under = 0;
+  if (!o.reason && reach.askedBy === undefined && (await isHelper(ctx, threadId))) {
+    const list = (await ctx.call("chat.helpers.list", { threadId }).catch(() => ({ helpers: [] }))) as { helpers: Array<{ threadId: string }> };
+    for (const h of list.helpers) under += (await stopWith(ctx, h.threadId, { all: false, anyAgent: true }).catch(() => ({ stopped: 0 }))).stopped;
+  }
+  return { stopped: r.stopped.length + r.released.length + r.dropped.length + (r.starting ?? 0) + background + under }; // a turn marked while starting counts: it will not run
 }
 
 /** Stop one agent working in a thread (its running turn, its parked turns, and its queued turns unless `keepWaiting`). Without an agent, the turn that is running. */

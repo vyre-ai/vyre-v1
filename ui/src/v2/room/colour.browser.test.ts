@@ -51,19 +51,25 @@ test("in a window the colour reaches the window\u2019s sides and top", async () 
   await s.close();
 });
 
-test("a chat opens with the cursor in the box, so the box has a soft glow in the agent\u2019s colour", async () => {
+test("a chat opens with the cursor in a plain box; the first word brings a soft glow in the agent\u2019s colour", async () => {
   const s = await openSurface("room", { id: "c:v3", theme: "dark" });
   await s.waitFor("#rm-field");
+  const opened = await s.page.evaluate(() => {
+    const box = document.querySelector<HTMLElement>(".rm-comp")!;
+    box.style.transition = "none";
+    return { at: document.activeElement?.id ?? "", glow: getComputedStyle(box).boxShadow };
+  });
+  assert.equal(opened.at, "rm-field");
+  assert.doesNotMatch(opened.glow, / 0px 0px 0px 3px/);
+  await s.page.fill("#rm-field", "Hello");
   const got = await s.page.evaluate(() => {
     const box = document.querySelector<HTMLElement>(".rm-comp")!;
     box.style.transition = "none";
     const glow = () => getComputedStyle(box).boxShadow;
-    const at = document.activeElement?.id ?? "";
     const theirs = glow();
     box.style.setProperty("--c", "gray");
-    return { at, theirs, plain: glow() };
+    return { theirs, plain: glow() };
   });
-  assert.equal(got.at, "rm-field");
   assert.match(got.theirs, / 0px 0px 0px 3px/);
   assert.notEqual(got.theirs, got.plain);
   await s.close();

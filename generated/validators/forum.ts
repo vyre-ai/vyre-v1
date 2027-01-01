@@ -353,6 +353,55 @@ lf(a2[i2], p + '/' + i0 + "/who" + '/' + i2, e, L_446a505861);
 }
 }
 
+function d_s_d806d3b005(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("taskId" in o0)) e.push(p + "/taskId" + ': required');
+if (!("title" in o0)) e.push(p + "/title" + ': required');
+if (!("state" in o0)) e.push(p + "/state" + ': required');
+if (!("assigned" in o0)) e.push(p + "/assigned" + ': required');
+if ("taskId" in o0) lf(o0["taskId"], p + "/taskId", e, L_6142a229ee);
+if ("title" in o0) lf(o0["title"], p + "/title", e, L_446a505861);
+if ("state" in o0) lf(o0["state"], p + "/state", e, L_446a505861);
+if ("assigned" in o0) {
+{
+const x1 = o0["assigned"];
+const g1 = typeOf(x1);
+const b1: string[] = []; lf(x1, p + "/assigned", b1, L_941f74a340); if (b1.length) e.push(...b1);
+if (g1 === "object") {
+if (g1 === 'object') { const o1 = x1 as Record<string, unknown>;
+if (!("kind" in o1)) e.push(p + "/assigned" + "/kind" + ': required');
+if (!("id" in o1)) e.push(p + "/assigned" + "/id" + ': required');
+if ("kind" in o1) lf(o1["kind"], p + "/assigned" + "/kind", e, L_446a505861);
+if ("id" in o1) lf(o1["id"], p + "/assigned" + "/id", e, L_446a505861);
+}
+}
+}
+}
+if ("checker" in o0) {
+{
+const x2 = o0["checker"];
+const g2 = typeOf(x2);
+const b2: string[] = []; lf(x2, p + "/checker", b2, L_941f74a340); if (b2.length) e.push(...b2);
+if (g2 === "object") {
+if (g2 === 'object') { const o2 = x2 as Record<string, unknown>;
+if (!("kind" in o2)) e.push(p + "/checker" + "/kind" + ': required');
+if (!("id" in o2)) e.push(p + "/checker" + "/id" + ': required');
+if ("kind" in o2) lf(o2["kind"], p + "/checker" + "/kind", e, L_446a505861);
+if ("id" in o2) lf(o2["id"], p + "/checker" + "/id", e, L_446a505861);
+}
+}
+}
+}
+}
+}
+}
+}
+
 function d_s_dba1b4a9da(v: unknown, p: string, e: string[]): void {
 {
 const x0 = v;
@@ -762,6 +811,7 @@ if (!("post" in o0)) e.push(p + "/post" + ': required');
 if (!("above" in o0)) e.push(p + "/above" + ': required');
 if (!("replies" in o0)) e.push(p + "/replies" + ': required');
 if ("post" in o0) d_s_b8da9712fe(o0["post"], p + "/post", e);
+if ("job" in o0) d_s_d806d3b005(o0["job"], p + "/job", e);
 if ("above" in o0) d_s_88a4045087(o0["above"], p + "/above", e);
 if ("replies" in o0) {
 {
@@ -831,6 +881,36 @@ if ("then" in o2) d_s_88a4045087(o2["then"], p + "/replies" + '/' + i1 + "/then"
 }
 }
 }
+}
+}
+}
+}
+
+function c_forum$make_job_v1_in(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("postId" in o0)) e.push(p + "/postId" + ': required');
+if ("postId" in o0) lf(o0["postId"], p + "/postId", e, L_9ed957370e);
+if ("agentId" in o0) lf(o0["agentId"], p + "/agentId", e, L_af6a3acc3a);
+if ("checkerAgentId" in o0) lf(o0["checkerAgentId"], p + "/checkerAgentId", e, L_af6a3acc3a);
+}
+}
+}
+}
+
+function c_forum$make_job_v1_out(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("job" in o0)) e.push(p + "/job" + ': required');
+if ("job" in o0) d_s_d806d3b005(o0["job"], p + "/job", e);
 }
 }
 }
@@ -1095,6 +1175,7 @@ export const validators: Record<string, { in: Check; out: Check }> = {
   "forum.follow@1": { in: c_forum$follow_v1_in, out: c_forum$follow_v1_out },
   "forum.from_chat@1": { in: c_forum$from_chat_v1_in, out: c_forum$from_chat_v1_out },
   "forum.get@1": { in: c_forum$get_v1_in, out: c_forum$get_v1_out },
+  "forum.make_job@1": { in: c_forum$make_job_v1_in, out: c_forum$make_job_v1_out },
   "forum.post@1": { in: c_forum$post_v1_in, out: d_s_e0ab385539 },
   "forum.react@1": { in: c_forum$react_v1_in, out: d_s_dba1b4a9da },
   "forum.reply@1": { in: c_forum$reply_v1_in, out: d_s_e0ab385539 },

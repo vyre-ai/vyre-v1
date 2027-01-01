@@ -1646,7 +1646,15 @@ export function createBridge(o: BridgeOptions): Bridge {
       typeof got.thread.parentThreadId === "string" &&
       got.thread.parentThreadId !== ""
     )
-      helperOf.set(threadId, got.thread.parentThreadId);
+      {
+      // a helper of a helper: the card goes all the way up, to the chat a person has open
+      const above: { thread?: Record<string, unknown> } = await read("threads.get", { threadId: got.thread.parentThreadId }).then(
+        (r) => r as { thread?: Record<string, unknown> },
+        () => ({}),
+      );
+      const up = above.thread?.["kind"] === "helper" ? above.thread["parentThreadId"] : undefined;
+      helperOf.set(threadId, typeof up === "string" && up !== "" ? up : got.thread.parentThreadId);
+    }
     // so is what a job waits on in its own thread beside a person's own chat with an agent; a thread of a shared chat says nothing outside itself
     if (got.thread.kind === "thread" && typeof got.thread.parentThreadId === "string" && got.thread.parentThreadId !== "") {
       // a chat above that cannot be read is nobody's own chat: the card then stays in the job's thread

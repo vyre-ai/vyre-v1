@@ -8,10 +8,10 @@ import { createOpened, keepViewing } from '../room/opened.ts';
 import { ifShut, isShut, refusesMe, SHUT_PROJECT } from '../provider/shut.ts';
 import { esc } from '../esc.ts';
 // What each screen of the phone reads, and how its data becomes markup. The state of what is open lives in the surface; the data lives here in one object.
-import { deviceZone, offsetMinAt } from '../../../../lib/zones.ts';
+import { currentZones, deviceZone, offsetMinAt } from '../../../../lib/zones.ts';
 import type { SurfaceCtx } from '../surface.ts';
 import { viewAccount } from './account.ts';
-import { viewAsk } from './ask.ts';
+import { viewAsk, whoAsks } from './ask.ts';
 import type { AskUi } from './ask.ts';
 import { viewDoor } from './door.ts';
 import { viewFind } from './find.ts';
@@ -35,8 +35,10 @@ import { viewUsage } from './usage.ts';
 import type { SkillsUi } from './skills.ts';
 import type { SettingsUi } from './settings.ts';
 import { keepNames, person, viewThread, viewThreads } from './threads.ts';
+import { timed } from './said-at.ts';
 import type { People } from './threads.ts';
 import { findAbsent } from '../room/absent.ts';
+import { fillKept } from '../room/kept-read.ts';
 import { oldWordsFromMessages } from '../room/old-words.ts';
 import type { OldArchiveMessage } from '../room/old-words.ts';
 import { followName } from './renamed.ts';
@@ -189,6 +191,7 @@ export interface Ui {
 const askLine = (r: ThreadRow): string => (r.urgent ? 'Urgent ' : '') + (r.q || '');
 
 export function bodyOf(v: string, D: Data, u: Ui, clock: () => number = () => 0): string {
+  if (D.thread) D = { ...D, thread: timed(D.thread, D.people.me, clock(), currentZones().space) };
   const gone = !!D.away?.away;
   const home = D.home ? viewHome(withAsks({ ...D.home, space: D.home.space || D.space, ...(gone ? { awaySince: D.away?.since ?? '' } : {}), ...(gone && D.catchup ? { catchup: { ...D.catchup, done: D.catchup.done.map((d) => ({ ...d, undone: d.undone || D.undone.has(d.id) })) } } : {}), ...(D.made?.length ? { made: D.made } : {}), ...(D.aside?.length ? { aside: D.aside, asideOpen: !!u.open?.['aside'] } : {}), ...(D.gone?.length ? { gone: D.gone, goneOpen: !!u.open?.[listKeys('home').arch] } : {}), ...(u.swiped ? { swiped: u.swiped } : {}), ...(D.hello ? { hello: D.hello } : {}), ...(D.license ? { license: D.license } : {}), ...(D.fileLine ? { file: D.fileLine } : {}), ...(D.ideas ? { ideas: D.ideas } : {}), ...(D.asked ? { asked: D.asked } : {}), ...(D.unread !== null ? { messages: D.unread, chats: true as const } : {}) }, withStarts(D.asks, D.starts)), u.draft, D.me ? `<span class="vf" data-size="34" style="--s:34px">${esc(initials(D.me))}</span>` : person('jordan', 34), u.meOpen, u.navOpen, clock) + viewChatMenu(u.menu, 'home') : '';
   if (v === 'spent') return D.spent ? viewSpent(D.spent) : '';
@@ -212,7 +215,7 @@ export function bodyOf(v: string, D: Data, u: Ui, clock: () => number = () => 0)
     const list = { ...D.threads, threads: marked(D.threads.threads, u.marks) };
     return viewThreads(list, u.doneOpen, askLine, D.people, u.draft, { swiped: u.swiped, folded: !!u.open[keys.fold], archived: !!u.open[keys.arch] }) + viewChatMenu(u.menu, sheetAt(D.threads));
   }
-  if (v === 'thread') return D.thread ? viewThread(D.thread, u.open, u.draft, D.people, u.renamable === D.thread.project.id + ':' + D.thread.thread.id, u.shorter?.thread === D.thread.thread.id ? u.shorter : null, u.away, u.chrome, u.follows) + viewChatMenu(u.menu, D.thread.project.id + ':' + D.thread.thread.id, { people: D.people, messages: D.thread.messages }) : '';
+  if (v === 'thread') return D.thread ? viewThread(D.thread, u.open, u.draft, D.people, u.renamable === D.thread.project.id + ':' + D.thread.thread.id, u.shorter?.thread === D.thread.thread.id ? u.shorter : null, u.away, u.chrome, u.follows, D.asks, u.ask) + viewChatMenu(u.menu, D.thread.project.id + ':' + D.thread.thread.id, { people: D.people, messages: D.thread.messages }) : '';
   return home;
 }
 
@@ -398,7 +401,7 @@ export async function loadScreen(v: string, env: Env): Promise<void> {
         if (env.ctx().id === id) env.shut();
       });
     }), (ms, fn) => ctx.later(ms, fn)));
-    const opened = createOpened(() => ctx.now(), (t) => ctx.onOpen(t), (thread, opened) => void ctx.data.act('room.viewing', { thread, opened }).catch(() => null)); // standard-ok: unsaid, the agent says it is not open
+    const opened = createOpened(() => ctx.now(), (t) => (t.close ? false : ctx.onOpen(t)), (thread, opened) => void ctx.data.act('room.viewing', { thread, opened }).catch(() => null)); // standard-ok: unsaid, the agent says it is not open
     const seen = keepSeen(ctx.data, tid);
     const openNew = (t: Thread): void => (seen(t.messages), opened({ thread: { id: tid }, messages: t.messages }, D.people.me));
     openNew(D.thread);
@@ -435,6 +438,12 @@ export async function loadScreen(v: string, env: Env): Promise<void> {
       env.render();
     };
     void lineFor(D.thread);
+    // what the replies saved to memory, read beside the chat; the marks stay while the chat is read again
+    const kept = (D.thread.kept ??= {});
+    const marksFor = (t: Thread): Promise<void> => fillKept(ctx.data, kept, tid, t.messages).then((more) => {
+      if (more && env.ctx().id === id) env.render();
+    });
+    void marksFor(D.thread);
     // whose chat this is, read beside the chat so it is not held back; not read, the bar stays as it was
     let of: Thread['of'];
     const agent = pid === 'c' ? agentOf(D.thread.thread.who, D.people.me) : '';
@@ -445,6 +454,12 @@ export async function loadScreen(v: string, env: Env): Promise<void> {
       env.render();
     }, () => {});
     watch(from.name, from.input, followName(D, tid, row?.n, env.render));
+    // what needs the person, for the line under the chat's name
+    void ctx.data.get('phone.asks', {}).then((x) => { D.asks = x as Asks; env.render(); }, () => {});
+    watch('phone.asks', {}, (x) => {
+      D.asks = x as Asks;
+      env.render();
+    });
     watch('phone.thread', { id }, (x) => {
       if (isShut(x)) return env.shut();
       const t = keepNames(name(x as Thread, D.thread?.thread.n), D.thread);
@@ -460,6 +475,7 @@ export async function loadScreen(v: string, env: Env): Promise<void> {
         openNew(full);
         void follow(full).then(env.render);
         void lineFor(full);
+        void marksFor(full);
       });
     });
   } else if (v === 'spent') {
@@ -573,13 +589,13 @@ export async function loadScreen(v: string, env: Env): Promise<void> {
     });
   } else if (v === 'ask') {
     const [asks, home] = await Promise.all([ctx.data.get('phone.asks', {}), ctx.data.get('phone.home', away).catch(() => null)]);
-    D.asks = asks as Asks;
+    D.asks = whoAsks(asks as Asks, D.people, home as Home | null);
     D.starts = await readStarts(ctx.data, home as Home | null);
     // coming to the page again picks the question afresh; what was written for each one is kept
     u.ask.id = ctx.id ?? '';
     u.ask.say = false;
     watch('phone.asks', {}, (x) => {
-      D.asks = x as Asks;
+      D.asks = whoAsks(x as Asks, D.people, home as Home | null);
       env.render();
     });
   } else if (v === 'lock') {

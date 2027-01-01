@@ -2,6 +2,7 @@
 // Rules (the panes drawing, prototype/vyre-panes.html; kernel L50): two things on screen at most, the chat left and one place right. Anything else opened is a tab
 // of that place; nothing is closed for the person; what an agent opens while they read something waits as a tab marked new. Each conversation keeps its own tabs.
 // Either side can fill the stage and be put back.
+import type { Beside } from "../surface.ts";
 import type { MoreWindow } from "../more.ts";
 import type { Project } from "./types.ts";
 
@@ -46,6 +47,8 @@ export interface Pane {
   of?: string | undefined;
   /** A tab an agent added that the person has not looked at. */
   fresh?: boolean | undefined;
+  /** The chat whose agent opened it: only that chat's agent may put it away. */
+  byAgent?: string | undefined;
   /** What opens it again (history uses this when the window was closed). */
   target: Target;
 }
@@ -127,7 +130,9 @@ export function paneFor(t: Target, projects: Project[]): Pane | null {
     // a saved link names the project itself; Home's list is by goal, so both ids open it
     const p = projects.find((x) => x.id === t.id) ?? projects.find((x) => x.projectId === t.id);
     if (!p) return null;
-    return { key: "room." + p.id, kind: "room7", surface: "room", id: p.id, view: t.view, title: p.title, icon: "room", col: "conv", conv: true, project: p.id, target: { kind: "project", id: p.id, ...(t.view ? { view: t.view } : {}) } };
+    const whole: Pane = { key: "room." + p.id, kind: "room7", surface: "room", id: p.id, view: t.view, title: p.title, icon: "room", col: "conv", conv: true, project: p.id, target: { kind: "project", id: p.id, ...(t.view ? { view: t.view } : {}) } };
+    /* beside a chat, as a thread is: the chat in front stays */
+    return t.beside ? { ...whole, key: "room.b:" + p.id, col: "read", conv: false, beside: true, target: { ...whole.target, beside: true } } : whole;
   }
   if (t.kind === "chat") {
     if (!t.id) return null;
@@ -210,8 +215,8 @@ function unsolo(st: Stage): void {
   st.panes = [back, st.panes[0] as Pane];
 }
 
-/** Open a window. Returns the index it ends up at in `panes`, or -1 when an agent opened it and it waits as a tab. */
-export function openPane(st: Stage, neu: Pane, how: { agent?: boolean } = {}): number {
+/** Open a window. Returns the index it ends up at in `panes`, or -1 when an agent opened it while the person was writing and it waits as a tab. */
+export function openPane(st: Stage, neu: Pane, how: { agent?: boolean; from?: string; typing?: boolean } = {}): number {
   st.wallOver = false;
   unsolo(st);
   const at = find(st.panes, neu.key);
@@ -222,6 +227,7 @@ export function openPane(st: Stage, neu: Pane, how: { agent?: boolean } = {}): n
   }
   const sh = find(st.shelf, neu.key);
   const pane = st.tabs[find(st.tabs, neu.key)] ?? (sh >= 0 ? (st.shelf.splice(sh, 1)[0] as Pane) : neu);
+  if (how.agent && pane === neu && !isRoom(pane)) pane.byAgent = how.from ?? st.panes[0]?.key;
   if (isRoom(pane)) {
     turnTo(st, pane);
     return 0;
@@ -235,7 +241,8 @@ export function openPane(st: Stage, neu: Pane, how: { agent?: boolean } = {}): n
   /* one thread beside at a time: the next one takes its place */
   if (pane.beside) st.tabs = st.tabs.filter((p) => !p.beside || p === pane);
   if (!st.tabs.includes(pane)) st.tabs.push(pane);
-  if (how.agent && (st.panes.length > 1 || st.tabs.length > 1)) {
+  /* what was asked for comes to the front; it never takes the screen from somebody who is writing */
+  if (how.agent && how.typing && (st.panes.length > 1 || st.tabs.length > 1)) {
     pane.fresh = true;
     return -1;
   }
@@ -262,6 +269,24 @@ export function closeTab(st: Stage, key: string): void {
     st.panes = st.panes.slice(0, 1);
     st.focus = 0;
   }
+}
+/** The id an agent names a window by: what it opens, or what kind of window it is when it opens nothing in particular. */
+const nameOf = (p: Pane): string => p.target.id ?? p.kind;
+const besideList = (st: Stage, chat: string): Pane[] => (st.panes[0]?.key === chat ? [...new Set([...st.tabs, ...st.panes.slice(1)])].filter((p) => p.kind !== "activity") : []);
+/** What is open beside that chat, for its agent. */
+export const besideChat = (st: Stage, chat: string): Beside[] =>
+  besideList(st, chat)
+    .slice(0, 12)
+    .map((p) => ({ targetType: p.target.kind.slice(0, 24), targetId: nameOf(p).slice(0, 200), title: p.title.slice(0, 200), ...(p.byAgent === chat ? { byAgent: true } : {}) }));
+/** Puts away what that chat's agent opened. True when it is no longer there, false when it is the person's own or the chat is not the one in front. */
+export function closeBeside(st: Stage, chat: string, id: string): boolean {
+  if (st.panes[0]?.key !== chat) return false;
+  const p = besideList(st, chat).find((x) => nameOf(x) === id);
+  if (!p) return true;
+  if (p.byAgent !== chat) return false;
+  if (st.tabs.includes(p)) closeTab(st, p.key);
+  else closePane(st, st.panes.indexOf(p));
+  return true;
 }
 /** Takes the window at `i` off the screen. When it is the chat's side of the screen, the tab beside it becomes the main window. */
 function drop(st: Stage, i: number): void {

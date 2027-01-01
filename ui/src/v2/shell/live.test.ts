@@ -2,11 +2,12 @@
 import type { CapMap } from "../../../../generated/types.ts";
 import { startProject } from "./first-project.ts";
 import assert from "node:assert/strict";
+import { withRequests } from "./home.ts";
 import test from "node:test";
 import { createTestClock } from "../clock.ts";
 import { NotAvailableError, createLiveProvider } from "../provider/index.ts";
 import type { DataProvider } from "../provider/index.ts";
-import { asksOf, maps, projectOf, remindersOf } from "./live.ts";
+import { asksOf, cardsOf, maps, projectOf, remindersOf } from "./live.ts";
 import type { Ask, CatchUp, Hit, Project } from "./types.ts";
 
 function world(over: Record<string, (i: unknown) => unknown> = {}): { p: DataProvider; calls: Array<{ cap: string; input: unknown }> } {
@@ -544,7 +545,7 @@ test("a request for a saved key is not approved from the list: its button opens 
   const blocks = [{ type: "gate.send", v: 1, data: { cap: "terminal.key.allow" } }];
   const [key, plain] = asksOf({ items: [{ task: { id: "t1", kind: "approve", title: "Use a key", threadId: "thr_9", blocks } }, { task: { id: "t2", kind: "approve", title: "Send version 3?" } }] });
   assert.deepEqual([key!.action, key!.readIn], ["Open", { threadId: "thr_9" }]);
-  assert.deepEqual([plain!.action, plain!.readIn], ["Approve", undefined]);
+  assert.deepEqual([plain!.action, plain!.readIn], ["Allow", undefined]);
 });
 
 test("a warning's button says I can't, and pressing it tells the agent so", async () => {
@@ -562,7 +563,7 @@ test("a request with its own answers shows them and sends the one pressed: a use
   const [a, b, c] = (await w.p.get("shell.asks")) as Ask[];
   assert.deepEqual([a!.text, a!.detail, a!.action, a!.yes, a!.no], ["Ben hit their daily limit", "Used 40 of 40 turns.", "Raise once", { key: "resolved", label: "Raise once" }, { key: "cannot", label: "Stop" }]);
   assert.deepEqual([b!.yes?.label, b!.no?.label], ["Done, continue", "Can't do this"]);
-  assert.deepEqual([c!.action, c!.yes, c!.no], ["Approve", undefined, undefined]);
+  assert.deepEqual([c!.action, c!.yes, c!.no], ["Allow", undefined, undefined]);
   await w.p.act("shell.approve", { ask: "t9", key: "resolved" });
   await w.p.act("shell.reject", { ask: "t9", key: "cannot", note: "Stop" });
   assert.deepEqual(w.calls.filter((x) => x.cap === "tasks.act").map((x) => x.input), [{ taskId: "t9", action: "resolved" }, { taskId: "t9", action: "cannot", note: "Stop" }]);
@@ -606,12 +607,12 @@ test("an agent's post for the Forum is not approved from the list: its words sta
   assert.equal(held.goes?.line, "The post that would go on the Forum");
   for (const words of ["The new price is 90.", "Why:\nthe old one was wrong.", "Yes\nNo", "Idea"]) assert.ok(held.goes?.body.includes(words), words);
   assert.equal(post({ cap: "forum.post", input: {} }).action, "Open", "also when its words can not be read");
-  assert.equal(post({ cap: "files.share", input }).action, "Approve");
+  assert.equal(post({ cap: "files.share", input }).action, "Allow");
   assert.deepEqual([post({ cap: "members.invites.create", input: { email: "ann@example.com" } }).action, post({ cap: "members.invites.create", input: {} }).readIn], ["Open", { threadId: "thr_ask" }], "an invitation opens the chat, where its link is shown after Allow");
 });
 
 test("two new agents that wait are told apart by name, say what they are told to do, and are opened, not approved, from the list", () => {
-  const why = "Only you can do this here. Approve runs it as you, once, exactly as shown.";
+  const why = "Only you can do this here. Allow runs it as you, once, exactly as shown.";
   const of = (input: object) => ({ task: { id: "t1", kind: "approve", title: "Mila wants to create an agent", why, source: { kind: "gate", id: "h1" }, askThreadId: "thr_ask", blocks: [{ type: "table", v: 1, data: { cap: "agents.create", input } }] } });
   const [books, plain, blank] = asksOf({ items: [of({ name: "Bookkeeper", role: "Keeps the books", instructions: "Match every bill.\nAsk before you pay." }), of({ name: "Sc\u202eout" }), of({})] });
   for (const a of [books, plain, blank]) assert.deepEqual([a!.action, a!.readIn, a!.detail], ["Open", { threadId: "thr_ask" }, undefined]);
@@ -693,7 +694,7 @@ test("a waiting plan on Home is named by its title, with its steps one a line", 
   const [plan] = asksOf({ items: [{ task: { id: "t1", kind: "approve", title: "Send the letters", summary: "1. Write it\n2. Show it to you", blocks: [{ type: "plan", v: 1, data: {} }] } }] });
   assert.equal(plan!.text, "Send the letters");
   assert.equal(plan!.detail, "1. Write it\n2. Show it to you");
-  assert.equal(plan!.action, "Approve");
+  assert.equal(plan!.action, "Go ahead");
 });
 
 test("your agent is the Chief of Staff before an older assistant; with no agent there is none, not a guess", async () => {
@@ -757,4 +758,25 @@ test("Reminders: only the reminders among what was sent, each with the task it i
     ] }),
     { items: [{ id: "n1", title: "Reminder: Water the plants", taskId: "t1" }, { id: "n3", title: "Reminder: Call the bank" }] },
   );
+});
+
+test("a held act is made in no agent's name: the Gate's note says who asked", () => {
+  const [a] = asksOf({ items: [{ task: { id: "t1", kind: "approve", title: "Juno wants to email Dana Kim", createdBy: "usr_owner", workingNotes: { "gate.asked_by": "agt_juno" } } }] });
+  assert.equal(a!.by, "agt_juno");
+});
+
+test("a request asked in a project's chat stands on the card of that project's goal; one asked for the goal itself comes first", () => {
+  const held = (id: string, more: object) => ({ task: { id, kind: "approve", title: "Juno wants to email Dana Kim", askThreadId: "thr_main", ...more } });
+  const goal = { id: "gol_1", projectId: "prj_1" } as Project;
+  const other = { id: "gol_2" } as Project;
+  const on = (...items: object[]) => withRequests([goal, other], asksOf({ items })).map((p) => p.ask?.id);
+  assert.deepEqual(on(held("t1", { askProjectId: "prj_1" })), ["t1", undefined]);
+  assert.deepEqual(on(held("t1", { askProjectId: "prj_1" }), held("t2", { goalId: "gol_1" })), ["t2", undefined]);
+  assert.deepEqual(on(held("t1", {})), [undefined, undefined], "a chat outside every project is on no card");
+});
+
+test("a project goes by its own name, not by the first words of its goal", () => {
+  const goal = (id: string, projectId: string, title: string) => ({ id, projectId, title, status: "active", progress: { tasksDone: 0, tasks: 0 } });
+  const cards = cardsOf({ goals: [goal("g1", "p1", "Book 10 demo calls"), goal("g2", "p2", "Grow the list"), goal("g3", "p2", "Win two clinics")] }, { projects: [{ projectId: "p1", title: "Demo calls" }, { projectId: "p2", title: "Sales" }] });
+  assert.deepEqual(cards.map((c) => c.short), ["Demo calls", "Grow the list", "Win two clinics"]);
 });

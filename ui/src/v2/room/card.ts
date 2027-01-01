@@ -204,7 +204,7 @@ export function createCards(root: HTMLElement, ctx: () => SurfaceCtx, awayChange
       state.me = me;
       if (boxed === undefined) delete state.boxed;
       else state.boxed = boxed;
-      state.people = new Map(Object.entries(names).map(([id, name]) => [id, { id, name } as Person]));
+      state.people = new Map(Object.entries(names).map(([id, name]) => [id, { id, name, agent: id.startsWith("agt_") }]));
       asks ??= createAsks(ctx(), state, (id) => firstName(state, id), () => fill(), () => alive);
       asks.read({ messages: messages.filter((m) => m.k === "ask") });
       fill();

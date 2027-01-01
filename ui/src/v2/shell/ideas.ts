@@ -7,15 +7,15 @@ import type { App } from "./app.ts";
 export interface Idea { ideaId: string; text: string; why: string; url?: string; mark?: string }
 export interface Look { available: boolean; /** a company Space: tasks and meetings only */ work?: boolean; on: boolean; hidden?: boolean; ideas: Idea[] }
 /** What is open on the person's own screen: never sent anywhere. */
-export interface Opened { sure?: boolean; all?: boolean; why?: ReadonlySet<string>; missed?: boolean; draft?: string; said?: string }
+export interface Opened { /** this screen has a box an idea can be put in */ start?: boolean; sure?: boolean; all?: boolean; why?: ReadonlySet<string>; missed?: boolean; draft?: string; said?: string }
 
 const MARKS: readonly (readonly [string, string])[] = [["useful", "Useful"], ["knew", "Knew it"], ["wrong", "Wrong"], ["no", "Don't care"]];
 const b = (act: string, label: string, more = ""): string => `<button type="button" data-idea="${act}"${more}>${esc(label)}</button>`;
 
-function one(i: Idea, open: boolean): string {
+function one(i: Idea, open: boolean, start = false): string {
   const link = i.url && /^https?:\/\//i.test(i.url) && URL.canParse(i.url) ? `<a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">Open ${esc(new URL(i.url).hostname)}</a>` : "";
   const marks = MARKS.map(([k, label]) => b("mark", label, ` class="mk" data-id="${esc(i.ideaId)}" data-mark="${k}" aria-pressed="${i.mark === k}"`)).join("");
-  return `<li><p>${esc(i.text)}</p><div class="id-m">${b("why", "Why this?", ` data-id="${esc(i.ideaId)}" aria-expanded="${open}"`)}${link}<span class="id-marks" role="group" aria-label="Your mark">${marks}</span></div>${open ? `<p class="id-why">${esc(i.why)}</p>` : ""}</li>`;
+  return `<li><p>${esc(i.text)}</p>${start ? b("start", "Start", ` class="id-start" data-id="${esc(i.ideaId)}"`) : ""}<div class="id-m">${b("why", "Why this?", ` data-id="${esc(i.ideaId)}" aria-expanded="${open}"`)}${link}<span class="id-marks" role="group" aria-label="Your mark">${marks}</span></div>${open ? `<p class="id-why">${esc(i.why)}</p>` : ""}</li>`;
 }
 
 export function ideasHtml(l: Look | null, o: Opened = {}): string {
@@ -36,7 +36,7 @@ export function ideasHtml(l: Look | null, o: Opened = {}): string {
   /* a window too short for a row of projects shows only the first line of the card (fit-rows.ts), with its own way to open it */
   const word = o.all ? "Show less" : `<span class="id-n">${rest} more</span><span class="id-t">Show ${l.ideas.length}</span>`;
   const more = `<button type="button" data-idea="all"${rest > 0 ? "" : ' class="id-solo"'} aria-expanded="${o.all === true}">${word}</button>`;
-  const list = l.ideas.length ? `<div class="id-top"><h2>Ideas for you</h2>${more}</div><ul>${shown.map((i) => one(i, o.why?.has(i.ideaId) ?? false)).join("")}</ul>` : "";
+  const list = l.ideas.length ? `<div class="id-top"><h2>Ideas for you</h2>${more}</div><ul>${shown.map((i) => one(i, o.why?.has(i.ideaId) ?? false, o.start)).join("")}</ul>` : "";
   const foot = rest > 0 && !o.all && !o.missed && !o.said ? "" : `<p class="id-f">${o.missed ? "" : b("missed", "What should it have told you?")} ${b("off", "Turn off")}${o.said ? ` <span role="status">${esc(o.said)}</span>` : ""}</p>`;
   const missed = o.missed
     ? `<div class="id-miss"><textarea data-idea-words data-in="idea-words" rows="2" maxlength="500" aria-label="What it should have told you" placeholder="What it should have told you">${esc(o.draft ?? "")}</textarea><p>${b("save", "Save", ' class="go"')} ${b("missed", "Cancel")}</p></div>`
@@ -47,6 +47,8 @@ export function ideasHtml(l: Look | null, o: Opened = {}): string {
 export interface IdeasHost {
   ctx: Pick<App["ctx"], "now" | "data">;
   renderWall(): void;
+  /** Put an idea in this screen's box, ready to send or change. */
+  start?(words: string): void;
 }
 
 export function ideas(app: IdeasHost, root: Pick<HTMLElement, "addEventListener" | "removeEventListener">): { html(): string; stop(): void } {
@@ -92,6 +94,7 @@ export function ideas(app: IdeasHost, root: Pick<HTMLElement, "addEventListener"
     if (act === "ask") open.sure = true;
     else if (act === "not") open.sure = false;
     else if (act === "hide") return send("shell.look.set", { on: false, hide: true, zone: deviceZone() }, (l) => ({ ...l, hidden: true }));
+    else if (act === "start") return app.start?.(look?.ideas.find((i) => i.ideaId === id)?.text ?? "");
     else if (act === "why") (open.why.has(id) ? open.why.delete(id) : open.why.add(id));
     else if (act === "all") open.all = !open.all;
     else if (act === "missed") open.missed = !open.missed;
@@ -118,7 +121,7 @@ export function ideas(app: IdeasHost, root: Pick<HTMLElement, "addEventListener"
   return {
     html() {
       watch();
-      return ideasHtml(look, open);
+      return ideasHtml(look, { ...open, start: !!app.start });
     },
     stop() {
       off?.();

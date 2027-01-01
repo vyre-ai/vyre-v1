@@ -3,6 +3,7 @@
 // Group and role slots: the pipeline authorizes the call at level use on the task, so holders pass; the first Take locks the task to one person (tasks.take).
 import { isSetAside, SET_ASIDE } from "../../../lib/set-aside.ts";
 import { REDRAWN } from "../shown.ts";
+import { projectOfChat, type ChatScope } from "../../../lib/chat-project.ts";
 import { together } from "../../../lib/together.ts";
 import { NOT_BEHIND, QUESTION_WAITS, clearsItsCard, hiddenBehind, waitsForAnother } from "../../../lib/whose-list.ts";
 import { isHostOwnService, isOwnPress, isSystemCall, isTrustedService } from "../../../lib/trust.ts";
@@ -727,7 +728,7 @@ export async function create(ctx: TasksCtx, asked: In): Promise<unknown> {
       if (
         !(k in RESERVED_NOTES) &&
         (!isFailureNote(k) || ctx.callerModule === "runs") &&
-        (!k.startsWith("gate.") || (gateMarks && (k === ASKED_IN || (k === "gate.person_only" && v === "1")))) &&
+        (!k.startsWith("gate.") || (gateMarks && (k === ASKED_IN || (k === "gate.person_only" && v === "1") || (k === "gate.asked_by" && typeof v === "string" && v.startsWith("agt_"))))) &&
         !holdsTheAnswer(kind, k) &&
         k !== ASKED_NOTE &&
         k !== REQUEST_NOTE &&
@@ -821,21 +822,29 @@ export async function get(ctx: TasksCtx, input: In): Promise<unknown> {
   return { task: await withAsk(ctx, t, out(ctx, t)) };
 }
 
-async function mayOpen(ctx: TasksCtx, threadId: string): Promise<boolean> {
-  if (!ctx.call) return false;
+/** The chat, to a reader who may open it. */
+async function openChat(ctx: TasksCtx, threadId: string): Promise<ChatScope | null> {
+  if (!ctx.call) return null;
   try {
-    await ctx.call("threads.get", { threadId });
-    return true;
+    return ((await ctx.call("threads.get", { threadId })) as { thread?: ChatScope } | null)?.thread ?? {};
   } catch {
-    return false; // whatever the reason, the chat is not named
+    return null; // whatever the reason, the chat is not named
   }
 }
+const mayOpen = async (ctx: TasksCtx, threadId: string): Promise<boolean> => (await openChat(ctx, threadId)) !== null;
 
-/** The chat a held act was asked in, so Open leads to its card: handed out only to someone who may open that chat. */
-async function withAsk<T extends object>(ctx: TasksCtx, t: Task, shown: T): Promise<T & { askThreadId?: string }> {
+/** The chat a held act was asked in, so Open leads to its card, and the project that chat belongs to, so Home shows the request on the project's goal: handed out only to someone who may open that chat. */
+async function withAsk<T extends object>(ctx: TasksCtx, t: Task, shown: T): Promise<T & { askThreadId?: string; askProjectId?: string }> {
   const threadId = t.workingNotes[ASKED_IN];
   const card = await withStoppedChat(ctx, t, shown);
-  return threadId && (await mayOpen(ctx, threadId)) ? { ...card, askThreadId: threadId } : card;
+  const chat = threadId ? await openChat(ctx, threadId) : null;
+  if (!threadId || !chat) return card;
+  const askProjectId = await projectOfChat(chat, {
+    // read as the reader: a goal they may not see names no project
+    goal: async (goalId) => ((await ctx.call?.("goals.get", { goalId })) as { goal?: { projectId?: unknown } } | null)?.goal ?? {},
+    task: async () => ({}), // which goal a task works for is asked by the server only
+  }).catch(() => null);
+  return { ...card, askThreadId: threadId, ...(askProjectId ? { askProjectId } : {}) };
 }
 
 /** A "stopped" card made before it noted its chat: it names the chat its task was worked in, to someone who may open that one. */

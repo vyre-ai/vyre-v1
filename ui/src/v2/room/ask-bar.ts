@@ -28,6 +28,8 @@ export interface BarWords {
   sub: string;
   /** the whole request, as the card would ask it */
   whole: string;
+  /** its task is marked urgent: said before the title, as on a card */
+  urgent?: true;
 }
 
 /** What the bar says, or null when this ask needs its card. */
@@ -36,10 +38,10 @@ export function barWords(s: RoomState, a: Ask): BarWords | null {
   const v = a.task ? s.holds[a.task] : undefined;
   if (!v?.slim || needsCard(v) || !a.no || !/^(Allow|Approve)$/.test(a.yes)) return null;
   const sub = [v.what, a.price, ...v.rows.map((r) => `${r.label}: ${r.text}`), v.when].filter(Boolean).join(" \u00b7 ");
-  const whole = sub ? `${v.question}. ${sub}` : v.question;
+  const whole = (v.urgent ? "Urgent. " : "") + (sub ? `${v.question}. ${sub}` : v.question);
   if (whole.length > MOST_WORDS || whole.includes("\n")) return null;
   const act = / wants to (.+)$/.exec(v.question)?.[1] ?? v.question;
-  return { title: act.charAt(0).toUpperCase() + act.slice(1), sub, whole };
+  return { title: act.charAt(0).toUpperCase() + act.slice(1), sub, whole, ...(v.urgent ? { urgent: true as const } : {}) };
 }
 
 export function askBar(s: RoomState, a: Ask): VNode | null {
@@ -75,7 +77,7 @@ export function askBar(s: RoomState, a: Ask): VNode | null {
     "div",
     { cls: "askbar" + (careful ? " careful" : ""), ...vars, data: { ...key, ms: String(careful ? LONG_HOLD_MS : HOLD_MS), ver: String(v.changed ?? 0) }, attrs: { role: "group", "aria-label": words.whole } },
     who,
-    h("div", { cls: "tx" }, v.changed ? changedChip() : null, h("b", null, words.title), words.sub ? h("span", null, words.sub) : null, oldValues(v.was ?? [])),
+    h("div", { cls: "tx" }, v.changed ? changedChip() : null, h("b", null, words.urgent ? h("em", { cls: "urg" }, "Urgent") : null, words.urgent ? " " : null, words.title), words.sub ? h("span", null, words.sub) : null, oldValues(v.was ?? [])),
     h("button", { cls: "press", data: { holdkey: "1" }, attrs: { type: "button", "aria-label": `Hold to allow: ${words.whole}` } }, h("span", null, "Hold"), h("kbd", { attrs: { "aria-hidden": "true" } }, "space")),
     h("button", { cls: "x word", act: "askno", data: { id: a.id }, attrs: { type: "button", "aria-label": `No: ${words.whole}` } }, "No"),
     s.holds[a.task!]?.mine ? h("button", { cls: "x", act: "qaway", data: { id: a.id }, attrs: { type: "button", "aria-label": "Set aside", title: "Set aside" } }, icon("close")) : null,

@@ -35,8 +35,8 @@ export function connect(h: Host, removed: () => Promise<void>): Connect {
 
   const self: Connect = {
     busy: () => panel !== null,
-    page: () => (panel ? `<button class="bk" data-a="x.close">Back</button>${panel.html()}` : ""),
-    bar: (admin) => acts(button("x.add", "Add a connector", { cls: "pri" }), button("x.apps", "Connected apps"), button("x.sites", "Browser sites"), admin ? button("x.rules", "Rules for the Space") : ""),
+    page: () => (panel ? `<button class="bk" data-a="x.close">All skills and connectors</button>${panel.html()}` : ""),
+    bar: (admin) => acts(button("x.add", "Add a skill or connector", { cls: "pri" }), button("x.apps", "Connected apps"), button("x.sites", "Browser sites"), admin ? button("x.rules", "Rules for the Space") : ""),
     item: (id) => (part?.id === id ? part.panel.html() : ""),
     async show(id) {
       if (!id) { part = null; return; }

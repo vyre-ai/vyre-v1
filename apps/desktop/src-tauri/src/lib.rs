@@ -11,6 +11,8 @@
 mod artifact_view;
 mod chrome;
 mod commands;
+#[cfg(target_os = "macos")]
+mod corners;
 mod folder_find;
 mod folder_inner;
 mod folder_pointed;
@@ -364,6 +366,11 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             if let Some(w) = app.get_webview_window("main") {
                 set_window_alpha(&w, WAITING_ALPHA);
+                // now, before the page is read: a page already read keeps the plain round corner
+                // SAFETY: inner() is this window's live WKWebView, and with_webview runs on the main thread.
+                let _ = w.with_webview(|view| unsafe {
+                    corners::switch_on(view.inner().cast());
+                });
             }
 
             // The window starts hidden so it never shows an unthemed frame (see on_page_load). If the page never finishes loading, it still comes forward after a few seconds, at full strength.

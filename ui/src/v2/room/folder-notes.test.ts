@@ -10,10 +10,11 @@ import { textOf } from "./vnode.ts";
 type Folder = { name: string; parentId?: string; closed?: boolean; files: [string, string][] };
 
 /** A room whose folder reads run the product's own walk over these folders. The chat is a side thread: its folder is its parent's. */
-async function room(folders: Record<string, Folder>, chatFolder: string | null = "sales") {
+async function room(folders: Record<string, Folder>, chatFolder: string | null = "sales", main = false) {
   const words = new Map<string, string>();
   const call = async (cap: string, input: unknown): Promise<unknown> => {
     const i = input as { threadId?: string; folderId?: string; folder?: string; fileId?: string };
+    if (cap === "threads.get" && main) return { thread: { kind: "channel", folderId: chatFolder } };
     if (cap === "threads.get") return { thread: i.threadId === "up" ? { ...(chatFolder ? { folderId: chatFolder } : {}) } : { parentThreadId: "up" } };
     if (cap === "files.folder.get") {
       const f = folders[i.folderId!];
@@ -45,7 +46,7 @@ const TWO: Record<string, Folder> = {
 
 test("the line lists two levels, the outer folder first", async () => {
   const { room: r } = await room(TWO);
-  assert.equal(textOf(q(r, "rm-follows")[0]!), "Follows agents.MD in Clients, CLAUDE.md in Sales");
+  assert.equal(textOf(q(r, "rm-follows")[0]!), "In Sales · Follows agents.MD in Clients, CLAUDE.md in Sales");
 });
 
 test("pressing a name opens that file", async () => {
@@ -55,19 +56,29 @@ test("pressing a name opens that file", async () => {
   assert.deepEqual(opened.at(-1), { kind: "file", id: "sales/CLAUDE.md" });
 });
 
-test("no notes, or no folder, shows no line", async () => {
-  for (const r of [await room({ sales: { name: "Sales", files: [["a.md", "x"]] } }), await room(TWO, null)]) assert.equal(q(r.room, "rm-follows").length, 0);
+test("a folder with no notes is still named, and pressing it opens the folder; a chat with no folder has no line", async () => {
+  const { room: r, opened } = await room({ sales: { name: "Sales", files: [["a.md", "x"]] } });
+  assert.equal(textOf(q(r, "rm-follows")[0]!), "In Sales");
+  await r.act("open-chat-folder", acts(r, "open-chat-folder")[0]!.data);
+  assert.deepEqual(opened.at(-1), { kind: "files", id: "sales" });
+  assert.equal(q((await room(TWO, null)).room, "rm-follows").length, 0);
+});
+
+test("a project's main chat does not name its folder, and still lists the notes it follows", async () => {
+  const { room: r } = await room(TWO, "sales", true);
+  assert.equal(textOf(q(r, "rm-follows")[0]!), "Follows agents.MD in Clients, CLAUDE.md in Sales");
+  assert.equal(q((await room({ sales: { name: "Sales", files: [] } }, "sales", true)).room, "rm-follows").length, 0);
 });
 
 test("a parent the person may not open is not listed", async () => {
   const { room: r } = await room({ ...TWO, clients: { ...TWO["clients"]!, closed: true } });
-  assert.equal(textOf(q(r, "rm-follows")[0]!), "Follows CLAUDE.md in Sales");
+  assert.equal(textOf(q(r, "rm-follows")[0]!), "In Sales · Follows CLAUDE.md in Sales");
 });
 
 test("more than four shows the nearest four and counts the rest", async () => {
   const both = (n: string): [string, string][] => [["CLAUDE.md", n + " one"], ["AGENTS.md", n + " two"]];
   const { room: r } = await room({ a: { name: "A", files: both("a") }, b: { name: "B", parentId: "a", files: both("b") }, sales: { name: "C", parentId: "b", files: both("c") } });
-  assert.equal(textOf(q(r, "rm-follows")[0]!), "Follows CLAUDE.md in B, AGENTS.md in B, CLAUDE.md in C, AGENTS.md in C and 2 more");
+  assert.equal(textOf(q(r, "rm-follows")[0]!), "In C · Follows CLAUDE.md in B, AGENTS.md in B, CLAUDE.md in C, AGENTS.md in C and 2 more");
 });
 
 test("back from Files the chat was only hidden: a removed note leaves the line", async (t) => {
@@ -81,7 +92,7 @@ test("back from Files the chat was only hidden: a removed note leaves the line",
   folders["sales"]!.files = [];
   heard.get("popstate")!();
   await settle();
-  assert.equal(textOf(q(r, "rm-follows")[0]!), "Follows agents.MD in Clients");
+  assert.equal(textOf(q(r, "rm-follows")[0]!), "In Sales · Follows agents.MD in Clients");
   r.destroy();
   assert.equal(heard.has("popstate"), false);
 });
@@ -92,5 +103,5 @@ test("the open chat pressed again reads its notes again", async () => {
   folders["sales"]!.files = [];
   r.setCtx({ view: r.state.view!.thread.id });
   await settle();
-  assert.equal(textOf(q(r, "rm-follows")[0]!), "Follows agents.MD in Clients");
+  assert.equal(textOf(q(r, "rm-follows")[0]!), "In Sales · Follows agents.MD in Clients");
 });

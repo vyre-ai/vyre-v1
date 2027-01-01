@@ -24,7 +24,7 @@ export interface Chapters {
 
 export interface ChapterDeps {
   state: RoomState;
-  data(): SurfaceCtx["data"];
+  data(): Pick<SurfaceCtx["data"], "get">;
   repaint(): void;
 }
 

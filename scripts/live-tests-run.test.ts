@@ -31,3 +31,9 @@ test("a .live. file the runner would not select is caught", () => {
   const bad = ["x/a.live.ts", "x/b.live.test.ts"];
   assert.deepEqual(bad.filter((f) => !TEST.test(f)), ["x/a.live.ts"]);
 });
+
+test("the event-loop guards are given the long time limit: filling the large company alone takes about 100 s, so 120 s stopped them before they measured anything twice", () => {
+  const guards = ["test/loop.guard.live.test.ts", "test/loop.guard.server.live.test.ts"];
+  const got = withPatternSlow(guards, []) as Array<{ file: string; capSec: number }>;
+  assert.deepEqual(got.map((s) => [s.file, s.capSec]), guards.map((f) => [f, 300]));
+});

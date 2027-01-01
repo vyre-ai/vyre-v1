@@ -385,6 +385,13 @@ export async function errorAction(
     else say("Choose a model in the composer.");
     return;
   }
+  // Allow on a change that waits for the person
+  if (key.startsWith("allow_changes:")) {
+    const changesetId = key.slice("allow_changes:".length);
+    await data.call("changesets.approve", { changesetId, push: false, idempotencyKey: `allow-${changesetId}` });
+    say("Saved to the folder.");
+    return;
+  }
   // Undo on "Moved ... to Vyre's Trash": each file comes back where it was
   if (key.startsWith("undo_trash:")) {
     let back = 0;

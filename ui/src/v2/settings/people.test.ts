@@ -76,6 +76,13 @@ test("a refused invite says why and makes no link", async () => {
   assert.ok(words(o.el).includes("Not invited. Your plan has no free seat."), words(o.el));
 });
 
+test("an open link with no email is called a link to join, not an invited person", async () => {
+  const invites = { invites: [{ id: "inv_8", role: "rol_member", expiresAt: Date.UTC(2026, 11, 30) }] };
+  const o = await open(OWNER, { "settings.invites": invites });
+  assert.match(words(o.el), /A link to join( as Member)? works until /);
+  assert.ok(!/A link is invited/.test(words(o.el)));
+});
+
 test("an open invite can be taken back, after saying what happens", async () => {
   const invites = { invites: [{ id: "inv_9", email: "cal@harbor.example", role: "rol_member", expiresAt: Date.UTC(2026, 11, 30) }] };
   const o = await open(OWNER, { "settings.invites": invites });

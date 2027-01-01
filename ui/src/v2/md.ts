@@ -6,6 +6,7 @@ import { createIncrementalMarkdown } from "../stream/markdown.ts";
 import type { Block, Inline } from "../stream/markdown.ts";
 import { MOST_PRESSED, canPress, bare, plainChoice } from "../../../lib/choices.ts";
 import { esc, safeHref, stripBidi } from "./esc.ts";
+import { withEmoji } from "./room/emoji.ts";
 import { h, materialize } from "./room/vnode.ts";
 import type { VNode } from "./room/vnode.ts";
 
@@ -20,6 +21,8 @@ export interface MdOptions {
   open?: boolean;
   /** The options an agent offers are buttons (act "pick-option", data text): a press sends those words. Only a screen that answers it asks for this. */
   choose?: boolean;
+  /** Each emoji is a part of its own, a little larger and with a movement (room/emoji.ts): a chat asks for this, a document does not. */
+  emoji?: boolean;
   /** The text is still being written: what is unfinished stays open. */
   streaming?: boolean;
 }
@@ -67,7 +70,7 @@ function words(text: string, o: MdOptions): Kids {
     last = m.index + all.length;
   }
   if (last < text.length) out.push(text.slice(last));
-  return out;
+  return o.emoji ? out.flatMap((part) => (typeof part === "string" ? withEmoji(part) : [part])) : out;
 }
 
 function inline(list: readonly Inline[], o: MdOptions): Kids {
@@ -159,3 +162,5 @@ function html(n: VNode | string): string {
 }
 
 export const mdHtml = (text: string, o: MdOptions = {}): string => mdNodes(text, o).map(html).join("");
+/** Plain words as markup, each emoji a part of its own. */
+export const emojiHtml = (text: string): string => withEmoji(text).map(html).join("");

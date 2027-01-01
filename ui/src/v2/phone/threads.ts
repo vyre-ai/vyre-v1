@@ -3,6 +3,7 @@ import { cosHtml } from '../room/cos-note.ts';
 import type { ShortName } from '../shorter.ts';
 import { HIDDEN_LINE, HIDING_OFF, MODEL_SAW, sentForLine } from '../room/sent-for.ts';
 import { absentWords } from '../room/absent.ts';
+import { ranLine } from '../room/ran.ts';
 import type { Absent } from '../room/absent.ts';
 import { repliesLine } from '../room/replies.ts';
 import { DRAFT_LINE, draftStrip, startAllows } from '../start.ts';
@@ -10,22 +11,24 @@ import type { Drafts } from '../start.ts';
 import { said, unsent } from '../outbox.ts';
 import { WAITING_LINE } from '../send-why.ts';
 import { whoName } from "../../../../lib/who.ts";
-import { COPY_ICON } from '../copy-context.ts';
 import { esc } from '../esc.ts';
-import { mdHtml } from '../md.ts';
+import { emojiHtml, mdHtml } from '../md.ts';
+import { onlyEmoji } from '../room/emoji.ts';
 import { optionsIn } from '../options.ts';
-import { composer, face } from './home.ts';
+import { composer, face, urgentWhy } from './home.ts';
 import { namedIn } from '../../../../lib/route.ts';
 import { COLOURS, faceKnown, recipe } from '../faces/shapes.ts';
 import { colleagueOf } from '../room/model.ts';
 import { workedLine } from '../room/work.ts';
 import { oldChat } from './old.ts';
 import type { AskMessage, CardMessage } from '../room/card.ts';
+import { moreFor, pinCard } from './pin.ts';
 import { hintFor } from '../room/box-answer.ts';
 import { I } from './icons.ts';
 import { archivedFoot, backRow, swipeRow } from './archive.ts';
 import type { Worked } from '../room/queries.ts';
-import type { Msg, Thread, ThreadRow, Threads } from './types.ts';
+import type { Kept } from '../room/kept-read.ts';
+import type { Asks, Msg, Thread, ThreadRow, Threads } from './types.ts';
 
 const E = esc;
 const AG: Record<string, string> = { mira: 'Mira', sage: 'Sage', otto: 'Otto', rook: 'Rook' };
@@ -134,7 +137,13 @@ function workedHtml(w: Worked, key: string, open: Record<string, boolean>): stri
 /** The small mark after the time of your own message: two ticks once it is here, blue once somebody has said something after it. */
 const ticks = (at: 'Received' | 'Read'): string => `<span class="rm-ticks ${at.toLowerCase()}" role="img" aria-label="${at}">${I.ticks}</span>`;
 
-function message(m: Msg, open: Record<string, boolean>, i: number, p: People, drafts: Drafts, absent?: Absent | null, choose = false, read = false): string {
+/** What a message saved to memory, once it is opened: each thing with its Undo (the computer: ../room/kept.ts). */
+const keptList = (kept: Kept, id: string, open: Record<string, boolean>): string =>
+  !open['k' + id] || !kept[id]?.length ? '' : `<ul class="kp-l" aria-label="Saved to memory">${kept[id].map((f) => `<li${f.gone ? ' class="gone"' : ''}><span>${E(f.text)}</span>${f.gone ? '<small role="status">Removed</small>' : `<button data-a="unkeep" data-id="${E(f.id)}">Undo</button>`}</li>`).join('')}</ul>`;
+const keptMark = (kept: Kept, id: string, open: Record<string, boolean>): string =>
+  kept[id]?.length ? `<button class="kp${open['k' + id] ? ' on' : ''}" data-a="more" data-key="k${E(id)}" aria-expanded="${!!open['k' + id]}" aria-label="Saved to memory">${I.kept}</button>` : '';
+
+function message(m: Msg, open: Record<string, boolean>, i: number, p: People, drafts: Drafts, absent?: Absent | null, choose = false, read = false, kept: Kept = {}): string {
   switch (m.k) {
     case 'day':
       return `<div class="dy">${E(m.t)}</div>`;
@@ -149,6 +158,8 @@ function message(m: Msg, open: Record<string, boolean>, i: number, p: People, dr
     case 'ask':
       return m.ask.answered ? `<div class="nt">${E(m.ask.question + ' ' + (m.ask.answered === 'yes' ? m.ask.yes : m.ask.no))}</div>` : `<div data-askcard="${E(m.ask.id)}"></div>`;
     case 'note':
+      if (m.noted && m.id) return `<div class="kp-n"><button class="nt" data-a="more" data-key="k${E(m.id)}" aria-expanded="${!!open['k' + m.id]}">${I.kept}Saved to memory</button>${keptList(kept, m.id, open)}</div>`;
+      if (m.ran) return `<div class="nt ab"><span>${E(ranLine(nameOf(m.ran.by, p), m.t, m.ran.state))}</span>${m.ran.state === 'on' ? `<button class="hb-b" data-a="ask-again" data-id="${E(m.ran.rule)}">Ask me again</button>` : ''}</div>`;
       if (m.wait) return `<div class="nt ab"><span>${E(m.t)}</span><button class="hb-b" data-a="wait" data-key="${E(m.wait.key)}">${E(m.wait.label)}</button></div>`;
       if (m.open) return `<button class="nt" data-a="note-open" data-id="${E(m.id ?? '')}">${E(m.t)}</button>`;
       return m.to ? `<button class="nt" data-a="thread-note" data-id="${E(m.to)}">${E(m.t)}</button>` : `<div class="nt">${E(m.t)}</div>`;
@@ -171,11 +182,14 @@ function message(m: Msg, open: Record<string, boolean>, i: number, p: People, dr
     case 'm': {
       const under = m.replies ? `<button class="ms-re${m.replies.waits ? ' ask' : ''}" data-a="thread-note" data-id="${E(m.replies.thread)}">${E(repliesLine(m.replies, m.replies.by.map((k) => (k === p.me ? 'you' : nameOf(k, p)))))}</button>` : '';
       const mk = m.id ? ` data-mk="${E(m.id)}"` : '';
-      if (m.by === 'jordan' || (p.me && m.by === p.me)) return `<div class="ms me"${mk}>${filesHtml(m.files)}${m.t ? `<div class="ms-t">${E(m.t)}</div>` : ''}${m.passwordHidden ? (m.modelSaw ? `<details class="ms-hid"><summary>${HIDDEN_LINE}</summary><div>${MODEL_SAW} ${E(m.modelSaw)}</div></details>` : `<div class="ms-m">${HIDDEN_LINE}</div>`) : ''}<div class="ms-m">${E(m.at)}${ticks(read ? 'Read' : 'Received')}</div>${under}</div>${absent && absent.message === m.id ? absentLine(absent, p) : ''}`;
-      return `<div class="ms" data-k="${E(m.by)}"${mk}><div class="ms-m">${who(m.by, 22, 'awake', p)}<b>${E(nameOf(m.by, p))}</b><span>${E(m.at)}</span>${m.sentFor ? `<span>${E(sentForLine(m.sentFor, p.me, (k) => nameOf(k, p)))}</span>` : ''}</div>${m.work ? workedHtml(m.work, 'w' + (m.id ?? i), open) : ''}<div class="ms-t md">${m.cos ? `<p>${E(m.t)}</p>` : mdHtml(m.t, { name: named(p), open: true, choose })}</div>${filesHtml(m.files)}${m.cos ? cosHtml(m.cos, open) : ''}${m.goal ? `<div class="ms-go">${startLine(drafts[m.goal] || null, m.goal)}<button class="hb-b" data-a="goal" data-id="${E(m.goal)}">Open goal</button></div>` : ''}${under}</div>`;
+      if (m.by === 'jordan' || (p.me && m.by === p.me)) return `<div class="ms me"${mk}>${filesHtml(m.files)}${m.t ? saidHtml(m.t) : ''}${m.passwordHidden ? (m.modelSaw ? `<details class="ms-hid"><summary>${HIDDEN_LINE}</summary><div>${MODEL_SAW} ${E(m.modelSaw)}</div></details>` : `<div class="ms-m">${HIDDEN_LINE}</div>`) : ''}<div class="ms-m">${E(m.at)}${ticks(read ? 'Read' : 'Received')}</div>${under}</div>${absent && absent.message === m.id ? absentLine(absent, p) : ''}`;
+      return `<div class="ms" data-k="${E(m.by)}"${mk}><div class="ms-m"><button class="ms-who" data-a="whois" data-id="${E(m.by)}">${who(m.by, 22, 'awake', p)}<b>${E(nameOf(m.by, p))}</b></button>${keptMark(kept, m.id ?? '', open)}<span>${E(m.at)}</span>${m.sentFor ? `<span>${E(sentForLine(m.sentFor, p.me, (k) => nameOf(k, p)))}</span>` : ''}</div>${keptList(kept, m.id ?? '', open)}${m.work ? workedHtml(m.work, 'w' + (m.id ?? i), open) : ''}<div class="ms-t md${onlyEmoji(m.t) ? ' big' : ''}">${m.cos ? `<p>${E(m.t)}</p>` : mdHtml(m.t, { emoji: true, name: named(p), open: true, choose })}</div>${filesHtml(m.files)}${m.cos ? cosHtml(m.cos, open) : ''}${m.goal ? `<div class="ms-go">${startLine(drafts[m.goal] || null, m.goal)}<button class="hb-b" data-a="goal" data-id="${E(m.goal)}">Open goal</button></div>` : ''}${under}</div>`;
     }
   }
 }
+
+/** What this person said, in its bubble; only emoji come large, without one. */
+export const saidHtml = (text: string): string => `<div class="ms-t${onlyEmoji(text) ? ' big' : ''}">${emojiHtml(text)}</div>`;
 
 /** The messages, and after them the words still on their way. Below the latest fresh start is the new talk; what stands above it is faded, each older talk under the name it went by. */
 function talk(all: string[], messages: Thread['messages'], going: string): string {
@@ -248,38 +262,52 @@ function placeholderFor(t: Thread, to: string, live: boolean, p: People): string
   return 'Go on with ' + cut(topic, 40);
 }
 
-export function viewThread(t: Thread, open: Record<string, boolean>, draft: string, p: People = NOBODY, renames = false, short: ShortName | null = null, away?: ReadonlySet<string>, chrome = '', under = ''): string {
+function needLine(t: Thread, asks: Asks | null): string {
+  const tot = asks?.asks.length ?? 0;
+  const mine = asks?.asks.filter((x) => x.job === t.project.id) ?? [];
+  const here = mine.length;
+  if (!tot || (!here && !t.thread.main)) return '';
+  const words = !here ? `${tot} need you in other projects` : here === tot ? `${tot} ${tot === 1 ? 'needs' : 'need'} you` : `${here} ${here === 1 ? 'needs' : 'need'} you here, ${tot} in all`;
+  return `<button class="need-l" ${here ? `data-a="ask" data-id="${E(mine[0]!.id)}" data-job="${E(t.project.id)}"` : 'data-a="asks"'}>${words}</button>`;
+}
+
+export function viewThread(t: Thread, open: Record<string, boolean>, draft: string, p: People = NOBODY, renames = false, short: ShortName | null = null, away?: ReadonlySet<string>, chrome = '', under = '', asks: Asks | null = null, state: { id?: string | undefined; hold?: boolean | undefined; err?: string | undefined } = {}): string {
   // the agent is at work again under its newest failure (after a reload, or a long try): that card says so, as the computer's does
   const last = t.messages.at(-1);
   const shown = last?.k === 'fail' && last.turn && last.by && open['atwork:' + last.by] ? { ...open, ['r' + last.turn]: true } : open;
   const to = colleagueOf(t.thread.who, t.thread.people, p.me);
   const box = boxFor(t, p.me, away)?.hint ?? placeholderFor(t, to, !!Object.keys(open).some((k) => k.startsWith('atwork:')), p);
-  const a = t.ask;
+  // the request this chat was opened with; one already answered is no longer in the list of what waits
+  const mineAsks = asks?.asks.filter((x) => x.job === t.project.id) ?? [];
+  const own = t.ask && (!asks || asks.asks.some((x) => x.id === t.ask!.id)) ? t.ask : undefined;
   // words this person wrote that the server does not have yet
   const going = unsent(t.thread.id, p.me)
     .filter((e) => said({ messages: t.messages.map((m) => (m.k === 'm' ? { k: m.k, by: m.by, text: m.t } : m)) }, p.me, e.text) <= (e.had ?? 0))
-    .map((e) => `<div class="ms me"><div class="ms-t">${E(e.text)}</div><div class="ms-m" role="status">${e.offline ? WAITING_LINE : 'Sending\u2026'}</div></div>`)
+    .map((e) => `<div class="ms me" data-mk="unsent-${E(e.key)}">${saidHtml(e.text)}<div class="ms-m" role="status">${e.offline ? WAITING_LINE : 'Sending\u2026'}</div></div>`)
     .join('');
-  const pick = optionsIn(t.messages, going !== '');
-  const pinned = a ? `<button class="pca pin" data-a="ask" data-id="${E(a.id)}" data-job="${E(t.project.id)}">${a.urgent ? '<em class="urg">Urgent</em> ' : ''}${E(a.q)}${a.urgent ? ` <span class="urg-w">${E(a.urgent.charAt(0).toUpperCase() + a.urgent.slice(1))}</span>` : ''}<span class="pca-d">Details</span></button>` : '';
-  const d = a ? null : draftStrip(t.project.id, t.drafts ?? {}, t.messages);
-  // a line that also says what Start allows can be long: it stands in the chat, so it covers no message
-  const long = !!d && !!d.start && d.start.length > 0;
-  const line = d ? `<div class="gdl${long ? ' in' : ''}" role="status"><span>${DRAFT_LINE}${d.start && long ? ` ${E(startAllows(d.start))}` : ''}</span>${d.start ? startButton(d.id) : ''}</div>` : '';
   // waiting requests stand above the writing box, one at a time (../room/card.ts)
   // one that was put away waits for nobody: its quiet line stands in the chat where it was asked, not over it
   const stands = (m: Thread['messages'][number]): boolean => m.k === 'ask' && !m.ask.answered && !away?.has(m.ask.id);
   const waiting = t.messages.flatMap((m) => (m.k === 'ask' && stands(m) ? [m.ask.id] : []));
+  const pick = optionsIn(t.messages, going !== '');
+  // a real chat names no request of its own: in the project's main chat, one that is not a message there stands above the box
+  const loose = !own && t.thread.main && !waiting.length ? mineAsks.find((x) => !away?.has(x.id) && !t.messages.some((m) => m.k === 'ask' && m.ask.id === x.id)) : undefined;
+  const a = own ?? loose;
+  const pinned = a ? pinCard(a, asks?.asks.find((x) => x.id === a.id), t.project.id, mineAsks.filter((x) => x.id !== a.id).length, state.id === a.id ? state : { hold: state.hold }) : '';
+  const d = a ? null : draftStrip(t.project.id, t.drafts ?? {}, t.messages);
+  // a line that also says what Start allows can be long: it stands in the chat, so it covers no message
+  const long = !!d && !!d.start && d.start.length > 0;
+  const line = d ? `<div class="gdl${long ? ' in' : ''}" role="status"><span>${DRAFT_LINE}${d.start && long ? ` ${E(startAllows(d.start))}` : ''}</span>${d.start ? startButton(d.id) : ''}</div>` : '';
   // what stands above somebody else's words was read
   const answered = t.messages.findLastIndex((m) => m.k === 'm' && m.by !== (p.me ?? 'jordan'));
-  const inline = t.messages.map((m, i) => (stands(m) ? '' : message(m, shown, i, p, t.drafts ?? {}, t.absent, m === pick, i < answered)));
-  const group = waiting.length ? `<div data-askgroup>${waiting.map((id) => `<div data-askcard="${E(id)}"></div>`).join('')}</div>` : '';
-  return `<div class="sc"><div class="edge"></div><div class="at pg thr"><div class="chat${short || (d && !long) ? ' has-dr' : ''}">${t.older === undefined ? '' : '<button class="ms-earlier" data-a="earlier">Show earlier messages</button>'}${talk(inline, t.messages, going)}${t.messages.length || going || a ? '' : untouched(t, p, !!d)}${long ? line : ''}<div data-asklinks></div></div></div>${top(t.of && !t.of.back ? nameOf(t.of.agent, p) : t.thread.n || (to ? nameOf(to, p) : 'Chat'), t.of ? '' : t.project.n, `${chrome ? `<button class="rbtn vg vg-btn" data-a="chromeopen" data-id="${E(chrome)}" aria-label="Chrome and terminal" title="Chrome and terminal">${I.monitor}</button>` : ''}<button class="rbtn vg vg-btn" data-a="copyctx" aria-label="Copy context" title="Copy context">${COPY_ICON}</button><button class="rbtn vg vg-btn" data-a="chatmenu" aria-label="Chat options" title="Chat options">${I.more}</button><button class="rbtn vg vg-btn" data-a="huddle" data-id="${E(t.thread.id)}" aria-label="Huddle" title="Huddle">${I.huddle}</button>`, !t.of ? (t.project.n && t.project.id !== 'c' ? { goal: t.project.id } : { renames }) : t.of.back ? { up: { thread: `c:${t.of.back}`, n: nameOf(t.of.agent, p) } } : { threads: t.of.agent })}${group ? '' : pinned}<div class="cm-dock">${t.thread.hidingOff ? `<p class="ms-unhid" role="status">${HIDING_OFF}</p>` : ''}${group}${short ? `<button class="sh-name" data-a="shorter">Rename to ${E(short.to)}</button>` : ''}${line && !long ? line : ''}${composer(box, draft, true, t.of && faceKnown(t.of.agent) ? COLOURS[recipe(t.of.agent).colour]?.body : '', boxFace(t, draft, p))}${under}</div></div>`;
+  const inline = t.messages.map((m, i) => (stands(m) ? '' : message(m, shown, i, p, t.drafts ?? {}, t.absent, m === pick, i < answered, t.kept)));
+  const group = waiting.length ? `<div data-askgroup>${waiting.map((id) => `<div data-askcard="${E(id)}"></div>`).join('')}</div>${moreFor(mineAsks.filter((x) => !waiting.includes(x.id)).length)}` : '';
+  return `<div class="sc"><div class="edge"></div>${needLine(t, asks)}<div class="at pg thr"><div class="chat${short || (d && !long) ? ' has-dr' : ''}">${t.older === undefined ? '' : '<button class="ms-earlier" data-a="earlier">Show earlier messages</button>'}${talk(inline, t.messages, going)}${t.messages.length || going || a ? '' : untouched(t, p, !!d)}${long ? line : ''}<div data-asklinks></div></div></div>${top(t.of && !t.of.back ? nameOf(t.of.agent, p) : t.thread.n || (to ? nameOf(to, p) : 'Chat'), t.of ? '' : t.project.n, `${chrome ? `<button class="rbtn vg vg-btn" data-a="chromeopen" data-id="${E(chrome)}" aria-label="Chrome and terminal" title="Chrome and terminal">${I.monitor}</button>` : ''}<button class="rbtn vg vg-btn" data-a="chatmenu" aria-label="Chat options" title="Chat options">${I.more}</button><button class="rbtn vg vg-btn" data-a="huddle" data-id="${E(t.thread.id)}" aria-label="Huddle" title="Huddle">${I.huddle}</button>`, !t.of ? (t.project.n && t.project.id !== 'c' ? { goal: t.project.id } : { renames }) : t.of.back ? { up: { thread: `c:${t.of.back}`, n: nameOf(t.of.agent, p) } } : { threads: t.of.agent })}<div class="cm-dock">${t.thread.hidingOff ? `<p class="ms-unhid" role="status">${HIDING_OFF}</p>` : ''}${group || pinned}${short ? `<button class="sh-name" data-a="shorter">Rename to ${E(short.to)}</button>` : ''}${line && !long ? line : ''}${composer(box, draft, true, t.of && faceKnown(t.of.agent) ? COLOURS[recipe(t.of.agent).colour]?.body : '', boxFace(t, draft, p))}${under}</div></div>`;
 }
 
 /** A chat read again carries codes for names and no members: keep what the screen already says. */
 export function keepNames(chat: Thread, shown: Thread | null | undefined): Thread {
-  const read = shown?.drafts && !chat.drafts ? { ...chat, drafts: shown.drafts } : chat;
+  const read = { ...chat, ...(shown?.drafts && !chat.drafts ? { drafts: shown.drafts } : {}), ...(shown?.kept && !chat.kept ? { kept: shown.kept } : {}) };
   if (!shown || (read.thread.n && read.project.n !== read.project.id)) return read;
   const project = read.project.n === read.project.id ? shown.project.n : read.project.n;
   return { ...read, project: { ...read.project, n: project }, thread: { ...read.thread, n: read.thread.n || shown.thread.n, who: read.thread.who.length ? read.thread.who : shown.thread.who, ...(read.thread.people ?? shown.thread.people ? { people: read.thread.people ?? shown.thread.people! } : {}) } };

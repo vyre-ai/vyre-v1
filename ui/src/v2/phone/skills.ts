@@ -11,6 +11,8 @@ const E = esc;
 export interface SkillsUi {
   tab: 'all' | 'skills' | 'connectors';
   item: string;
+  /** the add panel is up, in place of the list */
+  adding?: boolean;
 }
 
 const needsReview = (x: KnowItem): boolean => !!x.review || !!x.outside;
@@ -51,5 +53,5 @@ export function viewSkills(d: Knows, u: SkillsUi): string {
   const tab = (k: SkillsUi['tab'], t: string): string => `<button class="${u.tab === k ? 'on' : ''}" role="tab" aria-selected="${u.tab === k}" data-a="ktab" data-k="${k}">${t}</button>`;
   const top = `<div class="at-top"><button class="rbtn vg vg-btn" data-a="back" aria-label="Back" title="Back">${I.back}</button><span class="cap vg vg-cap">Skills &amp; Connectors</span><button class="rbtn vg vg-btn" data-a="search" aria-label="Search" title="Search">${I.search}</button></div>`;
   const open = u.item ? d.items.find((x) => x.id === u.item) : undefined;
-  return `<div class="sc"><div class="edge"></div><div class="at pg"><div class="tabs mt" role="tablist">${tab('all', 'All')}${tab('skills', 'Skills')}${tab('connectors', 'Connectors')}</div>${rv.length ? `<h4>Needs review</h4>${rv.map(row).join('')}<h4>Everything else</h4>` : ''}${rest.map(row).join('')}</div>${top}${open ? sheet(open, d) : ''}</div>`;
+  return `<div class="sc"><div class="edge"></div><div class="at pg"><div class="tabs mt" role="tablist">${tab('all', 'All')}${tab('skills', 'Skills')}${tab('connectors', 'Connectors')}</div><div class="mbt"><button class="go" data-a="kadd">Add a skill or connector</button></div>${rv.length ? `<h4>Needs review</h4>${rv.map(row).join('')}<h4>Everything else</h4>` : ''}${rest.map(row).join('')}</div>${top}${open ? sheet(open, d) : ''}</div>`;
 }

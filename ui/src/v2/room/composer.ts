@@ -17,7 +17,6 @@ import { face, firstName, icon, iconButton, nameOf } from "./view.ts";
 import type { RoomState } from "./view.ts";
 import { h } from "./vnode.ts";
 import type { VNode } from "./vnode.ts";
-import { ringView } from "./ring.ts";
 
 export function placeholderFor(s: RoomState): string {
   const boxed = boxAnswer(s);
@@ -44,6 +43,9 @@ function goingOn(s: RoomState, full: string, name: string): string {
   if (!s.view?.messages.length || topic === full || topic === "New chat") return "";
   return "Go on with " + cut(topic, 40);
 }
+
+/** Who answers what is written here: the lead, or in a project nobody leads the agent the server says will (Composer.agent). */
+const answerer = (s: RoomState): string => s.composer?.lead || (s.project && s.composer?.agent) || "";
 
 /** Whether who answers can be chosen here: a project with more than one in it. */
 const choosesLead = (s: RoomState): boolean => !!s.project && s.project.team.length >= 2;
@@ -73,9 +75,9 @@ function leadPick(s: RoomState, lead: string): VNode {
   );
 }
 
-/** A project's lead who is alone on the team: said by name and as lead, with nothing to choose. */
+/** Who answers when there is nobody to choose between: said by name, and as lead when they lead the project. */
 function leadWord(s: RoomState, lead: string): VNode {
-  return h("span", { cls: "lead", attrs: { title: nameOf(s, lead) } }, face(s, lead, 20), s.compName ? h("span", { cls: "ln" }, sayName(s, lead)) : null, h("span", { cls: "role" }, "lead"));
+  return h("span", { cls: "lead", attrs: { title: nameOf(s, lead) } }, face(s, lead, 20), s.compName ? h("span", { cls: "ln" }, sayName(s, lead)) : null, s.project?.lead === lead ? h("span", { cls: "role" }, "lead") : null);
 }
 
 /** What waits in the box. While it goes, the one being stored shows it; if it did not go, it is marked and can be tried again. */
@@ -125,26 +127,29 @@ function box(s: RoomState): VNode | null {
   // while there is nothing to send, the Send button is the voice button (DESIGN-ONE-LINE part 4)
   const voice = talks && !listening && !working && !canSend && !sending && !s.guest;
   const pick = !!c.lead && choosesLead(s);
-  const alone = !pick && !!c.lead && s.project?.lead === c.lead;
   const one = inThread(s);
+  // a chat with one agent says the name at its top already
+  const who = answerer(s);
+  const said = !pick && !!who && !!s.head && !s.head.solo;
+  // the edge takes the colour of who answers while you write
+  const edge = who && faceKnown(who) ? COLOURS[recipe(who).colour]?.body : undefined;
   return h(
     "div",
-    { cls: "rm-comp v-box" + (one ? " one" : "") },
-    ringView(s),
+    { cls: "rm-comp v-box" + (one ? " one" : ""), vars: edge ? { "--c": edge } : {} },
     s.view?.thread.hidingOff ? h("div", { cls: "rm-unhid", attrs: { role: "status" } }, HIDING_OFF) : null,
     files.length ? filesRow(files, s.upload[thread], sending) : null,
     quoteLine(s),
     h(
       "div",
       { cls: "cx-words" },
-      one && pick ? leadPick(s, c.lead) : c.lead && (one || (!pick && !alone)) ? h("span", { cls: "lead", attrs: { title: nameOf(s, c.lead) } }, face(s, c.lead, one ? 20 : 24)) : null,
+      one && pick ? leadPick(s, c.lead) : who && (one || (!pick && !said)) ? h("span", { cls: "lead", attrs: { title: nameOf(s, who) } }, face(s, who, one ? 20 : 24)) : null,
       h("textarea", { cls: "field", attrs: { id: "rm-field", rows: one ? "1" : "2", placeholder: placeholderFor(s), "aria-label": placeholderFor(s), autocomplete: "off" } }),
     ),
     h(
       "div",
       { cls: "cx-tools" },
       iconButton("attach", "Add files", "plus"),
-      one ? null : pick ? leadPick(s, c.lead) : alone ? leadWord(s, c.lead) : null,
+      one ? null : pick ? leadPick(s, c.lead) : said ? leadWord(s, who) : null,
       h("span", { cls: "cx-gap" }),
       aiButton(s),
       talks ? iconButton("talk", listening ? "Stop listening" : "Talk", "mic", { cls: "mic" + (listening ? " on" : ""), attrs: { id: "rm-mic", "aria-pressed": String(listening), title: listening ? "Stop listening" : "Talk" } }) : null,
@@ -169,6 +174,14 @@ function noticeView(s: RoomState, said: string): VNode {
   );
 }
 
+/** Which computer the agent runs on: where its newest answer was written. Nothing when that is not known. */
+function runsLine(s: RoomState): VNode | null {
+  const who = answerer(s);
+  const last = who ? s.view?.messages.findLast((m) => m.k === "m" && m.by === who && !!s.stamps && s.stamps[m.id] !== undefined && s.stamps[m.id] !== "loading") : undefined;
+  const stamp = last && s.stamps?.[last.id];
+  return stamp && stamp !== "loading" && stamp.on ? h("p", { cls: "rm-runs" }, "Runs on " + stamp.on) : null;
+}
+
 export function composerView(s: RoomState): VNode {
   const thread = s.view?.thread.id ?? "";
   const asks = waiting(s);
@@ -188,6 +201,7 @@ export function composerView(s: RoomState): VNode {
     asideView(s),
     s.shorter ? h("div", { cls: "rm-shorter" }, h("button", { cls: "ql", act: "shorter", data: { id: s.shorter.id, name: s.shorter.to }, attrs: { type: "button" } }, "Rename to " + s.shorter.to)) : null,
     box(s),
+    runsLine(s),
     folderNotesLine(s),
   );
 }

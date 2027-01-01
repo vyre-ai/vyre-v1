@@ -1,5 +1,5 @@
 // The conversation surface: the head, the messages, the composer and the thread menu. Nothing global; two mounts share nothing.
-import { moveAgain } from "./emoji.ts";
+import { createMoves, moveAgain } from "./emoji-move.ts";
 import { olderTalk } from "../fresh.ts";
 import { agentMain } from "./agent-side.ts";
 import { chatColour } from "./composer.ts";
@@ -9,6 +9,7 @@ import { filesIn } from "../drop-files.ts";
 import { atList, atNames } from "../at-list.ts";
 import { picksAWord } from '../keys.ts';
 import { onRightClick } from "../../Menu/right-click.ts";
+import { holdDate } from "./held-date.ts";
 import { heldPress } from "../files/press.ts";
 import { createRoom } from "./room.ts";
 import { createHosted } from "./hosted.ts";
@@ -109,6 +110,7 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
   let titleAt: (() => DOMRect | null) | null = null;
   /** True while the room is redrawn: a field taken out by a redraw has not been left. */
   let painting = false;
+  const moves = createMoves(root, "#rm-scroll .rm-conv", () => ctx.now());
   // Whether the reader is at the end, so that new words follow them there. Only their own scrolling up ends it, and only their own scrolling down starts it again.
   let follow = true;
   let lastTop = 0;
@@ -242,6 +244,7 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     gate.check();
     hold.check();
     fly(); // last: the rows are where the reader will see them
+    moves(room.state.view?.thread.id ?? "");
 
     const field = root.querySelector<HTMLTextAreaElement>("#rm-field");
     // a value that is already right is left alone: setting it again would move the cursor and break a half-typed character
@@ -265,7 +268,9 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
       name.select();
     }
 
-    const want = room.takeFocus();
+    const asked = room.takeFocus();
+    /* an empty chat asks for the cursor by itself: one an agent opened beside does not get it until the person is in it */
+    const want = asked === "field" && root.closest("[data-quiet]") && !root.contains(doc.activeElement) ? null : asked;
     const item = want === "menu" ? root.querySelector<HTMLElement>(".rm-mmenu .opt") : null;
     const target = want === "menu" ? item : want === "find" ? finder : want === "filter" ? filter : want === "field" ? field : want === "edit" ? edit : want === "thread" ? root.querySelector<HTMLElement>(".rm-thread") : keep ? root.querySelector<HTMLElement>("#" + CSS.escape(keep)) : null;
     fitMenu(root);
@@ -280,7 +285,7 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     if (field && opened && opened !== aimed) {
       aimed = opened;
       const typing = active && !root.contains(active) && active.matches("input,textarea,[contenteditable]");
-      if (!want && !typing && !doc.defaultView?.matchMedia?.("(pointer: coarse)").matches) field.focus({ preventScroll: true });
+      if (!want && !typing && !root.closest("[data-quiet]") && !doc.defaultView?.matchMedia?.("(pointer: coarse)").matches) field.focus({ preventScroll: true });
     }
 
     const sc = root.querySelector<HTMLElement>("#rm-scroll");
@@ -338,9 +343,16 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
 
 
   root.addEventListener("scroll", (e) => {
-    if (e.target instanceof HTMLElement && e.target.id === "rm-scroll") look(e.target);
+    if (e.target instanceof HTMLElement && e.target.id === "rm-scroll") {
+      look(e.target);
+      date.scrolled(e.target, follow);
+    }
   }, { capture: true, passive: true });
   const room = createRoom(ctx, paint);
+  const date = holdDate(root, room.state, (ms, fn) => ctx.later(ms, fn), () => ctx.now());
+  root.addEventListener("change", (e) => {
+    if (e.target instanceof HTMLInputElement && e.target.id === "rm-day") void room.act("day", { day: e.target.value });
+  });
   const unedit = bindEditor(root, room.state);
   room.onHeard = (level) => {
     if (level !== undefined) root.querySelector<HTMLElement>("#rm-mic")?.style.setProperty("--level", level.toFixed(2));
@@ -363,6 +375,7 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
       if (b.dataset["act"] === "talk") {
         if ((e as MouseEvent).detail === 0) room.talk.press();
       } else if (b.dataset["act"] === "emoji") moveAgain(b);
+      else if (b.dataset["act"] === "pick-day") date.open();
       else if (b.dataset["act"] === "copy-code") copyCode(b, ctx);
       else if (b.dataset["act"] === "copyctx") void room.copyContext(b);
       else if (b.dataset["act"] === "work-side" || b.dataset["act"] === "work-close") {

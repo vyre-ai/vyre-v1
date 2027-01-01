@@ -30,7 +30,7 @@ const asks = (): Ask[] =>
     const base = { id: r.id, project: "", text: r.title, kind: r.kind, by: r.by };
     if (r.kind === "answer") return { ...base, action: "Open", readIn: { threadId: "thr_1" } };
     if (r.kind === "work") return { ...base, action: "Done", yes: { key: "complete", label: "Done" } };
-    return { ...base, action: "Approve" };
+    return { ...base, action: "Allow" };
   });
 const answered = (state: string) => (i: unknown): unknown => set(state)({ id: (i as { ask: string }).ask });
 export const sample: SampleSet = {

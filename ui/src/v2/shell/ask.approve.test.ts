@@ -1,4 +1,4 @@
-// What waits for your yes: the need-you card, Approve, No, and a used-up limit. In a real browser.
+// What waits for your yes: the need-you card, the yes, No, and a used-up limit. In a real browser.
 // @reads /ui/src/v2/shell/tests/harness-entry.ts
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
@@ -23,11 +23,11 @@ const acts = (h: Harness) => h.page.evaluate(() => window.__shell.acts);
 const keys = (h: Harness) => h.page.$$eval(".sg-pane", (e) => e.map((x) => (x as HTMLElement).dataset["key"]));
 
 const ASKS = [
-  { id: "t1", project: "calls", by: "mira", text: "Send version 3 to 120 clinics?", detail: "Send version 3 to 120 clinics?", action: "Approve", waited: "40 min", kind: "approve" },
-  { id: "t2", project: "calls", by: "mira", text: "Version 3 is ready for your look", action: "Approve", kind: "work" },
+  { id: "t1", project: "calls", by: "mira", text: "Send version 3 to 120 clinics?", detail: "Send version 3 to 120 clinics?", action: "Allow", waited: "40 min", kind: "approve" },
+  { id: "t2", project: "calls", by: "mira", text: "Version 3 is ready for your look", action: "Looks good", kind: "work" },
 ];
 
-t("Approve picks the call by the task's kind: a held act is answered, a work hand-in is decided", () =>
+t("The yes picks the call by the task's kind: a held act is answered, a work hand-in is decided", () =>
   withShell(
     async (h) => {
       await h.page.click(".sg-need");
@@ -62,12 +62,12 @@ t("the need-you card says it once: no repeated line under the question, no proje
     { reads: { "shell.asks": ASKS } },
   ));
 
-t("the card says yes or no: Approve is primary, No is secondary, and there is no Open button (pressing the card opens it)", () =>
+t("the card says yes or no: Allow is primary, No is secondary, and there is no Open button (pressing the card opens it)", () =>
   withShell(
     async (h) => {
       await h.page.click(".sg-need");
-      assert.deepEqual(await texts(h, '.sg-tray .dcard[data-id="t1"] .nacts button'), ["Approve", "No"]);
-      assert.ok(await h.page.$eval('.sg-tray .dcard[data-id="t1"] .nacts button:first-child', (e) => e.classList.contains("wkp")), "Approve is the primary");
+      assert.deepEqual(await texts(h, '.sg-tray .dcard[data-id="t1"] .nacts button'), ["Allow", "No"]);
+      assert.ok(await h.page.$eval('.sg-tray .dcard[data-id="t1"] .nacts button:first-child', (e) => e.classList.contains("wkp")), "Allow is the primary");
       await h.page.click('.sg-tray .dcard[data-id="t1"] .dc-t b');
       assert.deepEqual(await keys(h), ["room.calls"], "the card's body opens its project");
     },
@@ -117,7 +117,7 @@ t("the card shows the hold's sentence whole, wrapping, never cut", () =>
       assert.notEqual(css.to, "ellipsis");
       assert.equal(await h.page.$eval(b, (e) => e.scrollWidth <= e.clientWidth + 1), true, "nothing runs past its box");
     },
-    { reads: { "shell.asks": [{ id: "t9", project: "calls", by: "mira", text: "Dana Kim at Tidewater Clinic asks you to let the Assistant send the price list to everyone, the default list included, before Friday at nine.", action: "Approve", kind: "approve" }] } },
+    { reads: { "shell.asks": [{ id: "t9", project: "calls", by: "mira", text: "Dana Kim at Tidewater Clinic asks you to let the Assistant send the price list to everyone, the default list included, before Friday at nine.", action: "Allow", kind: "approve" }] } },
   ));
 
 t("a single ask has no '1 of 1'", () =>

@@ -12,6 +12,7 @@
 import { ARCHIVED_LINE, ARCHIVED_REASON } from "../../../lib/archived-line.ts";
 import { ONLY_ITS_OWNER_OPENS } from "../../../lib/site-live-words.ts";
 import { awaitOpened, noteOpened, isViewing, noteViewing } from "../../../lib/chat-viewing.ts";
+import type { Beside } from "../../../lib/chat-viewing.ts";
 import { addVersion, historyOf, writerModel } from "./artifact-history.ts";
 import type { PageVersion } from "./artifact-history.ts";
 import { onePage } from "./artifact-inline.ts";
@@ -1116,7 +1117,7 @@ function chatViewing(ctx: Ctx, input: unknown): { ok: boolean } {
   const inp = rec(ctx, input);
   const threadId = reqStr(ctx, inp, "threadId");
   if (ctx.principal.kind === "person") {
-    noteViewing(ctx.principal.id, threadId, ctx.now());
+    noteViewing(ctx.principal.id, threadId, ctx.now(), Array.isArray(inp["beside"]) ? (inp["beside"] as Beside[]).slice(0, 12) : undefined);
     if (typeof inp["opened"] === "string") noteOpened(ctx.principal.id, inp["opened"]);
   }
   return { ok: true };

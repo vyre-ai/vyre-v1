@@ -17,7 +17,7 @@ export const isTurnStatus = (b: Pick<MessageBlock, "type">): boolean => b.type =
 export const isSystemLine = (m: Pick<Message, "body" | "blocks">): boolean =>
   m.body.trim() === "" &&
   m.blocks.length > 0 &&
-  m.blocks.every((b) => isTurnStatus(b) && ["note", "device_wait", "trashed", "turn_on"].includes(str(dataOf(b).state)));
+  m.blocks.every((b) => isTurnStatus(b) && ["note", "device_wait", "trashed", "turn_on", "review"].includes(str(dataOf(b).state)));
 
 /** A message that only says a turn failed: no words of its own. A failure that kept the reply's words is never dropped. */
 const onlyFailure = (m: Pick<Message, "body" | "blocks">): boolean =>
@@ -502,6 +502,9 @@ export function statusView(
   // a chat pinned to the person's computer waits for it, quietly, with the way to run it on the server instead
   if (state === "device_wait")
     return { kind: "wait", id: b.id, text: str(d.text) || DEVICE_WAIT_TEXT, action: { ...RUN_ON_SERVER } };
+  // files an agent wrote into a folder under Review changes (modules/engine/goal-folder.ts): the line carries Allow, which puts them in the folder
+  if (state === "review" && str(d.text) !== "" && str(d.changesetId) !== "")
+    return { kind: "wait", id: b.id, text: str(d.text), action: { key: `allow_changes:${str(d.changesetId)}`, label: "Allow" } };
   // files a terminal agent deleted in goal/ went to Vyre's Trash (modules/engine/goal-folder.ts): the line carries Undo, which brings them back
   if (state === "trashed" && str(d.text) !== "" && Array.isArray(d.fileIds))
     return {

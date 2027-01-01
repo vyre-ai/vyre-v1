@@ -13,9 +13,15 @@ export interface Recent {
   people: Readonly<Record<string, string>>;
 }
 
+/** A project and its goal each have a chat, often under one name: then the goal's own is left out, so no two rows look the same. */
+function withoutTwins(chats: readonly ChatRow[]): ChatRow[] {
+  const projects = new Set(chats.filter((c) => c.mainOf && !c.archived).map((c) => c.title));
+  return chats.filter((c) => !c.goalId || !projects.has(c.title));
+}
+
 export function recentHtml(recent: Recent, typed: string, now: number): string {
   if (typed.trim()) return "";
-  return namedChats(recent.chats, recent.people, "")
+  return namedChats(withoutTwins(recent.chats), recent.people, "")
     .slice(0, ROWS)
     .map((c) => {
       const row = recent.chats.find((r) => r.id === c.id);

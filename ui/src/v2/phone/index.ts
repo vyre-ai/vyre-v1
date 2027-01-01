@@ -1,6 +1,8 @@
 // The phone: the whole app in one column. This slice draws Home (the top line, one card per project with the question that waits, the composer). Further screens arrive as views of this same surface.
 
 
+import { mountAdd } from '../learn/add-only.ts';
+import { createMoves } from '../room/emoji-move.ts';
 import { olderTalk } from "../fresh.ts";
 import { pressIn } from '../../../../lib/words/next-step.ts';
 import { readShorter } from '../shorter.ts';
@@ -75,6 +77,19 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     if (!child) into.innerHTML = `<p class="wempty">${esc('Browser')}</p>`;
   };
 
+  /** Adding a skill or connector is the panel the computer uses, in the phone's page. */
+  const mountAdding = (): void => {
+    if (child) return;
+    el.innerHTML = '<div class="sc"><div class="kadd-in"></div></div>';
+    child = mountAdd(el.querySelector<HTMLElement>('.kadd-in')!, ctx, () => (stopAdding(), render()));
+  };
+  const stopAdding = (): void => {
+    if (!u.skills.adding) return;
+    child?.unmount();
+    child = null;
+    u.skills.adding = false;
+  };
+
   const homeQ = homeAsked();
   const spot = createPhoneSpot({ el, ctx: () => ctx, render: () => render() });
   const cards = createCards(el, () => ctx, () => alive && ((u.away = cards.away()), render()));
@@ -85,6 +100,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   const reminders = phoneReminders(el, () => ctx);
   /** True while the screen is redrawn: a field taken out by a redraw has not been left. */
   let painting = false;
+  const moves = createMoves(el, '.thr .chat', () => ctx.now());
   const writing = createWriting(el, { ctx: () => ctx, people: () => D.people, shown: () => D.thread, show: (t) => { D.thread = t; render(); }, refused: (why) => { u.oops = why; render(); }, shut: () => shut(), working: (by) => {
     for (const k of Object.keys(u.open)) if (k.startsWith('atwork:')) delete u.open[k];
     if (by) u.open['atwork:' + by] = true;
@@ -93,7 +109,8 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     else render();
   } });
   const files = fileLines({ get ctx() { return ctx; }, renderWall: () => render() });
-  const idea = ideas({ get ctx() { return ctx; }, renderWall: () => render() }, el);
+  const idea = ideas({ get ctx() { return ctx; }, renderWall: () => render(),
+    start: (words) => { u.draft = [u.draft, words].filter((x) => x.trim()).join(' '); keep(); render(); el.querySelector<HTMLElement>('[data-in="draft"]')?.focus(); } }, el);
   const askShown = (e: Element | null): string => e?.closest('.ak')?.querySelector('.ak-bar [data-id]')?.getAttribute('data-id') ?? '';
   const follows = phoneFollows(() => ctx.data, () => alive && render());
   /** the chat already looked at for an agent to be offered a shorter name */
@@ -119,6 +136,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     if (!alive || gate.wait()) return;
     const v = view();
     if (v === 'work') return writing.leave(), mountWork();
+    if (v === 'skills' && u.skills.adding) return writing.leave(), mountAdding();
     D.asks = withJoins(D.asks, joins.asks());
     if (v === 'home') (D.fileLine = files.read()), (D.ideas = idea.html()), (D.asked = homeQuestionHtml(homeQ.shown(), 'data-a'));
     const chat = v === 'thread' && D.thread && !lost ? spot.whole(D.thread) : null;
@@ -152,6 +170,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     painting = true;
     writing.draw(body, v === 'thread' && !lost ? (D.thread?.thread.id ?? '') : '');
     painting = false;
+    moves(v === 'thread' && !lost ? (D.thread?.thread.id ?? '') : '');
     const words = el.querySelector<HTMLTextAreaElement>('textarea[data-in=draft]');
     if (words) growField(words);
     if (field) {
@@ -605,6 +624,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       if (next.draft !== undefined) handed = next.draft;
       if (handing && view() === 'home') before === place() ? (u.draft = handing) : drafts.set(place(), handing);
       if (before !== place()) {
+        stopAdding();
         findTick();
         findTick = () => undefined;
         gate.drop();

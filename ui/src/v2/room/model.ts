@@ -1,7 +1,7 @@
 // The room's rules as plain functions: what the head keeps as it narrows, where day markers go, how threads are grouped and filtered.
 import { holdOf } from "./away.ts";
 import type { Message, RoomHead, Thread, ThreadView } from "./queries.ts";
-import { clockIn, dayWord } from "../../../../lib/zones.ts";
+import { clockIn, dateIn, dayIn, dayWord } from "../../../../lib/zones.ts";
 
 /**
  * One rule for what drops as the window narrows, in this order:
@@ -35,14 +35,19 @@ export const COMPOSER_NAME_AT = 520;
 export const composerShowsName = (width: number): boolean => width >= COMPOSER_NAME_AT;
 
 export type Laid =
-  | { kind: "day"; key: string; label: string }
+  /** `at` is the clock time said beside the day */
+  | { kind: "day"; key: string; label: string; at?: string }
   | { kind: "since"; key: string }
   | { kind: "item"; key: string; msg: Message };
 
-/** Items in order, a day marker before each day's first item, and "Since you were here" before the first new one (after its day marker). Open asks are not in the list: they sit above the composer. */
+/** So long a silence, and the time is said again in the middle of the chat. */
+export const GAP_MS = 60 * 60_000;
+
+/** Items in order, a day marker before each day's first item and after a long silence, and "Since you were here" before the first new one (after its day marker). Open asks are not in the list: they sit above the composer. */
 export function layout(view: Pick<ThreadView, "messages" | "since">): Laid[] {
   const out: Laid[] = [];
   let day: string | null = null;
+  let last: number | undefined; // when the item above was said
   const firstNew = view.since ? view.messages.findIndex((m) => m.id === view.since) : -1;
   view.messages.forEach((m, i) => {
     if (m.k === "ask" && !m.answered) return;
@@ -51,12 +56,15 @@ export function layout(view: Pick<ThreadView, "messages" | "since">): Laid[] {
     // a chat brought in from another tool is posted today, but its old words were not said today: no day over them. With a first request the day stands under them (old-words.ts)
     if (m.k === "old") {
       if (m.old.next) day = m.day;
+      last = m.ts;
       return void out.push({ kind: "item", key: m.id, msg: m });
     }
-    if (m.day !== day) {
+    const quiet = m.ts !== undefined && last !== undefined && m.ts - last >= GAP_MS;
+    if (m.day !== day || quiet) {
       day = m.day;
-      out.push({ kind: "day", key: "day:" + m.id, label: m.day });
+      out.push({ kind: "day", key: "day:" + m.id, label: m.day, ...(m.k === "m" || quiet ? { at: m.at } : {}) });
     }
+    last = m.ts ?? last;
     if (i === firstNew && i > 0) out.push({ kind: "since", key: "since:" + m.id });
     out.push({ kind: "item", key: m.id, msg: m });
   });
@@ -146,10 +154,18 @@ export function localizeThread(t: Thread, now: number, zone: string): Thread {
   };
 }
 
+/** The day over a chat's messages: "Today", "Yesterday", else the date ("Tue 29 Dec"). */
+export function dayLabel(ts: number, now: number, zone: string): string {
+  const back = dayIn(now, zone) - dayIn(ts, zone);
+  return back === 0 || back === 1 ? dayWord(ts, now, zone) : dateIn(ts, zone, now);
+}
+
 /** Items that carry `ts` get their day word and clock time from it. Others are left as they are. */
+export const localizeMessages = (messages: Message[], now: number, zone: string): Message[] =>
+  messages.map((m) => (m.ts === undefined ? m : { ...m, day: dayLabel(m.ts, now, zone), at: clockIn(m.ts, zone) }));
+
 export function localizeView(v: ThreadView, now: number, zone: string): ThreadView {
-  if (!v.messages.some((m) => m.ts !== undefined)) return v;
-  return { ...v, messages: v.messages.map((m) => (m.ts === undefined ? m : { ...m, day: dayWord(m.ts, now, zone), at: clockIn(m.ts, zone) })) };
+  return v.messages.some((m) => m.ts !== undefined) ? { ...v, messages: localizeMessages(v.messages, now, zone) } : v;
 }
 
 /** The first message the person has not read: the `unread` newest of the thread's messages (open asks are not in the list). Nothing when none are unread or all are. */
@@ -167,7 +183,7 @@ export const headFor = (project: string, th: Thread): RoomHead =>
     : { project: { id: project, name: "Project", short: "Project" }, faces: th.faces, thread: { id: th.id, name: th.name } };
 
 /** What a thread's view looks like to the eye: its messages (with open asks and answers) and what is being said, to tell a re-read that found something new from one that did not. */
-export const viewSig = (v: ThreadView | null): string => (v ? v.messages.map((m) => m.id + (m.k === "ask" && m.answered ? "!" : "") + (m.k === "job" ? m.status : "") + (m.k === "line" ? (m.post?.back ? "~" : "") + (m.request ? m.text : "") : "") + (m.k === "m" ? (m.replies ? "+" + m.replies.count + (m.replies.waits ? "?" : "") : "") + JSON.stringify([m.text, m.edited, m.pinned, m.hearts]) : "")).join("|") + "#" + (v.live?.text ?? "") + (v.thread.hidingOff ? "#unhid" : "") : "");
+export const viewSig = (v: ThreadView | null): string => (v ? v.messages.map((m) => m.id + (m.k === "ask" && m.answered ? "!" : "") + (m.k === "job" ? m.status : "") + (m.k === "line" ? (m.post?.back ? "~" : "") + (m.ran?.state ?? "") + (m.request ? m.text : "") : "") + (m.k === "m" ? (m.replies ? "+" + m.replies.count + (m.replies.waits ? "?" : "") : "") + JSON.stringify([m.text, m.edited, m.pinned, m.hearts]) : "")).join("|") + "#" + (v.live?.text ?? "") + (v.thread.hidingOff ? "#unhid" : "") : "");
 
 /** The colleague in a chat that is just the two of you: no agent in it, and one person besides you. Else "". */
 export function colleagueOf(faces: readonly string[], people: readonly string[] | undefined, me: string): string {

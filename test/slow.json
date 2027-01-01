@@ -1,4 +1,5 @@
 [
+  {"file":"test/forum-job.live.test.ts","capSec":120,"owner":"permissions","reason":"a booted daemon: a post is made into a job and a second person looks for it, a daemon boot is over the 30 s fast cap on a loaded runner"},
   {"file":"test/cli-login.live.test.ts","capSec":120,"owner":"distance","reason":"a booted daemon with a joined person, then a command line sign-in, a call with it and sign-out: a daemon boot is over the 30 s fast cap on a loaded runner"},
   {"file":"test/terminal-server-demoted.live.test.ts","capSec":120,"owner":"distance","reason":"a booted daemon with a joined admin who is then demoted, and an open terminal view watched until it closes: a daemon boot is over the 30 s fast cap on a loaded runner"},
   {"file":"test/step-budget.daemon.live.test.ts","capSec":90,"owner":"b0-yardstick","reason":"a booted daemon must carry the budget door on its engine host (a missing wire stops the daemon); a daemon boot is over the 30 s fast cap on a loaded runner"},

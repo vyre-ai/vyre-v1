@@ -27,6 +27,10 @@ export function makeClickMore(h: Host): (e: MouseEvent) => void {
           u.skills.item = id;
           render();
           break;
+        case 'kadd':
+          u.skills.adding = true;
+          render();
+          break;
         case 'kx':
           u.skills.item = '';
           render();

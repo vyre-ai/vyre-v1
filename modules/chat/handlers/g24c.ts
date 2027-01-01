@@ -465,6 +465,8 @@ export async function openTab(
   ctx: ChatCtx,
   input: { threadId: string; targetType: string; targetId: string; title?: string; why?: string },
   locked?: boolean,
+  /** The line says this was put away, and the screen closes it. */
+  closed?: boolean,
 ) {
   const t = openThread(ctx, input.threadId);
   if (ctx.principal.kind !== "agent") raise(ctx, "validation.bad_input", "Only an agent opens a tab for a person.");
@@ -487,14 +489,14 @@ export async function openTab(
       type: "tab_opened",
       v: 1,
       id: mintId("blk", ctx.now()),
-      data: { targetType, targetId, title, agentId, personId, ...(why ? { offer: true, ...((locked ?? sealed) ? {} : { why }) } : {}) },
+      data: { targetType, targetId, title, agentId, personId, ...(closed ? { closed: true } : {}), ...(why ? { offer: true, ...((locked ?? sealed) ? {} : { why }) } : {}) },
       state: "done",
       traceId: ctx.trace.traceId,
     },
   ];
   together(ctx, () => {
     const m = insertMessage(ctx, t.id, { author: agentId, kind: "agent", body: "", blocks });
-    if (!why) ctx.emit("tab.opened", t.id, { threadId: t.id, personId, targetType, targetId, agentId });
+    if (!why && !closed) ctx.emit("tab.opened", t.id, { threadId: t.id, personId, targetType, targetId, agentId });
     deliver(ctx, t, m, [], { kind: "agent", id: agentId }, { notify: false });
   });
   return { opened: !why };

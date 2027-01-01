@@ -346,6 +346,7 @@ export type TabOpenedBlockData = {
   targetId: string;
   title: string;
   agentId: string;
+  closed?: boolean;
 };
 export type TableBlockData = {
   title?: string;

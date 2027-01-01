@@ -27,6 +27,7 @@ const L_37a24273b7: Leaf = { "t":["string"],"en":["\"fold\"","\"promote\"","\"la
 const L_3b5a81a5db: Leaf = { "t":["string"],"en":["\"save\"","\"dismiss\""] };
 const L_3b8cedbcae: Leaf = { "t":["string"],"en":["\"keyword\"","\"meaning\"","\"hybrid\""] };
 const L_3cc0753870: Leaf = { "t":["string"], re: new RegExp("^aut_[a-z0-9]+$") };
+const L_3eb4410f0e: Leaf = { "t":["string"],"en":["\"not_on_screen\"","\"not_there\"","\"not_yours\""] };
 const L_446a505861: Leaf = { "t":["string"] };
 const L_4e52c2cb42: Leaf = { "t":["string"],"en":["\"user\"","\"assistant\"","\"tool\"","\"system\""] };
 const L_4e5de93d34: Leaf = { "t":["string"],"xl":4000 };
@@ -487,6 +488,52 @@ if ("unread" in o0) lf(o0["unread"], p + "/unread", e, L_5585f7c65b);
 if ("createdAt" in o0) lf(o0["createdAt"], p + "/createdAt", e, L_ded8065fe9);
 if ("mayManage" in o0) lf(o0["mayManage"], p + "/mayManage", e, L_d2db619344);
 if ("restricted" in o0) lf(o0["restricted"], p + "/restricted", e, L_d2db619344);
+}
+}
+}
+}
+
+function d_s_4951c69643(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("onScreen" in o0)) e.push(p + "/onScreen" + ': required');
+if (!("beside" in o0)) e.push(p + "/beside" + ': required');
+if ("onScreen" in o0) lf(o0["onScreen"], p + "/onScreen", e, L_d2db619344);
+if ("beside" in o0) {
+{
+const x1 = o0["beside"];
+const g1 = typeOf(x1);
+const b1: string[] = []; lf(x1, p + "/beside", b1, L_ede80168e0); if (b1.length) e.push(...b1);
+if (g1 === "array") {
+if (g1 === 'array') { const a1 = x1 as unknown[];
+for (let i1 = 0; i1 < a1.length; i1++) {
+{
+const x2 = a1[i1];
+const g2 = typeOf(x2);
+const b2: string[] = []; lf(x2, p + "/beside" + '/' + i1, b2, L_941f74a340); if (b2.length) e.push(...b2);
+if (g2 === "object") {
+if (g2 === 'object') { const o2 = x2 as Record<string, unknown>;
+if (!("targetType" in o2)) e.push(p + "/beside" + '/' + i1 + "/targetType" + ': required');
+if (!("targetId" in o2)) e.push(p + "/beside" + '/' + i1 + "/targetId" + ': required');
+if (!("yours" in o2)) e.push(p + "/beside" + '/' + i1 + "/yours" + ': required');
+if ("targetType" in o2) lf(o2["targetType"], p + "/beside" + '/' + i1 + "/targetType", e, L_446a505861);
+if ("targetId" in o2) lf(o2["targetId"], p + "/beside" + '/' + i1 + "/targetId", e, L_446a505861);
+if ("title" in o2) lf(o2["title"], p + "/beside" + '/' + i1 + "/title", e, L_446a505861);
+if ("yours" in o2) lf(o2["yours"], p + "/beside" + '/' + i1 + "/yours", e, L_d2db619344);
+}
+}
+}
+}
+}
+}
+}
+}
+if ("closed" in o0) lf(o0["closed"], p + "/closed", e, L_d2db619344);
+if ("reason" in o0) lf(o0["reason"], p + "/reason", e, L_3eb4410f0e);
 }
 }
 }
@@ -2088,6 +2135,21 @@ if ("resourceType" in o0) lf(o0["resourceType"], p + "/resourceType", e, L_446a5
 if ("resourceId" in o0) lf(o0["resourceId"], p + "/resourceId", e, L_446a505861);
 if ("cursor" in o0) lf(o0["cursor"], p + "/cursor", e, L_446a505861);
 if ("limit" in o0) lf(o0["limit"], p + "/limit", e, L_df1680f5fd);
+}
+}
+}
+}
+
+function c_chat$beside_v1_in(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("threadId" in o0)) e.push(p + "/threadId" + ': required');
+if ("threadId" in o0) lf(o0["threadId"], p + "/threadId", e, L_f25dbcf559);
+if ("close" in o0) lf(o0["close"], p + "/close", e, L_446a505861);
 }
 }
 }
@@ -7479,6 +7541,7 @@ export const validators: Record<string, { in: Check; out: Check }> = {
   "chat.ask_level@1": { in: c_chat$ask_level_v1_in, out: c_chat$ask_level_v1_out },
   "chat.ask_suggest@1": { in: c_chat$ask_suggest_v1_in, out: c_chat$ask_suggest_v1_out },
   "chat.asks_of@1": { in: c_chat$asks_of_v1_in, out: d_s_40ddf03dee },
+  "chat.beside@1": { in: c_chat$beside_v1_in, out: d_s_4951c69643 },
   "chat.board_line@1": { in: d_s_885756ef1f, out: c_chat$board_line_v1_out },
   "chat.catch_up@1": { in: c_chat$catch_up_v1_in, out: c_chat$catch_up_v1_out },
   "chat.chapters@1": { in: c_chat$chapters_v1_in, out: c_chat$chapters_v1_out },

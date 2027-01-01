@@ -9,6 +9,7 @@ import { safeHref } from "../esc.ts";
 import { findAll, h, hasCls, linkify, materialize, safeColor, textOf } from "./vnode.ts";
 import type { VNode } from "./vnode.ts";
 import { boot, q, settle } from "./test-boot.ts";
+import { wrote } from "./brain-maps.ts";
 
 /* ---- the composer ---- */
 test("the composer: the lead's face, a placeholder that names them, icon controls with labels, send", async () => {
@@ -23,7 +24,7 @@ test("the composer: the lead's face, a placeholder that names them, icon control
     assert.ok(b.attrs?.["aria-label"], "every button has a label");
     assert.equal(b.attrs?.["title"], b.attrs?.["aria-label"]);
   }
-  assert.deepEqual(buttons.map((b) => b.attrs?.["aria-label"]), ["Add files", "Model: Picked for the task, Claude Work", "Send"]);
+  assert.deepEqual(buttons.map((b) => b.attrs?.["aria-label"]), ["Add files", "Model: Claude Opus 5.6, Claude Work, High effort", "Send"]);
 });
 
 test("the face stays at every width; the name is in the placeholder", async () => {
@@ -54,6 +55,35 @@ test("send posts with the chosen model and account, clears the draft, and an emp
   assert.equal(room.state.draft, "");
   await settle();
   assert.match(textOf(room.tree()), /Go ahead with the second wave too/);
+});
+
+test("in a project nobody leads, the box names the agent that will answer, and does not call it the lead", async () => {
+  const { room } = await boot();
+  const st = room.state;
+  const mira = st.composer!.lead;
+  st.project = { id: "prj_1", name: "Book 10 demo calls", main: null, lead: "", team: [mira], files: null };
+  st.head = { ...st.head!, solo: false };
+  st.composer = { ...st.composer!, lead: "", agent: mira };
+  const said = q(room, "lead")[0] as VNode;
+  assert.equal(said.attrs?.["title"], "Mira");
+  assert.equal(q(room, "role").length, 0);
+  st.composer = { ...st.composer, agent: "" };
+  assert.equal(q(room, "lead").length, 0, "nobody known: nobody named");
+});
+
+test("under the box stands the computer the newest answer was written on, and nothing when it is not known", async () => {
+  const { room } = await boot();
+  const line = () => q(room, "rm-runs").map((n) => textOf(n));
+  assert.deepEqual(line(), ["Runs on Studio"]);
+  for (const id of Object.keys(room.state.stamps ?? {})) room.state.stamps![id] = { model: "m" };
+  assert.deepEqual(line(), []);
+});
+
+test("where an answer ran is kept when its model is not known, and the other way round", async () => {
+  const read = (turn: object) => wrote.out!({ turn }, {});
+  assert.deepEqual(await read({ model: "", ranOn: [{ kind: "space", name: "the Harbor Co server" }] }), { model: "", on: "the Harbor Co server" });
+  assert.deepEqual(await read({ model: "claude-sonnet-4-5", ranOn: [] }), { model: "claude-sonnet-4-5" });
+  assert.equal(await read({ model: "", ranOn: [] }), null);
 });
 
 test("Enter sends, Shift+Enter does not", async () => {

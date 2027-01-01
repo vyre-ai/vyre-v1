@@ -1,5 +1,5 @@
 // Notes from one helper to the helper working beside it (chat.helper.note with `to`).
-import { agentsOf, hopLimit, insertMessage, lastMessage, lastMessages, mintId, raise, threadBy, together } from "../projections.ts";
+import { agentsOf, hopLimit, insertMessage, lastCounted, lastMessages, mintId, raise, threadBy, together } from "../projections.ts";
 import type { ChatCtx, ThreadRec } from "../projections.ts";
 import { deliver } from "./post.ts";
 import type { NoteKind } from "./g24d.ts";
@@ -40,7 +40,7 @@ export async function noteBeside(ctx: ChatCtx, h: ThreadRec, to: string, body: s
         ).length,
       0,
     );
-  const depth = (lastMessage(ctx.db, h.id)?.depth ?? 0) + 1;
+  const depth = (lastCounted(ctx.db, h.id)?.depth ?? 0) + 1;
   if (sent >= BESIDE_LIMIT || depth > (await hopLimit(ctx)))
     raise(ctx, "validation.precondition_failed", "The helpers have passed this on too many times. Put what you found in your result.");
   const title = h.title ?? "a helper";

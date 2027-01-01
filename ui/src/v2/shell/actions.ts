@@ -10,7 +10,7 @@ import type { OlderId } from "../older.ts";
 import { editedHere, newPlace } from "../more.ts";
 import { openPath, pathChat, pathHome, pathPick } from "./path-open.ts";
 import { drawAsked, speaksTo, staying } from "./box.ts";
-import { recentFolders } from "../files/folder-memory.ts";
+import { recentFolders, usedFolder } from "../files/folder-memory.ts";
 import type { App } from "./app.ts";
 import { allPanes, closePane, closeTab, fill, focusPane, openPane, paneFor, shelvePane, toggleWall, unshelve } from "./stage.ts";
 import { clearAskNotice, notice } from "./ask.ts";
@@ -72,6 +72,14 @@ function readyToAnswer(card: HTMLElement, picks: readonly string[], text: string
   yes.disabled = !picks.length && !text.trim();
 }
 
+/** Somebody is in the middle of writing: the field under their cursor has words in it. An empty message box is not writing. */
+function writing(): boolean {
+  const el = (globalThis as { document?: { activeElement?: unknown } }).document?.activeElement as { tagName?: string; value?: unknown; isContentEditable?: boolean; textContent?: string | null } | null | undefined;
+  if (!el) return false;
+  if (el.tagName === "INPUT" || el.tagName === "TEXTAREA") return String(el.value ?? "").trim() !== "";
+  return !!el.isContentEditable && !!el.textContent?.trim();
+}
+
 export function installActions(app: App): Actions {
   const { S, ctx, flIn } = app;
   const idOf = (b: HTMLElement): number => Number(b.dataset["id"]);
@@ -83,7 +91,8 @@ export function installActions(app: App): Actions {
     /* a task has no window of its own: it opens where it is worked on */
     if (t.kind === "task" && t.id) {
       const still = staying(app);
-      return app.get("shell.task", { taskId: t.id }).then((o) => (still() ? app.go(o ?? { kind: "tasks", id: t.id as string }, how) === true : false), () => missing(how, still));
+      /* an agent shows the task itself beside the chat: where it is worked on is another chat, or this one */
+      return app.get("shell.task", { taskId: t.id }).then(async (o) => (still() ? (await app.go((how.agent ? null : o) ?? { kind: "tasks", id: t.id as string }, how)) === true : false), () => missing(how, still));
     }
     /* a project's main chat opens in its project; who may read only the chat gets the chat */
     if (t.kind === "chat" && t.mainOf) {
@@ -97,9 +106,10 @@ export function installActions(app: App): Actions {
       const still = staying(app);
       return findProject(app, t.id!).then(async (found) => (found && still() ? (await app.go(t, how)) === true : missing(how, still)));
     }
-    const p = paneFor(t, known(app));
+    let p = paneFor(t, known(app));
     if (!p) return false;
-    /* an agent never changes which chat is in front: that line stays in the chat, to be pressed */
+    /* an agent never changes which chat is in front: the one it opens stands beside it */
+    if (how.agent && p.conv && S.stage.panes[0]?.conv && !S.stage.panes.some((x) => x.key === p!.key)) p = paneFor({ ...t, beside: true }, known(app)) ?? p;
     if (how.agent && p.conv && !S.stage.panes.some((x) => x.key === p.key)) return false;
     S.lost = "";
     /* a menu or the palette the person has open is not closed for an agent */
@@ -114,7 +124,7 @@ export function installActions(app: App): Actions {
     if (pane && settingsAi) Object.assign(pane, { at: p.at, target: p.target });
     const thread = p.surface === "room" && p.project && t.view ? { view: t.view } : undefined;
     if (pane && thread) Object.assign(pane, { view: p.view, target: p.target });
-    const spot = openPane(S.stage, p, how);
+    const spot = openPane(S.stage, p, how.agent ? { ...how, typing: writing() } : how);
     /* a small window shows one side: what an agent opens waits behind the chat */
     const behind = how.agent && spot === 1 && oneSide();
     if (behind) {
@@ -132,7 +142,8 @@ export function installActions(app: App): Actions {
     if (t.begin) app.live.get(p.key)?.surface?.begin?.(t.begin);
     /* Team chosen again while it shows a profile goes back to everyone */
     if (t.kind === "team" && !t.id) app.live.get(p.key)?.surface?.update({ id: "" });
-    return true;
+    /* the agent says it is open only when it is in front of the person */
+    return !(how.agent && (spot < 0 || behind));
   };
   /** A place that is not there: the person who pressed is told; an agent's request just fails, and the screen stays as it is. */
   const missing = (how: { agent?: boolean }, still: () => boolean): false => {
@@ -702,7 +713,7 @@ export function installActions(app: App): Actions {
       const base = app.root.getBoundingClientRect();
       app.closeLayers();
       /* with no folder used yet the menu would hold one line, so the press goes straight there */
-      if (!open && !recentFolders().length) {
+      if (!open && !recentFolders().length && !app.ctx.folders?.computer) {
         app.renderTop();
         app.renderLayers();
         return void app.go({ kind: "files" });
@@ -714,6 +725,17 @@ export function installActions(app: App): Actions {
       app.renderTop();
       app.renderLayers();
       app.root.querySelector<HTMLElement>(".x7-folders [role^=menuitem]")?.focus();
+    },
+    /* the host's own connect sheet, with the system folder dialog; the folder opens once it is added */
+    "computer-folder": () => {
+      app.closeLayers();
+      app.renderTop();
+      app.renderLayers();
+      void app.ctx.folders?.connect("local").then((got) => {
+        if (!got) return;
+        usedFolder({ id: got.folderId, name: got.name });
+        app.go({ kind: "files", id: got.folderId });
+      });
     },
     "add-project": () => {
       app.closeLayers();

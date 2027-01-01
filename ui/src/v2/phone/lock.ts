@@ -1,4 +1,5 @@
 // The lock screen: while away, ONE grouped notification (Northwind: 3 need you) that expands to Allow, Deny or Open; otherwise one ask as it comes, and a live line.
+import { urgentWhy } from './home.ts';
 import { CastName, castName } from '../cast.ts';
 import { esc } from '../esc.ts';
 import { I } from './icons.ts';
@@ -21,7 +22,7 @@ export function viewLock(l: Lock, expanded: boolean): string {
     else stack = `<button class="lkg lkgrp vg vg-card" data-a="lkx" aria-label="Expand" aria-expanded="false">${nhead('now')}<b>${E(head)}</b><span class="lkx-l">${l.urgent.map((u) => `<span>${line(u)}</span>`).join('')}</span></button>`;
   } else if (l.ask) {
     const a = l.ask;
-    stack = `<div class="lkg vg vg-card">${nhead('now')}<b>${CastName("northwind")}: 1 needs you</b><p>${a.urgent ? '<em class="urg">Urgent</em> ' : ''}${E(a.q)}${a.urgent ? ' ' + E(a.urgent.charAt(0).toUpperCase() + a.urgent.slice(1)) + '.' : ''}</p><div class="lk-bt"><button class="p" data-a="lkok" data-id="${E(a.id)}">Allow</button><button data-a="lkrej" data-id="${E(a.id)}">Deny</button><button data-a="lkopen" data-id="${E(a.id)}">Open</button></div></div>`;
+    stack = `<div class="lkg vg vg-card">${nhead('now')}<b>${CastName("northwind")}: 1 needs you</b><p>${a.urgent ? '<em class="urg">Urgent</em> ' : ''}${E(a.q)}${urgentWhy(a.urgent) ? ' ' + E(urgentWhy(a.urgent)) + '.' : ''}</p><div class="lk-bt"><button class="p" data-a="lkok" data-id="${E(a.id)}">Allow</button><button data-a="lkrej" data-id="${E(a.id)}">Deny</button><button data-a="lkopen" data-id="${E(a.id)}">Open</button></div></div>`;
   } else stack = `<div class="lkn vg vg-card">${I.check}<span>Nothing needs you.</span></div>`;
   const settled = l.settled.map((t) => `<div class="lkn vg vg-card">${I.check}<span>${E(t)}</span></div>`).join('');
   const live = l.live ? `<div class="lkl vg vg-card"><span>${E(l.live)}</span></div>` : '';

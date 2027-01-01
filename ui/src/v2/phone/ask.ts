@@ -4,12 +4,25 @@ import { deviceZone } from '../../../../lib/zones.ts';
 import { esc } from '../esc.ts';
 import { CLOSE_SAYS } from '../missed.ts';
 import type { MissedStep } from '../missed.ts';
-import { face } from './home.ts';
+import { face, urgentWhy } from './home.ts';
 import { I } from './icons.ts';
 import { nameOf } from './threads.ts';
-import type { AskFull, Asks } from './types.ts';
+import type { People } from './threads.ts';
+import type { AskFull, Asks, Home } from './types.ts';
 
 const E = esc;
+
+/** Who asks and for which goal, by name, on top of each request. A project with several goals names none. */
+export function whoAsks(asks: Asks, people: People | undefined, home: Home | null): Asks {
+  const goal = (job: string): string => {
+    const own = home?.cards.find((c) => c.id === job);
+    const of = home?.cards.filter((c) => c.projectId === job) ?? [];
+    return own?.n ?? (of.length === 1 ? of[0]!.n : '');
+  };
+  // a held act names no goal of its own: the goal whose card shows it does
+  const shownOn = (id: string): string => home?.cards.find((c) => c.ask?.id === id)?.n ?? '';
+  return { ...asks, asks: asks.asks.map((a) => ({ ...a, ...(a.by && !a.byName ? { byName: nameOf(a.by, people) } : {}), ...(!a.jobN ? { jobN: (a.job && goal(a.job)) || shownOn(a.id) } : {}) })) };
+}
 
 /** What the person has opened or chosen on the ask in view. Kept inside one mount. */
 export interface AskUi {
@@ -61,7 +74,7 @@ function missedBar(id: string, goal: string, u: AskUi, off: string): string {
 export function viewAsk(d: Asks, u: AskUi, clock: () => number = () => 0): string {
   const list = d.asks;
   // with more than one waiting, the next can be looked at without deciding this one
-  const top = (count: string, more = false): string => `<div class="ak-top"><button class="rbtn" data-a="back" aria-label="Close" title="Close">${I.back}</button><span class="ak-cnt">${E(count)}</span>${more ? `<button class="rbtn" data-a="askskip" aria-label="Next question" title="Next question"${u.hold ? ' disabled' : ''}>${I.chev}</button>` : '<span class="rbtn"></span>'}</div>`;
+  const top = (count: string, more = false): string => `<div class="ak-top"><button class="rbtn" data-a="back" aria-label="Close" title="Close">${I.chevdown}</button>${more ? `<button class="ak-cnt" data-a="askskip" aria-label="${E(count)}. Next question" title="Next question"${u.hold ? ' disabled' : ''}>${E(count)}</button>` : `<span class="ak-cnt">${E(count)}</span>`}<span class="rbtn"></span></div>`;
   if (!list.length)
     return `<div class="sc"><div class="ak">${top('')}<div class="ak-done"><span class="ck-big">${I.check}</span><b>Nothing else needs you.</b><span>${E(u.done || 'Your agents carry on.')}</span></div><button class="ak-fin" data-a="back">Done</button></div></div>`;
   const found = list.find((x) => x.id === u.id);
@@ -111,9 +124,9 @@ export function viewAsk(d: Asks, u: AskUi, clock: () => number = () => 0): strin
   // neither a yes nor a no: it waits on Home until it is brought back. Your own work has only Done: nobody asks you anything there
   const aside = a.kind && !a.shared && !(a.only && !a.later) && !a.start && !a.missed && !u.say ? `<button class="ak-else" data-a="askaside" data-id="${E(a.id)}"${off}>Set aside</button>` : '';
   return `<div class="sc"><div class="ak">${top(`${pos} of ${d.total}`, list.length > 1)}
-    <div class="ak-body">${a.by ? `<div class="ak-by" data-k="${E(a.by)}">${face(a.by, 28, 'needs')}<span><b>${E(a.byName ?? nameOf(a.by))}</b>${a.jobN ? `, ${E(a.jobN)}` : ''}</span></div>` : a.start || a.missed ? `<div class="ak-by"><span><b>${E(a.jobN)}</b></span></div>` : ''}
+    <div class="ak-body">${a.by ? `<div class="ak-by" data-k="${E(a.by)}">${face(a.by, 28, 'needs')}<span><b>${E(a.byName ?? nameOf(a.by))}</b>${a.jobN ? `, ${E(a.jobN)}` : ''}</span></div>` : a.start || a.missed || a.jobN ? `<div class="ak-by"><span><b>${E(a.jobN)}</b></span></div>` : ''}
       <h2 class="ak-q">${a.urgent ? '<em class="urg">Urgent</em> ' : ''}${a.see && !a.open ? `<button class="ak-see" data-a="asksee" data-id="${E(a.id)}" title="Open the chat">${E(a.q)}</button>` : E(a.q)}</h2>
-      ${a.urgent ? `<div class="ak-cost">${E(a.urgent.charAt(0).toUpperCase() + a.urgent.slice(1))}</div>` : ''}
+      ${urgentWhy(a.urgent) ? `<div class="ak-cost">${E(urgentWhy(a.urgent))}</div>` : ''}
       ${a.stoppedAt === undefined ? '' : `<div class="ak-cost">${E(stoppedSaid(a.stoppedAt, clock(), deviceZone()))}</div>`}
       ${u.err ? `<div class="ak-cost" role="alert">${E(u.err)}</div>` : ''}
       ${a.plan ? `<ol class="ak-plan">${a.plan.map((t) => `<li>${E(t)}</li>`).join('')}</ol>` : ''}

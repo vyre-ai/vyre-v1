@@ -133,22 +133,44 @@ test("the chat a held act was asked in is named only to someone who may open it,
   assert.equal((await h.call("tasks.get", { taskId: id }, asAlice)).task.askThreadId, undefined);
 });
 
+test("a request says which project its chat belongs to: the one the chat names, or its goal's", async () => {
+  const h = harness();
+  const gate = { ...svc, callerCap: "gate.hold" } as typeof svc;
+  for (const thread of ["thr_main", "thr_goal", "thr_alone"]) {
+    const id = await held(h, card(`Asked in ${thread}.`));
+    await h.call("tasks.working_notes.set", { taskId: id, key: "gate.asked_in", value: thread }, gate);
+  }
+  const chats: Record<string, object> = { thr_main: { projectId: "prj_1" }, thr_goal: { scopeType: "goal", scopeId: "gol_1" }, thr_alone: {} };
+  h.callee("threads.get", (i) => ({ thread: chats[(i as { threadId: string }).threadId] }));
+  h.callee("goals.get", () => ({ goal: { projectId: "prj_2" } }));
+  const got = async () => {
+    const { items } = (await h.call("tasks.needs_you", {}, asAlice)) as { items: { task: { askThreadId?: string; askProjectId?: string } }[] };
+    return Object.fromEntries(items.map((i) => [i.task.askThreadId, i.task.askProjectId]));
+  };
+  assert.deepEqual(await got(), { thr_main: "prj_1", thr_goal: "prj_2", thr_alone: undefined });
+  h.callee("goals.get", () => {
+    throw new Error("not yours");
+  });
+  assert.deepEqual(await got(), { thr_main: "prj_1", thr_goal: undefined, thr_alone: undefined }, "a goal the reader may not see names no project, and the request still stands");
+});
+
 test("a held act names its chat and its person-only mark as it is made, and only the Gate can say either at the making", async () => {
   const h = harness();
   h.callee("threads.get", () => ({ result: {} }));
-  const notes = { "gate.asked_in": "thr_1", "gate.person_only": "1" };
+  const notes = { "gate.asked_in": "thr_1", "gate.person_only": "1", "gate.asked_by": "agt_juno" };
   const make = async (who: object, over: object) =>
     (await h.call("tasks.create", newTask({ kind: "approve", title: "Send the email?", assigned: alice, approver: alice, blocks: card("The fee is 90."), notes, ...over }), who as typeof svc)).task.id as string;
   const held = await make({ ...svc, callerCap: "gate.park" }, { source: { kind: "gate", id: "hld_1" } });
   assert.equal((await h.call("tasks.get", { taskId: held }, asAlice)).task.askThreadId, "thr_1");
   assert.equal(findTask(h.db, held)!.workingNotes["gate.person_only"], "1");
+  assert.equal((await h.call("tasks.get", { taskId: held }, asAlice)).task.workingNotes?.["gate.asked_by"], "agt_juno");
   // not on a task that is no held act, and not from the input of an act a yes released
   for (const [who, over] of [
     [svc, {}],
     [{ ...svc, callerCap: "gate.release" }, { source: { kind: "gate", id: "hld_2" } }],
   ] as const) {
     const other = findTask(h.db, await make(who, over))!;
-    assert.deepEqual([other.workingNotes["gate.asked_in"], other.workingNotes["gate.person_only"]], [undefined, undefined]);
+    assert.deepEqual([other.workingNotes["gate.asked_in"], other.workingNotes["gate.person_only"], other.workingNotes["gate.asked_by"]], [undefined, undefined, undefined]);
   }
 });
 

@@ -15,7 +15,7 @@ test("going back in the browser takes a removed note off the line", async () => 
   const r = await build({
     stdin: {
       contents: `import { mount } from "./index.ts";
-      globalThis.notes = [{ fileId: "fil_1", name: "CLAUDE.md", folderName: "Clients" }, { fileId: "fil_2", name: "AGENTS.md", folderName: "Sales" }];
+      globalThis.notes = { folder: null, files: [{ fileId: "fil_1", name: "CLAUDE.md", folderName: "Clients" }, { fileId: "fil_2", name: "AGENTS.md", folderName: "Sales" }] };
       const thread = { id: "t1", n: "Price list", who: [], st: "idle", line: "", at: "", asks: [] };
       const answers = { "session.me": { id: "per_1", name: "Ana" }, "session.principals": [] };
       const data = {
@@ -36,8 +36,8 @@ test("going back in the browser takes a removed note off the line", async () => 
   const line = p.locator(".cm-follows");
   await line.getByText("AGENTS.md in Sales").waitFor({ timeout: 5000 });
   await p.evaluate(() => {
-    const g = globalThis as unknown as { notes: unknown[]; dispatchEvent(e: unknown): void; PopStateEvent: new (n: string) => unknown };
-    g.notes = g.notes.slice(0, 1);
+    const g = globalThis as unknown as { notes: { folder: null; files: unknown[] }; dispatchEvent(e: unknown): void; PopStateEvent: new (n: string) => unknown };
+    g.notes = { folder: null, files: g.notes.files.slice(0, 1) };
     g.dispatchEvent(new g.PopStateEvent("popstate"));
   });
   await line.getByText("AGENTS.md in Sales").waitFor({ state: "detached", timeout: 5000 });

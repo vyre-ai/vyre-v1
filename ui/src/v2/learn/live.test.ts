@@ -18,7 +18,7 @@ const page = {
   shared: [{ skillId: "sko_5", name: "brief", description: "Write a brief.", sharerName: "Sage", toSpace: false, source: "upload", perms, state: "added", growth: [], agents: ["*"], enabled: true, updatedAt: 1 },
     { skillId: "sko_6", name: "noise", description: "Dismissed.", sharerName: "Sage", toSpace: false, source: "upload", perms, state: "not_now", growth: [], agents: ["*"], enabled: true, updatedAt: 1 }], space: [{ skillId: "sko_4", name: "voice", description: "How we sound.", source: "upload", enabled: true, perms }],
 };
-const home = { mine: [{ key: "notion", kind: "mcp", name: "notion", title: "Notion", scope: "mine", connectionId: "mcs_1", owner: "You", share: [], address: "https://mcp.notion.com/mcp", enabled: true, health: "needs_signin", tools: 12, usedBy: ["agt_1"], keys: ["#Notion_key"], canManage: true }], space: [], agents: [] };
+const home = { mine: [{ key: "notion", kind: "mcp", name: "notion", title: "Notion", scope: "mine", connectionId: "mcs_1", owner: "usr_9f", share: [], address: "https://mcp.notion.com/mcp", enabled: true, health: "needs_signin", tools: 12, usedBy: ["agt_1"], keys: ["#Notion_key"], canManage: true }], space: [], agents: [] };
 
 
 function fake() {
@@ -51,6 +51,7 @@ test("the skills and the connectors are two reads, with state from enabled and f
   assert.equal(by("sko_3").origin, "outside");
   assert.equal(by("sko_4").reach, "everyone");
   assert.equal(by("mcs_1").kind, "connection");
+  assert.equal(by("mcs_1").by.name, "You", "your own connector says You, not the code of your account");
   assert.deepEqual(by("mcs_1").needs.hosts, ["mcp.notion.com"]);
   assert.deepEqual(by("mcs_1").needs.keys, ["#Notion_key"]);
   assert.match(by("mcs_1").line, /needs signin/);

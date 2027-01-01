@@ -5,7 +5,6 @@
 @import "./ask-bar.css";
 @import "./mail-edit.css";
 @import "./rows.css";
-@import "./ring.css";
 @import "./instruments.css";
 @import "./context-mountain.css";
 @import "./beside.css";
@@ -43,6 +42,7 @@
 /* The name keeps its room: beside a long thread name it was cut to two letters on a phone. The thread name gives way first. */
 @media (max-width: 620px) { .v2-room .rm-head .rm-proj:not(.solo) { flex-shrink: 0; max-width: 55%; white-space: nowrap; } }
 .v2-room .rm-thread { flex: 0 1 auto; display: inline-flex; align-items: center; gap: 4px; min-width: 0; height: 30px; margin-left: 4px; padding: 0 8px 0 10px; border-radius: 9px; color: var(--ink2); }
+@media (max-width: 620px) { .v2-room .rm-head > .faces { margin-right: 6px; } .v2-room .rm-thread { padding: 0 4px 0 6px; } }
 .v2-room .rm-thread::before { content: "/"; color: var(--ink3); margin-right: 6px; margin-left: -2px; }
 .v2-room .rm-thread b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 500; color: var(--ink); }
 .v2-room .rm-thread svg.i { width: 13px; height: 13px; flex: none; color: var(--ink3); transition: transform .2s ease; }
@@ -78,17 +78,23 @@
 
 /* the conversation */
 .v2-room .rm-scroll { flex: 1; min-height: 0; overflow-y: auto; padding-top: 18px; }
-.v2-room .rm-conv { max-width: 760px; margin: 0 auto; padding: 0 20px; }
+.v2-room .rm-conv { max-width: 752px; margin: 0 auto; padding: 0 20px; }
 .v2-room .rm-first { display: grid; justify-items: center; gap: 6px; padding: 18vh 0 24px; text-align: center; font-size: 14px; line-height: 1.5; color: var(--ink3); }
 .v2-room .rm-first b { font-size: 16px; font-weight: 600; color: var(--ink); }
 .v2-room .rm-first .face { margin-bottom: 6px; }
 .v2-room .day { width: max-content; margin: 18px auto; padding: 3px 11px; border-radius: 99px; font-size: 11.5px; color: var(--ink3); background: var(--raised); box-shadow: var(--daypill); }
 .v2-room .day b { font-weight: 600; }
+/* the date while the chat is scrolled: it takes no room, so nothing moves when it comes and goes */
+.v2-room .rm-date { position: sticky; top: -10px; z-index: 3; display: flex; justify-content: center; height: 0; visibility: hidden; opacity: 0; transition: opacity .2s ease, visibility 0s .2s; }
+.v2-room .rm-date.on { visibility: visible; opacity: 1; transition: opacity .12s ease; }
+.v2-room .rm-dateb { flex: none; height: 26px; padding: 0 12px; border-radius: 99px; font-size: 11.5px; font-weight: 600; color: var(--ink2); background: var(--raised); box-shadow: var(--daypill), inset 0 0 0 1px var(--line); cursor: pointer; }
+.v2-room .rm-dateb:hover { color: var(--ink); }
+.v2-room #rm-day { position: absolute; top: 0; left: 50%; width: 1px; height: 26px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
 .v2-room .msg { display: flex; gap: 12px; margin-bottom: 22px; }
 .v2-room .msg .bd { flex: 1; min-width: 0; }
 /* The app gives every [role=status] its own font; in a chat it keeps the chat's, so typed words do not change font when saved. */
 .v2-room [role="status"] { font-family: inherit; }
-.v2-room .msg .hd { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink3); margin-bottom: 3px; height: 26px; white-space: nowrap; }
+.v2-room .msg .hd { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink3); margin-bottom: 3px; height: 20px; white-space: nowrap; }
 .v2-room .msg .hd > .dots { display: inline-flex; }
 /* which model wrote it shows when the message is pointed at, or tapped or held on a phone */
 .v2-room .msg .hd > .rm-model { font-size: 12px; color: var(--ink3); min-width: 0; overflow: hidden; text-overflow: ellipsis; opacity: 0; transition: opacity .18s ease; }
@@ -110,18 +116,9 @@
 .v2-room .msg.mine > div { max-width: min(76%, 560px); display: flex; flex-direction: column; align-items: flex-end; }
 .v2-room .msg.mine .bub { background: var(--bubble); border-radius: 20px; padding: 10px 15px; font-size: 15.5px; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-wrap; }
 .v2-room .msg.mine .bub.big { padding: 2px 0; border-radius: 0; background: none; font-size: 44px; line-height: 1.2; }
-.v2-room .rm-emo { --wait: .3s; display: inline-block; font-size: 1.25em; line-height: 1; vertical-align: -2px; cursor: pointer; }
-.v2-room .rm-emo.beat { --wait: .4s; }
-.v2-room .rm-emo.again { --wait: 0s; }
-.v2-room .bub.big .rm-emo { font-size: 1em; }
-@media (prefers-reduced-motion: no-preference) {
-  .v2-room :is(.bub.big .rm-emo, .rm-emo.again).pop { animation: rm-emo-pop .7s var(--wait) cubic-bezier(.3, 1.6, .5, 1) both; }
-  .v2-room :is(.bub.big .rm-emo, .rm-emo.again).glow { animation: rm-emo-glow .9s var(--wait) ease-out both; }
-  .v2-room :is(.bub.big .rm-emo, .rm-emo.again).beat { animation: rm-emo-beat .9s var(--wait) ease-in-out both; }
-}
-@keyframes rm-emo-pop { 0% { transform: scale(.3) rotate(-25deg); } 100% { transform: none; } }
-@keyframes rm-emo-glow { 0% { filter: brightness(2.4); transform: scale(.5); } 55% { filter: brightness(1.5); transform: scale(1.3); } }
-@keyframes rm-emo-beat { 20%, 55% { transform: scale(1.35); } 38% { transform: scale(1); } }
+.v2-room .msg .md.big p { font-size: 44px; line-height: 1.2; }
+.v2-room .rm-emo { display: inline-block; font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; font-size: 1.25em; line-height: 1; vertical-align: -2px; cursor: pointer; }
+.v2-room .big .rm-emo { font-size: 1em; }
 .v2-room .rm-aside { border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; margin-bottom: 8px; max-height: 240px; overflow: auto; font-size: 14px; }
 .v2-room .rm-aside .q { font-weight: 600; margin-bottom: 4px; }
 .v2-room .rm-aside .wait { color: var(--ink3); }
@@ -262,11 +259,11 @@
 .v2-room .blk.held p { margin: 0; color: var(--ink2); }
 
 /* the composer, under the conversation, the full width of the window */
-.v2-room .rm-foot { flex: none; width: 100%; padding: 0 16px 12px; }
-.v2-room .rm-foot > * { max-width: 760px; margin-left: auto; margin-right: auto; }
+.v2-room .rm-foot { flex: none; width: 100%; padding: 0 20px 12px; }
+.v2-room .rm-foot > * { max-width: 712px; margin-left: auto; margin-right: auto; }
 /* no box inside a card hides its text: the cards scroll as one, so Allow comes after everything it covers */
-.v2-room .rm-foot > .rm-asks { max-width: none; max-height: max(120px, min(50dvh, 100dvh - 300px)); margin: 0 -16px; padding: 1px 16px 0; overflow-y: auto; overscroll-behavior: contain; }
-.v2-room .rm-asks > .askc, .v2-room .rm-asks > .rm-ask, .v2-room .rm-asks > .rm-asknav { max-width: 760px; margin-left: auto; margin-right: auto; }
+.v2-room .rm-foot > .rm-asks { max-width: none; max-height: max(120px, min(50dvh, 100dvh - 300px)); margin: 0 -20px; padding: 1px 20px 0; overflow-y: auto; overscroll-behavior: contain; }
+.v2-room .rm-asks > .askc, .v2-room .rm-asks > .rm-ask, .v2-room .rm-asks > .rm-asknav { max-width: 712px; margin-left: auto; margin-right: auto; }
 :is(.v2-room, [data-askgroup]) .rm-asknav { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; font-size: 13px; color: var(--ink2); font-variant-numeric: tabular-nums; }
 :is(.v2-room, [data-askgroup]) .rm-asknav .t { flex: 1; min-width: 0; margin-left: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-weight: 500; }
 :is(.v2-room, [data-askgroup]) .rm-askgo { display: flex; flex: none; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 8px; color: var(--ink3); }
@@ -359,6 +356,8 @@
 .v2-room .rm-right{display:flex;align-items:center;justify-content:flex-end;gap:2px}
 .v2-room .rm-copy{width:30px;height:30px;border-radius:8px}
 .v2-room .rm-copy svg.i{width:16px;height:16px}
+/* on a phone the names need the room: Copy context is a line in Chat options there (narrowRows in view.ts) */
+@media (max-width:620px){.v2-room .rm-right:has([data-act="cmopen"]) .rm-copy{display:none}}
 .v2-room .rm-hud{font:inherit;font-size:13px;color:var(--ink2);background:none;border:0;border-radius:8px;padding:5px 9px;cursor:pointer}
 .v2-room .rm-hud .i{display:none;width:16px;height:16px}
 .v2-room .rm-hud[data-act="huddle"]{display:grid;place-items:center;width:32px;height:32px;padding:0}
@@ -379,7 +378,7 @@
    takes at the left, for as long as the chat keeps 600px */
 .v2-room .rm.has-side:not(.has-work) > .rm-scroll { padding-right: clamp(0px, 100% - 600px, 268px); }
 .v2-room .rm.has-side:not(.has-work) > .rm-find { margin-right: clamp(0px, 100% - 600px, 268px); }
-.v2-room .rm.has-side:not(.has-work) > .rm-foot { padding-right: calc(16px + clamp(0px, 100% - 600px, 268px)); }
+.v2-room .rm.has-side:not(.has-work) > .rm-foot { padding-right: calc(20px + clamp(0px, 100% - 600px, 268px)); }
 /* the list's button: the panel sign, turned to the side the list stands on */
 .v2-room .rm-lst svg.i { transform: scaleX(-1); }
 .v2-room .rm-side { min-height: 0; overflow-y: auto; padding: 16px 8px 20px 16px; scrollbar-width: none; }
@@ -407,19 +406,20 @@
 .v2-room .rm-replies:hover, .v2-room .rm-replies:focus-visible { background: var(--hover); color: var(--ink); }
 .v2-room .rm-replies.ask { color: var(--amber); }
 .v2-room .rm-replies.mine { margin-left: auto; margin-right: 0; }
-.v2-room .rm-kids { display: grid; margin: -14px 0 22px 44px; }
+.v2-room .rm-kids { display: grid; margin: -6px 0 22px 44px; }
 .v2-room .rm-kid { position: relative; display: flex; align-items: center; gap: 10px; min-width: 0; padding: 7px 10px 7px 26px; border-radius: 10px; font-size: 15px; text-align: left; }
 .v2-room .rm-kid::before { content: ""; position: absolute; left: 4px; top: -6px; bottom: 50%; width: 14px; border-left: 1.5px solid var(--line2); border-bottom: 1.5px solid var(--line2); border-bottom-left-radius: 10px; }
 .v2-room .rm-kid b { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .v2-room .rm-kid > span:last-child { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; color: var(--ink3); }
 .v2-room .rm-kid > span.ask:last-child { color: var(--amber); }
 .v2-room .rm-kid.dn { color: var(--ink3); }
-.v2-room .rm-now { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; padding: 0 12px; font-size: 13px; color: var(--ink3); }
+.v2-room .rm-now { display: flex; align-items: center; gap: 22px; min-height: 24px; margin-bottom: 8px; padding: 0 6px; font-size: 13px; color: var(--ink3); }
 .v2-room .rm-now > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .v2-room .rm-pop.left { right: auto; left: 8px; }
 .v2-room .rm-unled { display: flex; flex-direction: column; align-items: flex-end; margin: -14px 0 22px; }
 .v2-room .rm-unled .ql { min-height: 28px; padding: 0 2px; font-size: 13px; color: var(--ink3); text-align: right; }
 .v2-room .rm-unled .ql:hover, .v2-room .rm-unled .ql[aria-expanded="true"] { color: var(--ink); }
+.v2-room .rm-runs { margin-top: 6px; margin-bottom: 0; padding: 0 10px; font-size: 12px; line-height: 1.6; color: var(--ink3); overflow-wrap: anywhere; }
 .v2-room .rm-follows { margin-top: 6px; margin-bottom: 0; font-size: 12px; line-height: 1.6; color: var(--ink3); overflow-wrap: anywhere; }
 .v2-room .rm-follows button { display: inline; padding: 4px 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .v2-room .rm-follows button:hover { color: var(--ink); text-decoration: underline; }
@@ -474,9 +474,7 @@
 .v2-room .msg:hover .rm-bar .mt, .v2-room .rm-bar .mt:focus-visible { opacity: 1; }
 .v2-room .msg.mine .rm-bar .mt { margin-top: 0; }
 .v2-room .rm-heart.on { color: var(--ink); }
-.v2-room .rm-heart.on svg { fill: currentColor; animation: rm-beat .28s ease-out; }
-@keyframes rm-beat { 0% { transform: scale(.6); } 60% { transform: scale(1.25); } 100% { transform: scale(1); } }
-@media (prefers-reduced-motion: reduce) { .v2-room .rm-heart.on svg { animation: none; } }
+.v2-room .rm-heart.on svg { fill: currentColor; }
 @media (hover: none) {
   .v2-room .msg .rm-bar .mt { opacity: 1; }
   /* always in sight here, so the row stands clear of the bubble */
@@ -572,11 +570,12 @@
 :is(.v2-room, [data-askcard], [data-asklinks]) .askc.vak { --spring: cubic-bezier(.32,1.1,.42,1); --soft: cubic-bezier(.2,.8,.2,1); display: block; position: relative; box-sizing: border-box; width: 100%; max-width: 440px; margin-bottom: 10px; padding: 0; overflow: hidden; text-align: left; border-radius: 14px; background: color-mix(in srgb, color-mix(in srgb, var(--vk) 7%, var(--main)) 86%, transparent); -webkit-backdrop-filter: blur(28px) saturate(180%); backdrop-filter: blur(28px) saturate(180%); box-shadow: 0 0 0 .5px color-mix(in srgb, var(--vk) 46%, transparent), inset 0 .5px 0 var(--card-lip), 0 1px 2px var(--card-drop), 0 12px 28px -12px color-mix(in srgb, var(--vk) 40%, transparent); font-size: 13px; line-height: 1.45; letter-spacing: -.006em }
 [data-theme="dark"] :is(.v2-room, [data-askcard], [data-asklinks]) .askc.vak { box-shadow: 0 0 0 .5px color-mix(in srgb, var(--vk) 52%, transparent), inset 0 .5px 0 var(--card-lip), 0 12px 28px -12px var(--card-drop); }
 /* in a thread the ask is the thread's own decision: the whole column, ringed amber */
-.v2-room .rm-asks.in-thread > .askc.vak { max-width: 760px; margin-left: auto; margin-right: auto; box-shadow: 0 0 0 1px color-mix(in srgb, var(--amber) 45%, transparent), 0 8px 26px color-mix(in srgb, var(--ink) 8%, transparent); }
+.v2-room .rm-asks.in-thread > .askc.vak { max-width: 712px; margin-left: auto; margin-right: auto; box-shadow: 0 0 0 1px color-mix(in srgb, var(--amber) 45%, transparent), 0 8px 26px color-mix(in srgb, var(--ink) 8%, transparent); }
 :is(.v2-room, [data-askcard], [data-asklinks]) .askc.vak > header { display: flex; align-items: center; gap: 10px; padding: 12px 14px 0 }
 :is(.v2-room, [data-askcard], [data-asklinks]) .askc.vak > header > div { flex: 1; min-width: 0 }
 :is(.v2-room, [data-askcard], [data-asklinks]) .askc.vak > header b { display: block; margin: 0; font-size: 13.5px; line-height: 18px; font-weight: 600; overflow-wrap: anywhere }
 :is(.v2-room, [data-askcard], [data-asklinks]) .askc.vak > header .s { display: block; font-size: 12px; line-height: 16px; color: var(--ink3) }
+:is(.v2-room, [data-askcard], [data-asklinks]) .askc.vak > header .urg { font-style: normal; color: var(--amber) }
 :is(.v2-room, [data-askcard], [data-asklinks]) .askc.vak > header > .qaway { position: static; flex: none; align-self: flex-start; width: 22px; height: 22px; margin: -2px -4px 0 0; border-radius: 50%; color: var(--ink3) }
 :is(.v2-room, [data-askcard], [data-asklinks]) .askc.vak > .bd { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 11px 14px 0; flex: none }
 :is(.v2-room, [data-askcard], [data-asklinks]) .askc.vak .askwords { display: flex; flex-direction: column; gap: 10px }
@@ -627,7 +626,9 @@
 @media (max-width: 600px) { :is(.v2-room, [data-askcard], [data-asklinks]) .askc.vak { max-width: none; } :is(.v2-room, [data-askcard], [data-asklinks]) .askc.vak .prb > :is(.do, .undo) { height: 44px; } :is(.v2-room, [data-askcard], [data-asklinks]) .askc.vak .qown { height: 40px; font-size: 16px; } :is(.v2-room, [data-askcard], [data-asklinks]) .askc.vak > header > .qaway { width: 34px; height: 34px; margin: -7px -8px 0 0; } }
 :is(.v2-room, [data-askcard], [data-asklinks]) .askc.vak .prb > button[hidden] { display: none }
 :is(.v2-room, [data-askcard]) .askc.vak .jic { display: flex; justify-content: center; }
-.v2-room .rm-asks > .askc.vak, .v2-room .rm-asks > .rm-ask > .askc.vak { margin-left: max(0px, calc(50% - 380px)); margin-right: auto; }
+/* a waiting card starts where the drawing starts it: under the words of a message, as wide as a card in the chat, not as wide as the message box */
+.v2-room .rm-asks > .askc, .v2-room .rm-asks > .rm-ask > .askc { margin-left: 0; margin-right: auto; }
+@media (min-width: 601px) { .v2-room .rm-asks > .askc, .v2-room .rm-asks > .rm-ask > .askc { max-width: 440px; margin-left: calc(max(0px, 50% - 356px) + 40px); } }
 .v2-room .rm { position: relative; }
 /* words that changed while the card waited, and several requests on one card */
 :is(.v2-room, [data-askcard], [data-asklinks]) .askc .askwhy { margin: 0; color: var(--ink2); font-size: 12px; line-height: 16px; }
@@ -645,3 +646,7 @@
 :is(.v2-room, [data-askcard], [data-asklinks]) .askc .chg { display: inline-block; justify-self: start; align-self: flex-start; margin: 0; padding: 0 8px; border-radius: 9px; font-weight: 600; color: var(--ink); background: color-mix(in srgb, var(--vk) 26%, transparent); }
 :is(.v2-room, [data-askcard], [data-asklinks]) .askc s.was { display: block; color: var(--ink3); white-space: pre-wrap; overflow-wrap: anywhere; }
 :is(.v2-room, [data-askcard], [data-asklinks]) .askc mark { padding: 1px 5px; margin-left: -5px; border-radius: 6px; color: var(--ink); font-weight: 600; background: color-mix(in srgb, var(--vk) 24%, transparent); }
+.v2-room .rm-keptn { margin: 0 0 22px 44px; }
+.v2-room .rm-old .rm-keptn { margin-left: 0; }
+.v2-room .rm-keptn .ref { max-width: 100%; margin: 0; }
+.v2-room .rm-keptn .rm-keptl { margin: 6px 0 0; }

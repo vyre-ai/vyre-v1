@@ -54,7 +54,7 @@ async function mail(mode: Mode): Promise<Page> {
       if (${JSON.stringify(mode)} === "held" && name === "phone.mailSend") return Promise.resolve({ status: "held" });
       return act(name, input);
     };
-    x.mount(document.getElementById("host"), { view: "mail", theme: "light", data, later: (ms, fn) => { const t = setTimeout(fn, ms); return () => clearTimeout(t); }, onAction() {}, onOpen() {} });
+    x.mount(document.getElementById("host"), { view: "mail", theme: "light", data, now: () => Date.now(), later: (ms, fn) => { const t = setTimeout(fn, ms); return () => clearTimeout(t); }, onAction() {}, onOpen() {} });
   })()`);
   await p.waitForSelector(".mh1");
   await p.locator(".mr2 .row2").first().click();

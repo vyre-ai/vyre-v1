@@ -1,4 +1,4 @@
-// The notes a chat follows: CLAUDE.md and AGENTS.md of its folder and of every folder above it, said in one quiet line under the message box.
+// The chat's folder, and the notes it follows (CLAUDE.md and AGENTS.md of that folder and of every folder above it), said in one quiet line under the message box.
 // The rule is the server's (modules/engine/folder-notes.ts and folderOfChat in chat-folder.ts): the screen lists the files the engine is given, read as the person looking.
 import type { CapMap } from "../../../../generated/types.ts";
 import { outsideGuide } from "../../../../lib/memory-guide.ts";
@@ -13,6 +13,14 @@ export interface FollowedFile {
   name: string;
   folderName: string;
 }
+
+/** The folder the chat works in, and the notes it follows from there up. No folder for a chat without one. */
+export interface Follows {
+  folder: { id: string; name: string } | null;
+  files: FollowedFile[];
+}
+export const NO_FOLDER: Follows = { folder: null, files: [] };
+export const followsOf = (x: unknown): Follows => (Array.isArray(obj(x)["files"]) ? (x as Follows) : NO_FOLDER);
 
 const NAMES = ["claude.md", "agents.md"];
 const DEEPEST = 16;
@@ -69,8 +77,8 @@ async function wordsOf(fileId: string, call: LiveCall): Promise<string> {
   return (guide.kind === "none" ? text : guide.kind === "rest" ? guide.text : "").trim();
 }
 
-/** The files followed from a folder, outermost first. */
-async function followed(start: string, call: LiveCall): Promise<FollowedFile[]> {
+/** A folder, and the files followed from it, outermost first. */
+async function followed(start: string, call: LiveCall): Promise<Follows> {
   // nearest first, as the walk goes up; a folder this person may not open ends it
   const levels: { id: string; name: string }[] = [];
   let at = start;
@@ -94,13 +102,21 @@ async function followed(start: string, call: LiveCall): Promise<FollowedFile[]> 
     }
     files.unshift(...here);
   }
-  return files;
+  const own = levels[0];
+  return { folder: own ? { id: own.id, name: own.name } : null, files };
 }
+
+/** A project's main chat: its header already names the project, so the line does not name the folder again. */
+const isMainChat = (got: unknown): boolean => obj(obj(got)["thread"])["kind"] === "channel";
 
 export const folderNotesMap: LiveMap = {
   cap: "threads.get",
   input: (i) => ({ threadId: str(obj(i)["thread"]) }),
-  out: async (raw, _input, _also, call) => (call ? followed(await folderOfThread(raw, call), call) : []),
+  out: async (raw, _input, _also, call) => {
+    if (!call) return NO_FOLDER;
+    const got = await followed(await folderOfThread(raw, call), call);
+    return isMainChat(raw) ? { ...got, folder: null } : got;
+  },
 };
 
 const latest = new WeakMap<RoomState, number>();
@@ -114,9 +130,10 @@ export async function readFolderNotes(data: SurfaceData, state: RoomState, redra
   const got = await data.get("room.folder_notes", { thread }).catch(() => null);
   // another chat was opened, or a later read is on its way
   if (state.view?.thread.id !== thread || latest.get(state) !== mine) return;
-  const files = Array.isArray(got) ? (got as FollowedFile[]) : [];
-  if (JSON.stringify(files) === JSON.stringify(state.follows?.files ?? [])) return;
-  state.follows = { thread, files };
+  const next = { thread, ...followsOf(got) };
+  const was = state.follows?.thread === thread ? state.follows : { thread, ...NO_FOLDER };
+  if (JSON.stringify(next) === JSON.stringify(was)) return;
+  state.follows = next;
   redraw();
 }
 
@@ -127,13 +144,15 @@ export function followsShown(all: FollowedFile[]): { shown: { id: string; label:
 }
 
 export function folderNotesLine(s: RoomState): VNode | null {
-  const all = s.follows && s.follows.thread === s.view?.thread.id ? s.follows.files : [];
-  if (!all.length) return null;
+  const { folder, files: all } = s.follows && s.follows.thread === s.view?.thread.id ? s.follows : NO_FOLDER;
+  if (!folder && !all.length) return null;
   const { shown, more } = followsShown(all);
   return h(
     "p",
     { cls: "rm-follows" },
-    "Follows ",
+    folder ? ["In ", h("button", { act: "open-chat-folder", data: { id: folder.id }, attrs: { type: "button" } }, folder.name)] : [],
+    folder && all.length ? " · " : "",
+    all.length ? "Follows " : "",
     shown.flatMap((f, i) => [
       i ? ", " : "",
       h("button", { act: "open-file", data: { id: f.id }, attrs: { type: "button" } }, f.label),

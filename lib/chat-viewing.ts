@@ -5,26 +5,34 @@
 /** How long a report counts. The app repeats it every 30 seconds. */
 export const VIEWING_MS = 75_000;
 const MAX = 2000;
-const seen = new Map<string, number>();
+/** One thing open beside a chat, as the app said it. byAgent: an agent working in this chat opened it, so it may put it away. */
+export type Beside = { targetType: string; targetId: string; title?: string; byAgent?: boolean };
+const seen = new Map<string, { until: number; beside: Beside[] }>();
 
 const keyOf = (person: string, thread: string): string => `${person}|${thread}`;
 
-/** The person's app has this chat open at `now`. */
-export function noteViewing(person: string, thread: string, now: number): void {
-  if (seen.size >= MAX) for (const [k, until] of seen) if (until <= now) seen.delete(k);
+/** The person's app has this chat open at `now`. A report without a list keeps the list it said last. */
+export function noteViewing(person: string, thread: string, now: number, beside?: Beside[]): void {
+  if (seen.size >= MAX) for (const [k, v] of seen) if (v.until <= now) seen.delete(k);
   if (seen.size >= MAX) seen.delete(seen.keys().next().value as string);
-  seen.set(keyOf(person, thread), now + VIEWING_MS);
+  const key = keyOf(person, thread);
+  seen.set(key, { until: now + VIEWING_MS, beside: beside ?? seen.get(key)?.beside ?? [] });
 }
 
 /** Whether that person's app reported this chat open within the last VIEWING_MS. */
 export function isViewing(person: string, thread: string, now: number): boolean {
-  const until = seen.get(keyOf(person, thread));
-  if (until === undefined) return false;
-  if (until <= now) {
+  return besideOf(person, thread, now) !== null;
+}
+
+/** What that person has open beside the chat, or null when the chat is not on their screen. */
+export function besideOf(person: string, thread: string, now: number): Beside[] | null {
+  const v = seen.get(keyOf(person, thread));
+  if (v === undefined) return null;
+  if (v.until <= now) {
     seen.delete(keyOf(person, thread));
-    return false;
+    return null;
   }
-  return true;
+  return v.beside;
 }
 
 /** How long an agent waits for the screen to say it opened what was asked for. */

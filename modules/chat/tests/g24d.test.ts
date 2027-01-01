@@ -494,12 +494,10 @@ test("helpers: start, list, refusals", async () => {
   assert.equal(list.helpers.length, 1);
   assert.equal(list.helpers[0]!.status, "running");
   assert.equal(list.helpers[0]!.agentId, DRAFTER);
+  // a helper starts helpers of its own, one level: the second level starts no further
+  const nested = await g["chat.helper.start"](hn.agent(), { threadId: out.helper["threadId"] as string, title: "Nested", instruction: "x" });
   await refuses(hn, "chat.helper.start", "validation.bad_input", () =>
-    g["chat.helper.start"](hn.agent(), {
-      threadId: out.helper["threadId"] as string,
-      title: "Nested",
-      instruction: "x",
-    }),
+    g["chat.helper.start"](hn.agent(), { threadId: nested.helper["threadId"] as string, title: "Too deep", instruction: "x" }),
   );
   hn.raw.run("UPDATE chat_thread SET closedAt = ? WHERE id = ?", hn.clock.t, out.helper["threadId"]);
   assert.equal((await g["chat.helpers.list"](hn.ctx, { threadId })).helpers[0]!.status, "done");
@@ -533,6 +531,13 @@ test("helpers count against the chat's one budget of agent turns (owner ruling, 
   await g["chat.helper.start"](hn.agent(INTAKE), { ...input, title: "Third" });
   await refuses(hn, "chat.helper.start", "validation.bad_input", () =>
     g["chat.helper.start"](hn.agent(INTAKE), { ...input, title: "Fourth" }),
+  );
+  // a line Vyre writes by itself (a task card, a notice) is nobody writing: it starts nothing again
+  const vyre = { db: hn.ctx.db, now: () => hn.clock.t };
+  insertMessage(vyre, threadId, { author: "usr_dana", kind: "system", body: "Task created: dates" });
+  insertMessage(vyre, threadId, { author: DRAFTER, kind: "quiet", body: "Connected." });
+  await refuses(hn, "chat.helper.start", "validation.bad_input", () =>
+    g["chat.helper.start"](hn.agent(INTAKE), { ...input, title: "Fifth" }),
   );
   // a person writing starts the count again, and a person may always start a helper
   insertMessage({ db: hn.ctx.db, now: () => hn.clock.t }, threadId, {

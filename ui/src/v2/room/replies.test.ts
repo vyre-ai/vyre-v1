@@ -12,7 +12,8 @@ import { maps } from "./live.ts";
 import { viewSig } from "./model.ts";
 import type { ThreadView } from "./queries.ts";
 import { createRoom } from "./room.ts";
-import { textOf } from "./vnode.ts";
+import { findAll, hasCls, textOf } from "./vnode.ts";
+import type { VNode } from "./vnode.ts";
 import { settle } from "./test-boot.ts";
 
 const NOW = 1797498000000;
@@ -41,11 +42,11 @@ function fake(o: { repliers?: string[]; count?: number; refused?: boolean; waits
   };
 }
 
-async function open(client: LiveClient) {
+async function open(client: LiveClient, canBeside?: () => boolean) {
   const clock = createTestClock(NOW);
   const opened: SurfaceTarget[] = [];
   const data = createLiveProvider(client, maps, clock);
-  const ctx: SurfaceCtx = { view: "room", id: "calls", theme: "light", data, now: clock.now, later: clock.later, onAction: () => {}, onOpen: (t) => void opened.push(t) };
+  const ctx: SurfaceCtx = { view: "room", id: "calls", theme: "light", data, now: clock.now, later: clock.later, onAction: () => {}, onOpen: (t) => void opened.push(t), ...(canBeside ? { canBeside } : {}) };
   const room = createRoom(ctx, () => {});
   await room.ready;
   await settle();
@@ -58,6 +59,27 @@ test("one answer under a message shows one line with who wrote it, and a press o
   assert.equal(textOf(room.tree()).match(/repl(y|ies) from/g)?.length, 1, "only under the message that has one");
   await room.act("thread", { id: "th_r" });
   assert.deepEqual(opened, [{ kind: "chat", id: "th_r" }]);
+});
+
+test("from the main chat on a wide screen the replies line opens them beside it, not over it", async () => {
+  const { room, opened } = await open(fake(), () => true);
+  const line = findAll(room.tree(), (v) => hasCls(v, "rm-replies"))[0] as VNode;
+  (room.state.threads.find((t) => t.id === "th_1") as { main?: boolean }).main = true;
+  await room.act(line.act as string, line.data as Record<string, string>);
+  assert.deepEqual(opened, [{ kind: "chat", id: "th_r", title: "Thread", beside: true }]);
+  assert.equal(room.state.view?.thread.id, "th_1", "the main chat stays");
+});
+
+test("a thread opened beside is headed by the message it answers, not by who answers", async () => {
+  const clock = createTestClock(NOW);
+  const client = fake();
+  const call: LiveClient["call"] = (cap, input) =>
+    cap === "threads.get" ? Promise.resolve({ thread: { threadId: "th_r", kind: "thread", title: "Clara", parentThreadId: "th_1", parentMessageId: "m1", agents: [], createdAt: NOW - 1000, listed: false, planMode: false } }) : client.call(cap, input);
+  const told: Array<Record<string, unknown>> = [];
+  const ctx: SurfaceCtx = { view: "room", id: "c:th_r", beside: true, theme: "light", data: createLiveProvider({ ...client, call }, maps, clock), now: clock.now, later: clock.later, onAction: (a) => void told.push(a), onOpen: () => {} };
+  await createRoom(ctx, () => {}).ready;
+  await settle();
+  assert.deepEqual(told.filter((a) => a["type"] === "thread").map((a) => a["title"]), ["Reply to “@Clara can you check it”"]);
 });
 
 test("several answers name the people, and many are not all listed", async () => {

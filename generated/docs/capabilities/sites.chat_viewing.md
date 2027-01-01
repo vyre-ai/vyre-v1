@@ -27,6 +27,12 @@ The app says a chat is open (every 30 s), and what it opened for an agent
 type In = {
   threadId: string;
   opened?: string;
+  beside?: Array<{
+      targetType: string;
+      targetId: string;
+      title?: string;
+      byAgent?: boolean;
+    }>;
 };
 ```
 
@@ -52,6 +58,14 @@ type Out = {
 {
   "name": "example",
   "input": {
+    "beside": [
+      {
+        "byAgent": true,
+        "targetId": "example",
+        "targetType": "example",
+        "title": "example"
+      }
+    ],
     "opened": "example",
     "threadId": "thr_a1b2c3"
   },

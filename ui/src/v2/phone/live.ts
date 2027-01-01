@@ -1,5 +1,6 @@
 // The live map of the phone. The phone is a layout over the same data as the desktop, so each name takes the desktop's map for the same data (its capability and its input) and only
 // reshapes the answer. Running is the run surface's own map. A name with no map answers nothing on a live Space and is listed in GAPS.md; nothing here invents data.
+import { connectMaps } from '../learn/connect-live.ts';
 import { answerGiven } from '../room/answers.ts';
 import { folderNotesMap } from '../room/folder-notes.ts';
 import { SHUT_VIEW } from '../provider/shut.ts';
@@ -83,11 +84,12 @@ const answersOf = (kind: string) => ANSWERS[kind] ?? ANSWERS['approve']!;
 const askOf = (a: Ask, kind?: string): AskFull => ({
   id: a.id,
   ...(kind ? { kind } : {}),
-  by: '',
+  by: a.by ?? '',
   job: a.project,
   jobN: '',
   q: a.text,
   evS: a.detail ?? '',
+  ...(a.urgent ? { urgent: true as const } : {}),
   ...(a.shared ? { shared: true as const } : {}),
   ...(a.see ? { see: a.see } : {}),
   ...(a.stoppedAt === undefined ? {} : { stoppedAt: a.stoppedAt }),
@@ -132,9 +134,9 @@ const filesOf = (m: Message): { files?: { name: string; meta: string; id?: strin
 };
 
 export const msgOf = (m: Message): Msg => {
-  if (m.k === 'm') return { ...filesOf(m), k: 'm', id: m.id, by: m.by, ...(m.sentFor ? { sentFor: m.sentFor } : {}), ...(m.passwordHidden ? { passwordHidden: true as const, ...(m.modelSaw ? { modelSaw: m.modelSaw } : {}) } : {}), at: '', t: m.text, ...(m.work ? { work: m.work } : {}), ...(m.cos ? { cos: m.cos } : {}), ...(m.goal ? { goal: m.goal } : {}), ...(m.calls?.length ? { calls: m.calls } : {}), ...(m.replies ? { replies: m.replies } : {}) };
+  if (m.k === 'm') return { ...filesOf(m), k: 'm', id: m.id, by: m.by, ...(m.sentFor ? { sentFor: m.sentFor } : {}), ...(m.passwordHidden ? { passwordHidden: true as const, ...(m.modelSaw ? { modelSaw: m.modelSaw } : {}) } : {}), at: '', ...(m.ts !== undefined ? { ts: m.ts } : {}), t: m.text, ...(m.work ? { work: m.work } : {}), ...(m.saved ? { saved: m.saved } : {}), ...(m.cos ? { cos: m.cos } : {}), ...(m.goal ? { goal: m.goal } : {}), ...(m.calls?.length ? { calls: m.calls } : {}), ...(m.replies ? { replies: m.replies } : {}) };
   if (m.k === 'fail') return { k: 'fail', t: m.text, ...(m.by ? { by: m.by } : {}), ...(m.why ? { why: m.why } : {}), ...(m.ai ? { ai: true as const } : {}), ...(m.go ? { signIn: m.go.label } : {}), ...(m.ways ? { ways: m.ways } : {}), ...(m.fix ? { fix: m.fix } : {}), ...(m.turn ? { turn: m.turn } : {}), ...(m.ask ? { ask: m.ask, askName: m.askName ?? '' } : {}) };
-  if (m.k === 'line') return { k: 'note', t: m.text, id: m.id, ...(m.wait ? { wait: m.wait } : {}), ...(m.thread ? { to: m.thread } : {}), ...(m.open ? { open: m.open } : {}), ...(m.for ? { for: m.for } : {}), ...(m.ts ? { ts: m.ts } : {}) };
+  if (m.k === 'line') return { k: 'note', t: m.text, id: m.id, ...(m.noted ? { noted: m.noted } : {}), ...(m.ran ? { ran: m.ran } : {}), ...(m.wait ? { wait: m.wait } : {}), ...(m.thread ? { to: m.thread } : {}), ...(m.open ? { open: m.open } : {}), ...(m.for ? { for: m.for } : {}), ...(m.ts ? { ts: m.ts } : {}) };
   if (m.k === 'note') return m.fresh ? { k: 'fresh', id: m.id, name: nameAbove(m.text) } : { k: 'note', t: m.text };
   if (m.k === 'ask') return { k: 'ask', ask: m };
   if (m.k === 'job') return { k: 'job', job: m };
@@ -235,6 +237,7 @@ const decide = (verdict: 'approve' | 'reject'): LiveMap => ({
 
 export const maps: LiveMaps = {
   get: {
+    ...connectMaps.get,
     ...chatMenuMaps.get,
     // Home: one card per goal, from the shell's map. The counts and the question on a card have no single capability yet (GAPS.md).
     'phone.home': {
@@ -259,11 +262,18 @@ export const maps: LiveMaps = {
     // the ask: what needs the person, from the shell's map (tasks.needs_you)
     'phone.asks': {
       ...shellAsks,
-      out: async (raw, i): Promise<Asks> => {
+      out: async (raw, i, _also, call): Promise<Asks> => {
         // a row a role-mate already answered is news, not something that needs you
         const items = (Array.isArray(rec(raw)['items']) ? (rec(raw)['items'] as unknown[]) : []).map(rec).filter((x) => x['handledBy'] === undefined);
         const kinds = new Map(items.map((x) => [str(rec(x['task'])['id']), str(rec(x['task'])['kind'])] as const));
-        const asks = (await through(shellAsks, { ...rec(raw), items }, i) as Ask[]).map((a) => askOf(a, kinds.get(a.id)));
+        const waiting = await through(shellAsks, { ...rec(raw), items }, i) as Ask[];
+        // a held act names no goal or project: the chat it was asked in does
+        await Promise.all(waiting.filter((a) => !a.project && a.chat && call).map(async (a) => {
+          const t = rec(rec(await call!('threads.get', { threadId: a.chat }).catch(() => null))['thread']);
+          const of = str(t['scopeType']) === 'goal' ? str(t['scopeId']) : str(t['projectId']);
+          if (of) a.project = of;
+        }));
+        const asks = waiting.map((a) => askOf(a, kinds.get(a.id)));
         return { asks, total: asks.length };
       },
     },
@@ -318,6 +328,7 @@ export const maps: LiveMaps = {
     // the chat's approval card reads its request with the room's own reads
     // the reply being written and its Stop: the computer chat's own (engine.live_turns, engine.stop)
     'room.live': get(roomMaps, 'room.live'),
+    'room.kept': get(roomMaps, 'room.kept'),
     'room.running': get(roomMaps, 'room.running'),
     'room.hold': get(roomMaps, 'room.hold'),
     'room.install.plan': get(roomMaps, 'room.install.plan'),
@@ -431,6 +442,7 @@ export const maps: LiveMaps = {
     'phone.role': { cap: 'spaces.switcher', input: () => ({}), out: (a) => (a as { role: string }).role },
   },
   act: {
+    ...connectMaps.act,
     'phone.rename': { cap: 'agents.update', input: (i) => ({ agentId: (i as { id: string }).id, patch: { name: (i as { name: string }).name } }), out: () => ({ ok: true }) },
     ...chatMenuMaps.act,
     'phone.assign': { ...act(goalMaps, 'goal.assign'), input: (i) => act(goalMaps, 'goal.assign').input!({ id: str(rec(i)['id']), piece: str(rec(i)['piece']), to: str(rec(i)['to']) }) },
@@ -458,6 +470,8 @@ export const maps: LiveMaps = {
     'room.question.put_away': roomMaps.act!['room.question.put_away']!,
     'room.hold.put_away': roomMaps.act!['room.hold.put_away']!,
     'room.hold.bring_back': roomMaps.act!['room.hold.bring_back']!,
+    'room.unkeep': act(roomMaps, 'room.unkeep'),
+    'room.ask-again': act(roomMaps, 'room.ask-again'),
     'room.install.apply': act(roomMaps, 'room.install.apply'),
     'room.command.open': act(roomMaps, 'room.command.open'),
     'room.command.run': act(roomMaps, 'room.command.run'),
@@ -521,6 +535,7 @@ export const maps: LiveMaps = {
     'phone.retry': get({ get: roomMaps.act! }, 'room.retry'),
     'phone.run_on_server': get({ get: roomMaps.act! }, 'room.run_on_server'),
     'phone.run_here': get({ get: roomMaps.act! }, 'room.run_here'),
+    'phone.allow_changes': get({ get: roomMaps.act! }, 'room.allow_changes'),
     'phone.untrash': get({ get: roomMaps.act! }, 'room.untrash'),
     'phone.goalStart': get({ get: roomMaps.act! }, 'room.goal.start'),
     'phone.goalExtend': act(shellMaps, 'shell.extend'),

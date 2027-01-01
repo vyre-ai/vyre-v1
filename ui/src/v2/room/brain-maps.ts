@@ -16,8 +16,11 @@ interface Here {
 const obj = (x: unknown): Record<string, unknown> => (x && typeof x === "object" ? (x as Record<string, unknown>) : {});
 const str = (x: unknown): string => (typeof x === "string" ? x : "");
 
-const modelsFor = async (call: LiveCall, threadId: string, accountRef: string, refresh: boolean): Promise<Model[]> =>
-  ((await call("engine.models.list", { threadId, ...(accountRef ? { accountRef } : {}), ...(refresh ? { refresh: true } : {}) })) as CapMap["engine.models.list"]["out"]).models.filter((m) => m.allowed);
+/** `coming`: only the release's own list is there, which names no default, and the account's is being read right now. `wait` waits for that read. */
+const listFor = async (call: LiveCall, threadId: string, accountRef: string, how: { refresh?: true; wait?: true }): Promise<{ models: Model[]; coming: boolean }> => {
+  const got = (await call("engine.models.list", { threadId, ...(accountRef ? { accountRef } : {}), ...how })) as CapMap["engine.models.list"]["out"];
+  return { models: got.models.filter((m) => m.allowed), coming: got.listed?.source === "shipped" && got.listed.refreshing === true };
+};
 
 const rowOf = (m: Model) => {
   const levels = levelsOf(m);
@@ -98,7 +101,8 @@ export const brain: LiveMap = {
     const paying = await call("engine.account.resolve", { threadId, agentId, dry: true }).then((r) => str(obj(r)["accountRef"]), () => "");
     // nothing would pay, or it is not one this person can pick: what was picked, else their first account
     const account = (accounts.find((a) => a.ref === paying) ?? accounts.find((a) => a.ref === picked?.accountRef) ?? accounts[0])?.ref ?? "";
-    const models = await modelsFor(call, threadId, account, true);
+    const wait = obj(i)["wait"] === true;
+    const { models, coming } = await listFor(call, threadId, account, { refresh: true, ...(wait ? { wait } : {}) });
     // how much of the account is used, read when the chat opens so a full one is said before a message is sent
     const used = account ? usedOf(await call("engine.usage.get", { threadId, agentId, accountRef: account }).catch(() => null)) : null;
     // the thinking level saved for this chat, only when the engine runs it
@@ -114,6 +118,7 @@ export const brain: LiveMap = {
       account,
       ...(isEffort(savedEffort) ? { effort: savedEffort } : {}),
       used,
+      ...(coming ? { coming } : {}),
     };
   },
 };
@@ -129,7 +134,7 @@ export const brainSet: LiveMap = {
     let model = str(q["model"]);
     // another account: a model of the old one's maker would not run there, so it gets that account's own
     if (!model && call) {
-      const has = await modelsFor(call, threadId, accountRef, false);
+      const has = (await listFor(call, threadId, accountRef, {})).models;
       model = (has.find((m) => m.isDefault) ?? has[0])?.model ?? "";
     }
     return { threadId, agentId: str(q["agent"]), ...(model ? { model } : {}), ...(provider ? { provider } : {}), ...(accountRef ? { accountRef } : {}), ...(isEffort(effort) ? { effort } : {}) };
@@ -141,10 +146,11 @@ export const wrote: LiveMap = {
   cap: "engine.turn.of_message",
   input: (i) => ({ threadId: str(obj(i)["thread"]), messageId: str(obj(i)["messageId"]) }),
   out: (raw) => {
-    const turn = (raw as CapMap["engine.turn.of_message"]["out"]).turn as { model?: unknown; effort?: unknown } | null | undefined;
-    const model = str(turn?.model);
-    if (!model) return null;
+    const turn = (raw as CapMap["engine.turn.of_message"]["out"]).turn as { model?: unknown; effort?: unknown; ranOn?: { name: string }[] } | null | undefined;
+    const model = str(turn?.model); // empty when the engine never said which one it ran
     const effort = str(turn?.effort);
-    return { model, ...(isEffort(effort) ? { effort } : {}) };
+    const on = turn?.ranOn?.at(-1)?.name; // it can move while it works: where it ended
+    if (!model && !on) return null;
+    return { model, ...(isEffort(effort) ? { effort } : {}), ...(on ? { on } : {}) };
   },
 };

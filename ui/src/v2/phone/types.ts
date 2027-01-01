@@ -1,6 +1,7 @@
 // The shapes of the phone. One surface, several screens; the Home cards come first.
 import type { Replies } from '../room/replies.ts';
-import type { Worked } from '../room/queries.ts';
+import type { KeptFact, Ran, Worked } from '../room/queries.ts';
+import type { Kept, Span } from '../room/kept-read.ts';
 import type { CosNote } from '../room/cos-note.ts';
 import type { AskMessage } from '../room/card.ts';
 import type { JobMessage } from '../room/job.ts';
@@ -16,8 +17,8 @@ import type { FileLine, Project } from "../shell/types.ts";
 export interface Ask {
   id: string;
   q: string;
-  /** Said first, in amber, when the ask cannot wait: "Urgent". The reason follows the question. */
-  urgent?: string;
+  /** Said first, in amber, when the ask cannot wait: "Urgent". The reason follows the question; true when nobody recorded one. */
+  urgent?: string | true;
   /** A goal that waits for its Start: its id. */
   start?: string;
   /** A goal that missed its date: its id. */
@@ -131,8 +132,8 @@ export interface ThreadRow {
   asks: string[];
   live: [string, string] | null;
   only: string[] | null;
-  /** Said first in amber when the question cannot wait: "window closes 17:00". */
-  urgent?: string;
+  /** Said first in amber when the question cannot wait: "window closes 17:00"; true when nobody recorded why. */
+  urgent?: string | true;
   /** The imported conversation this chat went on from, when it came from another tool. */
   oldChat?: string;
 }
@@ -156,13 +157,13 @@ export interface Threads {
 
 export type Msg =
   | { k: 'day'; t: string }
-  | { k: 'm'; id?: string; calls?: string[]; by: string; /** the person whose automation sent it, when an agent wrote the words */ sentFor?: string; /** the model got it with a password taken out */ passwordHidden?: boolean; modelSaw?: string; at: string; t: string; /** what was sent with it */ files?: { name: string; meta: string; id?: string; src?: string }[]; /** the drafted goal it is about */ goal?: string; /** the answers in the thread under it */ replies?: Replies; /** how long it took and what it did */ work?: Worked; /** said by the Chief of Staff by itself: why, where from */ cos?: CosNote }
+  | { k: 'm'; id?: string; calls?: string[]; by: string; /** the person whose automation sent it, when an agent wrote the words */ sentFor?: string; /** the model got it with a password taken out */ passwordHidden?: boolean; modelSaw?: string; at: string; /** when it was said, in ms: the line beside the name is written from it */ ts?: number; t: string; /** what was sent with it */ files?: { name: string; meta: string; id?: string; src?: string }[]; /** the drafted goal it is about */ goal?: string; /** the answers in the thread under it */ replies?: Replies; /** how long it took and what it did */ work?: Worked; /** when its agent saved something to memory (../room/kept-read.ts) */ saved?: Span; /** said by the Chief of Staff by itself: why, where from */ cos?: CosNote }
   | { k: 'since'; t: string }
   /** The words of a chat from another tool, where it goes on in Vyre; `t` is all of it, as written. */
   | { k: 'old'; id: string; by: string; t: string; old: OldWords }
   | { k: 'settled'; by: string; t: string; m: string; body: string[] }
   | { k: 'fresh'; id?: string; name?: string }
-  | { k: 'note'; t: string; to?: string; id?: string; wait?: { key: string; label: string }; open?: { kind: string; id: string; title?: string }; for?: string; ts?: number }
+  | { k: 'note'; t: string; /** the one fact it says was saved to memory */ noted?: KeptFact; /** done under this person's rule (../room/ran.ts) */ ran?: Ran; to?: string; id?: string; wait?: { key: string; label: string }; open?: { kind: string; id: string; title?: string }; for?: string; ts?: number }
   /** A request the chat waits on: the card is the chat's own (room/card.ts). */
   | { k: 'ask'; ask: AskMessage }
   | { k: 'job'; job: JobMessage }
@@ -182,6 +183,8 @@ export interface Thread {
   older?: number | undefined;
   /** Your message that called an agent who is not in this chat (../room/absent.ts). */
   absent?: Absent | null;
+  /** What its messages saved to memory (../room/kept-read.ts). */
+  kept?: Kept;
   /** The goals of this chat that are still a draft (../start.ts). */
   drafts?: Record<string, string[] | false>;
   /** The question pinned above the composer when this thread needs the person. */
@@ -219,7 +222,7 @@ export interface AskFull {
   jobN: string;
   q: string;
   /** "window closes 17:00": said in amber right after "Urgent". */
-  urgent?: string;
+  urgent?: string | true;
   evT?: string;
   evS: string;
   ev?: string;
@@ -262,7 +265,7 @@ export interface Lock {
   time: string;
   away: boolean;
   since?: string;
-  ask?: { id: string; q: string; urgent?: string };
+  ask?: { id: string; q: string; urgent?: string | true };
   urgent: Urgent[];
   live?: string;
   /** Lines for things settled from here: "Approved: Send version 3". */

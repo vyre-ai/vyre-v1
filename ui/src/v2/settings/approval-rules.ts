@@ -11,7 +11,7 @@ export interface Rule {
   onTimeout: "drop" | "escalate"; escalateTo: "delegate" | "role"; peopleOnly?: boolean;
 }
 interface Act { key: string; title: string; risk: Ok; peopleOnly: boolean }
-interface Allowed { id: string; act: string; target: string; kind: string; agentId?: string; expiresAt?: number }
+interface Allowed { id: string; act: string; target: string; kind: string; agentId?: string; projectId?: string; threadId?: string; expiresAt?: number }
 interface Draft { act: string; mode: "hold" | "allow"; approvers: string; agentOkFor: Ok | ""; afterHours: string; onTimeout: "drop" | "escalate"; escalateTo: "delegate" | "role" }
 
 // What the server will not let a rule change (modules/gate/projections.ts ACTS): these always wait for a person, and the last two only for the person asked.
@@ -31,6 +31,7 @@ export const mapsApprovalRules: Maps = {
     "gaterules.rules": { cap: "gate.rules.list" },
     "gaterules.agents": { cap: "agents.list" },
     "gaterules.allowed": { cap: "gate.allow.list", input: () => ({}) },
+    "gaterules.projects": { cap: "projects.list", input: () => ({ limit: 500 }) },
   },
   act: {
     "gaterules.set": { cap: "gate.rules.set" },
@@ -41,6 +42,17 @@ export const mapsApprovalRules: Maps = {
 const who = (approvers: string): string =>
   approvers === "asker" ? "the person asking" : approvers === "owner" ? "the Space owner" : approvers === "role:admin" ? "an admin" : `someone with the ${approvers.replace(/^role:/, "")} role`;
 const hours = (n: number): string => `${n} ${n === 1 ? "hour" : "hours"}`;
+
+// Where an Always allow applies, narrowest name first: the list is read by place, so a person sees what runs in a project or for one agent.
+const PLACES = ["all", "project", "agent", "chat"] as const;
+const placeOf = (r: Allowed): (typeof PLACES)[number] => (r.projectId ? "project" : r.threadId ? "chat" : r.agentId ? "agent" : "all");
+
+/** What the rule reaches, in words: the star and a named part of authority are never shown as written. */
+export function reaches(r: { act: string; target: string }, names: ReadonlyMap<string, string>): string {
+  if (r.target === "*") return r.act === "send" || r.act === "admit" ? "anyone" : "anything";
+  if (r.target.startsWith("scope:")) return `${r.target.slice(6)} settings`;
+  return names.get(r.target) ?? (/^[a-z]{2,6}_[A-Za-z0-9]+$/.test(r.target) ? "a thing in this Space" : r.target);
+}
 
 /** The input of a change: only what the server takes for this kind of action. */
 export function ruleInput(d: Draft, scope: Scope, agentId: string): Record<string, unknown> | string {
@@ -63,6 +75,7 @@ function make(c: Part): Own {
   let acts: Act[] | null = null, rules: Rule[] | null = null, spaceRules: Rule[] = [], floorRules: Rule[] = [];
   let allowed: Allowed[] | null = null, agents: { agentId: string; name: string }[] | null = null, next: string | undefined;
   let names = new Map<string, string>();
+  let projects = new Map<string, string>();
   let scope: Scope = "space", agentId = "", draft: Draft | null = null, preview: Record<string, unknown> | null = null;
 
   const listInput = () => ({ scope, ...(scope === "agent" ? { agentId } : {}) });
@@ -78,6 +91,10 @@ function make(c: Part): Own {
 
   async function readAllowed(): Promise<void> {
     allowed = (await ask("gaterules.allowed"))?.rules?.filter((r: Allowed) => r.kind === "always") ?? null;
+    if (!allowed?.some((r) => r.projectId)) return;
+    // a name is a nicety: without it the rule still shows, and can still be taken back
+    const out = await ask("gaterules.projects").catch(() => null);
+    projects = new Map((out?.projects ?? []).map((p: { projectId: string; title: string }) => [p.projectId, p.title]));
   }
 
   async function readAgents(): Promise<void> {
@@ -202,15 +219,21 @@ function make(c: Part): Own {
     return h;
   }
 
+  const whoIs = (r: Allowed): string => (r.agentId ? (names.get(r.agentId) ?? "An agent") : "Any agent");
+  const heading = (r: Allowed): string => {
+    const place = placeOf(r);
+    return place === "project" ? `In ${projects.get(r.projectId as string) ?? "a project"}` : place === "chat" ? "In one chat" : place === "agent" ? `For ${whoIs(r)}` : "Everywhere";
+  };
+
   function allowedList(): string {
     let h = `<p class="vs-sub">Always allowed</p>`;
     if (!allowed) return h + L("What is always allowed could not be loaded.", "g") + L(pw("Try again", "gate-reload"));
     if (!allowed.length) h += L("Nothing is always allowed. When an agent asks, choose Always allow, and the rule shows here.", "g");
-    for (const r of allowed) {
-      const agent = (r.agentId && names.get(r.agentId)) || "An agent";
-      const target = names.get(r.target) ?? (/^[a-z]{2,6}_[A-Za-z0-9]+$/.test(r.target) ? "a thing in this Space" : r.target);
+    let at = "";
+    for (const r of [...allowed].sort((a, b) => PLACES.indexOf(placeOf(a)) - PLACES.indexOf(placeOf(b)) || heading(a).localeCompare(heading(b)))) {
+      if (heading(r) !== at) { at = heading(r); h += L(`<b>${E(at)}</b>`); }
       const until = r.expiresAt ? ` until ${E(fmtAt(r.expiresAt))}` : "";
-      h += L(`${E(agent)} can ${DOES[r.act] ?? "act on"} ${E(target)} without asking${until}. ${pw("Remove", "gate-remove", `data-id="${E(r.id)}"`, "q")}`);
+      h += L(`${E(whoIs(r))} can ${DOES[r.act] ?? "act on"} ${E(reaches(r, names))} without asking${until}. ${pw("Ask me again", "gate-remove", `data-id="${E(r.id)}"`, "q")}`);
     }
     if (allowNote) h += L(E(allowNote));
     return h;
@@ -224,8 +247,8 @@ function make(c: Part): Own {
       await act("gaterules.allow-remove", { id });
       await readAllowed();
       const still = (allowed as Allowed[] | null)?.some((x) => x.id === id);
-      allowNote = still ? "It is still listed. Try again." : `Removed. ${(r.agentId && names.get(r.agentId)) || "The agent"} asks again.`;
-    } catch (e) { allowNote = refused("Not removed.", e); }
+      allowNote = still ? "It is still listed. Try again." : `Done. ${r.agentId ? (names.get(r.agentId) ?? "The agent") : "Agents"} ${r.agentId ? "asks" : "ask"} again.`;
+    } catch (e) { allowNote = refused("Not changed.", e); }
     busy = false; redraw();
   }
 

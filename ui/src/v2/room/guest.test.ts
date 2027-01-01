@@ -137,7 +137,7 @@ test("a guest who may write is offered sending and their own say on messages, no
   const c = await open("use");
   assert.match(c.text(), /Welcome\./);
   assert.match(c.text(), /sign in again/, "what happened is still said");
-  assert.deepEqual(c.acts(), ["heart", "mcopy", "msgmenu", "reply", "send"]);
+  assert.deepEqual(c.acts(), ["heart", "mcopy", "msgmenu", "pick-day", "reply", "send"]);
   assert.equal(c.has("askc").length, 0, "a request for an OK is not theirs to answer");
   assert.equal(c.asked.includes("tasks.get"), false, "nor is it read");
   assert.equal(c.asked.includes("engine.crew.status"), false, "who is helping is never asked for a guest: the server refuses it");
@@ -213,7 +213,7 @@ test("a guest who may only read has no message box, and nothing sends", async ()
   const c = await open("view");
   assert.equal(c.box(), false);
   assert.match(c.text(), /You can read this chat, but not write in it\./);
-  assert.deepEqual(c.acts(), ["mcopy"], "they may still copy the words");
+  assert.deepEqual(c.acts(), ["mcopy", "pick-day"], "they may still copy the words and go to a day");
   c.room.state.draft = "Hello";
   c.room.key("field", "Enter");
   assert.equal(c.room.say("Hello"), false);

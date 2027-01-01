@@ -2,6 +2,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { holdView } from "./hold.ts";
+import { vak } from "./vak.ts";
+import { h } from "./vnode.ts";
 
 const words = { agent: "Mira", nameOf: () => undefined, yours: () => "" };
 const card = (summary: string) =>
@@ -86,4 +88,22 @@ test("the button on a card for a login in an email says what a press does; every
   const card = (cap: string) => holdView({ title: "t", summary: "", blocks: [{ type: "approval", data: { cap, act: "authority", input: {}, wants: "save a login" } }] }, words);
   assert.equal(card("vault.letter_logins.save").yes, "Save the login from the email");
   assert.equal(card("vault.item.put").yes, undefined);
+});
+
+test("an email that answers one is headed by the person it answers", () => {
+  const mail = (extra: Record<string, unknown>) =>
+    holdView({ id: "t1", title: "Send", summary: "", blocks: [{ type: "approval", data: { holdId: "h1", cap: "mail.send", input: { to: [{ address: "dana@brightsmile.com", name: "Dana Kim" }], cc: [], subject: "The number", text: "Hi", ...extra } } }] } as never, words);
+  const reply = mail({ inReplyTo: "<1@brightsmile.com>" });
+  assert.equal(reply.title, "Reply to Dana Kim");
+  assert.equal(reply.yes, "Send");
+  assert.equal(mail({}).title, undefined);
+});
+
+test("a request marked urgent says so before its heading, and no other request does", () => {
+  const raw = { title: "t", summary: "", blocks: [{ type: "approval", data: { cap: "threads.members.add", act: "access", input: {}, wants: "add Ben to #kitchen" } }] };
+  assert.equal(holdView({ ...raw, urgent: true }, words).urgent, true);
+  assert.equal(holdView(raw, words).urgent, undefined);
+  const card = h("div", { cls: "askc" }, h("div", { cls: "askby" }, h("i", null)), h("div", null, h("b", null, "Add Ben?")));
+  assert.match(JSON.stringify(vak(card, "agt_1", "Mira", true)), /"Urgent".*Add Ben\?/);
+  assert.doesNotMatch(JSON.stringify(vak(card, "agt_1", "Mira")), /Urgent/);
 });

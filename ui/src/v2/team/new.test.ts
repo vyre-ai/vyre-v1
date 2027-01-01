@@ -58,6 +58,16 @@ test("a short name is offered for the job, selected, and a description never bec
   await s.close();
 });
 
+test("a job that already starts with the offered name is not said twice", async () => {
+  const s = await boot();
+  await toName(s);
+  await s.fill('[data-e="role"]', DEV);
+  await s.fill(".nm2", "developer");
+  assert.equal(await s.page.evaluate<string>("document.querySelector('.v2 h1').innerText"), DEV + ".");
+  await s.fill(".nm2", "ada");
+  assert.match(await s.text("h1"), /^Ada, A developer to support the dev team\.$/);
+});
+
 test("an example leads to one page, and Enter on the name adds the agent and opens its chat", async () => {
   const s = await boot();
   await toName(s);

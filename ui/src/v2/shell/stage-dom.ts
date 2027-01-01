@@ -3,7 +3,7 @@
 import type { App, Live } from "./app.ts";
 import { boxWords, followWords, giveBack, showBox, tellOwnBox } from "./box.ts";
 import { addHtml, setHtml, swapHtml } from "./dom.ts";
-import { allPanes, backToFiles, roomPane } from "./stage.ts";
+import { allPanes, backToFiles, besideChat, closeBeside, roomPane } from "./stage.ts";
 import { hostSides, oneSide, sideEl } from "./activity.ts";
 import { fitTabs } from "./tabs.ts";
 import { nextNotice } from "../notice.ts";
@@ -162,6 +162,9 @@ export function installStage(app: App): void {
       data: ctx.data,
       ...(p.conv ? { canBeside: () => !oneSide() } : {}),
       ...(p.beside ? { beside: true } : {}),
+      ...(p.conv && !p.beside
+        ? { onScreen: { list: () => besideChat(S.stage, p.key), close: (id) => { const gone = closeBeside(S.stage, p.key, id); if (gone) app.renderStage(); return gone; } } }
+        : {}),
       now: () => ctx.now(),
       later: (ms, fn) => ctx.later(ms, fn),
       speechSocket: ctx.speechSocket,
@@ -193,7 +196,7 @@ export function installStage(app: App): void {
       },
       onOpen: (t, how) => {
         if (p.surface === "data" && t.kind === "files") backToFiles(S.stage, p.key);
-        const there = app.go(t, how);
+        const there = app.go(t, how?.agent ? { ...how, from: p.key } : how);
         /* only an agent is told: a press has nothing to wait for */
         return how?.agent ? there : undefined;
       },
@@ -208,6 +211,8 @@ export function installStage(app: App): void {
     const article = document.createElement("article");
     article.className = p.beside ? "sg-pane x7-beside" : "sg-pane";
     setHtml(article, '<div class="sg-main"><div class="sg-ph"></div><div class="sg-pb"></div></div>');
+    /* what an agent opened beside never takes the keyboard from the chat it was asked in */
+    if (p.beside && p.byAgent) article.dataset["quiet"] = "";
     const body = article.querySelector(".sg-pb") as HTMLElement;
     let mountEl = body;
     if (p.conv) {

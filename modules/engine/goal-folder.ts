@@ -97,6 +97,8 @@ export interface SyncResult {
   trashed: Array<{ fileId: string; name: string }>;
   held: Array<{ fileId: string; name: string; taskId: string }>;
   copies: string[];
+  /** files saved as a change that waits for a person (Review changes): not in the folder yet */
+  review: Array<{ changesetId: string; name: string }>;
 }
 interface Manifest {
   v: 1;
@@ -430,8 +432,13 @@ export async function syncUp(p: GoalFolderPorts, t: GoalTurn): Promise<SyncResul
   const notes: string[] = [],
     trashed: SyncResult["trashed"] = [],
     held: SyncResult["held"] = [],
-    copies: string[] = [];
-  const out = (): SyncResult => ({ notes, trashed, held, copies });
+    copies: string[] = [],
+    review: SyncResult["review"] = [];
+  const out = (): SyncResult => ({ notes, trashed, held, copies, review });
+  const waits = (r: string, changesetId: string): void => {
+    notes.push(`${r} is waiting for a person to approve it in Review changes.`);
+    review.push({ changesetId, name: r });
+  };
   const place = t.place ?? GOAL_PLACE;
   const m = readManifest(t.work, place);
   const root = path.join(t.work, place.dir);
@@ -615,8 +622,7 @@ export async function syncUp(p: GoalFolderPorts, t: GoalTurn): Promise<SyncResul
           t,
         )) as { file?: { version?: unknown }; changesetId?: unknown };
         e.sha = h;
-        if (typeof w.changesetId === "string")
-          notes.push(`${r} is waiting for a person to approve it in Review changes.`);
+        if (typeof w.changesetId === "string") waits(r, w.changesetId);
         else if (typeof w.file?.version === "number") e.version = w.file.version;
       } catch (err) {
         if (codeOf(err) === "validation.version_conflict") {
@@ -633,7 +639,11 @@ export async function syncUp(p: GoalFolderPorts, t: GoalTurn): Promise<SyncResul
         } else if (codeOf(err) === "permission.on_hold") {
           notes.push(`${r} is waiting for approval before it is saved.`);
           e.sha = h;
-        } else notes.push(`${r} was not saved to Vyre: ${msgOf(err)}`);
+        } else {
+          const line = `${r} was not saved to Vyre: ${msgOf(err)}`;
+          notes.push(line);
+          copies.push(line); // the person is told in the chat too
+        }
       }
       continue;
     }
@@ -657,13 +667,16 @@ export async function syncUp(p: GoalFolderPorts, t: GoalTurn): Promise<SyncResul
       };
       const id = str(c.file?.fileId);
       if (id) m.files[r] = { fileId: id, version: num(c.file?.version) || 1, sha: h, ro: false };
-      if (typeof c.changesetId === "string")
-        notes.push(`${r} is waiting for a person to approve it in Review changes.`);
+      if (typeof c.changesetId === "string") waits(r, c.changesetId);
     } catch (err) {
       if (codeOf(err) === "validation.duplicate") {
         const kept = await saveCopy(relDir, name, data, `A file named ${name} is already in that Vyre folder.`);
         if (kept) m.files[r] = { fileId: "", version: 0, sha: h, ro: true }; // the disk file is the copy's source; it is replaced by Vyre's own at the next start
-      } else notes.push(`${r} was not saved to Vyre: ${msgOf(err)}`);
+      } else {
+        const line = `${r} was not saved to Vyre: ${msgOf(err)}`;
+        notes.push(line);
+        copies.push(line); // the person is told in the chat too
+      }
     }
   }
   // a file that was in goal/ and is not any more goes to Vyre's Trash, where it can be restored: never a purge, and not when someone changed it in Vyre meanwhile
@@ -783,7 +796,7 @@ export async function startOfTurn(p: GoalFolderPorts, t: GoalTurn): Promise<Sync
     const up = await syncUp(p, was ? { ...t, goalId: was.goalId } : t).catch((e: unknown): SyncResult => {
       if (t.place?.required) throw e; // copying down would write over what was not saved
       p.log?.("goal/ could not be saved at the start of a turn", { goalId: t.goalId, error: msgOf(e) });
-      return { notes: [], trashed: [], held: [], copies: [] };
+      return { notes: [], trashed: [], held: [], copies: [], review: [] };
     });
     const down = await syncDown(p, t);
     notesFile(t.work, t.place ?? GOAL_PLACE, [...up.notes, ...down]);
@@ -806,6 +819,19 @@ export function turnLines(r: SyncResult, shown = "goal/"): Array<Record<string, 
       state: "note",
       text: r.copies.slice(0, 3).join(" ") + (r.copies.length > 3 ? ` And ${r.copies.length - 3} more.` : ""),
     });
+  // one line and one Allow for each change that waits
+  for (const changesetId of new Set(r.review.map((x) => x.changesetId))) {
+    const of = r.review.filter((x) => x.changesetId === changesetId).map((x) => x.name);
+    const names = of.slice(0, 5).join(", ") + (of.length > 5 ? ` and ${of.length - 5} more` : "");
+    out.push({
+      state: "review",
+      text:
+        of.length === 1
+          ? `${names} is not saved to the folder yet. It waits for your OK.`
+          : `${of.length} files are not saved to the folder yet. They wait for your OK: ${names}.`,
+      changesetId,
+    });
+  }
   if (r.trashed.length > 0) {
     const names =
       r.trashed

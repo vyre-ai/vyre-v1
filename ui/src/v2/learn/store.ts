@@ -32,8 +32,18 @@ export async function keep(h: Host, connector: string, forSpace: boolean, values
   if (!values.length) return {};
   const folderId = forSpace ? await spaceFolder(h) : await ownFolder(h);
   const fields = values.map((x) => ({ key: x.key.replace(/[^A-Za-z0-9_]+/g, "_") || "key", value: x.value, secret: true }));
-  const name = itemName(connector, values[0]!.key);
-  const { item } = await act<{ item: { name: string; handle?: string } }>(h, "learn.vault.put", { folderId, name, kind: "api_key", fields });
+  // a key typed again, or a second server with the same name, keeps its own item: the older one may still be in use
+  const put = async (): Promise<{ name: string; handle?: string }> => {
+    for (let n = 1; ; n++) {
+      const base = itemName(connector, values[0]!.key);
+      try {
+        return (await act<{ item: { name: string; handle?: string } }>(h, "learn.vault.put", { folderId, name: n === 1 ? base : `${base}_${n}`, kind: "api_key", fields })).item;
+      } catch (e) {
+        if (n >= 9 || !/already has an item/i.test((e as Error).message)) throw e;
+      }
+    }
+  };
+  const item = await put();
   const base = item.handle || `#${item.name}`;
   return Object.fromEntries(values.map((x, i) => [x.key, `${base}.${fields[i]!.key}`]));
 }

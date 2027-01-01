@@ -25,7 +25,7 @@ async function screen(view: "thread" | "threads", id: string): Promise<Page> {
         "phone.threads": { project: { id: "c", n: "c" }, threads: [row("m1", "Zed"), row("t1", "Price list")] },
       };
       const data = {
-        get: async (q, i) => q === "phone.thread" ? { project: { id: "c", n: "c" }, thread: row(i.id.split(":")[1], i.id === "c:m1" ? "Old words" : "Price list"), messages: [] } : answers[q] ?? null,
+        get: async (q, i) => q === "phone.thread" ? { project: { id: "c", n: "c" }, thread: row(i.id.split(":")[1], i.id === "c:m1" ? "Old words" : "Price list"), messages: [{ k: "m", id: "x1", by: "agt_zed", at: "09:00", t: "Hello" }] } : answers[q] ?? null,
         watch: () => () => {},
         act: async (q, i) => (globalThis.acted.push([q, i.agentId]), { threadId: "t9" }),
       };
@@ -73,5 +73,12 @@ test("an agent's threads are listed under its name, and New thread starts one wi
   await p.waitForFunction(() => (globalThis as unknown as { opened: unknown[] }).opened.length > 0);
   assert.deepEqual(await seen(p, "acted"), [["phone.agentChat", "agt_zed"]]);
   assert.deepEqual(await seen(p, "opened"), [["thread", "c:t9"]]);
+  await p.close();
+});
+
+test("pressing an agent's face or name on its message opens who it is", async () => {
+  const p = await screen("thread", "c:m1");
+  await p.locator(".ms [data-a=whois]").click();
+  assert.deepEqual(await seen(p, "opened"), [["team", "agt_zed"]]);
   await p.close();
 });

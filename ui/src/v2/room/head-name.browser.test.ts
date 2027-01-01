@@ -35,3 +35,19 @@ for (const width of [1280, 390, 320]) {
     await s.close();
   });
 }
+
+test("on a phone a short thread name is whole, and Copy context is in Chat options", async () => {
+  const s = await openSurface("room", { id: "web", size: { width: 390, height: 760 } });
+  await s.waitFor(".rm-head .rm-thread b");
+  const got = await s.page.evaluate(() => {
+    const b = document.querySelector<HTMLElement>(".rm-head .rm-thread b")!;
+    return { name: b.textContent, cut: b.scrollWidth - b.clientWidth, copy: document.querySelector<HTMLElement>(".rm-head .rm-copy")!.offsetWidth };
+  });
+  assert.equal(got.name, "Main chat");
+  assert.ok(got.cut <= 0, `the thread name is cut by ${got.cut}px`);
+  assert.equal(got.copy, 0, "no button of its own");
+  await s.click('.rm-head [data-act="cmopen"]');
+  await s.waitFor('.rm-chat .rm-narrow[data-act="copyctx"]');
+  assert.ok(await s.page.evaluate(() => document.querySelector<HTMLElement>(".rm-chat .rm-narrow[data-act=copyctx]")!.offsetHeight > 0), "the line is in the menu");
+  await s.close();
+});

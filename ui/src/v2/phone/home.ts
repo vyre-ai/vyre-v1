@@ -44,11 +44,14 @@ function mid(p: Card, clock: () => number): string {
   return `<span class="pc-m"><span class="pc-num"><b>${E(p.num)}</b><span>${E(p.of)}</span></span><span class="pc-trw"><svg class="pc-tr" viewBox="0 0 116 42" aria-hidden="true"><path d="${t.d}"/><circle cx="${t.ex.toFixed(1)}" cy="${t.ey.toFixed(1)}" r="3"/></svg><span class="pc-st">${E(p.st)}</span></span></span>`;
 }
 
+/** Why a request cannot wait, as a sentence; empty when nobody recorded it. */
+export const urgentWhy = (u?: string | true): string => (typeof u === 'string' ? u.charAt(0).toUpperCase() + u.slice(1) : '');
+
 /** One project: the outcome and one sentence; under it the question in amber if one waits (it opens the decision), and the money if any was spent. */
 export function card(p: Card, clock: () => number = () => 0): string {
   const a = p.ask;
   const urg = a?.urgent ? `<em class="urg">Urgent</em> ` : '';
-  const why = a?.urgent ? ` <span class="urg-w">${E(a.urgent.charAt(0).toUpperCase() + a.urgent.slice(1))}</span>` : '';
+  const why = urgentWhy(a?.urgent) ? ` <span class="urg-w">${E(urgentWhy(a?.urgent))}</span>` : '';
   /* a goal that waits for Start: the button is on the card */
   const waits = a?.start
     ? `<div class="pca pca-start"><span>${E(a.q)}${a.allows ? `<small>${E(a.allows)}</small>` : ''}</span><button class="pca-go" data-a="start" data-id="${E(a.start)}">Start</button></div>`
@@ -79,7 +82,9 @@ export function withAsks(h: Home, asks: Asks | null): Home {
   if (!asks || !h.asksApart) return h;
   const cards = h.cards.map((c) => {
     const a = c.ask ?? asks.asks.find((x) => x.job && (x.job === c.id || x.job === c.projectId));
-    return a ? { ...c, ask: a } : c;
+    // the goal's own question carries no urgency; the same request in the list of asks does
+    const urgent = a?.urgent ?? asks.asks.find((x) => x.id === a?.id)?.urgent;
+    return a ? { ...c, ask: { ...a, ...(urgent ? { urgent } : {}) } } : c;
   });
   const name = (job: string): string => h.cards.find((c) => c.id === job || c.projectId === job)?.n ?? '';
   const catchup = h.catchup && !h.catchup.needs.length
@@ -120,7 +125,6 @@ export function viewHome(h: Home, draft: string, person: string, menu = false, n
     ${h.awaySince !== undefined ? `<p class="hm-aw">${h.awaySince ? 'Away since ' + E(h.awaySince) : 'Away'}</p>` : ''}
     ${h.file ? `<button class="hm-lic" data-a="file-line" data-id="${E(h.file.file)}">${E(fileSays(h.file))}</button>` : ''}
     ${h.license ? (h.license.press ? `<button class="hm-lic" ${h.license.to ? `data-a="me-go" data-to="${h.license.to}"` : 'data-a="settings"'}>${E(h.license.text)}</button>` : `<p class="hm-lic">${E(h.license.text)}</p>`) : ''}
-    ${h.needs && h.cards.length && !h.catchup ? `<button class="hm-lic" data-a="asks">${needWords(h.needs)}</button>` : ''}
     <div class="scrs"><div class="scrt"><div class="scr">${h.cards.length || h.needs || h.catchup ? (h.ideas ?? '') : ''}<div class="wgrid">${h.catchup ? catchup(h.catchup) : ''}${cards.map((c) => cardSwipe(card(c, clock), c.id, c.n, c.projectId, h.swiped === c.id)).join('')}${h.cards.length || h.catchup ? '' : (h.needs ? `<p class="wempty"><button data-a="asks">${needWords(h.needs)}</button></p>` : beginHtml('data-a', (h.made ?? []).map((a) => ({ ...a, face: face(a.id, 32) })), h.license?.to === 'ai', h.hello))}</div>${asideRows(h.aside ?? [], !!h.asideOpen)}${goneProjects(h.gone ?? [], !!h.goneOpen)}</div></div></div></div>
     ${h.asked ? `<div class="cm-dock">${h.asked}${composer(h.placeholder, draft)}</div>` : composer(h.placeholder, draft)}</div>`;
 }

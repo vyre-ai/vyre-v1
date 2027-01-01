@@ -6,15 +6,15 @@
 //   question, plan, helper and handoff messages in a thread that is already sealed: refused, because the server writes them in plain text and a sealed thread takes only envelopes of its own key.
 // index.ts spreads g26Handlers after the groups, so these replace the group's entries of the same name.
 import { CHAT_COMMANDS } from "../../../lib/chat-commands.ts";
-import { awaitOpened, isViewing } from "../../../lib/chat-viewing.ts";
-import { askerOf, ensure, raise, threadBy } from "../projections.ts";
+import { awaitOpened, besideOf, isViewing } from "../../../lib/chat-viewing.ts";
+import { agentsOf, askerOf, ensure, raise, threadBy } from "../projections.ts";
 import type { ChatCtx } from "../projections.ts";
 import { composerSuggest, openTab, recent } from "./g24c.ts";
 import { unreadOf } from "./g24a.ts";
 import { mutedOf } from "./follow.ts";
 import { handoff, helperStart, planPropose, questionAsk } from "./g24d.ts";
 import { refuseClosedWords } from "./card-check.ts";
-import { canSpeak, isDirect, mayView, rootOf, seesSpace } from "./may-read.ts";
+import { canSpeak, isDirect, mayView, peopleIn, rootOf, seesSpace } from "./may-read.ts";
 import { ensurePrivate, sealedBy } from "./private.ts";
 
 type Row = Record<string, unknown>;
@@ -164,6 +164,53 @@ export async function openTabChecked(
   }
 }
 
+// ---- beside -----------------------------------------------------------------------------------------------------------------------------------------
+
+/**
+ * What the person this agent acts for has open beside this chat, and putting away what an agent opened there. In a chat other people read, or a sealed one, only what an agent opened here is
+ * said: the rest of a person's screen is theirs. A name is given only for kinds an agent can open itself; the name of a mail or a web page is written by strangers.
+ */
+export async function besideLook(ctx: ChatCtx, input: { threadId: string; close?: string }) {
+  if (ctx.principal.kind !== "agent") raise(ctx, "validation.bad_input", "Only an agent looks at what is beside a chat.");
+  ensure(ctx.db);
+  ensurePrivate(ctx.db);
+  const t = threadBy(ctx.db, input.threadId);
+  if (!t || !agentsOf(ctx.db, t.id).some((a) => a.agentId === ctx.principal.id))
+    raise(ctx, "validation.not_found", "That chat does not exist or is not yours.");
+  const person = askerOf(ctx);
+  if (!person.startsWith("usr_")) raise(ctx, "validation.bad_input", "This agent is not acting for a person.");
+  const root = rootOf(ctx, t);
+  // What is beside one chat is never said in another: an agent that answers elsewhere could repeat a private chat's file names in front of others.
+  const here = ctx.thread ? threadBy(ctx.db, ctx.thread) : null;
+  if (!here || rootOf(ctx, here).id !== root.id) raise(ctx, "validation.bad_input", "Only the chat you are answering in can be looked beside.");
+  const seen = besideOf(person, t.id, ctx.now()) ?? besideOf(person, root.id, ctx.now());
+  if (seen === null) return { onScreen: false, beside: [], ...(input.close ? { closed: false, reason: "not_on_screen" as const } : {}) };
+  const people = peopleIn(ctx, root);
+  // one name listed is not one reader: a chat open to its project is read by everybody who sees the project (canSpeak, opensToProject)
+  const open = root.projectId !== undefined && root.reach !== "people";
+  const own = root.kind === "chat" && root.channelId === undefined && !open && people.length === 1 && people[0] === person && sealedBy(ctx.db, root.id) === null;
+  const beside = seen
+    .filter((b) => own || b.byAgent)
+    .map((b) => ({
+      targetType: b.targetType,
+      targetId: b.targetId,
+      ...(b.title && OPENABLE.has(b.targetType) ? { title: b.title } : {}),
+      yours: b.byAgent === true,
+    }));
+  const close = input.close?.trim();
+  if (!close) return { onScreen: true, beside };
+  const found = beside.find((b) => b.targetId === close);
+  if (!found?.yours) return { onScreen: true, beside, closed: false, reason: found ? ("not_yours" as const) : ("not_there" as const) };
+  const said = awaitOpened(person, `closed:${close}`);
+  try {
+    await openTab(ctx, { threadId: t.id, targetType: found.targetType, targetId: close, ...(found.title ? { title: found.title } : {}) }, sealedThread(ctx, t.id), true);
+    const closed = await said.done();
+    return { onScreen: true, beside: closed ? beside.filter((b) => b !== found) : beside, closed, ...(closed ? {} : { reason: "not_on_screen" as const }) };
+  } finally {
+    said.cancel();
+  }
+}
+
 // ---- the sealed-thread guard for messages the server writes ---------------------------------------------------------------------------------------------
 
 /** True when the thread (or the chat it hangs from) is a private chat that has been sealed by its owner. */
@@ -197,6 +244,7 @@ export const g26Handlers = {
   "chat.recent": recentWithUnread,
   "chat.composer.suggest": composerWithCommands,
   "chat.open_tab": openTabChecked,
+  "chat.beside": besideLook,
   "chat.question.ask": refuseWhenSealed(refuseClosedWords(questionAsk)),
   "chat.plan.propose": refuseWhenSealed(refuseClosedWords(planPropose)),
   "chat.helper.start": refuseWhenSealed(helperStart),

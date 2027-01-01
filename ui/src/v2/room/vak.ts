@@ -7,8 +7,8 @@ import type { VNode } from "./vnode.ts";
 
 const has = (v: VNode | string, cls: string): v is VNode => typeof v !== "string" && (v.cls ?? "").split(" ").includes(cls);
 
-/** Puts a card's parts (face, words, buttons) under a header, a body and a footer. `by` colours the card, `name` is who asks. */
-export function vak(card: VNode, by: string, name: string): VNode {
+/** Puts a card's parts (face, words, buttons) under a header, a body and a footer. `by` colours the card, `name` is who asks, `urgent` says so before the title. */
+export function vak(card: VNode, by: string, name: string, urgent = false): VNode {
   const asker = card.children.find((k): k is VNode => has(k, "askby"));
   const inner = card.children.find((k): k is VNode => typeof k !== "string" && k.tag === "div" && !has(k, "askby"));
   if (!asker || !inner) return card;
@@ -19,7 +19,7 @@ export function vak(card: VNode, by: string, name: string): VNode {
   return h(
     "div",
     { cls: "askc vak", data: { ...card.data }, vars: { "--vk": tint(by) } },
-    h("header", null, asker.children[0] ?? null, h("div", null, title ?? null, h("span", { cls: "s" }, name)), away ?? null),
+    h("header", null, asker.children[0] ?? null, h("div", null, title && urgent ? { ...title, children: [h("em", { cls: "urg" }, "Urgent"), " ", ...title.children] } : title ?? null, h("span", { cls: "s" }, name)), away ?? null),
     rest.length ? h("div", { cls: inner.cls ? "bd " + inner.cls : "bd" }, rest) : null,
     foot ?? null,
   );

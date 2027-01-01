@@ -214,7 +214,7 @@ add("huddle", "Huddle", {
 });
 add("phone", "Phone", {
   load: () => import("./phone/index.ts"),
-  css: () => Promise.all([import("./faces/faces.css"), import("./phone/phone.css"), import("./room/room.css"), import("./begin.css"), import("./fresh.css"), import("./ideas.css"), import("./home-question.css")]),
+  css: () => Promise.all([import("./faces/faces.css"), import("./phone/phone.css"), import("./learn/learn.css"), import("./room/room.css"), import("./begin.css"), import("./fresh.css"), import("./ideas.css"), import("./home-question.css")]),
   sample: () => import("./phone/sample.ts"),
   live: () => import("./phone/live.ts"),
 });

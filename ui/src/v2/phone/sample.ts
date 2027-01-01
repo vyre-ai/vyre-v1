@@ -31,6 +31,12 @@ const ASK: Record<string, { id: string; q: string; urgent?: string }> = {
   inv: { id: 'inv', q: 'Send the 12 December invoices on Friday?' },
 };
 const goneIds = new Set<string>();
+// one reply saved something to memory, and a chat other people share says it in a line of its own
+const toldIn = T.chat['calls:followup']?.findLast((m) => m.k === 'm' && m.by === 'mira');
+if (toldIn?.k === 'm') Object.assign(toldIn, { id: 'followup-told', saved: { from: 0, to: 2 } });
+T.chat['calls:bounce']?.push({ k: 'note', id: 'bounce-noted', t: 'Bounced addresses are checked on Mondays.', noted: { id: 'fact_shared', text: 'Bounced addresses are checked on Mondays.', at: 1 } });
+const underRule: Extract<Msg, { k: 'note' }> = { k: 'note', id: 'bounce-ran', t: 'sent a message to dana@tidewater.example', ran: { rule: 'rule_demo', by: 'mira', state: 'on' } };
+T.chat['calls:bounce']?.push(underRule);
 const nameOf = (pid: string): string => CARDS.find((c) => c.id === pid)?.n ?? pid;
 
 const M = mailData as unknown as { NEEDS: MailNeed[]; TNEEDS: MailNeed[]; ANS: MailAnswered[]; TANS: MailAnswered[] };
@@ -154,7 +160,7 @@ const WHERE: Record<string, string> = { 'g-v3': 'Demo calls, Version 3 copy', 'x
 function urgentList(): Urgent[] {
   const out: Urgent[] = [];
   const v3 = waiting().find((a) => a.id === 'g-v3');
-  if (v3) out.push({ id: 'g-v3', t: 'Send version 3', why: v3.urgent ?? '', where: WHERE['g-v3'] ?? '', decide: true });
+  if (v3) out.push({ id: 'g-v3', t: 'Send version 3', why: typeof v3.urgent === 'string' ? v3.urgent : '', where: WHERE['g-v3'] ?? '', decide: true });
   for (const u of OTHER_URGENT) if (!resolved.has(u.id)) out.push(u);
   return out;
 }
@@ -186,6 +192,7 @@ export const sample: SampleSet = {
     return out;
   },
   // what the chat's own menu asks about the chat on screen
+  'room.kept': () => [{ id: 'fact_demo', text: 'Follow-ups are two lines and a question.', at: 1, thread: 'followup' }],
   'chatmenu.chat': (input) => {
     const id = String((input as { threadId: string }).threadId);
     return { threadId: id, title: Object.values(T.list).flat().find((t) => t.id === id)?.n ?? '', members: [] };
@@ -478,6 +485,11 @@ export const sample: SampleSet = {
   // one chat has a reply already being written when it is opened
   'room.live': (input) => (String((input as { thread: string }).thread) === 'followup' ? [{ by: 'mira', text: 'Reading the replies' }] : []),
   'room.stop': { ok: true },
+  'room.unkeep': { ok: true },
+  'room.ask-again': () => {
+    underRule.ran = { rule: 'rule_demo', by: 'mira', state: 'off' };
+    return { ok: true };
+  },
   'room.running': () => running,
   'room.background': (input, h) => {
     running = [...running, { id: 'run_' + (running.length + 1), by: String((input as { agent?: string }).agent ?? 'mira'), began: h.now() - 95_000, mayStop: true }];

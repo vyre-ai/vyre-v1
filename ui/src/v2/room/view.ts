@@ -1,6 +1,7 @@
 // The room as trees. Same DOM classes as the prototype (head, msg, note, askc, comp), scoped under .v2-room by room.css.
+import { ranLine } from "./ran.ts";
 import { cosView } from "./cos-note.ts";
-import type { FollowedFile } from "./folder-notes.ts";
+import type { Follows } from "./folder-notes.ts";
 import { factView } from "./fact.ts";
 import { HIDDEN_LINE, MODEL_SAW, sentForLine } from "./sent-for.ts";
 import { jobView } from "./job.ts";
@@ -67,13 +68,14 @@ import { optionsIn } from "../options.ts";
 import { diagramCode } from "../md-diagram.ts";
 import { chatPanel, type ChatUi } from "./chatmenu.ts";
 import { withOlder, beforeOf, type Back, type Find } from "./find.ts";
+import { dateView, type HeldDate } from "./held-date.ts";
 import type { Spot } from "./spot.ts";
 import { chapterMarks, type Chapters } from "./chapters.ts";
 import type { VNode } from "./vnode.ts";
-import { bubble } from "./emoji.ts";
+import { bubble, onlyEmoji } from "./emoji.ts";
 import { liveLine } from "./signin.ts";
 import { workedHead, workedView, writingDots } from "./work.ts";
-import { keptList, keptMark } from "./kept.ts";
+import { keptLine, keptList, keptMark } from "./kept.ts";
 import { ticks, ticksOf } from "./ticks.ts";
 
 export interface RoomState {
@@ -93,6 +95,8 @@ export interface RoomState {
   /** the whole old chat of the open imported chat, when it was read, and the message it shows as */
   oldFull?: { id: string; words: OldWords } | null;
   chapters?: Chapters | null;
+  /** the date held at the top while the chat is scrolled */
+  date?: HeldDate;
   /** messages a pressed chapter goes to; the mount scrolls to the first one drawn and forgets them */
   jump?: string[] | null;
   /** older messages read for finding, kept after the bar is closed */
@@ -232,7 +236,7 @@ export interface RoomState {
   /** how full the chat is, in percent; unknown until the server has said */
   full?: number | null;
   /** the notes files of the folders the open chat is in */
-  follows?: { thread: string; files: FollowedFile[] };
+  follows?: { thread: string } & Follows;
   /** the chats being compacted now */
   compacting?: Set<string>;
   project: ProjectInfo | null;
@@ -381,7 +385,7 @@ export function headView(s: RoomState): VNode {
     fit.state && hd.state ? h("span", { cls: "rm-state" }, hd.state) : null,
     fit.number && hd.number ? h("span", { cls: "rm-num" }, hd.number) : null,
     ),
-    h("div", { cls: "rm-right" }, s.view && !s.gone ? iconButton("cmopen", "Chat options", "more", { attrs: { "aria-expanded": String(!!s.chat) } }) : null, chatPanel(s.chat, narrowRows(s)), s.pause?.may && s.pause.live ? h("button", { cls: "rm-hud", act: "pause", attrs: { type: "button", title: "Nothing new starts until it carries on" } }, "Pause") : null, s.head ? iconButton("copyctx", "Copy context", "copy", { cls: "rm-copy" }) : null, s.view && (s.hosted || !s.crowded) ? sideNew(s, sideRing(s, iconButton("work-side", s.hosted?.fresh ? "Work in this chat, something new" : "Work in this chat", "side", { attrs: { "aria-pressed": String(sideOpen(s)) } }))) : null, s.view ? h("button", { cls: "rm-hud", act: "huddle", attrs: { type: "button", "aria-label": "Huddle", title: "Huddle" } }, huddleSign()) : null),
+    h("div", { cls: "rm-right" }, s.view && !s.gone ? iconButton("cmopen", "Chat options", "more", { attrs: { "aria-expanded": String(!!s.chat) } }) : null, chatPanel(s.chat, narrowRows(s)), s.pause?.may && s.pause.live ? h("button", { cls: "rm-hud", act: "pause", attrs: { type: "button", title: "Nothing new starts until it carries on" } }, "Pause") : null, s.view && (s.hosted || !s.crowded) ? sideNew(s, sideRing(s, iconButton("work-side", s.hosted?.fresh ? "Work in this chat, something new" : "Work in this chat", "side", { attrs: { "aria-pressed": String(sideOpen(s)) } }))) : null, s.view ? h("button", { cls: "rm-hud", act: "huddle", attrs: { type: "button", "aria-label": "Huddle", title: "Huddle" } }, huddleSign()) : null, s.head ? iconButton("copyctx", "Copy context", "copy", { cls: "rm-copy" }) : null),
     s.menu.open ? menuView(s) : null,
     markPicker(s),
   );
@@ -497,12 +501,12 @@ export function msgView(s: RoomState, m: Message, lastMineId: string | null, cho
         return h("div", { cls: "msg mine", data: { mk: m.id }, attrs: { tabindex: "-1" } }, h("div", null, to, box ?? (m.text ? h("div", { cls: "rm-said" }, at, bubble(m.text)) : null), m.blocks?.map(blockView), m.passwordHidden ? (m.modelSaw ? h("details", { cls: "rm-hid" }, h("summary", null, HIDDEN_LINE), h("div", { cls: "rm-saw" }, `${MODEL_SAW} ${m.modelSaw}`)) : h("div", { cls: "rm-hid" }, HIDDEN_LINE)) : null, h("div", { cls: "tm" }, bar, box || !m.text ? at : null, mark, seen), waits));
       }
       const stamp = s.stamps?.[m.id];
-      const wrote = stamp && stamp !== "loading" ? stamp : null;
+      const wrote = stamp && stamp !== "loading" ? stampWords(stamp) : "";
       return h(
         "div",
         { cls: "msg", data: { mk: m.id, agent: m.by } },
         face(s, m.by, 32),
-        h("div", { cls: "bd" }, h("div", { cls: "hd" }, h("b", null, nameOf(s, m.by)), keptMark(s, m.id), mark, m.work ? workedHead(m.id, m.work, !!s.openNotes["work:" + m.id]) : null, wrote ? h("span", { cls: "rm-model" }, stampWords(wrote)) : null, h("span", { cls: "rm-at" }, m.at), bar), keptList(s, m.id), to, m.work ? workedView(m.id, m.work, !!s.openNotes["work:" + m.id], (id) => firstName(s, id)) : null, h("div", { cls: "md" }, m.cos ? h("p", null, m.text) : mdNodes(m.text, { code: diagramCode, copy: true, open: true, choose, name: refName(s) })), m.cos ? cosView(m.cos, s.openNotes) : null, m.goal ? goalButtons(s, m.goal) : null, m.blocks?.map(blockView)),
+        h("div", { cls: "bd" }, h("div", { cls: "hd" }, h("b", null, nameOf(s, m.by)), keptMark(s, m.id), mark, m.work ? workedHead(m.id, m.work, !!s.openNotes["work:" + m.id]) : null, wrote ? h("span", { cls: "rm-model" }, wrote) : null, h("span", { cls: "rm-at" }, m.at), bar), keptList(s, m.id), to, m.work ? workedView(m.id, m.work, !!s.openNotes["work:" + m.id], (id) => firstName(s, id)) : null, h("div", { cls: onlyEmoji(m.text) ? "md big" : "md" }, m.cos ? h("p", null, m.text) : mdNodes(m.text, { emoji: true, code: diagramCode, copy: true, open: true, choose, name: refName(s) })), m.cos ? cosView(m.cos, s.openNotes) : null, m.goal ? goalButtons(s, m.goal) : null, m.blocks?.map(blockView)),
       );
     }
     case "note": {
@@ -533,14 +537,16 @@ export function msgView(s: RoomState, m: Message, lastMineId: string | null, cho
         return h("div", { cls: "failc", attrs: { role: "status" } }, h("span", { cls: "ft" }, "Trying again"));
       return h("div", { cls: "failc", attrs: { role: "alert" } }, h("span", { cls: "ft" }, m.text, m.why ? h("span", { cls: "fw" }, " " + m.why) : null, m.step ? h("span", { cls: "fw" }, " " + m.step + ".") : null), m.go ? h("button", { cls: "undo", act: "ai", data: { at: m.go.at, go: m.go.key }, attrs: { type: "button" } }, m.go.label) : m.ai ? h("button", { cls: "undo", act: "ai", attrs: { type: "button" } }, "AI accounts") : null, ...(m.ways ?? []).map((w) => h("button", { cls: "undo", act: "way", data: { key: w.key, turn: w.turn, ...(w.steps ? { steps: w.steps } : {}) }, attrs: { type: "button" } }, w.label)), m.turn ? h("button", { cls: "undo", act: "retry", data: { turn: m.turn }, attrs: { type: "button" } }, "Try again") : null, m.fix === s.me ? h("button", { cls: "undo", act: "license", attrs: { type: "button" } }, "Enter the code") : null, m.ask && m.ask !== s.me ? h("button", { cls: "undo", act: "askowner", data: { person: m.ask }, attrs: { type: "button" } }, "Ask " + ((m.askName ?? "").split(" ")[0] || "the owner")) : null);
     case "line":
+      if (m.noted) return keptLine(s, m.id);
       if (m.live) return liveLine(s, m);
       if (m.again) return againLine(m.id, m.text, m.again);
       if (m.wait) return waitLine(s, m.id, m.text, m.wait);
       if (m.post) return h("div", { cls: "ref quiet" }, h("em", null, nameOf(s, m.post.by) + " " + m.text + (m.post.back ? ". Taken back." : "")), h("button", { cls: "undo", act: "post-take", data: { id: m.post.id, on: m.post.back ? "" : "1" }, attrs: { type: "button" } }, m.post.back ? "Put back" : "Take back"));
+      if (m.ran) return h("div", { cls: "ref quiet" }, h("em", null, ranLine(nameOf(s, m.ran.by), m.text, m.ran.state)), m.ran.state === "on" ? h("button", { cls: "undo", act: "ask-again", data: { rule: m.ran.rule }, attrs: { type: "button" } }, "Ask me again") : null);
       if (m.offer && m.open) return offerView(s, { ...m, offer: m.offer, open: m.open }, sideOpen(s));
       if (m.open) return h("button", { cls: "ref", act: "open-ref", data: { id: m.open.id, title: m.open.title ?? "" }, attrs: { type: "button" } }, icon(m.open.kind === "task" ? "check" : "file"), h("em", null, m.text));
       return m.thread
-        ? h("button", { cls: "ref", act: "thread", data: { id: m.thread }, attrs: { type: "button" } }, icon("branch"), h("em", null, m.text))
+        ? h("button", { cls: "ref", act: "beside", data: { id: m.thread }, attrs: { type: "button" } }, icon("branch"), h("em", null, m.text))
         : h("div", { cls: "ref quiet" }, h("em", null, m.text));
     case "ask":
       return factView(m, !!s.openNotes[m.id]);
@@ -553,14 +559,14 @@ function waitLine(s: RoomState, id: string, text: string, way: { key: string; la
   const kind = at < 0 ? way.key : way.key.slice(0, at);
   const rest = way.key.slice(at + 1);
   const [act, data]: [string, Record<string, string>] =
-    kind === "continue_turn" ? ["retry", { turn: rest }] : kind === "undo_trash" ? ["untrash", { id, files: rest }] : kind === "unlock_vault" ? ["unlock", {}] : ["onserver", { id }];
+    kind === "continue_turn" ? ["retry", { turn: rest }] : kind === "undo_trash" ? ["untrash", { id, files: rest }] : kind === "unlock_vault" ? ["unlock", {}] : kind === "allow_changes" ? ["allowchanges", { id, change: rest }] : ["onserver", { id }];
   const pressed = s.retried?.includes(data["turn"] ?? data["id"] ?? "") === true;
   return h("div", { cls: "ref quiet" }, h("em", null, text), pressed ? null : h("button", { cls: "undo", act, data, attrs: { type: "button" } }, way.label));
 }
 
 function repliesView(s: RoomState, r: Replies, mine: boolean): VNode {
   const names = r.by.map((id) => (id === s.me ? "you" : nameOf(s, id)));
-  return h("button", { cls: "rm-replies" + (mine ? " mine" : "") + (r.waits ? " ask" : ""), act: "thread", data: { id: r.thread }, attrs: { type: "button" } }, repliesLine(r, names));
+  return h("button", { cls: "rm-replies" + (mine ? " mine" : "") + (r.waits ? " ask" : ""), act: "beside", data: { id: r.thread }, attrs: { type: "button" } }, repliesLine(r, names));
 }
 
 export function listView(s: RoomState): VNode {
@@ -574,10 +580,8 @@ export function listView(s: RoomState): VNode {
   let cut = -1; // where the latest fresh start stands
   let from = 0; // where the talk that is being listed starts
   const rows = layout({ ...v, messages: settled(withOlder(s.back, v.messages), (t) => s.holds[t]?.result, (t) => s.holds[t]?.again) });
-  for (const [i, e] of rows.entries()) {
-    const next = rows[i + 1];
-    const first = next?.kind === "item" && next.msg.k === "m" ? " " + next.msg.at : null;
-    if (e.kind === "day") out.push(h("div", { cls: "day", data: { key: e.key } }, h("b", null, e.label), first));
+  for (const e of rows) {
+    if (e.kind === "day") out.push(h("div", { cls: "day", data: { key: e.key, day: e.label } }, h("b", null, e.label), e.at ? " " + e.at : null));
     else if (e.kind === "since") out.push(h("div", { cls: "since", data: { key: e.key } }, h("span", null, "Since you were here")), ...(s.catchup?.thread === v.thread.id ? [h("p", { cls: "rm-catchup" }, s.catchup.line)] : []));
     else {
       const line = e.msg.k === "note" && e.msg.fresh ? e.msg : null;
@@ -610,7 +614,7 @@ export function listView(s: RoomState): VNode {
     const who = face(s, live.by, 32, "thinking");
     const many = working.length > 1 || new Set([...(s.threads.find((t) => t.id === v.thread.id)?.faces ?? v.thread.faces), live.by]).size > 1;
     const name = many ? h("div", { cls: "hd" }, h("b", null, nameOf(s, live.by)), writingDots()) : null;
-    const words = h("div", { cls: "md livet" }, mdNodes(live.words, { code: diagramCode, open: true, name: refName(s), streaming: true }));
+    const words = h("div", { cls: "md livet" }, mdNodes(live.words, { emoji: true, code: diagramCode, open: true, name: refName(s), streaming: true }));
     out.push(h("div", { cls: "msg live", data: { agent: live.by }, attrs: { role: "status" } }, who, h("div", { cls: "bd" }, name, words, many || work ? null : h("div", { cls: "livew" }, writingDots()))));
   }
   const shown = cut < 0 ? out : [h("div", { cls: "fr-old" }, out.slice(0, cut)), out[cut]!, h("div", { cls: "fr-now" }, out.slice(cut + 1))];
@@ -677,7 +681,7 @@ export function askView(s: CardState, a0: Extract<Message, { k: "ask" }>): VNode
   const drawn = askParts(s, a0);
   const cross = crossOf(s, a0);
   // under the title: what kind of thing it is where the title already names who asks, else who asks
-  return vak(cross ? { ...drawn, children: [...drawn.children, cross] } : drawn, by, hold?.mail && !a0.turnOn ? "Email" : nameOf(s, by));
+  return vak(cross ? { ...drawn, children: [...drawn.children, cross] } : drawn, by, hold?.mail && !a0.turnOn ? "Email" : nameOf(s, by), hold?.urgent);
 }
 
 function askParts(s: CardState, a0: Extract<Message, { k: "ask" }>): VNode {
@@ -712,7 +716,7 @@ function askParts(s: CardState, a0: Extract<Message, { k: "ask" }>): VNode {
       "div",
       null,
       hold?.changed ? changedChip() : null,
-      h("b", null, asQuestion(a.question)),
+      h("b", null, hold?.title ?? asQuestion(a.question)),
       oldValues((hold?.was ?? []).filter((x) => x.label === "title")),
       h(
         "div",
@@ -750,7 +754,7 @@ export function findView(s: RoomState): VNode | null {
 }
 
 export function roomView(s: RoomState): VNode {
-  return h("div", { cls: "rm" + (s.side ? " has-side" : "") + (sideOpen(s) && !s.hosted ? " has-work" : "") }, headView(s), findView(s), chapterMarks(s), s.side ? sideView(s) : null, s.sideFits && s.listOff ? iconButton("list-toggle", "Show threads", "side", { cls: "rm-lst rm-show", attrs: { title: "Show threads (" + LIST_KEY + ")" } }) : null, h("div", { cls: "rm-scroll", attrs: { id: "rm-scroll" } }, listView(s)), s.lost === SHUT || (s.gone && !s.view) ? null : composerView(s), s.hosted ? null : sidePanel(s));
+  return h("div", { cls: "rm" + (s.side ? " has-side" : "") + (sideOpen(s) && !s.hosted ? " has-work" : "") }, headView(s), findView(s), chapterMarks(s), s.side ? sideView(s) : null, s.sideFits && s.listOff ? iconButton("list-toggle", "Show threads", "side", { cls: "rm-lst rm-show", attrs: { title: "Show threads (" + LIST_KEY + ")" } }) : null, h("div", { cls: "rm-scroll", attrs: { id: "rm-scroll" } }, dateView(s), listView(s)), s.lost === SHUT || (s.gone && !s.view) ? null : composerView(s), s.hosted ? null : sidePanel(s));
 }
 
 export { COMPOSER_NAME_AT, rowOrder };

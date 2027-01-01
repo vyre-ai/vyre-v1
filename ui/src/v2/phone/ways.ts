@@ -34,6 +34,7 @@ export function pressWay(h: Host, b: HTMLElement): boolean {
   if (kind === 'unlock_vault' || kind === 'open_vault') ctx.onOpen({ kind: 'vault' });
   else if (kind === 'set_space_key' || kind === 'pick_model') ctx.onOpen({ kind: 'settings', id: 'ai' });
   else if (kind === 'undo_trash') run((async () => { for (const file of rest.split(',').filter(Boolean)) await ctx.data.act('phone.untrash', { file }); })());
+  else if (kind === 'allow_changes') run(ctx.data.act('phone.allow_changes', { change: rest }));
   else if (kind === 'install') return retry(b, turn), true;
   else if (kind === 'turn_on_wsl') {
     const steps = b.dataset['steps'] ?? '';

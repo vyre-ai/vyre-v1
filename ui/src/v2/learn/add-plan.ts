@@ -2,7 +2,7 @@
 import { looksSecret, type ConnectionDraft } from "../../../../lib/mcp-import.ts";
 import { connectionName, headerValue, planEntry, type CatalogEntry } from "../../../../lib/mcp-registry.ts";
 
-export interface Ask { key: string; into: "env" | "header"; secret: boolean; required: boolean; description?: string; template?: string; prefix?: string; found?: string }
+export interface Ask { key: string; label?: string; into: "env" | "header"; secret: boolean; required: boolean; description?: string; template?: string; prefix?: string; found?: string }
 export interface Plan {
   name: string;
   title: string;
@@ -39,9 +39,19 @@ export function problemOf(d: ConnectionDraft): string {
   if (d.problem) return d.problem;
   return d.url && keyInAddress(d.url) ? "That address has a key in it. Take the key out and enter it as a key." : "";
 }
+/** A server known only by a number or by "localhost" is called by its whole address: the first part alone ("127") names nothing. */
+function plainTitle(d: ConnectionDraft): string {
+  if (!d.url) return d.name;
+  try {
+    const u = new URL(d.url);
+    return /^(localhost|\d+(\.\d+){3}|\[.*\])$/.test(u.hostname) ? u.host : d.name;
+  } catch {
+    return d.name;
+  }
+}
 export function fromDraft(d: ConnectionDraft, source: "paste" | "import"): Plan {
   return {
-    name: connectionName(d.name), title: d.name, ...(d.url ? { url: d.url } : {}), ...(d.command ? { command: d.command } : {}), args: d.args, env: d.env, headers: d.headers,
+    name: connectionName(d.name), title: plainTitle(d), ...(d.url ? { url: d.url } : {}), ...(d.command ? { command: d.command } : {}), args: d.args, env: d.env, headers: d.headers,
     asks: [
       ...d.secrets.map((s): Ask => ({ key: s.key, into: s.into, secret: true, required: true, ...(s.prefix ? { prefix: s.prefix } : {}), found: s.value })),
       ...d.needs.map((n): Ask => ({ key: n.key, into: n.into, secret: n.secret, required: true, ...(n.prefix ? { prefix: n.prefix } : {}) })),

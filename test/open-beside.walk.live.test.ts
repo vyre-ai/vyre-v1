@@ -27,6 +27,17 @@ for (const size of [{ width: 1440, height: 900 }, { width: 420, height: 900 }]) 
       await shot(`beside-${size.width}-1-open`);
       await page.getByText(/"opened": ?true/).filter({ visible: true }).first().waitFor({ timeout: 20_000 });
       await shot(`beside-${size.width}-2-said`);
+      // a narrow window shows one side at a time; the wide one has both, so the agent is asked there to put it away again
+      if (size.width < 900) return;
+      // the tool is one an agent looks up first, so the stand-in does that too
+      await box.fill(`tool tool_search ${JSON.stringify({ query: "beside" })}`);
+      await box.press("Enter");
+      await page.getByText(/tool_?search answered/).filter({ visible: true }).first().waitFor({ timeout: 40_000 });
+      await box.fill(`tool beside ${JSON.stringify({ threadId, close: file })}`);
+      await box.press("Enter");
+      await page.getByText("Call Dana on Friday.").filter({ visible: true }).first().waitFor({ state: "hidden", timeout: 40_000 });
+      await page.getByText(/"closed": ?true/).filter({ visible: true }).first().waitFor({ timeout: 20_000 });
+      await shot(`beside-${size.width}-3-closed`);
     });
   });
 }

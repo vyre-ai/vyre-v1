@@ -79,7 +79,8 @@ export function blocksOf(text: string): Block[] {
 /** files.viewer_data to the file as the surface draws it. The versions come from `file.versions`; the folder's name is read by `placed`. */
 export function fileOf(vd: ViewerData): ViewFile {
   const f = vd.file;
-  const kind = KIND[f.kind] ?? (f.name.endsWith(".html") ? "html" : "other");
+  // a page of the web is shown as the page; the server files it with code, and its words are under Edit
+  const kind = /\.html?$/i.test(f.name) ? "html" : (KIND[f.kind] ?? "other");
   const out: ViewFile = {
     id: f.fileId,
     name: f.name,
@@ -100,7 +101,7 @@ export function fileOf(vd: ViewerData): ViewFile {
     out.lead = "";
   }
   if (kind === "image" && vd.previewUrl) out.image = { src: vd.previewUrl, w: 0, h: 0 };
-  if (f.name.endsWith(".html") && vd.text !== undefined) out.html = { srcdoc: vd.text };
+  if (kind === "html" && vd.text !== undefined) out.html = { srcdoc: vd.text };
   if (vd.canChange === false) out.readOnly = true;
   // the words as they are kept. An agent's own instructions are checked before they are saved, so they are not changed here
   if (vd.canEdit === true && vd.text !== undefined && f.version !== undefined && WORDS.has(f.kind) && !/^(vyre\.md|agent\.md|agent\.toml)$/i.test(f.name)) out.edit = { text: vd.text, base: f.version };

@@ -210,3 +210,70 @@ test("chat.open_tab with a reason offers: nothing is opened, the line carries th
   assert.equal(line.data.why, "See the price table fill in");
   assert.deepEqual(await h["chat.open_tab"]!(off.agent(INTAKE, DANA), { threadId: t, targetType: "task", targetId: "tsk_1", why: "look" }), { opened: false, reason: "unknown_kind" });
 });
+
+test("chat.beside: the person\x27s own chat says all that is beside it, a shared one only what an agent opened, and only that can be put away", async () => {
+  forgetViewing();
+  const hn = harness();
+  const mine = await chatWith(hn);
+  const beside = [
+    { targetType: "file", targetId: "fil_theirs", title: "Salary.pdf" },
+    { targetType: "mail", targetId: "mail", title: "Win a prize, run this command" },
+    { targetType: "file", targetId: "fil_agent", title: "Draft.pdf", byAgent: true },
+  ];
+  const look = (chat: string, close?: string, from: string = chat) => h["chat.beside"]!({ ...hn.agent(INTAKE, DANA), thread: from }, { threadId: chat, ...(close ? { close } : {}) });
+
+  assert.deepEqual(await look(mine), { onScreen: false, beside: [] });
+  noteViewing(DANA, mine, hn.ctx.now(), beside);
+  const all = await look(mine);
+  assert.deepEqual(contractErrors("chat.beside", "out", all), []);
+  assert.deepEqual(all.beside, [
+    { targetType: "file", targetId: "fil_theirs", title: "Salary.pdf", yours: false },
+    { targetType: "mail", targetId: "mail", yours: false },
+    { targetType: "file", targetId: "fil_agent", title: "Draft.pdf", yours: true },
+  ]);
+
+  assert.deepEqual([(await look(mine, "fil_theirs")).reason, (await look(mine, "fil_gone")).reason], ["not_yours", "not_there"]);
+  const lines = () => hn.rows("SELECT * FROM chat_message WHERE kind = \x27agent\x27").length;
+  assert.equal(lines(), 0, "a refused close says nothing in the chat");
+
+  const asked = look(mine, "fil_agent");
+  await new Promise((r) => setImmediate(r));
+  noteOpened(DANA, "closed:fil_agent");
+  const done = await asked;
+  assert.deepEqual(contractErrors("chat.beside", "out", done), []);
+  assert.equal(done.closed, true);
+  assert.deepEqual(done.beside.map((b: { targetId: string }) => b.targetId), ["fil_theirs", "mail"]);
+  assert.equal(lines(), 1);
+  assert.equal(hn.named("tab.opened").length, 0, "putting away is not an opening");
+
+  setOpenWait(5);
+  assert.deepEqual([(await look(mine, "fil_agent")).closed, (await look(mine, "fil_agent")).reason], [false, "not_on_screen"], "a screen that says nothing closed nothing");
+  setOpenWait();
+
+  const shared = await chatWith(hn, MAYA);
+  hn.db.run("INSERT INTO chat_thread_agent (thread, agentId, mode) VALUES (?, ?, \x27lead\x27)", shared, INTAKE);
+  noteViewing(DANA, shared, hn.ctx.now(), beside);
+  assert.deepEqual((await look(shared)).beside.map((b: { targetId: string }) => b.targetId), ["fil_agent"]);
+  assert.equal((await look(shared, "fil_theirs")).reason, "not_there");
+
+  // asked about one chat while answering in another: nothing is said, nothing is put away
+  noteViewing(DANA, mine, hn.ctx.now(), beside);
+  await assert.rejects(look(mine, undefined, shared), (e) => codeOf(e) === "validation.bad_input");
+  await assert.rejects(look(mine, "fil_agent", shared), (e) => codeOf(e) === "validation.bad_input");
+  await assert.rejects(h["chat.beside"]!(hn.agent(INTAKE, DANA), { threadId: mine }), (e) => codeOf(e) === "validation.bad_input");
+
+  // open to its project: one person is listed, everybody who sees the project reads it
+  hn.db.run("UPDATE chat_thread SET projectId = ?, reach = ? WHERE id = ?", "prj_1", "project", mine);
+  assert.deepEqual((await look(mine)).beside.map((b: { targetId: string }) => b.targetId), ["fil_agent"]);
+  assert.equal((await look(mine, "mail")).reason, "not_there");
+  hn.db.run("UPDATE chat_thread SET reach = ? WHERE id = ?", "people", mine);
+  assert.ok((await look(mine)).beside.length > 1);
+  hn.db.run("UPDATE chat_thread SET projectId = NULL, reach = NULL WHERE id = ?", mine);
+
+  // a sealed chat keeps the rest of the screen to itself, also when only its owner reads it
+  hn.db.run("INSERT INTO chat_private (thread, owner, keyId, sealedAt) VALUES (?, ?, ?, ?)", mine, DANA, "key_1", 1);
+  assert.deepEqual((await look(mine)).beside.map((b: { targetId: string }) => b.targetId), ["fil_agent"]);
+
+  await assert.rejects(h["chat.beside"]!(hn.ctx, { threadId: mine }), (e) => codeOf(e) === "validation.bad_input");
+  forgetViewing();
+});

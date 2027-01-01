@@ -1,4 +1,4 @@
-// Every card that waits for a person says who asks, on top. On a phone its buttons are big enough for a thumb. The card starts where the messages do.
+// Every card that waits for a person says who asks, on top. On a phone its buttons are big enough for a thumb. On a computer the card starts under the words of a message, past the face.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { closeBrowser, openSurface } from "../harness/browser.ts";
@@ -11,11 +11,11 @@ for (const [width, height] of [[1440, 900], [420, 860]] as const) {
     const got = await s.page.evaluate(() => {
       const card = document.querySelector(".rm-ask.open > .askc, .rm-asks > .askc") as HTMLElement;
       const box = card.getBoundingClientRect();
-      const dock = (card.closest(".rm-asks") as HTMLElement).getBoundingClientRect();
+      const conv = document.querySelector(".rm-conv") as HTMLElement;
       return {
         name: (card.querySelector("header > div > .s") as HTMLElement).innerText.trim(),
         buttons: Array.from(card.querySelectorAll(".prb > .do, .prb > .undo") as ArrayLike<HTMLElement>).filter((b) => b.offsetHeight > 0).map((b) => ({ h: b.getBoundingClientRect().height, align: getComputedStyle(b).justifyContent })),
-        offColumn: box.left - dock.left - Math.max(0, dock.width / 2 - 380),
+        offColumn: box.left - conv.getBoundingClientRect().left - parseFloat(getComputedStyle(conv).paddingLeft),
       };
     });
     assert.equal(got.name, "Mira");
@@ -23,7 +23,7 @@ for (const [width, height] of [[1440, 900], [420, 860]] as const) {
     // the yes stays away until everything it covers was read
     assert.equal(await s.page.evaluate(() => Array.from(document.querySelectorAll('.askc [data-answer="yes"][hidden]') as ArrayLike<HTMLElement>).filter((b) => b.offsetHeight > 0).length), 0);
     for (const b of got.buttons) assert.deepEqual({ tall: b.h >= (width < 600 ? 44 : 32), align: b.align }, { tall: true, align: "center" });
-    assert.ok(width < 600 || Math.abs(got.offColumn) <= 20, `the card starts ${got.offColumn}px off the message column`);
+    assert.ok(width < 600 || Math.abs(got.offColumn - 40) <= 2, `the card starts ${got.offColumn}px in from the message column, not 40`);
     await s.close();
   });
 }

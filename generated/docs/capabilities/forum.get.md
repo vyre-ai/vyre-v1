@@ -93,6 +93,19 @@ type Out = {
         who: Array<string>;
       }>;
   };
+  job?: {
+    taskId: string;
+    title: string;
+    state: string;
+    assigned: {
+      kind: string;
+      id: string;
+    };
+    checker?: {
+      kind: string;
+      id: string;
+    };
+  };
   above: Array<{
       postId: string;
       rootId: string;
@@ -370,6 +383,19 @@ type Out = {
         }
       }
     ],
+    "job": {
+      "assigned": {
+        "id": "example",
+        "kind": "example"
+      },
+      "checker": {
+        "id": "example",
+        "kind": "example"
+      },
+      "state": "example",
+      "taskId": "tsk_a1b2c3",
+      "title": "example"
+    },
     "post": {
       "body": "example",
       "by": {

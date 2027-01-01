@@ -18,7 +18,7 @@ import {
   ensure,
   hopLimit,
   insertMessage,
-  lastMessage,
+  lastCounted,
   messageBy,
   messageOut,
   mintId,
@@ -399,7 +399,8 @@ export async function post(ctx: ChatCtx, input: PostInput) {
   if (
     thread.kind === "helper" &&
     !isCrewThread(ctx, thread) &&
-    !(author.kind === "agent" && agentsOf(ctx.db, thread.id).some((a) => a.agentId === author.id))
+    !(author.kind === "agent" && agentsOf(ctx.db, thread.id).some((a) => a.agentId === author.id)) &&
+    !(author.kind === "agent" && isJobResult(ctx, thread, author.id, (input.blocks ?? []) as Array<Record<string, unknown>>))
   ) {
     raise(
       ctx,
@@ -468,21 +469,26 @@ export async function post(ctx: ChatCtx, input: PostInput) {
   const agentLine = author.kind === "person" ? readAgentLine(input.idempotencyKey) : null;
   const anAgentHears = mentions.some((m) => m.kind === "agent") || agentsOf(ctx.db, thread.id).length > 0 || agentsOf(ctx.db, rootOf(ctx, thread).id).length > 0;
   if (job) {
-    depth = (lastMessage(ctx.db, thread.id)?.depth ?? 0) + 1;
+    depth = (lastCounted(ctx.db, thread.id)?.depth ?? 0) + 1;
   } else if (agentLine && anAgentHears) {
     const limit = await hopLimit(ctx);
     depth = Math.min(roundOf(ctx.db, agentLine.from ?? thread.id) + 1, limit);
-    if ((lastMessage(ctx.db, thread.id)?.depth ?? 0) < limit && depth >= limit) last = limit;
+    if ((lastCounted(ctx.db, thread.id)?.depth ?? 0) < limit && depth >= limit) last = limit;
   } else if (author.kind === "agent") {
-    const prev = replyTo ?? lastMessage(ctx.db, thread.id);
-    const counting = !!prev && (refOf(prev.author).kind === "agent" || prev.depth > 0);
+    const stands = lastCounted(ctx.db, thread.id);
     // The further messages of one turn are the same answer. The same agent in a new turn is a new one, but only once agents have gone back and forth (two whose answers cross each posted twice
     // in a row, past the limit). An agent carrying on alone, or on a routine, is not counted for coming back, and that rule never refuses an answer by itself: it stops at the limit.
-    const again = !!prev && input.via === undefined && prev.turn !== undefined && turn !== undefined && prev.turn !== turn && backAndForth(ctx.db, thread.id) && prev.depth < (await hopLimit(ctx));
-    const sameAnswer = prev?.author === author.id && !again;
-    if (counting) depth = sameAnswer ? prev.depth : prev.depth + 1;
+    const max = await hopLimit(ctx);
+    const after = (m: MessageRec | null): number => {
+      if (!m || !(refOf(m.author).kind === "agent" || m.depth > 0)) return 0;
+      const again = input.via === undefined && m.turn !== undefined && turn !== undefined && m.turn !== turn && backAndForth(ctx.db, thread.id) && m.depth < max;
+      return m.author === author.id && !again ? m.depth : m.depth + 1;
+    };
+    // A reply never counts lower than where the chat stands: answering a person's old message would otherwise start the count again.
+    const prev = replyTo && after(replyTo) > after(stands) ? replyTo : stands;
+    depth = after(prev);
     if (depth >= 1) {
-      const limit = await hopLimit(ctx);
+      const limit = max;
       // a job's line never costs an agent its answer: the answer lands, at the limit, and starts nobody
       if (prev && refOf(prev.author).kind !== "agent") depth = Math.min(depth, limit);
       if (depth === limit && prev && depth > prev.depth) last = limit;

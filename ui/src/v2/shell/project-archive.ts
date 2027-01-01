@@ -2,6 +2,7 @@
 import type { App } from "./app.ts";
 import { findProject } from "./find-project.ts";
 import { notice } from "./ask.ts";
+import { withRequests } from "./home.ts";
 import type { Archived, Project } from "./types.ts";
 import { esc, ic } from "./util.ts";
 
@@ -30,7 +31,7 @@ async function reread(app: App): Promise<void> {
   const [cards, gone] = await Promise.all([app.get("shell.projects"), app.get("shell.projects.archived")]);
   S.raw = (cards as Project[] | null) ?? [];
   S.archived = (gone as Archived[] | null) ?? [];
-  S.projects = S.raw.map((p) => ({ ...p, ask: S.asks.find((a) => a.project === p.id) ?? p.ask }));
+  S.projects = withRequests(S.raw, S.asks);
   app.renderWall();
 }
 

@@ -142,6 +142,9 @@ export function RoutedPhone(props: {
   return createElement(
     "div",
     { style: { position: "absolute", inset: 0 } },
+    // A sheet of the phone (your account) stays open under a page it opened, so Back returns to it. Under a page it is stacked below, or it would be drawn on top of
+    // the page it opened, and it is inert, or the first press on the page would count as a press outside that sheet (ui/src/v2/layers.ts) and close things.
+    createElement("div", { "data-testid": "phone-under", inert: !!over, style: { position: "absolute", inset: 0, ...(over ? { isolation: "isolate", zIndex: 0 } : {}) } },
     createElement(V2Surface, {
       ...shared,
       name: "phone",
@@ -151,7 +154,7 @@ export function RoutedPhone(props: {
       onOpen: open,
       onAction: props.onAction,
       ...(props.onReady ? { onReady: props.onReady } : {}),
-    }),
+    })),
     over
       ? createElement(
           "div",

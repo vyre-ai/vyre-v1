@@ -13,16 +13,16 @@ let browser: Browser | null = null;
 after(() => browser?.close());
 
 /** The phone on one project's list of chats, pressed on the plus. Returns the line the screen then shows, and what it asked for. */
-async function press(record: { name: string; lead?: string }): Promise<{ said: string; asked: [string, string?][] }> {
+async function press(record: { name: string; lead?: string }, mine: { agentId: string } | null = null): Promise<{ said: string; asked: [string, string?][] }> {
   const r = await build({
     stdin: {
       contents: `import { mount } from "./index.ts";
       const record = ${JSON.stringify(record)};
       globalThis.asked = [];
       const data = {
-        get: async (q, i) => (globalThis.asked.push([q, i?.id]), q) === "phone.record" ? record : q === "phone.projectThreads" ? { project: { id: "prj_1", n: record.name }, threads: [] } : null,
+        get: async (q, i) => (globalThis.asked.push([q, i?.id]), q) === "phone.record" ? record : q === "phone.assistant" ? ${JSON.stringify(mine)} : q === "phone.projectThreads" ? { project: { id: "prj_1", n: record.name }, threads: [] } : null,
         watch: () => () => {},
-        act: async () => { throw new Error("refused"); },
+        act: async (n, i) => { globalThis.asked.push([n, i?.lead]); throw new Error("refused"); },
       };
       mount(document.getElementById("host"), { view: "threads", id: "prj_1", theme: "light", data, now: () => 0, later: (ms, fn) => { const t = setTimeout(fn, ms); return () => clearTimeout(t); }, onAction() {}, onOpen() {} });`,
       resolveDir: here,
@@ -45,7 +45,7 @@ async function press(record: { name: string; lead?: string }): Promise<{ said: s
 }
 
 test("a project no agent leads says so on the list of chats", async () => {
-  assert.equal((await press({ name: "Reminders" })).said, "No agent leads this project yet. Pick one on a computer.");
+  assert.equal((await press({ name: "Reminders" })).said, "Nobody leads this project yet, and you have no agent of your own. Pick a lead on a computer.");
 });
 
 test("a new chat that is refused says so on the list of chats", async () => {
@@ -56,4 +56,10 @@ test("a project opened by its own id is never asked for as a goal", async () => 
   const { asked } = await press({ name: "Reminders" });
   assert.ok(asked.some(([q]) => q === "phone.projectThreads"), JSON.stringify(asked));
   assert.deepEqual(asked.filter(([q]) => q === "phone.goal"), []);
+});
+
+test("in a project nobody leads, somebody with an agent of their own starts a chat, naming no lead", async () => {
+  const { said, asked } = await press({ name: "Reminders" }, { agentId: "mira" });
+  assert.ok(asked.some(([n, lead]) => n === "phone.newThread" && lead === undefined), JSON.stringify(asked));
+  assert.doesNotMatch(said, /Nobody leads/);
 });

@@ -97,7 +97,7 @@ test("quiet lines: a handover, subagents, and a line that opens the other thread
   const t = textOf(room.tree());
   assert.match(t, /Mira passed this to Sage, who is checking them/);
   assert.match(t, /Sage started 3 subagents to check 94 addresses/);
-  const back = q(room, "ref").find((r) => r.act === "thread") as VNode;
+  const back = q(room, "ref").find((r) => r.act === "beside") as VNode;
   assert.equal(back.data?.["id"], "replies");
   assert.match(textOf(back), /Moved here from Replies and bookings/);
 });
@@ -148,7 +148,7 @@ test("the decision card is one form: the question, what happens, two buttons, a 
   assert.match(t, /Send version 3 to 120 dental clinics\?/);
   assert.match(t, /Nothing goes out until you approve/);
   assert.match(t, /Sending costs about \$3/);
-  assert.deepEqual(findAll(card, (v) => v.tag === "button" && v.attrs?.["hidden"] === undefined).map(textOf), ["Approve", "Not yet"]);
+  assert.deepEqual(findAll(card, (v) => v.tag === "button" && v.attrs?.["hidden"] === undefined).map(textOf), ["Allow", "Not yet"]);
   await room.act("thread", { id: "replies" });
   assert.doesNotMatch(textOf(q(room, "askc")[0] as VNode), /costs about/, "no real money, no price line (the email's own words may mention one)");
 });
@@ -160,7 +160,7 @@ test("a decision card without a price names none", async () => {
   assert.doesNotMatch(textOf(askView(room.state, ask)), /\$/);
 });
 
-test("answering Approve removes the card, writes one line, and the thread no longer needs you", async () => {
+test("answering Allow removes the card, writes one line, and the thread no longer needs you", async () => {
   const { room, sample, actions } = await boot();
   const yes = findAll(q(room, "askc")[0] as VNode, (v) => v.act === "answer")[0] as VNode;
   await room.act("answer", yes.data as Record<string, string>);

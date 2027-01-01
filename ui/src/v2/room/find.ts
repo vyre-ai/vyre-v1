@@ -25,7 +25,7 @@ export interface Back {
 
 export interface FindDeps {
   state: RoomState;
-  data(): SurfaceCtx["data"];
+  data(): Pick<SurfaceCtx["data"], "get">;
   later: SurfaceCtx["later"];
   repaint(): void;
 }

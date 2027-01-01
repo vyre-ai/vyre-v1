@@ -30,9 +30,11 @@ const L_5585f7c65b: Leaf = { "t":["integer"] };
 const L_5e42dee546: Leaf = { "t":["string"],"ml":8,"xl":200 };
 const L_68846f055f: Leaf = { "t":["string"],"en":["\"setup\"","\"deploy\"","\"fetch\"","\"build\"","\"start\"","\"check\""] };
 const L_6912434876: Leaf = { "t":["string"],"en":["\"all\"","\"production\"","\"previews\""] };
+const L_6ce6cd1375: Leaf = { "t":["string"],"xl":24 };
 const L_74be58bd2e: Leaf = { "t":["string"],"en":["\"secret\"","\"plain\""] };
 const L_7c873f8120: Leaf = { "t":["string"],"en":["\"fetch\"","\"build\"","\"start\"","\"check\""] };
 const L_825ddd8795: Leaf = { "t":["string"],"en":["\"site\"","\"app\"","\"api\"","\"worker\"","\"artifact\""] };
+const L_8a04390db3: Leaf = { "t":["string"],"xl":200 };
 const L_941f74a340: Leaf = { "t":["object"] };
 const L_9d09fd9278: Leaf = { "t":["integer"],"mn":1,"mx":65535 };
 const L_a6930d2924: Leaf = { "t":["integer"],"mn":5,"mx":21600 };
@@ -1111,6 +1113,34 @@ if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("threadId" in o0)) e.push(p + "/threadId" + ': required');
 if ("threadId" in o0) lf(o0["threadId"], p + "/threadId", e, L_f25dbcf559);
 if ("opened" in o0) lf(o0["opened"], p + "/opened", e, L_446a505861);
+if ("beside" in o0) {
+{
+const x1 = o0["beside"];
+const g1 = typeOf(x1);
+const b1: string[] = []; lf(x1, p + "/beside", b1, L_ede80168e0); if (b1.length) e.push(...b1);
+if (g1 === "array") {
+if (g1 === 'array') { const a1 = x1 as unknown[];
+for (let i1 = 0; i1 < a1.length; i1++) {
+{
+const x2 = a1[i1];
+const g2 = typeOf(x2);
+const b2: string[] = []; lf(x2, p + "/beside" + '/' + i1, b2, L_941f74a340); if (b2.length) e.push(...b2);
+if (g2 === "object") {
+if (g2 === 'object') { const o2 = x2 as Record<string, unknown>;
+if (!("targetType" in o2)) e.push(p + "/beside" + '/' + i1 + "/targetType" + ': required');
+if (!("targetId" in o2)) e.push(p + "/beside" + '/' + i1 + "/targetId" + ': required');
+if ("targetType" in o2) lf(o2["targetType"], p + "/beside" + '/' + i1 + "/targetType", e, L_6ce6cd1375);
+if ("targetId" in o2) lf(o2["targetId"], p + "/beside" + '/' + i1 + "/targetId", e, L_8a04390db3);
+if ("title" in o2) lf(o2["title"], p + "/beside" + '/' + i1 + "/title", e, L_8a04390db3);
+if ("byAgent" in o2) lf(o2["byAgent"], p + "/beside" + '/' + i1 + "/byAgent", e, L_d2db619344);
+}
+}
+}
+}
+}
+}
+}
+}
 }
 }
 }

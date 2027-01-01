@@ -17,10 +17,10 @@ const PEOPLE = [
 ];
 
 const ASKS: Ask[] = [
-  { id: "a-calls-1", kind: "approve", project: "calls", by: "mira", text: "Send version 3 to 120 clinics?", detail: "Sending costs about $3.", action: "Approve", waited: "40 min" },
-  { id: "a-calls-2", kind: "approve", project: "calls", by: "mira", text: "Book Dr. Patel for Thursday 15:00?", action: "Approve", waited: "12 min" },
-  { id: "a-inv-1", kind: "approve", project: "inv", by: "mira", text: "Send 12 invoices on Friday 09:00?", detail: "$18,420 in all.", action: "Approve", waited: "1 h" },
-  { id: "a-inv-2", kind: "approve", project: "inv", by: "mira", text: "Write off the $140 Tidewater invoice?", action: "Approve", waited: "3 h" },
+  { id: "a-calls-1", kind: "approve", project: "calls", by: "mira", text: "Send version 3 to 120 clinics?", detail: "Sending costs about $3.", action: "Allow", waited: "40 min" },
+  { id: "a-calls-2", kind: "approve", project: "calls", by: "mira", text: "Book Dr. Patel for Thursday 15:00?", action: "Allow", waited: "12 min" },
+  { id: "a-inv-1", kind: "approve", project: "inv", by: "mira", text: "Send 12 invoices on Friday 09:00?", detail: "$18,420 in all.", action: "Allow", waited: "1 h" },
+  { id: "a-inv-2", kind: "approve", project: "inv", by: "mira", text: "Write off the $140 Tidewater invoice?", action: "Allow", waited: "3 h" },
 ];
 
 /* the facts the Home tiles draw from, around the day the sample is shown */

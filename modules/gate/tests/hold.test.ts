@@ -28,7 +28,8 @@ async function refused(p: Promise<unknown>, code: string, reason?: string): Prom
 test("the card says which chat it was asked in as it is made, never in a later write", async () => {
   const h = harness();
   await park(h, { threadId: "thr_1" });
-  assert.deepEqual(h.callsTo("tasks.create")[0]!.input.notes, { "gate.asked_in": "thr_1" });
+  // an agent asked, so the card also says which one: the card itself is the approver's and made in no agent's name
+  assert.deepEqual(h.callsTo("tasks.create")[0]!.input.notes, { "gate.asked_in": "thr_1", "gate.asked_by": "agt_bot" });
   assert.ok(!h.callsTo("tasks.working_notes.set").some((c) => String(c.input.key).startsWith("gate.")));
 });
 

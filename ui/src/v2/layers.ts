@@ -8,7 +8,8 @@ const LAYER = "[data-closes]";
 /** a panel a person thinks of as a place (a card, a sheet, a dialog): the Back button closes it before it leaves the page */
 const BACKABLE = '[data-closes][role="dialog"]';
 
-const seen = (el: Element): boolean => el.getClientRects().length > 0;
+// a panel on a screen that is covered and set inert (the phone under a page it opened) is not open to anyone: no press, Esc or Back is its
+const seen = (el: Element): boolean => el.getClientRects().length > 0 && !el.closest("[inert]");
 const openOnes = (doc: Document, sel = LAYER): HTMLElement[] => Array.from(doc.querySelectorAll(sel) as ArrayLike<HTMLElement>).filter(seen);
 
 function closer(layer: HTMLElement): HTMLElement | null {
@@ -187,7 +188,7 @@ export function watchLayers(doc: Document): void {
   };
   const move = mover(win, doc);
   const keep = keeper(win, doc);
-  new win.MutationObserver(() => { move(); count(); keep(); }).observe(doc.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-closes", "hidden", "class"] });
+  new win.MutationObserver(() => { move(); count(); keep(); }).observe(doc.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-closes", "hidden", "class", "inert"] });
   win.addEventListener(
     "popstate",
     (e) => {

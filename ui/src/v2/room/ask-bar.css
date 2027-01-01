@@ -13,6 +13,7 @@
 /* every word is read before the yes: the text goes on to a next line, it is never cut */
 .v2-room .askbar > .tx { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .v2-room .askbar > .tx > b { margin-right: 7px; font-weight: 600; }
+.v2-room .askbar > .tx .urg { font-style: normal; color: var(--amber); }
 .v2-room .askbar > .tx > span { color: var(--ink2); font-variant-numeric: tabular-nums; }
 .v2-room .askbar.careful > .tx > span { color: var(--red); font-weight: 500; }
 .v2-room .askbar > .press { flex: none; display: flex; align-items: center; gap: 7px; min-height: 28px; padding: 0 4px; border-radius: 8px; color: var(--ink2); font-size: 12px; font-weight: 500; }

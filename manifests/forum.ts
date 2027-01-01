@@ -74,6 +74,8 @@ const shape = {
   reactions: t.arr(t.obj({ reaction, count: t.int({ minimum: 1 }), mine: t.bool(), who: t.arr(t.str()) })),
 };
 const postRow = t.obj(shape);
+const worker = t.obj({ kind: t.str(), id: t.str() });
+const jobRow = t.obj({ taskId: id.task, title: t.str(), state: t.str(), assigned: worker, checker: t.opt(worker) });
 const ids = { postId, rootId: postId, projectId: t.opt(id.project) };
 
 export default defineManifest({
@@ -160,7 +162,7 @@ export default defineManifest({
     read("forum.get", "A post with its replies", {
       ...M,
       in: { postId },
-      out: { post: postRow, above: t.arr(postRow), replies: t.arr(t.obj({ ...shape, replies: count, then: t.arr(postRow) })) },
+      out: { post: postRow, job: t.opt(jobRow), above: t.arr(postRow), replies: t.arr(t.obj({ ...shape, replies: count, then: t.arr(postRow) })) },
       errors: ["validation.not_found", "permission.no_grant"],
       tool: "chats",
       mcpName: "forum_get",
@@ -187,6 +189,13 @@ export default defineManifest({
       out: { takenBack: t.bool() },
       emits: ["forum.reacted"],
       errors: ["validation.not_found", "permission.no_grant"],
+    }),
+    write("forum.make_job", "Make a post into a job", {
+      ...M,
+      in: { postId, agentId: t.opt(id.agent), checkerAgentId: t.opt(id.agent) },
+      out: { job: jobRow },
+      emits: ["forum.reacted"],
+      errors: ["validation.not_found", "validation.precondition_failed", "permission.no_grant"],
     }),
     read("forum.from_chat", "What a chat’s agents posted for others", {
       ...M,

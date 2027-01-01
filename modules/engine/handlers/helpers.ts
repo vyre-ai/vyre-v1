@@ -68,7 +68,7 @@ const isHeld = (db: EngineCtx["db"], threadId: string): boolean =>
     threadId,
   ).length > 0;
 
-export async function helpersStatus(ctx: EngineCtx, input: { threadId: string }): Promise<{ helpers: HelperStatus[] }> {
+export async function helpersStatus(ctx: EngineCtx, input: { threadId: string }, lookUnder = true): Promise<{ helpers: HelperStatus[] }> {
   ensure(ctx.db);
   const listed = (await ctx.call("chat.helpers.list", { threadId: input.threadId })) as {
     helpers: Array<{
@@ -124,6 +124,15 @@ export async function helpersStatus(ctx: EngineCtx, input: { threadId: string })
         /* the state stays as the turns say */
       }
     }
+    // its own helpers (one level): while one works, or waits for a person, so does this one, and what they spend shows on its row
+    const under = lookUnder ? (await helpersStatus(ctx, { threadId: h.threadId }, false).catch(() => ({ helpers: [] as HelperStatus[] }))).helpers : [];
+    const asking = under.find((u) => u.state === "needs_you");
+    if (asking) {
+      state = "needs_you";
+    } else if (state !== "needs_you" && under.some((u) => u.state === "working")) {
+      state = "working";
+      starting = "Waiting for its own helpers";
+    }
     const now = ctx.now();
     const startedAt = h.startedAt;
     const endedAt =
@@ -171,6 +180,10 @@ export async function helpersStatus(ctx: EngineCtx, input: { threadId: string })
         /* the card then shows in the helper's own chat */
       }
     }
+    if (asking) {
+      holdTaskId = asking.holdTaskId;
+      needsWhat = asking.step;
+    }
     const step =
       state === "working" ? live.find((l) => l.step)?.step || starting : state === "needs_you" ? needsWhat : undefined;
     const pick = h.pick ?? {};
@@ -201,9 +214,9 @@ export async function helpersStatus(ctx: EngineCtx, input: { threadId: string })
       startedAt,
       ...(endedAt !== undefined ? { endedAt } : {}),
       elapsedMs: Math.max(0, (endedAt ?? now) - startedAt),
-      tokensIn: turns.reduce((n, t) => n + num(t["tokens_in"]), 0),
-      tokensOut: turns.reduce((n, t) => n + num(t["tokens_out"]), 0),
-      costMicros: ownCost(ctx, turns),
+      tokensIn: under.reduce((n, u) => n + u.tokensIn, turns.reduce((n, t) => n + num(t["tokens_in"]), 0)),
+      tokensOut: under.reduce((n, u) => n + u.tokensOut, turns.reduce((n, t) => n + num(t["tokens_out"]), 0)),
+      costMicros: under.reduce((n, u) => n + u.costMicros, ownCost(ctx, turns)),
     });
   }
   return { helpers: out };
@@ -214,8 +227,9 @@ export async function helpersStopAll(ctx: EngineCtx, input: { threadId: string }
   if (ctx.principal.kind !== "agent") dropSteps(ctx.db, input.threadId, {});
   const { helpers } = await helpersStatus(ctx, input);
   let stopped = 0;
+  // stopping one helper stops its own helpers too (control.ts)
   for (const h of helpers)
-    if (h.state === "working") stopped += (await stopRunning(ctx, { threadId: h.threadId })).stopped;
+    if (h.state === "working" || (h.state === "needs_you" && (await helpersStatus(ctx, { threadId: h.threadId })).helpers.length > 0)) stopped += (await stopRunning(ctx, { threadId: h.threadId })).stopped;
   // the helpers and jobs the engine itself left running in the background of this chat
   stopped += await stopBackground(input.threadId);
   return { stopped };

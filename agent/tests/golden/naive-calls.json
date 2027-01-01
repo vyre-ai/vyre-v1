@@ -720,6 +720,7 @@
   "backup_verify": {
     "backupId": "bkp_a1b2c3"
   },
+  "beside": {},
   "bookings_cancel": {
     "bookingId": "bkg_a1b2c3"
   },

@@ -17,8 +17,8 @@ after(async () => {
 
 const shownTo = async (p: Person, folderId: string): Promise<string[]> => {
   const call = (cap: string, input: unknown): Promise<unknown> => p.call(cap, input as Record<string, unknown>);
-  const files = (await folderNotesMap.out!({ thread: { folderId } }, {}, undefined, call)) as FollowedFile[];
-  return files.map((f) => `${f.name} in ${f.folderName}`);
+  const files = (await folderNotesMap.out!({ thread: { folderId } }, {}, undefined, call)) as { files: FollowedFile[] };
+  return files.files.map((f) => `${f.name} in ${f.folderName}`);
 };
 
 test("the folder above, which was not shared, gives nothing to the second person", async () => {

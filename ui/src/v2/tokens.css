@@ -296,7 +296,8 @@
 @media (prefers-reduced-motion: reduce) {
   .v2 * {
     animation-duration: 0.001s !important;
-    transition-duration: 0.001s !important;
+    /* none at all: even a tiny one starts from the old size, so a chat would scroll to an end that then moves */
+    transition-duration: 0s !important;
   }
   /* the Hold bar is a clock, not an ornament: it fills for as long as it is held */
   .v2 .do.hold.holding > i {

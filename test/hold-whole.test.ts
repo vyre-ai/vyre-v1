@@ -53,13 +53,13 @@ test("a long text folds with the count of what is folded, a short one does not",
 test("the new chat card offers the yes only after a folded text is opened", () => {
   const hold = { question: "Intake wants to save a routine", what: "", to: [], rows: [{ label: "Prompt", text: long }] };
   const s = { holds: { tsk_1: hold }, unfolded: {} as Record<string, boolean>, people: new Map(), agents: new Map(), checking: {} } as unknown as RoomState;
-  const ask = { k: "ask", id: "m1", by: "agt_1", task: "tsk_1", question: "", what: "", yes: "Approve", no: "Not yet" } as unknown as Extract<Message, { k: "ask" }>;
+  const ask = { k: "ask", id: "m1", by: "agt_1", task: "tsk_1", question: "", what: "", yes: "Allow", no: "Not yet" } as unknown as Extract<Message, { k: "ask" }>;
   const buttons = () => findAll(askView(s, ask), (v) => v.tag === "button");
   assert.match(textOf(buttons()[0]!), /^Show all \([\d,]+ more characters\)$/);
   assert.equal(buttons()[0]!.act, "unfold");
   assert.ok(!textOf(askView(s, ask)).includes(END));
   s.unfolded!["tsk_1"] = true;
-  assert.deepEqual(buttons().filter((b) => !("hidden" in (b.attrs ?? {}))).map(textOf), ["Approve", "Not yet"]); // the hidden one reads on, in Approve's place
+  assert.deepEqual(buttons().filter((b) => !("hidden" in (b.attrs ?? {}))).map(textOf), ["Save", "No"]); // the button is named for what is asked; the hidden one reads on, in its place
   assert.ok(textOf(askView(s, ask)).includes(END));
 });
 
