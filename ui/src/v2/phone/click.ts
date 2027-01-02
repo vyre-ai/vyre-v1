@@ -136,14 +136,14 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
           h.ctx().onOpen({ kind: 'chats' });
           break;
         case 'mail':
-          h.ctx().onOpen({ kind: 'mail' });
+          // the computer's Waiting list, as drawn: mail, texts and your day
+          h.ctx().onOpen({ kind: 'mail', view: 'wait' });
           break;
         case 'search':
           h.ctx().onOpen({ kind: 'find' });
           break;
         case 'me':
-          u.meOpen = !u.meOpen;
-          render();
+          h.ctx().onOpen({ kind: 'spaces' });
           break;
         case 'next-press': {
           u.note = '';
@@ -153,15 +153,9 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
         }
         case 'me-go': {
           const to = b.dataset['to'] ?? '';
-          u.meOpen = false;
           if (to === 'report') {
             render();
             openReportProblem();
-            break;
-          }
-          // a project by its name: the sentence is started in the box, and the Assistant makes it
-          if (to === 'newproject') {
-            writeInBox(el, u, 'Start a project called ', render);
             break;
           }
           render();
@@ -205,17 +199,11 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
           h.ctx().onOpen({ kind: 'file', id: b.dataset['id'] ?? '' });
           break;
         case 'space':
-          u.navOpen = !u.navOpen;
-          if (u.navOpen) u.meOpen = false;
-          render();
+          h.ctx().onOpen({ kind: 'spaces', id: 'go' });
           break;
-        case 'nav-go': {
-          const to = b.dataset['to'] ?? '';
-          u.navOpen = false;
-          render();
-          h.ctx().onOpen({ kind: to });
+        case 'nav-go':
+          h.ctx().onOpen({ kind: b.dataset['to'] ?? '' });
           break;
-        }
         case 'send':
           send();
           break;

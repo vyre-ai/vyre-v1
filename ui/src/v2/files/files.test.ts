@@ -154,8 +154,7 @@ test("a file an agent makes shows in the folder that is open, without leaving it
 
 test("an open folder can be made into a project, and its reading chat opens", async () => {
   const s = await boot();
-  await s.click('.fo[data-name="Website"]');
-  await s.click(".fcall");
+  await s.click('.fo[data-name="Demo calls"]');
   await s.waitFor('[data-c="project"]');
   await s.click('[data-c="project"]');
   // two calls follow the press, then the chat is asked for

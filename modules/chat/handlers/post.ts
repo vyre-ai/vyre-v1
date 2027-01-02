@@ -359,7 +359,8 @@ function isCrewThread(ctx: ChatCtx, thread: ThreadRec): boolean {
 /**
  * A finished Job reports to the chat that started it with one message: a crew job with a `crew_result` block, a helper with a `helper` block that carries its ending status. That is work coming back, not agents
  * answering each other, so it does not count as a hop: a crew that runs while nobody is at the keyboard would otherwise stop after a few results. It also reaches the lead when the lead is the Job's own agent, which an
- * ordinary agent message never does. Only the real thing counts: the block names a Job's thread under this chat, and the poster is that Job's agent.
+ * ordinary agent message never does. Only the real thing counts: the block names a Job's thread under this chat, and the poster is that Job's agent. Work one agent handed to another comes back the same way
+ * (a `helper` block marked `handoff`, which names a thread under this chat rather than a helper's).
  */
 function isJobResult(
   ctx: ChatCtx,
@@ -375,7 +376,7 @@ function isJobResult(
     const helper = typeof helperId === "string" ? threadBy(ctx.db, helperId) : null;
     if (
       helper &&
-      helper.kind === "helper" &&
+      helper.kind === (!crew && data?.["handoff"] === true ? "thread" : "helper") &&
       helper.parentThreadId === thread.id &&
       isCrewThread(ctx, helper) === crew &&
       agentsOf(ctx.db, helper.id).some((a) => a.agentId === authorId)

@@ -21,6 +21,16 @@ export function phoneSize(box: Element): Size | null {
   return { width: within(width, 320, 600), height: within(height, 300, 1200) };
 }
 
+/** The size for a computer's panel: the page takes the panel's shape, so it fills it with no bands at the sides. Null on a touch screen. */
+export function deskSize(box: Element): (Size & { desk: true; scale?: number }) | null {
+  if (box.ownerDocument.defaultView?.matchMedia?.("(pointer: coarse)").matches) return null;
+  const { width, height } = box.getBoundingClientRect();
+  if (width <= 0 || height <= 0) return null;
+  const wide = within(width, 900, 1600);
+  const scale = Math.min(2, box.ownerDocument.defaultView?.devicePixelRatio || 1);
+  return { width: wide, height: within((wide * height) / width, 400, 1400), desk: true, ...(scale > 1 ? { scale } : {}) };
+}
+
 /** A phone shows its keyboard only for a field: this one is unseen, and its letters are pressed on the page as keys. A password field, so the phone neither corrects nor remembers them. */
 export function typingBox(press: (key: string) => void): { el: HTMLInputElement; letters(text: string): void } {
   const el = document.createElement("input");

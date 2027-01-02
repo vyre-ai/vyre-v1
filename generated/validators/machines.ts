@@ -950,6 +950,7 @@ if ("machineId" in o0) lf(o0["machineId"], p + "/machineId", e, L_446a505861);
 if ("kind" in o0) lf(o0["kind"], p + "/kind", e, L_682e1fef1b);
 if ("title" in o0) lf(o0["title"], p + "/title", e, L_446a505861);
 if ("detail" in o0) lf(o0["detail"], p + "/detail", e, L_446a505861);
+if ("personId" in o0) lf(o0["personId"], p + "/personId", e, L_446a505861);
 }
 }
 }

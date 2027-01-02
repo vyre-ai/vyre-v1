@@ -826,7 +826,7 @@ export default defineManifest({
         emits: ["task.escalated"],
       },
     ),
-    write("tasks.snooze", "Snooze or set aside a task; until null ends it", {
+    write("tasks.snooze", "Snooze or set aside a task; until null ends it. aside true also drops your own waiting card, only when the person just told you to (no yes, no no)", {
       idem: "natural",
       gate: { act: "authority", scope: "rules", when: "tasks.puts_off(input)" },
       in: { ...target, until: t.opt(t.nullable(ms())), aside: t.opt(t.bool()) },

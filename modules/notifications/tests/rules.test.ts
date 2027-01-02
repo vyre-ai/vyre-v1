@@ -1005,3 +1005,19 @@ test("many waiting tasks told together ring once, say how many, and open one of 
   assert.equal(row(h, out[0]!).title, "Still waiting on you: 12 tasks");
   assert.equal(rows(h).length, 1);
 });
+
+test("a member's computer alert reaches that person only; a server's reaches the admins", async () => {
+  const h = harness();
+  h.callee("access.roles.list", () => ({ roles: [{ id: "rol_admin", name: "Admin" }] }));
+  h.callee("access.roles.get", () => ({ holders: [{ kind: "person", id: alice.id }] }));
+  const fan = consumers["notifications.fanout"];
+  const alert = (alertId: string, extra: object) =>
+    fan.run(h.ctxFor(null, sender), {
+      name: "machine.alert",
+      payload: { alertId, machineId: "m1", title: "8% disk left", ...extra },
+    });
+  const own = await alert("a1", { personId: bob.id });
+  assert.deepEqual(own.map((id: string) => row(h, id).person), [bob.id]);
+  const server = await alert("a2", {});
+  assert.deepEqual(server.map((id: string) => row(h, id).person), [alice.id]);
+});

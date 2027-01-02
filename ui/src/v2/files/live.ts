@@ -2,6 +2,7 @@
 import { maps as share } from "../share/live.ts";
 import type { LiveMaps } from "../provider/types.ts";
 import { folderChats, startInput, whoAnswers } from "./who.ts";
+import { limitCall, openOfFolder, toldWhoOpens } from "../files-open.ts";
 import { goOnMap } from "../go-on.ts";
 import { assistantOf } from "../shell/assistant.ts";
 
@@ -9,6 +10,12 @@ export const maps: LiveMaps = {
   get: {
     ...share.get,
     "files.place.roots": { cap: "files.tree", input: () => ({}) },
+    // who can open a project's own folder (who-opens.ts)
+    "files.place.open": {
+      cap: "spaces.switcher",
+      input: () => ({}),
+      out: async (me, i, _also, _call, client) => (client && toldWhoOpens(me as { kind?: unknown; role?: unknown } | null) ? ((await openOfFolder((c, x) => client.call(c, x), (i as { folderId: string }).folderId)) ?? null) : null),
+    },
     "files.place.pages": { cap: "sites.list", input: () => ({ kind: "artifact", limit: 500 }) },
     "files.place.changed": { cap: "files.list", input: () => ({ changed: true, sort: "updated", dir: "desc", limit: 6 }) },
     "files.place.findFolders": { cap: "files.folder.search", input: (i) => ({ q: (i as { q: string }).q, limit: 12 }) },
@@ -65,6 +72,7 @@ export const maps: LiveMaps = {
       },
     },
     "files.place.projectAsk": { cap: "chat.post", input: (i) => ({ threadId: (i as { threadId: string }).threadId, body: (i as { text: string }).text, idempotencyKey: (i as { key: string }).key }) },
+    "files.place.limit": { cap: "access.audience_set", input: (i) => limitCall((i as { recordId: string }).recordId), out: () => ({ ok: true }) },
     "files.place.uploadUrl": { cap: "files.upload_url" },
     "files.place.bringChat": { cap: "sessions.import" },
     "files.place.goOn": goOnMap,

@@ -115,6 +115,7 @@ export default defineManifest({
           kind: t.enm("disk_low", "memory_pressure", "offline_pinned", "update_waiting", "backup_failed"),
           title: t.str(),
           detail: t.str(),
+          personId: t.opt(t.str()),
         },
         subject: ["entity", "/machineId"],
         notify: "machine.alert",
@@ -124,7 +125,7 @@ export default defineManifest({
   capabilities: [
     read(
       "machines.list",
-      "Every computer you may see, by given name: load, what Vyre runs and can run, room left; agent computers under their host. Admins see all, members their own; on a member's computer an admin sees only name, online, capacity and Vyre's work",
+      "Every computer you may see, by given name: load, what Vyre runs and can run, room left; agent computers under their host. A person's computer is listed for that person only; servers for admins",
       {
         ...ASKED,
         in: {},
@@ -254,7 +255,7 @@ export default defineManifest({
     ),
     read(
       "machines.moves",
-      "Recent moves, Space-wide: each turn Automatic sent to another machine because the first in the order had no room, newest first. A member sees their own",
+      "Recent moves: each of your turns Automatic sent to another machine because the first in the order had no room, newest first. Only your own, admins included",
       {
         ...V,
         in: { limit: t.opt(t.int({ minimum: 1, maximum: 200 })) },

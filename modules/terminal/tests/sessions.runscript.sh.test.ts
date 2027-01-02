@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseRunScript, RUN_SCRIPT } from "../impl.ts";
 
-function runWith(pane: string, rc = "", deadlineMs = 1000): { status: string; screen: string } {
+function runWith(pane: string, rc = "", deadlineMs = 1000, stillMs = 600_000): { status: string; screen: string } {
   const dir = mkdtempSync(join(tmpdir(), "vyre-rs-"));
   writeFileSync(join(dir, "pane"), pane);
   writeFileSync(
@@ -17,7 +17,7 @@ function runWith(pane: string, rc = "", deadlineMs = 1000): { status: string; sc
   chmodSync(join(dir, "tmux"), 0o755);
   const r = spawnSync(
     "sh",
-    ["-c", RUN_SCRIPT, "sh", "sess", "line", "END_abc", "@rc", "100", String(deadlineMs), "@cx"],
+    ["-c", RUN_SCRIPT, "sh", "sess", "line", "END_abc", "@rc", "100", String(deadlineMs), "@cx", String(stillMs)],
     {
       env: { PATH: `${dir}:${process.env["PATH"] ?? ""}`, PANE: join(dir, "pane"), RCV: rc },
       encoding: "utf8",
@@ -40,4 +40,9 @@ test("the end mark ends a run only as a whole line of its own", { skip: process.
   assert.equal(runWith("out\nEND_abc:\n").status, "timeout", "no digits does not");
   assert.equal(runWith("out\nEND_abcX:1\n").status, "timeout", "another mark does not");
   assert.equal(runWith("no mark yet\n", "3").status, "done", "the stored exit code still ends it");
+});
+
+test("a screen with nothing new ends the wait as stuck before the deadline", { skip: process.platform === "win32" }, () => {
+  assert.equal(runWith("$ cmd\nwaiting\n", "", 8000, 1000).status, "still");
+  assert.equal(runWith("$ cmd\nout\nEND_abc:0\n", "", 8000, 1000).status, "done", "a command that ended is not called stuck");
 });

@@ -31,6 +31,9 @@ const HOLDS: Record<string, RawHold> = {
   /** more rows than a bar takes, so it is a card */
   limits: { title: "Change spending limits", blocks: [{ type: "approval", data: { cap: "agents.update", act: "authority", wants: "change what Post may spend", input: {}, rows: [{ label: "Agent", text: "Post" }, { label: "Daily limit", text: "$5.00" }, { label: "Monthly limit", text: "$49.00" }] } }] },
 };
+/** a command: one sentence on the card, the command itself folded under it */
+HOLDS["command"] = hold("Run a command", "terminal.run", "write", { command: "cd /srv/site && " + "rm -rf build && npm run build && ".repeat(40) + "echo the-very-end", why: "Rebuild the website from scratch" });
+
 /** The one kind the slim bar takes (ask-bar.ts); two of them wait in one chat as "bars". */
 const BARS: Record<string, RawHold> = {
   bar: { title: "Delete a file", blocks: [{ type: "approval", data: { cap: "files.delete", act: "delete", gone: "old-list.csv", input: { fileId: "f_old_list" } } }] },

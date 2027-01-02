@@ -73,9 +73,7 @@ test('pressing a card, the counts, search and your picture tells the shell where
   await p.locator('.hm-c:not(.am)').click();
   await p.locator('button[aria-label=Search]').click();
   await p.locator('button[aria-label=You]').click();
-  await p.getByRole('menuitem', { name: 'Your agents' }).click();
-  await p.locator('.nwb').click();
-  // .nwb now opens the nav menu, not the space view; nav-go items open the section
-  assert.deepEqual(await opened(p), [{ kind: 'project', id: 'ads' }, { kind: 'asks' }, { kind: 'mail' }, { kind: 'find' }, { kind: 'team' }]);
+  // your picture and the Space's name each open their sheet, which is a page of its own
+  assert.deepEqual(await opened(p), [{ kind: 'project', id: 'ads' }, { kind: 'asks' }, { kind: 'mail', view: 'wait' }, { kind: 'find' }, { kind: 'spaces' }]);
   await p.close();
 });

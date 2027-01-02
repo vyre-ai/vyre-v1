@@ -23,5 +23,6 @@ type Payload = {
   kind: "disk_low" | "memory_pressure" | "offline_pinned" | "update_waiting" | "backup_failed";
   title: string;
   detail: string;
+  personId?: string;
 };
 ```

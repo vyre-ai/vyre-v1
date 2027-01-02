@@ -257,6 +257,9 @@ function askOf(t: Rec): Ask {
   const opens = warningAt(t);
   if (opens) return { ...base, text: str(t.title), ...(str(t.summary) ? { detail: str(t.summary) } : {}), action: "Open", opens, no: { key: "cannot", label: "I can't" } };
   if (str(t.kind) === "work") return { ...base, ...workOf(t) };
+  /* many helpers: the card has its own two answers, so they stand as buttons. Said by the engine's note, never by the title */
+  if (str(t.kind) === "answer" && str(rec(t.workingNotes)["engine.limit"]).startsWith("swarm:"))
+    return { ...base, ...saidOf(t), ...read, action: "Start", yes: { key: "answer", label: "Start" }, no: { key: "dismiss", label: "Not now" } };
   if (str(t.kind) === "answer") {
     const no = list(t.actions).map(rec).some((x) => x.key === "dismiss") ? { no: { key: "dismiss", label: "Skip" } } : {};
     /* what can be answered where it stands keeps its chat one press away, on the title */

@@ -313,7 +313,7 @@ export async function messageSearch(
 ): Promise<MessageList> {
   ensureAll(ctx);
   const sender = (input.sender ?? "").toLowerCase().trim().replace(/['\u2019]s$/u, "").split(/\s+/).filter(Boolean);
-  if ((input.q ?? "").trim().length === 0 && sender.length === 0) bad(ctx, "Search text or a sender is required.");
+  if ((input.q ?? "").trim().length === 0 && sender.length === 0) bad(ctx, "Search text or a sender is required. To see the newest mail without searching, use mail_message_list.");
   if (input.mailboxId !== undefined && !isId("mbx", input.mailboxId)) bad(ctx, "Mailbox id is not valid.");
   for (const t of [input.from, input.to])
     if (t !== undefined && !Number.isSafeInteger(t)) bad(ctx, "Dates must be timestamps.");

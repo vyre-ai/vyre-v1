@@ -8,6 +8,8 @@ import { sha256b64 } from "../../../kernel/src/seal/wire.ts";
 
 /** The most characters of one tool result a model is given: about 7,500 tokens, above the longest text a tool cuts for itself (compact.ts READ_TEXT_CAP, 20,000), so those reads stay whole. */
 export const TOOL_RESULT_CHARS = 30_000;
+/** A helper works through one part and hands back its answer, so it reads less of a long result. Still above a whole file read (READ_TEXT_CAP), and the rest is read back the same way. */
+export const HELPER_RESULT_CHARS = 24_000;
 /** The limit for what a model cannot use in part and cannot ask for in smaller pieces. */
 export const WHOLE_RESULT_CHARS = 100_000;
 /** The tools under that larger limit: the tools a search found, with their input schemas, and a skill's instructions. */
@@ -71,8 +73,8 @@ export function answeredCall(r: { toolName: string; approved: boolean; result: {
   return `(tool ${r.toolName} ${r.approved ? "was approved" : aside ? "was set aside" : "was declined"}; ${r.result.ok ? "result" : "error"}: ${shortResult(r.toolName, body)}${r.approved || aside ? "" : `. ${GO_ON}`})`;
 }
 
-export function shortResult(tool: string, text: string, owner?: string): string {
-  const max = READ_WHOLE.has(tool) ? WHOLE_RESULT_CHARS : TOOL_RESULT_CHARS;
+export function shortResult(tool: string, text: string, owner?: string, limit = TOOL_RESULT_CHARS): string {
+  const max = READ_WHOLE.has(tool) ? WHOLE_RESULT_CHARS : limit;
   if (text.length <= max) return text;
   const head = whole(text, Math.floor((max * 2) / 3));
   const tail = whole(text, text.length - Math.floor(max / 3));

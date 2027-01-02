@@ -4,11 +4,9 @@ import { figure } from '../shell/tile.ts';
 import { beginHtml } from '../begin.ts';
 import { faceSvg, normState } from '../faces/draw.ts';
 import { esc } from '../esc.ts';
-import { lookSigns } from './account.ts';
 import { asideRows, cardSwipe, goneProjects } from './archive.ts';
 import { I } from './icons.ts';
 import type { Asks, Card, CatchUp, Home } from './types.ts';
-import { dropMenu } from './sheet.ts';
 const AGENTS = ['mira', 'otto', 'sage', 'rook', 'assistant'];
 
 const E = esc;
@@ -99,31 +97,9 @@ const needWords = (n: number): string => (n === 1 ? '1 thing needs you' : `${n} 
 
 const waits = (c: Card): number => (c.ask ? (c.ask.urgent ? 2 : 1) : 0);
 
-/** The short list under your picture. Mail is in it unless unread mail already has its own count on the top line. */
-const meList = (mail: boolean): string => {
-  const row = (to: string, t: string): string => `<button role="menuitem" data-a="me-go" data-to="${to}">${t}</button>`;
-  return dropMenu('me', 'You', `${row('newproject', 'New project')}${row('team', 'Your agents')}${row('members', 'Team')}${mail ? row('mail', 'Mail') : ''}${row('settings', 'Settings')}${row('spaces', 'Account')}${row('report', 'Feedback')}<span class="hm-lk" role="group" aria-label="Colours">${lookSigns()}</span>`);
-};
-
-export function viewHome(h: Home, draft: string, person: string, menu = false, navOpen = false, clock: () => number = () => 0): string {
+export function viewHome(h: Home, draft: string, person: string, clock: () => number = () => 0): string {
   const cards = [...h.cards].sort((a, b) => waits(b) - waits(a));
-  const navList = (): string => {
-    const row = (to: string, label: string): string =>
-      `<button data-a="nav-go" data-to="${to}" role="menuitem">${E(label)}</button>`;
-    return dropMenu('space', 'Go to', row('chats', 'Chats')
-      + row('forum', 'Forum')
-      + row('files', 'Files')
-      + row('dashboard', 'Dashboard')
-      + row('mail', 'Mail')
-      + row('calendar', 'Calendar')
-      + row('tasks', 'Tasks')
-      + row('data', 'Data')
-      + row('autos', 'Automations')
-      + row('vault', 'Vault')
-      + row('team', 'Team')
-      + row('settings', 'Settings'), ' style="left:-6px;right:auto"');
-  };
-  return `<div class="sc"><div class="hm"><div class="hm-h"><div class="hm-n"><button class="nwb" data-a="space" aria-haspopup="menu" aria-expanded="${navOpen}"><b>${E(h.space || 'Home')}</b></button>${navOpen ? navList() : ''}<span class="hm-s">${count(I.inbox, h.needs, 'asks', h.needs === 1 ? 'needs you' : 'need you', true)}${count(I.mail, h.messages, h.chats ? 'chats' : 'mail', h.chats ? (h.messages === 1 ? 'new message' : 'new messages') : h.messages === 1 ? 'message' : 'messages', false)}</span></div><button class="hm-se" data-a="search" aria-label="Search" title="Search">${I.search}</button><button class="hm-me" data-a="me" aria-label="You" title="You" aria-haspopup="menu" aria-expanded="${menu}">${person}</button>${menu ? meList(!!h.chats || !h.messages) : ''}</div>
+  return `<div class="sc"><div class="hm"><div class="hm-h"><div class="hm-n"><button class="nwb" data-a="space" aria-haspopup="dialog"><b>${E(h.space || 'Home')}</b></button><span class="hm-s">${count(I.inbox, h.needs, 'asks', h.needs === 1 ? 'needs you' : 'need you', true)}${count(I.mail, h.messages, h.chats ? 'chats' : 'mail', h.chats ? (h.messages === 1 ? 'new message' : 'new messages') : h.messages === 1 ? 'message' : 'messages', false)}</span></div><button class="hm-se" data-a="search" aria-label="Search" title="Search">${I.search}</button><button class="hm-me" data-a="me" aria-label="You" title="You" aria-haspopup="dialog">${person}</button></div>
     ${h.awaySince !== undefined ? `<p class="hm-aw">${h.awaySince ? 'Away since ' + E(h.awaySince) : 'Away'}</p>` : ''}
     ${h.file ? `<button class="hm-lic" data-a="file-line" data-id="${E(h.file.file)}">${E(fileSays(h.file))}</button>` : ''}
     ${h.license ? (h.license.press ? `<button class="hm-lic" ${h.license.to ? `data-a="me-go" data-to="${h.license.to}"` : 'data-a="settings"'}>${E(h.license.text)}</button>` : `<p class="hm-lic">${E(h.license.text)}</p>`) : ''}

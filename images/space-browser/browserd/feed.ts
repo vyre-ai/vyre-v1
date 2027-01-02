@@ -20,8 +20,8 @@ export const MAX_ENCODERS = 4;
 let encoders = 0;
 
 export interface Feed {
-  /** A new picture of the page. */
-  picture(jpeg: Buffer): void;
+  /** A new picture of the page. A sharp one is full size and goes as a picture, never into the video. */
+  picture(jpeg: Buffer, sharp?: boolean): void;
   /** The viewer asked for numbered frames, as video or not. */
   view(video: boolean): void;
   /** The viewer got the frame with this number. */
@@ -38,21 +38,21 @@ export function createFeed(send: (bytes: Buffer) => void, start: StartEncoder | 
   let sent = 0;
   let seenTo = 0;
   /** What is on its way: each frame's number and size. */
-  let onWay: Array<{ n: number; size: number }> = [];
+  let onWay: Array<{ n: number; size: number; spare: boolean }> = [];
   /** Given to the encoder, not yet out of it. */
   let inside = 0;
-  let held: Buffer | null = null;
-  let last: Buffer | null = null;
+  let held: { jpeg: Buffer; sharp: boolean } | null = null;
+  let last: { jpeg: Buffer; sharp: boolean } | null = null;
   let sinceSharp = 0;
   /** Counts the waits for stillness: only the last one may send. */
   let still = 0;
   let closed = false;
 
-  const frame = (kind: number, data: Buffer): void => {
+  const frame = (kind: number, data: Buffer, spare = false): void => {
     const head = Buffer.alloc(5);
     head[0] = kind;
     head.writeUInt32BE(++sent, 1);
-    onWay.push({ n: sent, size: data.length });
+    onWay.push({ n: sent, size: data.length, spare });
     send(Buffer.concat([head, data]));
   };
   const stopEncoder = (): void => {
@@ -65,7 +65,7 @@ export function createFeed(send: (bytes: Buffer) => void, start: StartEncoder | 
   const failed = (): void => {
     broken = true;
     stopEncoder();
-    if (last && !closed) frame(KIND.jpeg, last);
+    if (last && !closed) frame(KIND.jpeg, last.jpeg);
   };
   /** The encoder for this picture's size, or null when this viewer gets pictures. */
   const encoderFor = (jpeg: Buffer): Encoder | null => {
@@ -82,8 +82,8 @@ export function createFeed(send: (bytes: Buffer) => void, start: StartEncoder | 
         size,
         (c) => {
           if (encoder !== mine || closed) return;
-          inside = Math.max(0, inside - 1);
-          frame(c.key ? KIND.key : KIND.delta, c.data);
+          if (!c.spare) inside = Math.max(0, inside - 1);
+          frame(c.key ? KIND.key : KIND.delta, c.data, c.spare);
         },
         () => {
           if (encoder === mine) failed();
@@ -97,10 +97,16 @@ export function createFeed(send: (bytes: Buffer) => void, start: StartEncoder | 
     void sleep(sharpMs).then(() => {
       if (mine !== still || closed || sinceSharp < SHARP_AFTER || !last) return;
       sinceSharp = 0;
-      frame(KIND.jpeg, last);
+      frame(KIND.jpeg, last.jpeg);
     });
   };
-  const go = (jpeg: Buffer): void => {
+  const go = ({ jpeg, sharp }: { jpeg: Buffer; sharp: boolean }): void => {
+    if (sharp) {
+      // the soft frame that would follow on stillness must not cover it
+      still += 1;
+      sinceSharp = 0;
+      return frame(KIND.jpeg, jpeg);
+    }
     const e = encoderFor(jpeg);
     if (!e) return frame(KIND.jpeg, jpeg);
     inside += 1;
@@ -109,19 +115,20 @@ export function createFeed(send: (bytes: Buffer) => void, start: StartEncoder | 
     sharpen();
   };
   const next = (): void => {
-    if (!held || closed || sent + inside - seenTo >= AHEAD || onWay.reduce((sum, f) => sum + f.size, 0) >= AHEAD_BYTES) return;
-    const jpeg = held;
+    // a spare frame is not a picture: counted as one, it would halve the rate on a long line
+    if (!held || closed || onWay.filter((f) => !f.spare).length + inside >= AHEAD || onWay.reduce((sum, f) => sum + f.size, 0) >= AHEAD_BYTES) return;
+    const now = held;
     held = null;
-    go(jpeg);
+    go(now);
   };
 
   return {
-    picture(jpeg) {
+    picture(jpeg, sharp = false) {
       if (closed) return;
-      last = jpeg;
+      last = { jpeg, sharp };
       if (!paced) return send(jpeg);
       // only the newest waits; a picture that was passed over was never encoded, so the video stays whole
-      held = jpeg;
+      held = last;
       next();
     },
     view(video) {

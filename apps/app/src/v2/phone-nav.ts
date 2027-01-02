@@ -50,6 +50,8 @@ export function phoneTarget(t: SurfaceTarget & { at?: string | undefined }): Pho
   if (kind === "chat") return id ? own("thread", `c:${id}`) : null;
   if (kind === "files" || kind === "data" || kind === "library") return { surface: kind, view: "", id };
   if (kind === "run") return own("running", "");
+  // the count beside the mail icon: the shared Waiting list, which opens over the phone
+  if (kind === "mail" && t.view === "wait") return { surface: "mail", view: "wait", id: "" };
   // Talk to and Message: the phone finds your chat with them, then shows it
   if ((kind === "agent" || kind === "person") && id) return own("talk", `${kind}:${id}`);
   // Add a goal: a project on the phone is a list with no message box, so its main chat is found, and the sentence is begun there

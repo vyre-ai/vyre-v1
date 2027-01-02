@@ -569,11 +569,11 @@ test("handoff opens a linked thread for the other agent and counts the hop", asy
     depth: 1,
   });
 
-  // an agent's last line makes the next handoff a second hop; a third is over the limit of 2
+  // an agent's last line makes the next handoff a second hop. That is the limit of 2, where a note wakes nobody, so an agent is refused; a person may still hand it on
   await g["chat.question.ask"](hn.agent(), { threadId, prompt: "Is this plan okay to run?", mode: "free" });
   hn.raw.run("UPDATE chat_message SET depth = 1 WHERE thread = ?", threadId);
-  assert.equal((await g["chat.handoff"](hn.agent(INTAKE), input)).depth, 2);
-  hn.raw.run("UPDATE chat_message SET depth = 2 WHERE thread = ?", threadId);
+  await refuses(hn, "chat.handoff", "validation.precondition_failed", () => g["chat.handoff"](hn.agent(INTAKE), input));
+  assert.equal((await g["chat.handoff"](hn.ctx, input)).depth, 2);
   await refuses(hn, "chat.handoff", "validation.precondition_failed", () => g["chat.handoff"](hn.agent(INTAKE), input));
   await refuses(hn, "chat.handoff", "validation.bad_input", () =>
     g["chat.handoff"](hn.agent(INTAKE), { threadId, toAgentId: INTAKE, note: "me" }),
@@ -584,6 +584,20 @@ test("handoff opens a linked thread for the other agent and counts the hop", asy
   await refuses(hn, "chat.handoff", "validation.not_found", () =>
     g["chat.handoff"](hn.agent(INTAKE), { threadId: "thr_none", toAgentId: REVIEWER, note: "x" }),
   );
+});
+
+test("handoff: the agent that was handed the work cannot hand it straight back; its last words go back by themselves", async () => {
+  const hn = harness({
+    calls: { "settings.get": () => ({ row: { value: 8 } }), "access.agents_can_call.get": () => ({ on: true }) },
+  });
+  const threadId = await chatOf(hn);
+  const handed = (await g["chat.handoff"](hn.agent(INTAKE), { threadId, toAgentId: REVIEWER, note: "Please review the draft." })).thread["threadId"] as string;
+  await assert.rejects(
+    async () => g["chat.handoff"](hn.agent(REVIEWER), { threadId: handed, toAgentId: INTAKE, note: "You do it." }),
+    (e: Error) => /go back to them by themselves: answer here instead of handing it back/.test(e.message),
+  );
+  // a third agent may still be asked
+  assert.equal((await g["chat.handoff"](hn.agent(REVIEWER), { threadId: handed, toAgentId: DRAFTER, note: "Check the dates." })).depth, 2);
 });
 
 test("handoff: an agent is refused when the other agent has calls from agents turned Off; a person is not asked", async () => {

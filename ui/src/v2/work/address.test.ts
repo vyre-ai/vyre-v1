@@ -78,7 +78,7 @@ const said = (c: Conn, p: { url: string; back?: boolean; forward?: boolean }): v
 const answer = (c: Conn, m: Record<string, unknown>): void => c.sendText(JSON.stringify(m));
 const goes = (c: Conn): Array<Record<string, unknown>> => c.messages.filter((m) => m["t"] === "go").map(({ seq: _seq, ...m }) => m);
 // what reaches the browser: not the keep-alive, nor what the screen says about its own picture (video, how far it got)
-const reached = (c: Conn): Array<Record<string, unknown>> => c.messages.filter((m) => !["ping", "view", "seen"].includes(m["t"] as string));
+const reached = (c: Conn): Array<Record<string, unknown>> => c.messages.filter((m) => !["ping", "view", "seen", "screen"].includes(m["t"] as string));
 const shows = async (): Promise<string> => (await page.textContent(".w-au span")) ?? "";
 const caption = async (): Promise<string> => (await page.textContent(".w-cap")) ?? "";
 const value = (): Promise<string> => page.inputValue(BOX);
@@ -129,7 +129,8 @@ test("the keys go by the names the agent's browser knows; one it does not know i
   const name = (key: string, more = {}): unknown => keyMessages({ key, ...more })[0]?.["name"];
   assert.deepEqual(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", "Enter", "Backspace", "Delete"].map((k) => name(k)), ["Left", "Right", "Up", "Down", "Page_Up", "Page_Down", "Home", "End", "Enter", "Backspace", "Delete"]);
   for (const k of ["Shift", "Control", "F5", "CapsLock", "Dead"]) assert.deepEqual(keyMessages({ key: k }), [], k);
-  assert.deepEqual(keyMessages({ key: "c", metaKey: true }), []);
+  assert.deepEqual(keyMessages({ key: "c", metaKey: true })[0], { t: "key", name: "c", down: true, mods: 2 }, "Command C copies from the page");
+  assert.deepEqual(keyMessages({ key: "r", metaKey: true }), [], "the rest stays the app's");
 });
 
 test("the row says where the page is, as plain text, and only offers Back and Forward when there is such a page", async () => {

@@ -130,3 +130,8 @@ test('a task pressed in a chat opens the tasks page at that task, as it does on 
 test("Make this an agent keeps the chat it was pressed in", () => {
   assert.deepEqual(phoneTarget({ kind: "team", id: "new", view: "chat:thr_1" }), { surface: "team", view: "chat:thr_1", id: "new" });
 });
+
+test("the count beside the mail icon opens the shared Waiting list over the phone", () => {
+  assert.deepEqual(phoneTarget({ kind: "mail", view: "wait" }), { surface: "mail", view: "wait", id: "" });
+  assert.deepEqual(phoneTarget({ kind: "mail" }), { surface: "phone", view: "mail", id: "" });
+});

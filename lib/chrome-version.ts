@@ -1,10 +1,10 @@
 // The version Chrome reads from an extension's manifest. Chrome takes one to four dot-separated integers (each 0 to 65535) in `version` and nothing else; a release such as 1.0.0-rc.3 goes in
 // `version_name`, which Chrome shows as it is. A prerelease number becomes the fourth integer (1.0.0-rc.3 is 1.0.0.3), so every release candidate has its own version. A release without a prerelease takes 99 as its fourth integer (1.0.0 is 1.0.0.99): Chrome reads a missing part as 0, so a plain 1.0.0 would sort BELOW 1.0.0.48
-// (1.0.0-rc.48) and an installed rc would never update to the release. 99 is above every prerelease number the release counter allows (rc up to 58, beta up to 39). Used by the release pack
+// (1.0.0-rc.48) and an installed rc would never update to the release. 99 is above every prerelease number the release counter allows (rc up to 58, beta up to 98). Used by the release pack
 // (scripts/release/pack.ts) and by the desktop bundle (apps/desktop/src-tauri/stage-runtime.ts), so the zip people load and the folder the app installs say the same thing.
 const RELEASE = /^(\d{1,5})\.(\d{1,5})\.(\d{1,5})(?:-([0-9A-Za-z.-]+))?$/;
 
-/** The fourth integer of a release without a prerelease: above every prerelease of the same x.y.z (the release counter allows rc.1 to rc.58 and beta.1 to beta.39). */
+/** The fourth integer of a release without a prerelease: above every prerelease of the same x.y.z (the release counter allows rc.1 to rc.58 and beta.1 to beta.98). */
 const RELEASE_PART = 99;
 
 export function chromeVersion(release: string): { version: string; version_name: string } {

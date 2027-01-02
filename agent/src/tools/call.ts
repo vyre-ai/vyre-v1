@@ -9,7 +9,7 @@ import type { CtxSeed, Invoke } from "../../../host/src/invoke.ts";
 import { heldCard, heldCardNamed, recordWork, workCardOf } from "./work-cards.ts";
 import { modelError } from "./model-error.ts";
 import { WAITS_FOR_YES } from "../../../lib/asked-elsewhere.ts";
-import { PROBE_MESSAGE, probeIn } from "../../../lib/probe.ts";
+import { PROBE_MESSAGE, probeIn, testAsked } from "../../../lib/probe.ts";
 import type { CapName, ErrorCode, NextStep, VyreError } from "../../../packages/contracts/src/types.ts";
 import { limited, shapeOutput } from "./compact.ts";
 import { KEPT, keptOwner, keptSlice } from "./short-result.ts";
@@ -323,7 +323,7 @@ export function createToolSession(deps: CallDeps): ToolSession {
 
     // a tool is never called to see if it works, and never with placeholder content: refused before anything runs, so no card, hold, task or message reaches the chat
     // a script is code, not a value: each call it makes is probed on its own
-    const placeholder = t.name === SCRIPT_TOOL ? null : probeIn(input, "", ctx.said ?? "", fullSchema(t.name, t.inputSchema));
+    const placeholder = t.name === SCRIPT_TOOL || testAsked(t.name, ctx.said ?? "") ? null : probeIn(input, "", ctx.said ?? "", fullSchema(t.name, t.inputSchema));
     if (placeholder !== null)
       return fail("validation.bad_input", traceId, {
         message: PROBE_MESSAGE,

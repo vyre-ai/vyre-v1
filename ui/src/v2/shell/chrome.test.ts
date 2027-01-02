@@ -122,6 +122,17 @@ test("the head of a chat has the button only when told Chrome is in use", () => 
   assert.ok(headHtml(room, { i: 0, stage, project, inUse: true }).includes("x7-wk on"));
 });
 
+test("a chat beside the browser leaves the button to its three dots, and a thread beside its chat keeps it", () => {
+  const room = { kind: "room", conv: true, project: "gol_1", title: "T", icon: "chat", key: "room.gol_1" } as unknown as Pane;
+  const work = (i: number, ...panes: Pane[]): boolean => headHtml(panes[i]!, { i, stage: { ...newStage(), panes }, project }).includes('data-act="work"');
+  const web = { kind: "browsers", title: "Browser", icon: "web", key: "web" } as unknown as Pane;
+  const thread = { ...room, key: "room.t", beside: true } as Pane;
+  assert.equal(work(0, room), true);
+  assert.equal(work(0, room, web), false);
+  assert.equal(work(0, room, thread), true);
+  assert.equal(work(1, room, thread), true);
+});
+
 test("who uses Chrome is asked only once a chat is on screen, and no longer after the shell is gone", async () => {
   let watching = 0;
   let stopped = 0;

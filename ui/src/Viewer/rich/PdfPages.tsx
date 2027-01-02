@@ -79,7 +79,7 @@ const CSS = `
 .vwp-tool .vwp-text{pointer-events:none}
 .vwp-tool .vwp-page{cursor:crosshair}
 .vwp-pin{position:absolute;z-index:4;pointer-events:none;border:1.5px solid var(--accent,#5b5bd6);background:color-mix(in srgb,var(--accent,#5b5bd6) 10%,transparent);border-radius:3px}
-.vwp-pin b{position:absolute;left:-9px;top:-9px;min-width:18px;height:18px;border-radius:9px;background:var(--accent,#5b5bd6);color:#fff;font:700 10.5px/18px system-ui;text-align:center}
+.vwp-pin b{position:absolute;left:-9px;top:-9px;min-width:18px;height:18px;border-radius:9px;background:var(--accent,#0d0d0d);color:var(--accent-ink,#fff);font:700 10.5px/18px system-ui;text-align:center}
 .vwp-mark{position:absolute;z-index:3;pointer-events:none}
 .vwp-drag{position:absolute;z-index:5;pointer-events:none;border:1.5px dashed var(--accent,#5b5bd6);background:color-mix(in srgb,var(--accent,#5b5bd6) 12%,transparent)}
 .vwp-bar{position:absolute;z-index:9;display:flex;gap:2px;padding:4px;border-radius:10px;background:var(--raised,#fff);box-shadow:0 6px 24px rgba(0,0,0,.18),0 0 0 1px var(--line,rgba(0,0,0,.08))}

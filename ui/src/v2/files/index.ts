@@ -15,6 +15,7 @@ import { createActing } from "./acting.ts";
 import { keys } from "./keys.ts";
 import { createGuideRepair } from "./guide-repair.ts";
 import { createNote } from "./note.ts";
+import { createWhoOpens } from "./who-opens.ts";
 import { chatsIn, createFolderChats } from "./folder-chats.ts";
 import { folderBody } from "./folder-body.ts";
 import type { Folder } from "./adding.ts";
@@ -136,7 +137,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
     const step = path[path.length - 1];
     if (step && folder && !find && !step.id.includes("|")) repair.look(step.id, folder.nodes);
     grid.seat(el, ctx, !find && step?.id.includes("|") ? step.id : "", step?.name ?? "");
-    chats.seat(el.querySelector("[data-slot=chats]"), el.querySelector("[data-slot=foot]"), chatsIn(path, find || failed), path);
+    chats.seat(el.querySelector("[data-slot=chats]"), el.querySelector("[data-slot=foot]"), chatsIn(path, find || failed), path, step && whoOpens.known(step.id) ? whoOpens.html(step.id) : undefined);
     el.scrollTop = top;
     if (at) [...el.querySelectorAll<HTMLElement>("[data-a]")].find((x) => spot(x) === at)?.focus({ preventScroll: true });
     // last: a name being typed, or an open menu, has the keyboard
@@ -179,6 +180,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
         if (g !== gen) return;
         draw();
         if (step.id.includes("|")) return;
+        if (step.id !== COMPANY_ID && !isDatabase(step.id)) whoOpens.read(step.id);
         if (!step.name) step.name = await loadName(ctx.data, step.id);
         const r = await loadInside(ctx.data, step.id);
         if (g !== gen) return;
@@ -291,6 +293,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
 
   const chats = createFolderChats({ ctx: () => ctx, name: () => path[path.length - 1]?.name || "this folder", changed: draw, add: () => void adding.choose(), find: (words) => ((find = words), void load()) });
   const note = createNote({ ctx: () => ctx, draw, refresh });
+  const whoOpens = createWhoOpens({ ctx: () => ctx, draw, say: (t) => note.say(t) });
   const repair = createGuideRepair({ ctx: () => ctx, draw, done: (t) => note.say(t), refresh });
   const adding = createAdding({ el, signal: ac.signal, ctx: () => ctx, target, draw, refresh, note });
   const acting = createActing({
@@ -324,6 +327,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
       }
       else if (d["a"] === "add") adding.choose();
       else if (d["a"] === "undo") note.undo();
+      else if (d["a"] === "limit") void whoOpens.limit();
       else if (d["a"] === "more") void further();
       else if (d["a"]?.startsWith("repair-")) repair.press(d["a"]);
       else if (d["a"] === "grid" || d["a"] === "rows") {

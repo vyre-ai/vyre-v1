@@ -156,5 +156,5 @@ const st = StyleSheet.create({
   },
   btnText: { fontSize: 13, color: "var(--ink)" as string },
   primary: { backgroundColor: "var(--accent)" as string },
-  primaryText: { fontSize: 13, color: "var(--on-accent, #fff)" as string },
+  primaryText: { fontSize: 13, color: "var(--accent-ink)" as string },
 });

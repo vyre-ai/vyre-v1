@@ -22,7 +22,8 @@ test("agent-steps counts steps, first failures, look-ups and cards, and prints n
     ];
     const one = [
       ...step("1", "mcp__vyre__tool_search", true),
-      ...step("2", "chat_search", false),
+      step("2", "chat_search", false)[0],
+      { type: "tool_result", v: 1, data: { id: "2", ok: false, text: "validation.bad_input: secret words" } },
       ...step("3", "chat_search", true),
     ];
     add.run("a", JSON.stringify([{ type: "text", text: "secret words" }, ...one]), now, null);
@@ -35,12 +36,29 @@ test("agent-steps counts steps, first failures, look-ups and cards, and prints n
     add.run("old", JSON.stringify(step("1", "Bash", false)), now - 30 * 86_400_000, null);
     m.prepare("INSERT INTO gate_holds VALUES ('x.send', 'sent', ?, 'agent')").run(now);
     m.close();
+    const l = new DatabaseSync(join(dir, "logs.db"));
+    l.exec(
+      "CREATE TABLE logs (at INTEGER, trace_id TEXT, actor TEXT, thread_id TEXT, run_id TEXT, server_version TEXT, attrs TEXT, msg TEXT, cap TEXT, result TEXT); CREATE TABLE spans (trace_id TEXT, attrs TEXT)",
+    );
+    const refuse = l.prepare(
+      "INSERT INTO logs VALUES (?, ?, 'agt_secret', 'thr_secret', NULL, '2.0', ?, 'invoke', 'chat.post', 'permission.not_found')",
+    );
+    refuse.run(now, "t1", JSON.stringify({ tool: "chat_post" }));
+    refuse.run(now, "t2", "{}");
+    l.prepare("INSERT INTO spans VALUES ('t2', ?)").run(JSON.stringify({ cap: "automations.tick" }));
+    l.close();
     const script = fileURLToPath(new URL("./agent-steps.mjs", import.meta.url));
     const text = execFileSync(process.execPath, [script, dir, "7", "--json"], {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
     });
-    assert.ok(!text.includes("secret words"));
+    assert.ok(!text.includes("secret"), "no chat words and no ids");
+    // the plain listing runs too, and is as quiet
+    const listing = execFileSync(process.execPath, [script, dir, "7"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    assert.ok(!listing.includes("secret") && listing.includes("Vyre itself"));
     const {
       turns,
       turnsWithFailure,
@@ -52,6 +70,7 @@ test("agent-steps counts steps, first failures, look-ups and cards, and prints n
       folded: only,
       tools,
       cards,
+      from,
     } = JSON.parse(text);
     assert.deepEqual(
       { turns, turnsWithFailure, turnsWithLookup, steps, worked, failed, noResult, only, cards },
@@ -67,12 +86,16 @@ test("agent-steps counts steps, first failures, look-ups and cards, and prints n
         cards: { "x.send": { sent: 1 } },
       },
     );
+    const post = from["chat.post permission.not_found"];
+    assert.deepEqual(post.tools, { chat_post: 1, "(no tool: Vyre itself)": 1 });
+    assert.deepEqual(post.beside, { "automations.tick": 1 });
+    assert.equal(post.agents, 1);
     assert.deepEqual(tools, {
-      tool_search: { ran: 1, failed: 0, firstFailed: 0 },
-      chat_search: { ran: 2, failed: 1, firstFailed: 1 },
-      Bash: { ran: 1, failed: 0, firstFailed: 0 },
-      Grep: { ran: 1, failed: 1, firstFailed: 1 },
-      Read: { ran: 1, failed: 1, firstFailed: 1 },
+      tool_search: { ran: 1, failed: 0, firstFailed: 0, why: {} },
+      chat_search: { ran: 2, failed: 1, firstFailed: 1, why: { "validation.bad_input": 1 } },
+      Bash: { ran: 1, failed: 0, firstFailed: 0, why: {} },
+      Grep: { ran: 1, failed: 1, firstFailed: 1, why: { "(no error name)": 1 } },
+      Read: { ran: 1, failed: 1, firstFailed: 1, why: { "(no error name)": 1 } },
     });
   } finally {
     rmSync(dir, { recursive: true, force: true });

@@ -8,7 +8,7 @@ import {
   hostLog,
   hostSpawns,
   lines,
-  makeAgent,
+  ownAssistant,
   messages,
   replyAfter,
   send,
@@ -23,7 +23,7 @@ test(
     const s = await bootSpace();
     const mac = await bootDevice({ slowMs: 3000 });
     try {
-      const agentId = await makeAgent(s.d, "Mover");
+      const agentId = await ownAssistant(s.d, "Mover");
       await mac.link(s);
       const threadId = await startChat(s, agentId, "rs-ho");
       const before = await send(s, threadId, agentId, "slowwhere", "rs-ho-1");
@@ -82,7 +82,7 @@ test(
     const s = await bootSpace();
     const mac = await bootDevice({ slowMs: 20_000 });
     try {
-      const agentId = await makeAgent(s.d, "Stopper");
+      const agentId = await ownAssistant(s.d, "Stopper");
       await mac.link(s);
       const threadId = await startChat(s, agentId, "rs-stop");
       await send(s, threadId, agentId, "slowwhere", "rs-stop-1");

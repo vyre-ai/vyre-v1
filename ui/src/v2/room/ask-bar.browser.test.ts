@@ -31,8 +31,8 @@ test("holding Space to the end says yes once; letting go early says nothing", as
   assert.deepEqual(await answers(s), []);
 
   await s.page.keyboard.down("Space");
-  await wait(s, 6000);
-  assert.deepEqual(await answers(s), [], "six seconds are not enough for a delete");
+  await wait(s, 4000);
+  assert.deepEqual(await answers(s), [], "four seconds are not enough of five");
   await s.page.waitForFunction(() => !document.querySelector(".askbar"));
   await s.page.keyboard.up("Space");
   assert.deepEqual(await answers(s), ["yes"]);
@@ -111,13 +111,13 @@ test("the cross and Escape put the bar away without an answer, and one press bri
   await s.close();
 });
 
-test("a delete takes the longer hold, and two bars show one at a time", async () => {
+test("a delete is held five seconds like anything else unless the person set more, and two bars show one at a time", async () => {
   const s = await open("bars");
   const seen = (): Promise<string[]> => s.page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".askbar[data-ms]")].filter((b) => b.getClientRects().length).map((b) => `${b.dataset["ms"]} ${b.querySelector(".tx b")!.textContent}`));
-  assert.deepEqual(await seen(), ["7000 Delete the file \u201cold-list.csv\u201d"]);
+  assert.deepEqual(await seen(), ["5000 Delete the file \u201cold-list.csv\u201d"]);
   await s.click("#rm-asknext");
   await s.waitFor(".rm-ask:nth-child(3).open");
-  assert.deepEqual(await seen(), ["7000 Delete the folder \u201cOld clinics\u201d for good"]);
+  assert.deepEqual(await seen(), ["5000 Delete the folder \u201cOld clinics\u201d for good"]);
   await s.close();
 });
 

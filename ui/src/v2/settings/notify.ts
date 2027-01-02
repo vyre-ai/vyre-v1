@@ -29,7 +29,7 @@ const LABELS: Readonly<Record<string, string>> = {
   "space.deletion_cancelled": "Space deletion cancelled", "setup.used": "Setup access was used", "vault.key_expiring": "A key about to expire",
 };
 /** Sent to owners and admins only. */
-const ADMIN = new Set(["space.deletion_scheduled", "space.deletion_cancelled", "ci.paused", "member.join_requested", "limit.hit", "machine.alert", "license.reminder", "numbers.review", "hook.asked"]);
+const ADMIN = new Set(["space.deletion_scheduled", "space.deletion_cancelled", "ci.paused", "member.join_requested", "limit.hit", "license.reminder", "numbers.review", "hook.asked"]);
 /** Nothing sends these yet, so a switch for one would change nothing. */
 const UNSENT = new Set(["conflict.needs_you", "mention.thread", "problem.report"]);
 const SWITCHES: readonly [string, string, string][] = [

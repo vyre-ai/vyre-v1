@@ -20,17 +20,17 @@ test("the pill says who and how far, and the thread list hides and comes back", 
   page.setDefaultTimeout(5000);
   await page.waitForSelector(".x7-scrn");
   await s.click(".x7-panel[data-id=\"web\"] .x7-pn");
-  await page.waitForSelector(".rm-side .rm-lst");
+  await page.waitForSelector(".rm-side");
   const pill = await page.$eval(".x7-cap.tw-cap", (e) => (e.textContent ?? "").replace(/\s+/g, " "));
   assert.ok(pill.includes("New site") && pill.includes("4 of 9 tasks") && pill.includes("On pace"), pill);
   await page.screenshot({ path: ".shots/project-pill.png" });
-  await s.click(".rm-side .rm-lst");
-  await page.waitForSelector(".rm-show");
+  await s.click('.rm-tlist[data-act="list-toggle"][aria-pressed="true"]');
+  await page.waitForSelector('.rm-tlist[aria-pressed="false"]');
   assert.equal(await page.$$eval(".rm-side", (a) => a.length), 0, "the list is gone");
-  assert.equal(await page.$eval(".rm-count", (e) => e.textContent), "3 threads");
+  assert.match(await page.$eval(".rm-tlist", (e) => e.getAttribute("title") ?? ""), /^Show threads, 3 threads open \(/);
   await page.screenshot({ path: ".shots/project-pill-hidden.png" });
-  await s.click(".rm-show");
-  await page.waitForSelector(".rm-side .rm-lst");
+  await s.click(".rm-tlist");
+  await page.waitForSelector(".rm-side");
 });
 
 test("the pill starts where the message box starts, with the arrow before it and, in a chat with one agent, without", async () => {
@@ -39,7 +39,7 @@ test("the pill starts where the message box starts, with the arrow before it and
   page.setDefaultTimeout(5000);
   await page.waitForSelector(".x7-scrn");
   await s.click(".x7-panel[data-id=\"web\"] .x7-pn");
-  await page.waitForSelector(".rm-side .rm-lst");
+  await page.waitForSelector(".rm-side");
   const off = () =>
     page.$eval(".tw-pillpath > .tw-cap", (e) => Math.round(e.getBoundingClientRect().left - document.querySelector(".rm-comp")!.getBoundingClientRect().left));
   assert.ok(Math.abs(await off()) <= 2, `with the arrow: ${await off()}px off`);

@@ -10,7 +10,7 @@ import { hasOwnPlace } from "../../../lib/asker-place.ts";
 import { stepClass, stepWords } from "../../../lib/plain-words.ts";
 import { modelName } from "../../../lib/model-names.ts";
 import { briefJob, tierOf } from "../../../lib/model-tiers.ts";
-import { questionBody } from "../../../lib/helper-result.ts";
+import { handedBackId, questionBody } from "../../../lib/helper-result.ts";
 import { HELPER_ASKED } from "../../../lib/job-card.ts";
 import { countOpened } from "./agent-opens.ts";
 import { noteBeside } from "./beside.ts";
@@ -1806,6 +1806,17 @@ export async function handoff(
   if (fromAgentId === undefined)
     raise(ctx, "validation.precondition_failed", "No agent in this chat has work to hand over.");
   if (fromAgentId === toAgentId && !side) raise(ctx, "validation.bad_input", "An agent cannot hand work to itself.");
+  // the one who handed this work here is waiting for it, and gets these last words by itself: handing it straight back would only set the two of them going round
+  if (ctx.principal.kind === "agent" && !side && source.kind === "thread" && source.parentThreadId !== undefined) {
+    const first = ctx.db.all("SELECT author, depth FROM chat_message WHERE thread = ? ORDER BY threadSeq LIMIT 1", source.id)[0] as Row | undefined;
+    if (first?.["author"] === toAgentId && Number(first["depth"]) > 0 && !messageBy(ctx.db, handedBackId(source.id, "done")))
+      raise(
+        ctx,
+        "validation.precondition_failed",
+        "That agent handed you this work and is waiting for it. Your last words here go back to them by themselves: answer here instead of handing it back.",
+        { agentId: toAgentId },
+      );
+  }
   // one agent hands work to another only when the other allows calls from agents in the Space (access.agents_can_call, On unless a person turned it Off)
   if (ctx.principal.kind === "agent" && !side && ctx.call) {
     const gate = (await ctx.call("access.agents_can_call.get", { agentId: toAgentId })) as
@@ -1823,7 +1834,8 @@ export async function handoff(
   // A handoff is one more hop after whatever the chat holds now; past the hop limit a person has to speak first.
   const depth = (lastCounted(ctx.db, source.id)?.depth ?? 0) + 1;
   const limit = await hopLimit(ctx);
-  if (depth > limit)
+  // a note at the limit wakes nobody (lib/route.ts), so an agent's is refused rather than left in a thread where nothing runs and nothing comes back
+  if (depth > limit || (ctx.principal.kind === "agent" && depth >= limit))
     raise(
       ctx,
       "validation.precondition_failed",

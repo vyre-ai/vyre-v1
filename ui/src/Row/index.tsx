@@ -10,6 +10,7 @@ import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import type { RowProps } from "./props.ts";
 import { injectCss } from "../theme/css.ts";
 import { keepEvent, pressTransition, useArmed, useNavRows } from "../theme/pending.ts";
+import { rounded } from "../tokens/corners.ts";
 
 export type { RowProps } from "./props.ts";
 
@@ -51,6 +52,10 @@ const ROW_S = {
   padding: "0 8px",
   borderRadius: 11,
 } as const;
+/** The row at each of its heights, with the 2.0 corner for it. Made once: these elements do not pass react-native-web, and a row must stay cheap to draw. */
+const ROW_AT = new Map(
+  [ROW_HEIGHT, ROW_HEIGHT_WITH_NOTE, ROW_HEIGHT_TALL].map((minHeight) => [minHeight, rounded({ ...ROW_S, minHeight })] as const),
+);
 const LEAD_S = {
   flex: "none",
   display: "flex",
@@ -229,8 +234,7 @@ function WebRow(props: RowProps): ReactElement {
       className: inert ? "vyre-row-plain" : "vyre-row",
       ...(hint !== undefined ? { title: hint } : tip.title !== undefined ? { title: tip.title } : {}),
       style: {
-        ...ROW_S,
-        minHeight: rowHeight(note, tall),
+        ...ROW_AT.get(rowHeight(note, tall)),
         ...(onPress && !inert ? { cursor: "pointer" } : inert ? { cursor: "default" } : null),
         ...(selected ? SELECTED : filled ? HOVER_ACCENT : hovered ? HOVER : null),
         ...extra,

@@ -9,6 +9,7 @@ import type { DataProvider } from '../provider/index.ts';
 import { maps } from './live.ts';
 import { viewAsk, whoAsks } from './ask.ts';
 import type { AskUi } from './ask.ts';
+import type { Account } from './types.ts';
 import { bodyOf, emptyData, loadScreen } from './screens.ts';
 import type { Ui } from './screens.ts';
 import type { SurfaceCtx } from '../surface.ts';
@@ -363,9 +364,10 @@ test("Home on the phone counts new messages as the computer does, the count open
   const D = emptyData();
   D.home = (await w.p.get("phone.home", {})) as Home;
   D.unread = ((await w.p.get("phone.unread", {})) as { count: number }).count;
-  const html = bodyOf("home", D, { meOpen: true, draft: "" } as Ui);
+  const html = bodyOf("home", D, { draft: "" } as Ui);
   assert.match(html, /data-a="chats" aria-label="3 new messages"[^>]*>[^]*?<b>3<\/b>/);
-  assert.match(html, /data-to="mail"/);
+  D.account = { name: "Jordan Lee", email: "", spaces: [], away: false } as unknown as Account;
+  assert.match(bodyOf("account", D, { goSheet: true, draft: "" } as Ui), /data-to="mail"/);
 });
 
 test("Chats on the phone knows which chats have something new, in their messages or their replies", async () => {

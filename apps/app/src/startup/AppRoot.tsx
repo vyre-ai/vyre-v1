@@ -14,6 +14,7 @@ import { isV2Path, markV2Entry, onV2Entry } from "../v2/path.ts";
 import { keepsOld } from "../v2/front.ts";
 import { SessionGate } from "../shell/session/SessionGate.tsx";
 import { FirstFrame, Opening } from "../join/kit.tsx";
+import { V2Look } from "../v2/V2Look.tsx";
 import { hydrationBaseUrl } from "../shell/session/hydration.ts";
 import { UrlSync } from "../shell/session/UrlSync.tsx";
 import type { ShellHub } from "../shell/spaces/hub.ts";
@@ -109,7 +110,9 @@ function AppRoute(): ReactElement {
   if (path === "/oauth/callback")
     return (
       <Suspense fallback={<Opening />}>
-        <OAuthRoute />
+        <V2Look>
+          <OAuthRoute />
+        </V2Look>
       </Suspense>
     );
   // /oauth/allow: an app outside Vyre asked to join; the normal sign-in, then the one press
@@ -124,7 +127,9 @@ function AppRoute(): ReactElement {
   if (serviceSlug !== null)
     return (
       <Suspense fallback={<Opening />}>
-        <OpenServiceRoute slug={serviceSlug} />
+        <V2Look>
+          <OpenServiceRoute slug={serviceSlug} />
+        </V2Look>
       </Suspense>
     );
   // /chrome/connect: Vyre for Chrome sent the person here to connect straight to this Space; the normal sign-in, then the one press

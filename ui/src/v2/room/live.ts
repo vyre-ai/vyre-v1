@@ -2,7 +2,6 @@
 // In 1.0 a thread is a chat and a project is the scope those chats carry. A name with no mapping is "not available yet" (GAPS.md): the provider answers null or refuses, and the room says so.
 // Times stay as milliseconds here; the room writes "Today" and "9:41 AM" from them with the host's clock and the Space's time zone, so nothing here reads a clock.
 import { cosNoteOf } from "./cos-note.ts";
-import { filesOpenOf, limitCall, reachItems, type Reach } from "../files-open.ts";
 import { jobOf } from "../../../../lib/job-brief.ts";
 import { homeSayMap } from "../home-say.ts";
 import { isFreshLine } from "../fresh.ts";
@@ -165,7 +164,7 @@ export function messagesOf(r: Row): Message[] {
       const request = requestIn(b);
       // a line of Vyre's own already says it in its words; the same thing twice in one message is said once
       const written = r.kind !== "agent" && r.kind !== "text" && r.body.trim() !== "";
-      if (line && !written && !out.some((m) => m.k === "line" && m.text === line && m.request === request)) out.push({ k: "line", id: r.messageId + ":" + b.id, day: "", at: "", ts: r.createdAt, text: line, ...linkedOpen(b), ...(request ? { request } : {}), ...(b.type === "browser_screenshot" && obj(b.data)["live"] === true && str(obj(b.data)["agentId"]) ? { live: str(obj(b.data)["agentId"]) } : {}), ...(b.type === "tab_opened" ? openedOf(obj(b.data)) : {}) });
+      if (line && !written && !out.some((m) => m.k === "line" && m.text === line && m.request === request)) out.push({ k: "line", id: r.messageId + ":" + b.id, day: "", at: "", ts: r.createdAt, text: line, ...linkedOpen(b), ...(request ? { request } : {}), ...(b.type === "browser_screenshot" && obj(b.data)["live"] === true && str(obj(b.data)["agentId"]) ? { live: str(obj(b.data)["agentId"]) } : {}), ...(b.type === "tab_opened" ? openedOf(obj(b.data)) : {}) , ...shotOf(b) });
       continue;
     }
     const base = { id: r.messageId + ":" + b.id, day: "", at: "", ts: r.createdAt };
@@ -288,6 +287,13 @@ const brief: LiveMap = {
   input: (i) => ({ threadId: str(obj(i)["thread"]) }),
   out: (raw) => str((raw as CapMap["chat.transcript.brief"]["out"]).text),
 };
+/** The file a browser step's picture is kept in, when it took one. */
+function shotOf(b: { type: string; data?: unknown }): { shot?: { fileId: string } } {
+  // only the line with the live card draws it
+  const fileId = b.type === "browser_screenshot" && obj(b.data)["live"] === true ? str(obj(b.data)["fileId"]) : "";
+  return fileId ? { shot: { fileId } } : {};
+}
+
 const PICTURE = /^image\/(png|jpeg|gif|webp)$/;
 /** The picture itself, for a picture file of up to 3 MB; anything else, or one that cannot be read, stays a file by name. */
 async function picture(client: LiveClient, fileId: string, bytes: number): Promise<{ src?: string }> {
@@ -300,23 +306,36 @@ async function picture(client: LiveClient, fileId: string, bytes: number): Promi
   }
 }
 
+async function fileCard(client: LiveClient, known: Map<string, Block>, fileId: string): Promise<Block> {
+  const have = known.get(fileId);
+  if (have) return have;
+  try {
+    const f = ((await client.call("files.get", { fileId })) as CapMap["files.get"]["out"]).file;
+    const made: Block = { kind: "file", name: f.name, meta: size(f.size), id: fileId, ...(await picture(client, fileId, f.size)) };
+    known.set(fileId, made);
+    return made;
+  } catch {
+    return { kind: "file", name: "File", meta: "" };
+  }
+}
+
+/** The pictures of browser steps. One this person may not open is not shown: the line says what was done either way. */
+async function withShots(client: LiveClient, messages: Message[]): Promise<Message[]> {
+  const known = fileCards.get(client) ?? new Map<string, Block>();
+  fileCards.set(client, known);
+  return Promise.all(messages.map(async (m) => {
+    if (m.k !== "line" || !m.shot) return m;
+    const card = await fileCard(client, known, m.shot.fileId);
+    return card.kind === "file" && card.src ? { ...m, shot: { fileId: m.shot.fileId, src: card.src } } : m;
+  }));
+}
+
 /** A message's files by name. A name is read once for each client; a file this person may not open is just "File". */
 const fileCards = new WeakMap<LiveClient, Map<string, Block>>();
 async function withFiles(client: LiveClient, rows: Row[], messages: Message[]): Promise<Message[]> {
   const known = fileCards.get(client) ?? new Map<string, Block>();
   fileCards.set(client, known);
-  const card = async (fileId: string): Promise<Block> => {
-    const have = known.get(fileId);
-    if (have) return have;
-    try {
-      const f = ((await client.call("files.get", { fileId })) as CapMap["files.get"]["out"]).file;
-      const made: Block = { kind: "file", name: f.name, meta: size(f.size), id: fileId, ...(await picture(client, fileId, f.size)) };
-      known.set(fileId, made);
-      return made;
-    } catch {
-      return { kind: "file", name: "File", meta: "" };
-    }
-  };
+  const card = (fileId: string): Promise<Block> => fileCard(client, known, fileId);
   const one = (f: { id: string; shut: boolean }): Block | Promise<Block> => (f.shut ? { kind: "file", name: SHUT.file, meta: "" } : card(f.id));
   const files = new Map(await Promise.all(rows.filter((r) => filesOf(r).length).map(async (r) => [r.messageId, await Promise.all(filesOf(r).map(one))] as const)));
   return messages.map((m) => (m.k === "m" && files.has(m.id) ? { ...m, blocks: [...(m.blocks ?? []), ...(files.get(m.id) ?? [])] } : m));
@@ -344,7 +363,8 @@ const threadOut: NonNullable<LiveMap["out"]> = (raw, i, _also, call, client) => 
   const view: ThreadView = { thread: { id: str(obj(i)["thread"]), name: "", status: "active", state: "", faces: [], moved: "" }, messages, ...(out.hasMore && rows[0] ? { older: rows[0].threadSeq } : {}) };
   const filed = client && rows.some((r) => filesOf(r).length) ? withFiles(client, rows, messages) : null;
   // an "Opened" line that came without the file's name reads it
-  const full = client && messages.some(unread) ? Promise.resolve(filed ?? messages).then((m) => withNames(client, m)) : filed;
+  const opened = client && messages.some(unread) ? Promise.resolve(filed ?? messages).then((m) => withNames(client, m)) : filed;
+  const full = client && messages.some((m) => m.k === "line" && m.shot) ? Promise.resolve(opened ?? messages).then((m) => withShots(client, m)) : opened;
   if (!call) return full ? full.then((m) => ({ ...view, messages: m })) : view;
   return Promise.resolve(full ?? messages).then((m) => withThreadAsks(call, rows, m)).then((m) => withJobs(call, m)).then((m) => withAnswers(call, client, m)).then((m) => withReplies(call, view.thread.id, m)).then((m) => ({ ...view, messages: m }));
 };
@@ -442,12 +462,6 @@ const pause: LiveMap = {
   cap: "goals.get",
   input: (i) => ({ goalId: str(obj(i)["project"]) }),
   out: (raw) => pauseOf((raw as CapMap["goals.get"]["out"]).goal),
-};
-
-const filesOpen: LiveMap = {
-  cap: "access.reach",
-  input: (i) => reachItems(str(obj(i)["recordId"]), str(obj(i)["folderId"])),
-  out: (raw, i) => filesOpenOf(str(obj(i)["recordId"]), (raw as { items?: Reach[] }).items ?? []) ?? null,
 };
 
 const record: LiveMap = {
@@ -560,13 +574,13 @@ const work: LiveMap = {
 };
 
 /** What only the Gate knows about a held approval: its group, and how it ended. A reader who may not see the hold gets none of it. */
-async function gateSays(call: LiveCall | undefined, blocks: readonly { type: string; data: unknown }[]): Promise<Pick<RawHold, "group" | "ended" | "endedWhy" | "offer"> & { closed?: true }> {
+async function gateSays(call: LiveCall | undefined, blocks: readonly { type: string; data: unknown }[]): Promise<Pick<RawHold, "group" | "ended" | "endedWhy" | "offer" | "holdSeconds"> & { closed?: true }> {
   const holdId = str(obj(blocks.find((b) => b.type === "approval")?.data)["holdId"]);
   if (!call || !holdId) return {};
   const got = (await call("gate.holds.get", { holdId }).catch(() => null)) as CapMap["gate.holds.get"]["out"] | null;
-  const h = (got?.hold ?? {}) as Pick<RawHold, "group" | "ended" | "endedWhy">;
+  const h = (got?.hold ?? {}) as Pick<RawHold, "group" | "ended" | "endedWhy" | "holdSeconds">;
   // an ask nobody has to answer is over, even where its task did not close
-  return { ...(got?.offer ? { offer: got.offer as NonNullable<RawHold["offer"]> } : {}), ...(h.group ? { group: h.group } : {}), ...(h.ended ? { ended: h.ended } : {}), ...(h.endedWhy ? { endedWhy: h.endedWhy } : {}), ...(h.ended === "not_needed" ? { closed: true } : {}) };
+  return { ...(got?.offer ? { offer: got.offer as NonNullable<RawHold["offer"]> } : {}), ...(h.group ? { group: h.group } : {}), ...(h.holdSeconds ? { holdSeconds: h.holdSeconds } : {}), ...(h.ended ? { ended: h.ended } : {}), ...(h.endedWhy ? { endedWhy: h.endedWhy } : {}), ...(h.ended === "not_needed" ? { closed: true } : {}) };
 }
 
 /** A held approval, from its task (the same task the 1.0 approval card reads): the title, the summary and the blocks the Gate wrote. The room turns them into words (hold.ts). */
@@ -633,7 +647,7 @@ const aside: LiveMap = {
 };
 
 export const maps: LiveMaps = {
-  get: { ...chatMenuMaps.get, ...absentMaps.get, ...messageMaps.get, ...signinMaps.get, ...keptGet, "room.places": placesMap, "room.space": spaceNameMap, "room.chapters": { cap: "chat.chapters", input: (i) => ({ threadId: str(obj(i)["thread"]) }), out: (raw) => raw }, "room.catchup": { cap: "chat.catch_up", input: (i) => ({ threadId: str(obj(i)["thread"]) }), out: (raw) => raw }, "room.pause": pause, "room.brain": brain, "room.wrote": wrote, "room.answering": answering, "room.ai.models": aiModels, "room.ai.used": aiUsed, "room.full": full, "room.folder_notes": folderNotesMap, "room.brief": brief, "room.level": level, "room.row": own, "room.agent": { cap: "agents.get", input: (i) => ({ agentId: str(obj(i)["id"]) }), out: (a) => (a as CapMap["agents.get"]["out"]).agent }, "room.role": { cap: "spaces.switcher", input: () => ({}), out: (a) => (a as CapMap["spaces.switcher"]["out"]).role }, "room.assistant": { cap: "agents.list", input: () => ({ section: "personal", limit: 100 }), out: assistantOf }, "room.talk": talk, "room.skills": skillsMap, "room.speaks": speaks, "room.goal": goal, "room.record": record, "room.files_open": filesOpen, "room.channel": channel, "room.team": team, "room.managers": managers, "room.old_chats": { cap: "sessions.list", input: (i) => ({ projectId: str(obj(i)["projectId"]), limit: 100 }), out: (a, i, _also, call) => oldChats(a, call, { projectId: str(obj(i)["projectId"]) }) }, "room.filecount": fileCount, "room.goalcount": goalCount, "room.goalstates": goalStates, "room.project.threads": projectThreads, "room.agent.threads": agentThreads, "room.threads": threads, "room.thread": thread, "room.older": older, "room.old_full": oldFull, "room.live": live, "room.waits": waits, "room.crew": crew, "room.work": work, "room.running": running, "room.aside": aside, "room.hold": hold, "room.install.plan": installPlan, "room.command.where": commandWhere, "room.command.tail": commandTail, "room.need.key": needKey, "room.need.connect": needConnect, "room.connect.told": connectTold, "room.need.access": needAccess, "room.voice": voice, "room.hold.text": holdText, "room.hold.key": holdKey, "room.hold.bind": holdBind },
+  get: { ...chatMenuMaps.get, ...absentMaps.get, ...messageMaps.get, ...signinMaps.get, ...keptGet, "room.places": placesMap, "room.space": spaceNameMap, "room.chapters": { cap: "chat.chapters", input: (i) => ({ threadId: str(obj(i)["thread"]) }), out: (raw) => raw }, "room.catchup": { cap: "chat.catch_up", input: (i) => ({ threadId: str(obj(i)["thread"]) }), out: (raw) => raw }, "room.pause": pause, "room.brain": brain, "room.wrote": wrote, "room.answering": answering, "room.ai.models": aiModels, "room.ai.used": aiUsed, "room.full": full, "room.folder_notes": folderNotesMap, "room.brief": brief, "room.level": level, "room.row": own, "room.agent": { cap: "agents.get", input: (i) => ({ agentId: str(obj(i)["id"]) }), out: (a) => (a as CapMap["agents.get"]["out"]).agent }, "room.role": { cap: "spaces.switcher", input: () => ({}), out: (a) => (a as CapMap["spaces.switcher"]["out"]).role }, "room.assistant": { cap: "agents.list", input: () => ({ section: "personal", limit: 100 }), out: assistantOf }, "room.talk": talk, "room.skills": skillsMap, "room.speaks": speaks, "room.goal": goal, "room.record": record, "room.channel": channel, "room.team": team, "room.managers": managers, "room.old_chats": { cap: "sessions.list", input: (i) => ({ projectId: str(obj(i)["projectId"]), limit: 100 }), out: (a, i, _also, call) => oldChats(a, call, { projectId: str(obj(i)["projectId"]) }) }, "room.filecount": fileCount, "room.goalcount": goalCount, "room.goalstates": goalStates, "room.project.threads": projectThreads, "room.agent.threads": agentThreads, "room.threads": threads, "room.thread": thread, "room.older": older, "room.old_full": oldFull, "room.live": live, "room.waits": waits, "room.crew": crew, "room.work": work, "room.running": running, "room.aside": aside, "room.hold": hold, "room.install.plan": installPlan, "room.command.where": commandWhere, "room.command.tail": commandTail, "room.need.key": needKey, "room.need.connect": needConnect, "room.connect.told": connectTold, "room.need.access": needAccess, "room.voice": voice, "room.hold.text": holdText, "room.hold.key": holdKey, "room.hold.bind": holdBind },
   act: {
     ...chatMenuMaps.act,
     ...absentMaps.act,
@@ -711,7 +725,6 @@ export const maps: LiveMaps = {
     },
     "room.lead": { cap: "threads.add_agent", input: (i) => ({ threadId: str(obj(i)["thread"]), agentId: str(obj(i)["agent"]), mode: "lead" }), out: () => ({ ok: true }) },
     "room.rename": { cap: "agents.update", input: (i) => ({ agentId: str(obj(i)["id"]), patch: { name: str(obj(i)["name"]) } }), out: () => ({ ok: true }) },
-    "room.files_limit": { cap: "access.audience_set", input: (i) => limitCall(str(obj(i)["recordId"])), out: () => ({ ok: true }) },
     "room.project.lead": { cap: "projects.members.set", input: (i) => ({ projectId: str(obj(i)["project"]), principal: str(obj(i)["agent"]), role: "lead", idempotencyKey: key() }), out: () => ({ ok: true }) },
     // the folder is what a project with no icon shows, so picking it takes the icon off
     "room.mark": { cap: "projects.set", input: (i) => ({ projectId: str(obj(i)["project"]), mark: str(obj(i)["mark"]) === "folder" ? null : str(obj(i)["mark"]) }), out: () => ({ ok: true }) },

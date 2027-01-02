@@ -36,4 +36,19 @@ export async function readFilesOpen(call: Call, recordId: string, folderId: stri
   }
 }
 
+/** A personal space and a guest are told nothing, and neither is someone whose kind could not be read. */
+export const toldWhoOpens = (me: { kind?: unknown; role?: unknown } | null): boolean => !!me && me.kind !== "personal" && String(me.role).toLowerCase() !== "guest";
+
+/** The same for a folder: known only when it is a project's own folder. */
+export async function openOfFolder(call: Call, folderId: string): Promise<FilesOpen | undefined> {
+  let cursor: string | undefined;
+  do {
+    const page = (await call("projects.list", { limit: 100, ...(cursor ? { cursor } : {}) })) as { projects?: { recordId?: string; folderId?: string }[]; next?: string };
+    const own = page.projects?.find((p) => p.folderId === folderId);
+    if (own) return readFilesOpen(call, own.recordId ?? "", folderId);
+    cursor = page.next;
+  } while (cursor);
+  return undefined;
+}
+
 export const limitCall = (recordId: string): { resource: { type: "record"; id: string }; audience: "added" } => ({ resource: { type: "record", id: recordId }, audience: "added" });

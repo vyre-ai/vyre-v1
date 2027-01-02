@@ -19,7 +19,7 @@ import { builtinNames } from "../../tools/builtins.ts";
 import { testLines } from "./test-lines.ts";
 import { arr, num, obj, parseLine, str } from "./json.ts";
 import { toolDetail } from "./detail.ts";
-import { calledTool } from "../../../../lib/tool-said.ts";
+import { calledInput, calledTool } from "../../../../lib/tool-said.ts";
 import { canonical, shortHash } from "../../tools/fill.ts";
 import { classifyCli } from "./errors.ts";
 import { redact } from "../../transcript/sanitize.ts";
@@ -119,7 +119,7 @@ export function createClaudeDecoder(tick: () => number = () => realClock.monoton
   /** The calls that start a subagent (Agent, Task): their result is the subagent's answer, and the lines that carry them as `parent` are the subagent's own work. */
   const subagents = new Set<string>();
   /** What each call of this process is (its tool, what it touches, and whether the model asked for it to run in the background): kept across turns, because a background task ends in a later one. */
-  const calls = new Map<string, { name: string; background: boolean; detail: string; mark: string }>();
+  const calls = new Map<string, { name: string; background: boolean; detail: string; mark: string; input: unknown }>();
   /** The engine's id for a background task, and the call that started it (and back): a later line names one or the other. */
   const taskCall = new Map<string, string>();
   const perMessage = new Map<string, Tally>();
@@ -301,6 +301,7 @@ export function createClaudeDecoder(tick: () => number = () => realClock.monoton
           background: obj(b["input"])?.["run_in_background"] === true,
           detail,
           mark: shortHash(canonical(b["input"])),
+          input: calledInput(str(b["name"]), b["input"]),
         });
         if (detail !== "")
           out.push({ type: "tool", phase: "input", id: str(b["id"]), detail, ...(parent !== "" ? { parent } : {}) });
@@ -532,6 +533,7 @@ function tail(content: unknown): string {
   }
 
   return {
+    inputOf: (id) => calls.get(id)?.input,
     push(line) {
       const j = parseLine(line);
       if (!j) return [];

@@ -1,6 +1,6 @@
 # gate.hold_time.set
 
-Set how long you hold the ask for one action; with no seconds it goes back to 5, or 7 for money and what cannot be taken back. Never under 3
+Set how many seconds a person holds the card for one action: 3 or more, no longest; no seconds goes back to the default
 
 | | |
 |---|---|
@@ -17,7 +17,7 @@ Set how long you hold the ask for one action; with no seconds it goes back to 5,
 | Audit | always |
 | Team Space only | no |
 | HTTP | POST /v1/gate/hold_time/set |
-| MCP tool | none |
+| MCP tool | gate_hold_time_set (meta) |
 | CLI | none |
 | Emits | none |
 

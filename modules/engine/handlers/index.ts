@@ -91,7 +91,7 @@ export const handlers = {
   "engine.rewind.points": inTheChat("view", rewindPoints),
   "engine.rewind.to": inTheChat("use", rewind),
   "engine.helper_models": helperModels,
-  "engine.helpers.stop_all": inTheChat("use", helpersStopAll),
+  "engine.helpers.stop_all": inTheChat("use", withSwarms(helpersStopAll)),
   "engine.helpers.change_model": inTheChat("use", helpersChangeModel),
   "engine.now": engineNow,
   "engine.running_here": runningHere,

@@ -60,7 +60,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   let alive = true;
   let off: () => void = () => undefined;
   const D = emptyData();
-  const u: Ui = { ask: { id: '', pick: {}, ev: false, more: false, how: false, say: false, notes: {}, done: '' }, mail: { channel: 'mail', open: '', aopen: '', more: false, live: {}, out: {}, filter: '' }, settings: { part: '', sub: '', choice: '' }, swiped: '', marks: {}, doneOpen: false, lockOpen: false, meOpen: false, navOpen: false, menu: null, draft: ctx0.draft ?? '', note: '', oops: '', open: {}, straightDone: false, q: '', skills: { tab: 'all', item: '' }, huddle: { agenda: false }, door: { id: '', note: '' }, project: { tab: 'overview', piece: '', kind: 'decision', text: '' } };
+  const u: Ui = { ask: { id: '', pick: {}, ev: false, more: false, how: false, say: false, notes: {}, done: '' }, mail: { channel: 'mail', open: '', aopen: '', more: false, live: {}, out: {}, filter: '' }, settings: { part: '', sub: '', choice: '' }, swiped: '', marks: {}, doneOpen: false, lockOpen: false, menu: null, draft: ctx0.draft ?? '', note: '', oops: '', open: {}, straightDone: false, q: '', skills: { tab: 'all', item: '' }, huddle: { agenda: false }, door: { id: '', note: '' }, project: { tab: 'overview', piece: '', kind: 'decision', text: '' } };
   const undoCancel: Record<string, () => void> = {};
   const view = (): string => (VIEWS.includes(ctx.view) ? ctx.view : 'home');
   const tokens = (): string[] => (ctx.start ?? []).map(String);

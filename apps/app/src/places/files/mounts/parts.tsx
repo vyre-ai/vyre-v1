@@ -286,6 +286,6 @@ const s = StyleSheet.create({
   },
   swOn: { backgroundColor: "var(--accent)" as string },
   knob: { width: 16, height: 16, borderRadius: 99, backgroundColor: "#fff" },
-  knobOn: { alignSelf: "flex-end" },
+  knobOn: { alignSelf: "flex-end", backgroundColor: "var(--accent-ink)" as string },
   error: { fontSize: 12.5, lineHeight: 18, color: "var(--danger)" as string },
 });

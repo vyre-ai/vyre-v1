@@ -8,11 +8,11 @@ export const LOAD_AGAIN_KEY = "vyre:load-again";
 export const LOAD_AGAIN_LINE = "Vyre did not open. Check your connection.";
 
 const KEY = JSON.stringify(LOAD_AGAIN_KEY);
-// Its own styles, because the stylesheet may be what is lost: the line stands under the mark of the first frame, the button looks as on the entry screens (join/kit.tsx Button).
+// Its own styles, colours written out, because the stylesheet may be what is lost: the line stands under the mark of the first frame, light or dark as the computer is set.
 const BOX =
-  "position:fixed;z-index:1001;left:50%;top:calc(46% + 48px);transform:translateX(-50%);box-sizing:border-box;width:320px;max-width:100%;padding:8px 16px;text-align:center;text-wrap:balance;background:var(--rail);color:var(--ink-2);font:400 15px/1.45 var(--ui)";
+  "position:fixed;z-index:1001;left:50%;top:calc(46% + 48px);transform:translateX(-50%);box-sizing:border-box;width:320px;max-width:100%;padding:8px 16px;text-align:center;text-wrap:balance;color:#5d5d5d;font:400 15px/1.45 -apple-system,BlinkMacSystemFont,system-ui,sans-serif";
 const BUTTON =
-  "display:block;margin:16px auto 0;min-height:44px;padding:0 18px;border:0;border-radius:10px;background:var(--accent);color:var(--accent-ink);font:600 15px/1.45 var(--ui);cursor:pointer";
+  "display:block;margin:16px auto 0;min-height:44px;padding:0 18px;border:0;border-radius:999px;background:#0d0d0d;color:#fff;font:600 15px/1.45 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;cursor:pointer";
 
 export const LOAD_AGAIN_BOOT =
   `(function(){var over=0,box=null,off=0,sheet=0,stopped=0,loaded=0,files=[];` +
@@ -20,8 +20,8 @@ export const LOAD_AGAIN_BOOT =
   `function again(){if(!off)location.reload();}` +
   `function wait(){if(!off)answers(again,function(){setTimeout(wait,2000);},files);}` +
   `function stop(){stopped=1;window.stop();}` +
-  `function say(){if(box||off)return;if(!document.body)document.documentElement.appendChild(document.createElement("body"));box=document.createElement("div");box.setAttribute("role","alert");box.style.cssText=${JSON.stringify(BOX)};box.textContent=${JSON.stringify(LOAD_AGAIN_LINE)};` +
-  `var b=document.createElement("button");b.type="button";b.textContent="Try again";b.style.cssText=${JSON.stringify(BUTTON)};b.onclick=function(){stop();b.disabled=true;b.textContent="Trying";` +
+  `function say(){if(box||off)return;if(!document.body)document.documentElement.appendChild(document.createElement("body"));box=document.createElement("div");box.setAttribute("role","alert");box.style.cssText=${JSON.stringify(BOX)};var d=typeof matchMedia==="function"&&matchMedia("(prefers-color-scheme: dark)").matches;if(d)box.style.cssText+=";color:#b4b4b4";box.textContent=${JSON.stringify(LOAD_AGAIN_LINE)};` +
+  `var b=document.createElement("button");b.type="button";b.textContent="Try again";b.style.cssText=${JSON.stringify(BUTTON)};if(d)b.style.cssText+=";background:#ececec;color:#171717";b.onclick=function(){stop();b.disabled=true;b.textContent="Trying";` +
   `answers(function(){try{sessionStorage.removeItem(${KEY});}catch(x){off=0;}location.reload();},function(){setTimeout(function(){b.disabled=false;b.textContent="Try again";b.focus();},600);},files);};` +
   `box.appendChild(b);document.body.appendChild(box);}` +
   `function mayLoad(){try{var n=Date.now(),was=Number(sessionStorage.getItem(${KEY}))||0;if(n-was<60000)return false;sessionStorage.setItem(${KEY},String(n));return true;}catch(x){return false;}}` +

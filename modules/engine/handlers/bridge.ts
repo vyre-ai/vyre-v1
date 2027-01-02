@@ -7,6 +7,7 @@
 // One source of truth: chat_message holds the conversation. engine_messages is a mirror keyed by the SAME id (a person's message is stored under the id chat gave it, an agent reply is posted
 // to chat with the id the engine gave it as clientId), written only by the engine's own store, so the two cannot drift (a later edit is copied by the same consumer).
 // No echo: a message.received for a message the engine already holds, or one the bridge posted itself (id prefix BRIDGE_PREFIX), is never fed back to engine.receive.
+import { dropProgress } from "../progress-words.ts";
 import { giveNamed, lookNamed, type Named } from "./named.ts";
 import { agentDisplay } from "../agent-names.ts";
 import { isOwnChat } from "../threads-note.ts";
@@ -386,6 +387,7 @@ interface Segment {
   /** the model really running this turn */ model?: string;
   /** words already posted on their own before a card, so the reply the engine stores does not say them twice */ posted?: string;
   /** where the words after its last step start in `text` */ closing?: number;
+  /** every such place, one for each step that words followed (progress-words.ts) */ cuts?: number[];
   /** where the answer that counts starts in `text`: Vyre's check sent the agent back, and what it wrote before is not the answer any more */ from?: number;
   /** what `posted` held before that */ before?: string;
   /** a line of Vyre's own about the finished answer. It says names from it, so it is kept apart from the blocks and goes only where the answer goes */ line?: string;
@@ -394,6 +396,7 @@ interface Ready {
   blocks: PostBlock[];
   text: string;
   closing?: number;
+  cuts?: number[];
   mentions: number;
   routineOwner: string | null;
   turnId: string;
@@ -1111,8 +1114,7 @@ export function createBridge(o: BridgeOptions): Bridge {
         ready.delete(`${e.threadId}:${e.authorId}`);
         // words already posted before a card are not said again
         const said = [r.posted ?? "", r.before ?? ""].find((w) => w !== "" && msg.body.startsWith(w)) ?? "";
-        const body =
-          said !== "" ? msg.body.slice(said.length).replace(/^\s+/, "") : msg.body;
+        const body = dropProgress(said !== "" ? msg.body.slice(said.length).replace(/^\s+/, "") : msg.body, r.text, r.cuts ?? []);
         enqueuePost(
           e.threadId,
           e.authorId,
@@ -1316,6 +1318,7 @@ export function createBridge(o: BridgeOptions): Bridge {
                 : ev.text;
             if (afterStep && ev.text !== "") {
               seg.closing = seg.text.length;
+              (seg.cuts ??= []).push(seg.text.length);
               afterStep = false;
             }
             if (ev.text !== "") afterBlock = false;
@@ -1372,6 +1375,7 @@ export function createBridge(o: BridgeOptions): Bridge {
                   seg.text = "";
                   delete seg.from;
                   delete seg.closing;
+                  delete seg.cuts;
                 } catch (e) {
                   warn("the words before a card were not posted first", {
                     threadId: input.threadId,

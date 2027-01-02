@@ -938,7 +938,7 @@ const st = StyleSheet.create({
   },
   swOn: { backgroundColor: "var(--accent)" as string },
   knob: { width: 14, height: 14, borderRadius: 7, backgroundColor: "#fff" },
-  knobOn: { transform: [{ translateX: 12 }] },
+  knobOn: { transform: [{ translateX: 12 }], backgroundColor: "var(--accent-ink)" as string },
   form: { gap: 8, padding: 4 },
   field: {
     height: 34,

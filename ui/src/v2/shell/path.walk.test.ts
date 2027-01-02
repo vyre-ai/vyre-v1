@@ -44,7 +44,8 @@ t("pressing the place in the path of an opened post goes back to the list", asyn
   const s = await openSurface("shell", { size: { width: 1440, height: 900 }, now: "2026-12-17T09:00:00Z" });
   await s.waitFor(".x7-scrn");
   await s.click('.x7-panel[data-id="calls"] .x7-pn');
-  await s.click(".sg-pane [data-act=open-tool][data-k=forum]");
+  await s.click('.sg-pane .rm-head [data-act="cmopen"]');
+  await s.click('.sg-pane .rm-chat [data-act="win"][data-id="forum"]');
   await s.page.fill(".v2-forum .f-comp textarea, .v2-forum .f-comp input:not([type=file])", "Ten calls are booked.");
   await s.page.keyboard.press("Enter");
   await s.click(".v2-forum article.f-pt");

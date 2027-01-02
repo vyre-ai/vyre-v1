@@ -1,6 +1,6 @@
 # machines.list
 
-Every computer you may see, by given name: load, what Vyre runs and can run, room left; agent computers under their host. Admins see all, members their own; on a member's computer an admin sees only name, online, capacity and Vyre's work
+Every computer you may see, by given name: load, what Vyre runs and can run, room left; agent computers under their host. A person's computer is listed for that person only; servers for admins
 
 | | |
 |---|---|

@@ -1,15 +1,15 @@
 // The chat menu's reads and actions, mapped to what the product answers (threads.*, channels.*). A surface merges these into its own maps.
-import { readFilesOpen, type FilesOpen } from '../files-open.ts';
+import { readFilesOpen, toldWhoOpens, type FilesOpen } from '../files-open.ts';
 import type { LiveClient, LiveMap, LiveMaps } from '../provider/types.ts';
 
 const rec = (x: unknown): Record<string, unknown> => (x && typeof x === 'object' ? (x as Record<string, unknown>) : {});
 const does = (cap: string): LiveMap => ({ cap, out: () => ({ ok: true }) });
 
-/** Who can open the project's files. A personal space and a guest are told nothing, and neither is someone whose kind could not be read. */
+/** Who can open the project's files. */
 async function filesOf(client: LiveClient, recordId: string, folderId: string): Promise<FilesOpen | undefined> {
   if (!recordId || !folderId) return undefined;
   const me = await client.call('spaces.switcher', {}).then(rec, () => null);
-  if (!me || me['kind'] === 'personal' || String(me['role']).toLowerCase() === 'guest') return undefined;
+  if (!toldWhoOpens(me)) return undefined;
   return readFilesOpen((c, i) => client.call(c, i), recordId, folderId);
 }
 

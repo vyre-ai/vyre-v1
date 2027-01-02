@@ -13,7 +13,7 @@ import { collapseKey, hashOpensBody, linkNamesBody, phoneView, readCollapsed, wr
 import type { PhoneView, SidebarStorage } from "./model.ts";
 import { portalInto } from "./portal.ts";
 import { ResizeHandle, useResizable } from "../../../../../ui/src/SidePane/resize.tsx";
-import { SHEET, sq, usePanelPresence, useShellLayout } from "../../../../../ui/src/SidePane/host.tsx";
+import { SHEET, usePanelPresence, useShellLayout } from "../../../../../ui/src/SidePane/host.tsx";
 import type { ShellLayoutApi } from "../../../../../ui/src/SidePane/host.tsx";
 import { SIDEBAR } from "../../../../../ui/src/SidePane/layout.ts";
 import { RADIUS } from "../../../../../ui/src/tokens/radius.ts";
@@ -434,7 +434,7 @@ export function SidebarSlot(): ReactElement | null {
       accessibilityLabel={`${o.entry.title} sidebar`}
       aria-hidden={away}
     >
-      <View style={SHEET} {...sq("sheet")}>
+      <View style={SHEET}>
         {inner}
       </View>
       <ResizeHandle r={resize} at="right" label="Resize the sidebar" testID="sidebar-resize" />

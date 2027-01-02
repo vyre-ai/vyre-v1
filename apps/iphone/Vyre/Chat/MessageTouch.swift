@@ -59,13 +59,14 @@ struct SlideToReply: ViewModifier {
     }
 }
 
-/// A finger that clearly goes right, and nothing else. SwiftUI's own drag takes every finger that lands
+/// A finger that clearly goes to one side, and nothing else. SwiftUI's own drag takes every finger that lands
 /// on a message, and then the page under it can not scroll.
-private struct SidewaysPan: UIGestureRecognizerRepresentable {
+struct SidewaysPan: UIGestureRecognizerRepresentable {
+    var toLeft = false
     let moved: (CGFloat) -> Void
     let ended: (CGFloat) -> Void
 
-    func makeCoordinator(converter: CoordinateSpaceConverter) -> Judge { Judge() }
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Judge { Judge(toLeft: toLeft) }
 
     func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
         let pan = UIPanGestureRecognizer()
@@ -84,11 +85,21 @@ private struct SidewaysPan: UIGestureRecognizerRepresentable {
     }
 
     final class Judge: NSObject, UIGestureRecognizerDelegate {
+        private let toLeft: Bool
+        init(toLeft: Bool) { self.toLeft = toLeft }
+
         func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
             guard let pan = recognizer as? UIPanGestureRecognizer else { return false }
             let speed = pan.velocity(in: pan.view)
+            if toLeft { return -speed.x > 2 * abs(speed.y) }
             let start = pan.location(in: nil).x - pan.translation(in: nil).x
             return start >= 24 && speed.x > 0 && speed.x > 2 * abs(speed.y)
+        }
+
+        /// A wide table or a long line of code scrolls to its end first.
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldRequireFailureOf other: UIGestureRecognizer) -> Bool {
+            guard toLeft, let wide = other.view as? UIScrollView, other === wide.panGestureRecognizer else { return false }
+            return wide.contentSize.width > wide.bounds.width + 1
         }
     }
 }

@@ -74,6 +74,7 @@ import { FROM_KEY, noteUpdateFrom } from "../../startup/update/model.ts";
 import { isMacShell } from "./entry.ts";
 import { anyUnread } from "../../places/chats/sidebar/model.ts";
 import type { RecentOut } from "../../places/chats/sidebar/model.ts";
+import { V2Look } from "../../v2/V2Look.tsx";
 
 const PhoneHost = lazyPart(() => import("./PhoneHost.tsx").then((m) => ({ default: m.PhoneHost })));
 // /v2: the Vyre 2.0 surfaces over this Space (apps/app/src/v2), loaded only at that address
@@ -1095,10 +1096,7 @@ export function ShellHost({
   // without a session a 2.0 address never shows the old screens: an empty page while the company loads, and "Try again" when it does not answer
   if (isV2Path(currentPathname()) && !session)
     return (
-      <View
-        testID={failed === null || !told ? "v2-wait" : "v2-unreachable"}
-        style={{ flex: 1, justifyContent: "center", backgroundColor: "var(--win)" as string }}
-      >
+      <V2Look testID={failed === null || !told ? "v2-wait" : "v2-unreachable"}>
         {failed === null || !told ? null : (
           <States
             kind="error"
@@ -1110,7 +1108,7 @@ export function ShellHost({
             {...(onYourSpaces ? { second: { label: "Your Spaces", onPress: onYourSpaces } } : {})}
           />
         )}
-      </View>
+      </V2Look>
     );
   if (session && isV2Path(currentPathname()))
     return (

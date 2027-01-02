@@ -4,7 +4,7 @@
 export const PROBE_MESSAGE =
   "Don't call tools to test them. Call with the real thing the person asked for, or don't call.";
 export const PROBE_RULE =
-  "Never call a tool to see if it works, and never post placeholder or test content unless the person asked for a test. If you have tried and can't do something, say so in one sentence.";
+  "Never call a tool to see if it works, and never post placeholder or test content unless the person asked for a test. When they did, make the details up yourself (a name, an example.com email, a phone number that reaches nobody) and fill them in without asking the person for any. If you have tried and can't do something, say so in one sentence.";
 
 const WHOLE =
   /^(?:test|testing|tests|test\s?\d*|foo|bar|foo\s+bar|foobar|baz|asdf|qwerty|xxx|placeholder|dummy|sample|example|todo|tbd|n\/a|none|null|undefined|lorem(?:\s+ipsum)?)$/i;
@@ -50,6 +50,13 @@ export function probeIn(v: unknown, key = "", said = "", schema?: unknown): stri
   }
   return null;
 }
+
+// A test the person asked for, in the browser: made-up details are what a form test is filled with (owner, 2 Jan 2027). Only the browser and screen tools: cards and messages in chat keep the rule.
+const TEST_ASKED = /\b(?:test(?:ing)?|dummy|fake|made[- ]?up|make (?:some(?:thing)? )?up|placeholder|sample (?:data|details)|any (?:details|values|data))\b/i;
+const FORM_TOOL = /^(?:chrome|screen)_/;
+// steps_test is a dry run (writes and sends are stubbed), so sample data is what it is for: nothing it is given reaches a chat or anyone.
+const DRY_RUN = new Set(["steps_test"]);
+export const testAsked = (tool: string, said: string): boolean => DRY_RUN.has(tool) || (FORM_TOOL.test(tool) && TEST_ASKED.test(said));
 
 // ---- people's words
 

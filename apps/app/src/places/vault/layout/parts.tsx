@@ -289,7 +289,7 @@ export function Toggle({
             width: 16,
             height: 16,
             borderRadius: 8,
-            backgroundColor: "#fff",
+            backgroundColor: (on ? "var(--accent-ink)" : "#fff") as string,
           }}
         />
       </View>

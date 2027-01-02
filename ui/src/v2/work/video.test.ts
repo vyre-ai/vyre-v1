@@ -36,3 +36,28 @@ test("a device that cannot play video asks for numbered pictures, answers each, 
   assert.equal(sent.length, 2, "an old picture is not answered");
   reader.close();
 });
+
+test("a key frame of another size gets a new decoder, one of the same size does not", async (t) => {
+  const made: number[] = [];
+  class Decoder {
+    static isConfigSupported = async () => ({ supported: true });
+    state = "unconfigured";
+    constructor() { made.push(made.length); }
+    configure() { this.state = "configured"; }
+    decode() {}
+    close() { this.state = "closed"; }
+  }
+  const g = globalThis as unknown as Record<string, unknown>;
+  const before = [g["VideoDecoder"], g["EncodedVideoChunk"]];
+  g["VideoDecoder"] = Decoder;
+  g["EncodedVideoChunk"] = class {};
+  t.after(() => void ([g["VideoDecoder"], g["EncodedVideoChunk"]] = before));
+  const r = createReader({ send: () => {}, draw: () => {}, unreadable: () => {} });
+  const key = (w: number, h: number) => [0, 0, 0, 0x9d, 0x01, 0x2a, w & 255, w >> 8, h & 255, h >> 8];
+  r.take(frame(1, 1, key(1280, 800)));
+  r.take(frame(1, 2, key(1280, 800)));
+  r.take(frame(2, 3, [1]));
+  assert.equal(made.length, 1);
+  r.take(frame(1, 4, key(900, 624)));
+  assert.equal(made.length, 2);
+});

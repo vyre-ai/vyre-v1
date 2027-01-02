@@ -1,5 +1,4 @@
 // The project's own parts of the room: the list at the side, the threads under the message that started them, and who is at work.
-import { FILES_LIMIT, filesSentence } from "../files-open.ts";
 import { groupThreads, type Groups } from "./model.ts";
 import type { Thread } from "./queries.ts";
 import { cameOverView } from "./came-over.ts";
@@ -35,18 +34,6 @@ function open(s: RoomState, t: Thread): VNode {
 
 const count = (n: number | null | undefined): VNode | null => (typeof n === "number" ? h("span", { cls: "n" }, String(n)) : null);
 
-/** Who can open the project's files, with the way to close them. A personal space and a guest are told nothing. */
-function filesLine(s: RoomState): VNode | null {
-  const f = s.project?.filesOpen;
-  if (!f || s.personal || s.guest) return null;
-  return h(
-    "div",
-    { cls: "rm-open" },
-    h("p", null, filesSentence(f)),
-    f.mayLimit ? h("button", { cls: "rm-link", act: "files-limit", attrs: { type: "button" } }, FILES_LIMIT) : null,
-  );
-}
-
 function openList(s: RoomState, g: Groups): Array<VNode | null> {
   return [
     g.needs.map((t) => row(s, t)),
@@ -71,7 +58,7 @@ export function sideView(s: RoomState): VNode {
       "div",
       { cls: "rm-sh" },
       h("button", { cls: "rm-shb", act: "side-threads", attrs: { type: "button", id: "rm-side-threads", "aria-expanded": String(!s.threadsFolded) } }, h("span", null, s.threadsFolded ? "Threads, " + (g.needs.length + g.active.length + g.done.length) : "Threads"), icon("down")),
-      h("span", { cls: "rm-shr" }, iconButton("list-toggle", "Hide threads", "side", { cls: "rm-lst", attrs: { title: "Hide threads (" + LIST_KEY + ")" } }), iconButton("thread-new", "New thread", "plus")),
+      h("span", { cls: "rm-shr" }, iconButton("thread-new", "New thread", "plus")),
     ),
     // folded, a thread that needs you or holds something unread still shows
     s.threadsFolded ? [...g.needs, ...g.active, ...g.done].filter((t) => t.status === "needs" || (t.unread ?? 0) > 0).map((t) => row(s, t)) : openList(s, g),
@@ -85,7 +72,6 @@ export function sideView(s: RoomState): VNode {
           s.project.noGoal ? h("button", { cls: "rm-link", act: "goal", data: { id: s.project.id }, attrs: { type: "button" } }, "Add a goal") : null,
         )
       : null,
-    filesLine(s),
   );
 }
 
@@ -136,7 +122,7 @@ export function nowView(s: RoomState): VNode | null {
   const plain = all.filter((x) => / is working$/.test(x)).map((x) => x.replace(/ is working$/, ""));
   const names = plain.length > 1 ? plain.slice(0, -1).join(", ") + " and " + plain[plain.length - 1] : (plain[0] ?? "");
   const lines = [...all.filter((x) => !/ is working$/.test(x)), ...(plain.length ? [names + (plain.length > 1 ? " are working" : " is working")] : [])];
-  return h("div", { cls: "rm-now" }, who ? face(s, who, 16) : null, h("span", null, lines.map((x) => x + ".").join(" ")));
+  return h("div", { cls: "rm-now" }, who ? face(s, who, 20) : null, h("span", null, lines.map((x) => x + ".").join(" ")));
 }
 
 /** Under your message that no agent will answer: nobody leads, and the agents to pick from, opened where you pressed. */

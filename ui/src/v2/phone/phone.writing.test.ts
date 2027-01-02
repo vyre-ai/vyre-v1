@@ -84,12 +84,12 @@ test('a Stop that is refused says why', async () => {
   await s.close();
 });
 
-test('with words in the box the button sends, and Stop stays beside it', async () => {
+test('one button: Stop while the box is empty, Send once something is written', async () => {
   const s = await open();
   await s.advance(350);
   await s.waitFor('.cm [aria-label=Stop]');
   await s.fill('.cm textarea', 'wait');
-  assert.equal(await stopSeen(s), true);
+  assert.equal(await stopSeen(s), false);
   assert.equal(await s.count('.cm.has .snd'), 1);
   await s.fill('.cm textarea', '');
   assert.equal(await stopSeen(s), true);

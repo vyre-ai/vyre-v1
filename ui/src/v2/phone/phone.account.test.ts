@@ -9,8 +9,8 @@ after(closeBrowser);
 type Ev = { action?: Record<string, unknown>; open?: Record<string, unknown> };
 type W = typeof globalThis & { __v2: { events: Ev[] } };
 
-async function boot(view = 'account', start: string[] = [], theme: 'light' | 'dark' = 'light', width = 390): Promise<Page> {
-  const s = await openSurface('phone', { view, start, theme, size: { width, height: width === 390 ? 844 : 932 } });
+async function boot(view = 'account', start: string[] = [], theme: 'light' | 'dark' = 'light', width = 390, id?: string): Promise<Page> {
+  const s = await openSurface('phone', { view, ...(id ? { id } : {}), start, theme, size: { width, height: width === 390 ? 844 : 932 } });
   await s.waitFor('.hm');
   return s.page as unknown as Page;
 }
@@ -33,50 +33,33 @@ test('the sheet: your name and email, Spaces with a plus, Northwind checked, thr
   await p.close();
 });
 
-test('the lower lines say what they are: Look, Settings, Away, Feedback, and Sign out last', async () => {
+test('the lower lines say what they are: Away and Feedback in words, then Settings, the look and Sign out as signs', async () => {
   const p = await boot();
   await p.waitForSelector('.bs');
-  assert.deepEqual(await p.locator('.bs-body > .row2:not(.sp):not(.lkrow) b').allInnerTexts(), ['Team', 'AI accounts', 'Skills & Connectors', 'Settings', 'Away', 'Feedback', 'Sign out']);
-  assert.deepEqual(await p.locator('.lkrow > b, .lkrow button').allInnerTexts(), ['Look', 'Light', 'Dark', 'Auto']);
-  const drawn = await p.locator('.bs-body > .row2:not(.sp) > .r2l, .lkrow > .r2l').evaluateAll((n) => n.map((x) => x.innerHTML));
-  assert.equal(drawn.length, 8, 'each line has a sign');
-  assert.equal(new Set(drawn).size, drawn.length, 'no sign twice');
-  const tops = await p.locator('.lkrow > b, .lkrow button').evaluateAll((n) => n.map((x) => { const r = x.getBoundingClientRect(); return Math.round(r.top + r.height / 2); }));
-  assert.ok(Math.max(...tops) - Math.min(...tops) <= 2, 'Look and its three choices are on one line');
-  assert.ok(await p.locator('.lkrow').evaluate((r) => (r.lastElementChild as HTMLElement).getBoundingClientRect().right <= r.getBoundingClientRect().right + 0.5), 'the last choice stays inside the line');
-  assert.deepEqual(await p.locator('.lkrow button').evaluateAll((n) => n.filter((x) => x.getBoundingClientRect().height < 44 || x.scrollWidth > x.clientWidth + 1).length), 0);
-  await p.close();
-});
-
-test('presses go where they say: Settings, Team, AI accounts, Skills & Connectors, New space, Done', async () => {
-  const p = await boot();
-  await p.waitForSelector('.bs');
-  await p.locator('.row2[data-a=settings]').click();
-  await p.locator('.bs-body > .row2:not(.sp)').nth(0).click();
-  await p.locator('.bs-body > .row2:not(.sp)').nth(1).click();
-  await p.locator('.bs-body > .row2:not(.sp)').nth(2).click();
-  await p.locator('button[aria-label="New space"]').click();
-  await p.locator('button[aria-label=Done]').click();
-  assert.deepEqual(await opened(p), [{ kind: 'settings' }, { kind: 'settings', id: 'members' }, { kind: 'settings', id: 'ai' }, { kind: 'skills', id: 'skills' }, { kind: 'space', view: 'new' }, { kind: 'back' }]);
-  await p.close();
-});
-
-test('Away: the line says when it is on, and Home behind it changes to the catch-up', async () => {
-  const p = await boot();
-  await p.waitForSelector('.bs');
-  const away = p.locator('.row2[data-a=away]');
-  assert.equal(await away.getAttribute('aria-pressed'), 'false');
-  assert.equal(await p.locator('.cu').count(), 0);
-  await away.click();
-  await p.waitForSelector('.cu');
-  assert.equal(await away.getAttribute('aria-pressed'), 'true');
-  assert.match(await away.innerText(), /On since 14:20/);
-  assert.equal(await text(p, '.hm-aw'), 'Away since 14:20');
-  assert.deepEqual(await actions(p), [{ type: 'away', value: true }]);
-  await away.click();
-  await p.waitForFunction(() => !document.querySelector('.cu'));
+  assert.deepEqual(await p.locator('.bs-body > .row2:not(.sp) b').allInnerTexts(), ['Team', 'AI accounts', 'Skills & Connectors', 'Away', 'Feedback']);
+  assert.deepEqual(await p.locator('.acbar button').evaluateAll((n) => n.map((x) => x.getAttribute('aria-label'))), ['Settings', 'Light', 'Dark', 'Auto', 'Sign out']);
+  const boxes = await p.locator('.acbar button').evaluateAll((n) => n.map((x) => { const r = x.getBoundingClientRect(); return { mid: Math.round(r.top + r.height / 2), h: r.height, w: r.width }; }));
+  assert.ok(Math.max(...boxes.map((b) => b.mid)) - Math.min(...boxes.map((b) => b.mid)) <= 2, 'the signs are on one line');
+  assert.ok(boxes.every((b) => b.h >= 44 && b.w >= 44), 'each sign is big enough to press');
   assert.equal(await p.locator('.hm-aw').count(), 0);
   await p.close();
+});
+
+test('your picture and the space name open two sheets, and each closes with one way back', async () => {
+  const p = await boot();
+  await p.waitForSelector('.bs');
+  assert.equal(await p.locator('.bs').getAttribute('aria-label'), 'Account');
+  await p.locator('button[aria-label=Done]').click();
+  assert.deepEqual(await opened(p), [{ kind: 'back' }]);
+  await p.close();
+  const q = await boot('account', [], 'light', 390, 'go');
+  await q.waitForSelector('.bs');
+  assert.equal(await q.locator('.bs').getAttribute('aria-label'), 'Spaces');
+  assert.deepEqual(await q.locator('.row2.sp b').allInnerTexts(), ['Northwind', 'Personal']);
+  assert.equal((await q.locator('.bs-body > .row2:not(.sp) b').allInnerTexts())[0], 'Team');
+  await q.locator('.row2[data-to=files]').click();
+  assert.deepEqual(await opened(q), [{ kind: 'files' }]);
+  await q.close();
 });
 
 test('switching space moves the check; Sign out tells the shell', async () => {
@@ -84,7 +67,7 @@ test('switching space moves the check; Sign out tells the shell', async () => {
   await p.waitForSelector('.bs');
   await p.locator('.row2.sp', { hasText: 'Personal' }).click();
   await p.waitForFunction(() => document.querySelector('.row2.sp[aria-pressed=true] b')?.textContent === 'Personal');
-  await p.locator('.row2', { hasText: 'Sign out' }).click();
+  await p.locator('button[aria-label="Sign out"]').click();
   assert.deepEqual(await actions(p), [{ type: 'space', id: 'personal' }, { type: 'signout' }]);
   await p.close();
 });

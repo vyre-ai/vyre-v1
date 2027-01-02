@@ -441,15 +441,16 @@ export default defineManifest({
       perm: null,
       level: "view",
     }),
-    write("gate.hold_time.set", "Set how long you hold the ask for one action; with no seconds it goes back to 5, or 7 for money and what cannot be taken back. Never under 3", {
+    write("gate.hold_time.set", "Set how many seconds a person holds the card for one action: 3 or more, no longest; no seconds goes back to the default", {
       gate: { act: "authority", scope: "rules", when: "gate.by_actor(input)" },
       idem: "natural",
-      in: { cap: t.str(), seconds: t.opt(t.int()) },
+      in: { cap: t.str({ description: "The action, such as files.delete" }), seconds: t.opt(t.int()) },
       out: { ok: t.bool() },
       perm: null,
       level: "view",
       audit: "always",
       errors: ["validation.bad_input"],
+      tool: "meta",
     }),
     write(
       "gate.allow.remove",

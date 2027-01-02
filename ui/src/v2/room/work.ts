@@ -16,13 +16,14 @@ export const ticked = (secs: number): string => (secs < 60 ? `${secs} s` : laste
 /** "Worked 14 sec", "Worked 4 min"; plain "Worked" when the time was not measured. */
 export const workedFor = (secs: number): string => (secs <= 0 ? "Worked" : "Worked " + lasted(secs));
 
-const failedIn = (work: Worked): number => work.steps.filter((s) => s.failed).length;
+// steps that only keep the agent's own place: they are in the opened list and say nothing about what got done
+const OWN_KEEPING = /^(Noted what is left to do|Looked for the right tool)/;
 
 /** What was done, in a few words: "read 3 files, ran 2 commands and 4 more". Empty when the steps have no words to say. */
 export function didWhat(work: Worked): string {
   const kinds = new Map<string, number>();
   for (const s of work.steps) {
-    if (s.from || s.failed || /^(A step|Used a tool|\d+ steps)/.test(s.title)) continue;
+    if (s.from || s.failed || OWN_KEEPING.test(s.title) || /^(A step|Used a tool|\d+ steps)/.test(s.title)) continue;
     // the file's own name is in the opened list; the line says what kind of thing was done
     const say = s.title.replace(/^(Read|Edited) [^ ]+\.\w+$/, "$1 a file");
     kinds.set(say, (kinds.get(say) ?? 0) + (s.n ?? 1));
@@ -34,22 +35,21 @@ export function didWhat(work: Worked): string {
   return words && rest ? `${words} and ${rest} more` : words;
 }
 
-/** The whole line: how long, and how many steps did not work when some did not. */
+/** The whole line: how long, and what was done. A step that did not work is not counted here: why it did not is not kept, and a number alone says nothing. The opened list marks it. */
 export function workedLine(work: Worked): string {
-  const bad = failedIn(work);
   const what = didWhat(work);
-  return workedFor(work.secs) + (what ? `: ${what}` : "") + (bad ? `, ${bad} ${bad === 1 ? "step" : "steps"} did not work` : "");
+  return workedFor(work.secs) + (what ? `: ${what}` : "");
 }
 
 const fold = (key: string, open: boolean, cls: string, label: string): VNode =>
   h("button", { cls, act: "note", data: { id: key }, attrs: { type: "button", "aria-expanded": String(open) } }, label);
 
-// quick work stays out of the way until the message is pointed at (unless a step did not work), and takes no line of its own
+// quick work stays out of the way until the message is pointed at , and takes no line of its own
 const isQuick = (work: Worked): boolean => work.secs < 30 && work.steps.reduce((all, s) => all + (s.n ?? 1), 0) < 5;
 
 /** The button for quick work, which sits beside the name. */
 export function workedHead(id: string, work: Worked, open: boolean): VNode | null {
-  return isQuick(work) ? fold("work:" + id, open, "workl" + (open || failedIn(work) ? "" : " quick"), workedFor(work.secs) + (failedIn(work) ? `, ${failedIn(work)} did not work` : "")) : null;
+  return isQuick(work) ? fold("work:" + id, open, "workl" + (open ? "" : " quick"), workedFor(work.secs)) : null;
 }
 
 /** One step's words. A step that touched a thing of ours is a button that opens it; the rest are plain words and do not look pressable. */

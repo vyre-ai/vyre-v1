@@ -1,7 +1,6 @@
 // Every piece of data the room reads and every action it takes. Text in these shapes comes from outside: the view sets it as text only.
 import type { AskTask } from "./ask-task.ts";
 import type { FollowedFile } from "./folder-notes.ts";
-import type { FilesOpen } from "../files-open.ts";
 import type { CapMap } from "../../../../generated/types.ts";
 import type { SlashAction } from "../at-list.ts";
 
@@ -92,10 +91,8 @@ export interface ProjectInfo {
   files: number | null;
   /** the folder its files are in, when it is known: what Files opens */
   folderId?: string;
-  /** who can open its files, when it is known */
   /** it has no goal, and you may give it one */
   noGoal?: true;
-  filesOpen?: FilesOpen;
   /** its main chat is refused to this person */
   shut?: true;
 }
@@ -148,7 +145,7 @@ export type Message =
   /** the job an automation gave an agent: `text` is the whole brief and `goal` the job itself (./job-brief.ts) */
   | (Item & { k: "brief"; by: string; text: string; goal: string })
   /** a quiet line: a handover, subagents, or "Moved here from ..." (it opens the other thread when it names one) */
-  | (Item & { k: "line"; text: string; /** the one fact it says was saved to memory (./kept.ts) */ noted?: KeptFact; /** a wait for a full AI account (account-full.ts) */ full?: { turn: string; until: string; name: string; account: string; by: string }; /** the one thing to press on a line that waits (status.ts) */ wait?: { key: string; label: string }; /** a card that was put off: it has a button that opens it again */ again?: true | "away"; /** the request for a yes it is about */ request?: string; /** the agent whose live browser this line is a picture of */ live?: string; thread?: string; /** what an agent opened beside the chat: pressing the line opens it */ open?: { kind: string; id: string; title?: string; close?: boolean }; /** the person it was opened for */ for?: string; /** offered, not opened: a card with the reason and a button */ offer?: { why: string; page?: true }; /** what an agent posted for others: the line names it and has Take back */ post?: { id: string; by: string; back: boolean }; /** what an agent did without asking under the person's own rule (ran.ts) */ ran?: Ran })
+  | (Item & { k: "line"; text: string; /** the picture a browser step took (./signin.ts draws it small) */ shot?: { fileId: string; src?: string }; /** the one fact it says was saved to memory (./kept.ts) */ noted?: KeptFact; /** a wait for a full AI account (account-full.ts) */ full?: { turn: string; until: string; name: string; account: string; by: string }; /** the one thing to press on a line that waits (status.ts) */ wait?: { key: string; label: string }; /** a card that was put off: it has a button that opens it again */ again?: true | "away"; /** the request for a yes it is about */ request?: string; /** the agent whose live browser this line is a picture of */ live?: string; thread?: string; /** what an agent opened beside the chat: pressing the line opens it */ open?: { kind: string; id: string; title?: string; close?: boolean }; /** the person it was opened for */ for?: string; /** offered, not opened: a card with the reason and a button */ offer?: { why: string; page?: true }; /** what an agent posted for others: the line names it and has Take back */ post?: { id: string; by: string; back: boolean }; /** what an agent did without asking under the person's own rule (ran.ts) */ ran?: Ran })
   /** a turn that ended without a reply: what happened in plain words, why, and the turn to try again when it can be */
   | (Item & { k: "fail"; by?: string; /** the server's next step, said when no button on the card does it */ step?: string; /** the reply's own ways out: the Vault, the model menu, Install, run it somewhere else */ ways?: { key: string; label: string; turn: string; steps?: string }[]; text: string; why?: string; turn?: string; fix?: string; ask?: string; askName?: string; ai?: true; /** the one account that failed: its button opens it in Settings, AI accounts */ go?: { key: "replace_key" | "sign_in"; label: string; at: string } });
 
@@ -250,7 +247,6 @@ export interface Queries {
   "room.goalstates": { in: { projectId: string }; out: { status: string }[] | null };
   "room.goal": { in: { id: string }; out: { projectId?: string; lead?: string } | null };
   "room.record": { in: { projectId: string }; out: { name: string; recordId?: string; channelId?: string; folderId?: string; lead?: string; mark?: string } | null };
-  "room.files_open": { in: { recordId: string; folderId: string }; out: FilesOpen | null };
   /** on: a voice hears this person; unset: nobody added a voice key yet; off: this person turned Talk off */
   "room.talk": { in: undefined; out: "on" | "unset" | "off" };
   /** is there a voice that speaks: Read aloud is offered only then */
@@ -403,8 +399,6 @@ export interface Actions {
   "room.thread.continue": { in: { thread: string; message: string }; out: { thread: string } };
   "room.lead": { in: { thread: string; agent: string }; out: { ok: boolean } };
   /** the agent leads the project, where nobody did */
-  /** only the people added to the project may open it and its files */
-  "room.files_limit": { in: { recordId: string }; out: { ok: boolean } };
   "room.project.lead": { in: { project: string; agent: string }; out: { ok: boolean } };
   /** the project's icon, one of lib/project-marks.ts */
   "room.mark": { in: { project: string; mark: string }; out: { ok: boolean } };
@@ -458,6 +452,8 @@ export interface RawHold {
   group?: string;
   ended?: "yes" | "no" | "not_needed";
   endedWhy?: string;
+  /** how long the reader holds this ask before it counts as a yes (gate.hold_time.set) */
+  holdSeconds?: number;
 }
 
 /** A key an agent asked for, as the Vault has it. Never a value. */

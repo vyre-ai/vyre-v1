@@ -286,15 +286,11 @@ html[data-vf-still] .ak-gone:is(.v2-phone *){animation:none} .at:is(.v2-phone *)
 .x7-pm:is(.v2-phone *,.x7-pmw *) .x7-moreoff{margin:0;padding:8px 12px;font-size:13px;color:var(--ink2)}
 /* a person with no picture yet is their first letter in a circle */
 .vf:is(.v2-phone *):not([data-agent]):not(:has(svg)){display:inline-grid;place-items:center;width:var(--s);height:var(--s);border-radius:50%;background:var(--field);color:var(--ink);font-weight:600;font-size:calc(var(--s) * .42);flex:none}
-.hm-h:is(.v2-phone *){position:relative} .hm-mx:is(.v2-phone *){position:fixed;inset:0;z-index:8;background:none;border:0;padding:0;margin:0} .hm-mm:is(.v2-phone *){position:absolute;top:100%;right:-6px;z-index:9;min-width:200px;padding:6px;border-radius:18px;background:var(--main);box-shadow:var(--pop);display:flex;flex-direction:column} .hm-mm:is(.v2-phone *) button{height:48px;padding:0 14px;border-radius:12px;text-align:left;font-size:17px;color:var(--ink)}
+.hm-h:is(.v2-phone *){position:relative}
 .v2-phone .pca.pca-start{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .v2-phone .pca-go{flex:none;padding:8px 20px;border-radius:999px;background:var(--ink);color:var(--main);font-size:15px;font-weight:600}
 .ak-plan:is(.v2-phone *){margin:18px 0 0;padding-left:22px;display:flex;flex-direction:column;gap:8px;font-size:16px;color:var(--ink)}
 .nt.ab:is(.v2-phone *){display:flex;justify-content:flex-end;align-items:center;gap:8px}
-.hm-lk:is(.v2-phone *){display:flex;gap:4px;padding:6px 8px 0;margin-top:6px;border-top:1px solid var(--line)}
-.lkrow:is(.v2-phone *){gap:2px} .lkrow:is(.v2-phone *)>.r2l{margin-right:10px} .lkrow:is(.v2-phone *)>b{flex:1;font-size:17px;font-weight:600}
-.lkw:is(.v2-phone *){height:44px;padding:0 9px;border-radius:12px;font-size:15px;color:var(--ink2);white-space:nowrap} .lkw.on:is(.v2-phone *){background:var(--hover);color:var(--ink);font-weight:600}
-.hm-mm:is(.v2-phone *) .hm-lk button.lkw{height:44px;padding:0 9px;font-size:15px}
 .v2-phone .ms-pic{display:block;max-width:min(72%,320px);max-height:240px;margin-top:6px;border-radius:16px;object-fit:cover}
 .v2-phone .ms-file{display:flex;gap:8px;align-items:baseline;width:fit-content;max-width:84%;margin-top:6px;padding:10px 14px;border-radius:16px;background:var(--field);font-size:15px}
 .v2-phone button.ms-file{min-height:44px;border:0;font-family:inherit;color:inherit;text-align:left;cursor:pointer}
@@ -336,7 +332,6 @@ html[data-vf-still] .ak-gone:is(.v2-phone *){animation:none} .at:is(.v2-phone *)
 .v2-phone .cm.v-box .snd{display:grid;background:var(--act);color:var(--act-ink);place-items:center}
 .v2-phone .cm.v-box:not(.has) .snd{background:none;color:var(--ink3)}
 .v2-phone .cm.v-box.working:not(.has) .snd{display:none}
-.v2-phone .cm.v-box.working.has .stp{display:grid;background:var(--hover);color:var(--ink)}
 .v2-phone .cm.v-box :is(.cm-p,.cm-pic){display:grid;place-items:center}
 /* a long word without a space breaks inside its card */
 .v2-phone :is(.pc-n,.pc-s,.pca){overflow-wrap:anywhere}
@@ -490,3 +485,8 @@ button.ak-cnt:is(.v2-phone *){border:0;background:none;padding:0 14px;min-height
 .v2-phone .pinc-d{padding:0 12px;font-size:15px;font-weight:600}
 .v2-phone .pinc-m{display:block;font-size:13px;padding:0 4px;text-align:left}
 .v2-phone .at.thr:has(~ .cm-dock > .pinc){padding-bottom:calc(var(--dock,260px) + 48px)}
+/* the signs at the foot of the sheet under your picture */
+.acbar:is(.v2-phone *){display:flex;align-items:center;gap:4px;border-top:1px solid var(--line);margin-top:6px;padding-top:8px}
+.acg:is(.v2-phone *){display:flex;gap:4px} .acb:is(.v2-phone *){width:44px;height:44px;border-radius:50%;display:grid;place-items:center;color:var(--ink2)}
+.acb.on:is(.v2-phone *){background:var(--hover);color:var(--ink)}
+.acbar:is(.v2-phone *) .cx-gap{flex:1}

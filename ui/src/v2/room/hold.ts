@@ -2,6 +2,7 @@
 // (lib/outward.ts, held.ts), so a person never approves blind. What "Always allow" would keep is worked out here too.
 import { senderOf } from "../../../../lib/grants.ts";
 import { askLine, diffLines, excerptLines, goneLines, heldOf, hostWords, keyReadHostOf, saysAll, wantsLine } from "./held.ts";
+import { commandDoes, type CommandDoes } from "../../../../lib/command-does.ts";
 import { GONE, goneWords, onlyWhich } from "../../../../lib/gone-words.ts";
 import { heldMail } from "./mail-edit.ts";
 import type { HeldMail } from "./mail-edit.ts";
@@ -21,6 +22,8 @@ export interface HoldView {
   always?: { label: string; rule: { act: string; target: string; sender?: string; recipient?: true; here?: true } };
   /** the one kind of request that may be a slim bar (ask-bar.ts); everything without this mark is read on a card */
   slim?: true;
+  /** how long its bar is held, as the server says for this person and this action */
+  holdSeconds?: number;
   /** a key an agent is missing: the card is the Vault's request, not an approval */
   need?: KeyNeed;
   /** a service an agent wants to use: the card is the Vault's own */
@@ -85,6 +88,8 @@ export interface HoldView {
   unsure?: true;
   /** a message or a post whose receivers and words all stand on the card: the one kind that may share a card */
   message?: true;
+  /** a command an agent wants to run: the card says one sentence and keeps the command itself folded */
+  command?: { why?: string; computer?: string; own?: true; does: CommandDoes };
   /** a held mail its card can edit */
   mail?: HeldMail;
 }
@@ -118,7 +123,7 @@ function grouped(hv: HoldView, raw: RawHold): HoldView {
 }
 
 export function holdView(raw: RawHold, w: HoldWords): HoldView {
-  const view: HoldView = { ...grouped(readHold(raw, w), raw), ...(raw.urgent ? { urgent: true as const } : {}) };
+  const view: HoldView = { ...grouped(readHold(raw, w), raw), ...(raw.urgent ? { urgent: true as const } : {}), ...(raw.holdSeconds ? { holdSeconds: raw.holdSeconds } : {}) };
   // the server's summary of a hold is often the question itself
   // (the summary may use the agent's longer name: "Anna's Assistant" for "Assistant", and begins the act with a capital letter)
   const said = view.what.replace(/\.$/, "");
@@ -211,9 +216,22 @@ function readHold(raw: RawHold, w: HoldWords): HoldView {
     ...(needsFile ? { needsFile } : {}),
     ...(keyKind ? { needsKey: { kind: keyKind, input: held.input } } : {}),
     ...(held.later ? { when: planned(undefined, false)! } : {}),
+    // a saved key in a command is read in full before its yes (key-command.ts), so it is not folded
+    ...(COMMANDS.has(held.cap) && typeof held.input["command"] === "string" ? { command: commandAbout(held.input) } : {}),
   };
   // a key sent to a host: say so at once from the request's own host, and again with the key the server resolved
   return keyKind === "read" ? keyed(view, "read", null, w) : view;
+}
+
+const COMMANDS = new Set(["terminal.run", "terminal.job.start", "terminal.command.allow"]);
+
+/** What the agent said the command is for, the computer when the call names one, and what the command itself does. */
+function commandAbout(input: Record<string, unknown>): NonNullable<HoldView["command"]> {
+  const line = (v: unknown, most: number): string => (typeof v === "string" ? visibleWords(v).replace(/\s+/g, " ").trim().slice(0, most) : "");
+  const why = line(input["why"], 300);
+  const computer = line(input["computer"], 80);
+  const does = commandDoes(String(input["command"]).slice(0, 20_000));
+  return { ...(why ? { why } : {}), ...(computer ? { computer } : {}), ...(input["host"] === "device" ? { own: true as const } : {}), does };
 }
 
 export const both = (xs: readonly string[]): string => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}` : (xs[0] ?? ""));

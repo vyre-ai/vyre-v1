@@ -7,7 +7,6 @@ import { Image, Platform, Pressable, StyleSheet, Text, View } from "react-native
 import type { ViewStyle } from "react-native";
 import { menuTrigger, useMenu } from "../../../../../ui/src/Menu/index.tsx";
 import type { MenuEntry } from "../../../../../ui/src/Menu/index.tsx";
-import { sq } from "../../../../../ui/src/SidePane/host.tsx";
 import { ShellIcon, iconMarkup } from "../rail/icons.tsx";
 import { initialOf, othersNeedingYou } from "./model.ts";
 import type { SpaceDef } from "./model.ts";
@@ -120,7 +119,6 @@ export function SpaceTile(props: SpaceTileProps): ReactElement {
         {...menuTrigger(at)}
         {...web}
         style={[styles.tile, { opacity: over ? 0.92 : 1 }, open.image ? styles.imageTile : tintStyle(open)]}
-        {...sq("tile")}
       >
         {open.image ? (
           <Image

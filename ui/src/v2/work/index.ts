@@ -5,6 +5,7 @@ import { esc } from "../esc.ts";
 import { normalizeStart, still, token } from "./start.ts";
 import { createHandlers } from "./handlers.ts";
 import { stopLetters } from "./line.ts";
+import { graft } from "./graft.ts";
 import { createLiveSlot } from "./liveslot.ts";
 import { createPointer } from "./pointer.ts";
 import type { LiveHandle } from "./liveview.ts";
@@ -103,19 +104,19 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     const hands = caret !== null || !!q(".g-term[data-lost]:focus");
     const shown = live.now();
     const inPage = !!shown && shown.el === document.activeElement; // the keyboard is in the page: it stays there
-    shown?.el.remove();
-    if (view() === "list") el.innerHTML = listHtml(); // standard-ok: markup from html.ts, every value esc()'d there
-    else if (!state) el.innerHTML = `<div class="w-root">${failed ? FAILED : heard ? '<div class="w-asleep"><p>Nothing to show here yet</p></div>' : ""}</div>`; // standard-ok: fixed words, no value in it
-    else el.innerHTML = `<div class="w-root" data-wid="${esc(project())}">${stripHtml()}${mainHtml()}</div>`; // standard-ok: markup from html.ts, every value esc()'d there
+    const html = view() === "list" ? listHtml() : !state ? `<div class="w-root">${failed ? FAILED : heard ? '<div class="w-asleep"><p>Nothing to show here yet</p></div>' : ""}</div>` : `<div class="w-root" data-wid="${esc(project())}">${stripHtml()}${mainHtml()}</div>`;
+    // the picture stays in the page while the rest is drawn again; where the new page has no place for it, all of it is drawn
+    if (!graft(el, html, shown?.el)) el.innerHTML = html; // standard-ok: markup from html.ts, every value esc()'d there
     if (view() === "list" || !state) return;
     fold();
     scroll.put();
     const t = cur();
     const h = liveFor(t);
     const g = q(".w-pg");
+    if (shown && shown.el !== h?.el) shown.el.remove();
     if (h && g) {
       g.classList.add("g-live");
-      g.appendChild(h.el);
+      if (h.el.parentElement !== g) g.appendChild(h.el);
       if (inPage) h.el.focus({ preventScroll: true });
     } else if (g) g.scrollTop = pgTop;
     lastPage = t && t.web && t.page.kind === "stand-in" ? pageHtml(t) : "";
@@ -340,6 +341,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     takeControl,
     tabs: real,
     stream: (id, control, on) => ctx.data.stream("work.frames", { project: project(), tab: id, control }, on),
+    later: (ms, fn) => ctx.later(ms, fn),
     note: (text, lost) => {
       ui.note = text;
       if (lost) ui.given.clear(); // whether the controls are still theirs is asked again

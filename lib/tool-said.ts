@@ -25,6 +25,13 @@ export function calledTool(name: string, input: unknown): string {
   return typeof inner === "string" && /^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/.test(inner) && inner.length <= 64 ? `${by?.[1] ?? ""}${inner}` : name;
 }
 
+/** What that tool was given: use_tool carries the other tool's input inside its own. */
+export function calledInput(name: string, input: unknown): unknown {
+  if (calledTool(name, input) === name) return input;
+  const o = input as { input?: unknown; arguments?: unknown };
+  return o.input ?? o.arguments ?? {};
+}
+
 const wordsOf = (name: string): string[] =>
   name
     .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
@@ -102,6 +109,19 @@ export function toolSaid(name: string, mine: boolean): Said {
   if (verb === "search" || verb === "find") return { done: `Searched ${kind}`, now: `Searching ${kind}` };
   if (verb === "list" || verb === "get" || verb === "read") return { done: `Looked at ${kind}`, now: `Looking at ${kind}` };
   return { done: `Worked on ${kind}`, now: `Working on ${kind}` };
+}
+
+const OWN = ["steps_keep", "helper_note", "chat_ask", "chat_answer", "task_ask", "task_block", "task_decide", "task_review", "table_rows", "browser_screenshot", "computer_screenshot", "sub_task_model", "models_for_helpers"];
+let old: Map<string, string> | undefined;
+
+/** A sentence as it was kept with an old reply, without the inner name of a tool: "Used step keep" reads as it would today. */
+export function plainSaid(say: string): string {
+  old ??= new Map(OWN.flatMap((name) => {
+    const was = ofName(name);
+    const now = OFTEN[name]!;
+    return [[was.done, now[0]], [was.now, now[1]]] as [string, string][];
+  }));
+  return old.get(say) ?? say;
 }
 
 /** The same step several times in a row as one line: "Read an email" three times is "Read 3 emails". */

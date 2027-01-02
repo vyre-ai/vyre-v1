@@ -13,7 +13,7 @@
 .v2-dashboard .db-other{margin-top:10px}
 .v2-dashboard .db-other .db-w2{font-size:13px;color:var(--ink3)}
 .v2-dashboard .db-say{margin:0 0 24px;font-size:30px;line-height:37px;font-weight:600;letter-spacing:-.022em}
-.v2-dashboard .db-say span:not(.db-pick):not(.db-menu){color:var(--ink3)}
+.v2-dashboard .db-say span:not(.db-pick):not(.db-menu):not(.db-end){color:var(--ink3)}
 .v2-dashboard .db-pick{position:relative;display:inline-block}
 .v2-dashboard .db-wh{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:6px;text-decoration-color:var(--ink3);letter-spacing:inherit}
 .v2-dashboard .db-wh:hover,.v2-dashboard .db-wh[aria-expanded=true]{text-decoration-color:var(--ink)}
@@ -74,6 +74,9 @@
   .v2-dashboard .db-ln,.v2-dashboard .db-vb{display:none}
   .v2-dashboard .db-nd{position:relative;left:auto;top:auto;transform:none;width:calc(50% - 8px);cursor:pointer;touch-action:auto}
   .v2-dashboard .db-c{font-size:36px}
+  /* a long figure is set smaller, so it stays inside its half of the screen */
+  .v2-dashboard .db-c.long{font-size:min(28px,7.5cqw)}
+  .v2-dashboard .db-c.longer{font-size:min(24px,6cqw)}
   .v2-dashboard .db-sl{flex-direction:column;gap:10px;text-align:center}
 }
 @media (prefers-reduced-motion:reduce){.v2-dashboard .db-nd,.v2-dashboard .db-nd.dr,.v2-dashboard .db-ln path{transition:none}}
@@ -140,3 +143,5 @@
 .v2-dashboard .db-wait{border:1px solid var(--line2);border-radius:10px;padding:12px 14px;margin:10px 0}
 .v2-dashboard .db-wait p{margin:0}
 .v2-dashboard .db-ask{display:block;font-size:12px;font-weight:600}
+/* the full stop stays on the line of the word it ends */
+.v2-dashboard .db-end{white-space:nowrap} .v2-dashboard .db-end .db-menu{white-space:normal}

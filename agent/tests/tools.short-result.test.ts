@@ -2,10 +2,11 @@ import { forgetKept } from "../../lib/kept-results.ts";
 // What a model reads of a long tool result: the start and the end, with plain words saying it was cut and how to get the rest.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { foldedList, keepForLater, keptOwner, keptSlice, shortResult, TOOL_RESULT_CHARS, WHOLE_RESULT_CHARS } from "../src/tools/short-result.ts";
+import { foldedList, HELPER_RESULT_CHARS, keepForLater, keptOwner, keptSlice, shortResult, TOOL_RESULT_CHARS, WHOLE_RESULT_CHARS } from "../src/tools/short-result.ts";
 import { compact, threadMessages } from "../src/drivers/api/messages.ts";
 import { GO_ON } from "../../lib/work-rule.ts";
 import { turnInput } from "../src/drivers/api/testing.ts";
+import { createApiTools } from "../src/drivers/open/api-tools.ts";
 import { loadGenerated } from "../src/tools/harness.ts";
 
 const long = (n: number): string => `START${"x".repeat(n - 8)}END`;
@@ -13,6 +14,13 @@ const long = (n: number): string => `START${"x".repeat(n - 8)}END`;
 test("a result within the limit is returned as it is", () => {
   const text = long(TOOL_RESULT_CHARS);
   assert.equal(shortResult("records_query", text), text);
+});
+
+test("a helper is given less of a long result, and a whole file read still fits", () => {
+  const out = shortResult("records_query", long(200_000), undefined, HELPER_RESULT_CHARS);
+  assert.ok(out.length < HELPER_RESULT_CHARS + 600 && out.length < TOOL_RESULT_CHARS);
+  const read = long(20_000 + 1_000);
+  assert.equal(shortResult("files_read", read, undefined, HELPER_RESULT_CHARS), read);
 });
 
 test("a long result keeps its start and end and says how much was cut and how to get it", () => {
@@ -110,4 +118,11 @@ test("a tidy-up lists the long results it folded away, and the agent reads one b
   forgetKept();
   assert.equal(keptSlice(owner, ids[0]![2]!, 0, 5), null, "gone once anyone may see less");
   assert.equal(foldedList([{ role: "user" }]), "");
+});
+
+test("only a helper's turn carries the smaller limit", async () => {
+  const session = { toolsFor: () => ({ listed: [], searchable: [] }), loaded: () => new Set<string>() };
+  const tools = createApiTools({ session: session as never, space: "spc_1", system: () => [], thread: (id) => ({ kind: id === "thr_h" ? "helper" : "chat", planMode: false }) });
+  const limit = async (threadId: string) => (await tools.context({} as never, { ...turnInput("m"), threadId })).resultChars;
+  assert.deepEqual([await limit("thr_h"), await limit("thr_c")], [HELPER_RESULT_CHARS, undefined]);
 });

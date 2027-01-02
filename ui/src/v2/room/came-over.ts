@@ -54,6 +54,6 @@ export function cameOverView(s: RoomState, at: "side" | "menu"): VNode[] {
     ];
   return [
     h("button", { cls: "rm-sec fold", act: "came-over", attrs: { type: "button", "aria-expanded": String(open) } }, "Imported", n, icon("down")),
-    ...(open ? chats.map((x) => press(x, "rm-trow", h("span", { cls: "tx" }, h("b", null, x.title)), h("span", { cls: "mv" }, when(x, ago)))) : []),
+    ...(open ? chats.map((x) => press(x, "rm-trow", h("b", null, x.title), h("span", { cls: "mv" }, when(x, ago)))) : []),
   ];
 }

@@ -1,4 +1,4 @@
-// "Copy context" as a person meets it: one press on a chat's header, or in the phone's Chat options, puts the page on the clipboard, a note says so, and the page can be read. Computer and phone.
+// "Copy context" as a person meets it: a row in the panel of the chat's three dots, or in the phone's Chat options, puts the page on the clipboard, a note says so, and the page can be read. Computer and phone.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { closeBrowser, openSurface } from "./harness/browser.ts";
@@ -6,9 +6,12 @@ import type { Opened } from "./harness/browser.ts";
 
 test.after(closeBrowser);
 
-/** On a computer it is a button in the chat's head; on a phone a row in Chat options. */
+/** On a computer it is a row in the panel the three dots open; on a phone a row in Chat options. */
 const press = async (s: Opened, mod: string): Promise<void> => {
-  if (mod === "room") return void (await s.click('button[aria-label="Copy context"]'));
+  if (mod === "room") {
+    await s.click('.rm-head [data-act="cmopen"]');
+    return void (await s.click('.rm-chat [data-act="copyctx"]'));
+  }
   await s.click('[data-a=chatmenu]');
   await s.click('[data-a="copyctx"]');
 };

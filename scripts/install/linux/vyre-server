@@ -13,6 +13,8 @@
 #   vyre-server backup                      write a backup of the data directory to the backup folder, by default next to the data (the server keeps running); --scheduled is what the daily 03:00 timer runs
 #   vyre-server logs --errors [--since 24h] the engine's and the server's errors from the log database, read-only (1h, 24h, 7d or a date)
 #   vyre-server restore FILE [--yes]        put a backup back: checks it, backs up the current data, stops, restores, starts, checks health
+#   vyre-server move USER@COMPUTER          make that computer the home: stop here, copy everything, start there; this one keeps its data. move --back undoes it
+#   vyre-server backups-to [FOLDER]         keep backups on a second disk or network folder; with no folder, says where they go now
 #   vyre-server fix-userns                  let the engine sandbox make user namespaces (Ubuntu 24.04 setting); install and update do this themselves
 #   vyre-server proxy [trust LIST|none]     show, or set, the hops in front of this server whose forwarded headers are believed (a tunnel, a load balancer); LIST is addresses and CIDR blocks, plus cf for Cloudflare; applies at the next restart
 #   vyre-server address [add|remove URL]    show, or change, the extra https addresses this Space also answers at, beside its first one; applies at the next restart
@@ -271,6 +273,11 @@ cur_version() { cat "$DIR/current/VERSION" 2>/dev/null || printf unknown; }
 
 # dc ARGS...: docker compose for this install, project folder = the current release.
 dc() {
+  # a home that was moved away never starts again by accident (timers, updates, a restart of the machine)
+  case "${1:-}" in up|start|restart)
+    ! move_copy || die "this computer holds the copy from a move that was not kept. It stays stopped, so there are never two homes. To run it anyway, only if the other computer is off: vyre-server move --back"
+    [ ! -f "$DIR/moved" ] || die "this home was moved to $(sed -n 's/^to=//p' "$DIR/moved"). It stays stopped. To bring it back: vyre-server move --back" ;;
+  esac
   c=$(cur_dir)
   _hb=0; _hs=0
   ensure_backups_compose && _hb=1
@@ -403,6 +410,178 @@ cmd_stop() {
     for c in $(docker ps -q --filter "label=vyre.sbrowser=1" 2>/dev/null); do docker stop -t 10 "$c" >/dev/null 2>&1 || true; done
   fi
 }
+# --- move: make another computer the home -------------------------------------------------------------------------------------------------
+# The old home stops, is copied whole, and the copy starts on the new one. Nothing here is ever deleted: the old home keeps its data and only refuses to start while $DIR/moved exists.
+moved_file() { printf '%s/moved' "$DIR"; }
+move_copy() { grep -q '^copy=1' "$DIR/moved" 2>/dev/null; }
+# `move --hold`, run on the new computer when the move is not kept: the copy there may never start by itself. The mark goes on first, so a restore still running there cannot start it; then it is stopped.
+move_hold() {
+  if [ ! -f "$(moved_file)" ]; then printf 'copy=1\nat=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$(moved_file)" || return 1; on_disk "$(moved_file)"; fi
+  i=0
+  while [ -d "$DIR/state/update.lock" ] && kill -0 "$(cat "$DIR/state/update.lock/pid" 2>/dev/null)" 2>/dev/null; do
+    i=$((i + 1)); [ "$i" -le "${VYRE_HOLD_WAIT:-600}" ] || return 1; sleep 1
+  done
+  dc stop || return 1
+  cmd_stop
+}
+sum_of() { { sha256sum "$1" 2>/dev/null || shasum -a 256 "$1"; } | cut -d' ' -f1; }
+move_ssh() { ssh -o ControlMaster=auto -o ControlPath="$MOVE_CTL/c" -o ControlPersist=900 -o ServerAliveInterval=15 "$MOVE_TO" "$@"; }
+# what the other computer says about itself (run there as `vyre-server move --facts`)
+move_facts() {
+  printf 'version=%s\n' "$(cur_version)"
+  for k in VYRE_ADDRESS VYRE_RELAY_URL; do printf '%s=%s\n' "$k" "$(sed -n "s/^$k=//p" "$DIR/compose.env" 2>/dev/null | head -n 1)"; done
+  if [ -r "$(claim_file)" ]; then printf 'claimed=0\n'; else printf 'claimed=1\n'; fi
+  if [ -f "$(moved_file)" ] && ! move_copy; then printf 'moved=1\n'; fi
+  printf 'free_mb=%s\n' "$(df -Pm "$DATA_DIR" 2>/dev/null | awk 'NR==2 { print $4 }')"
+}
+move_fact() { printf '%s\n' "$MOVE_FACTS" | sed -n "s/^$1=//p" | head -n 1; }
+
+# Every way out before "keep" comes through here: exactly one of the two homes may be running afterwards.
+move_back() {
+  [ "${MOVE_OPEN:-0}" = 1 ] || return 0
+  MOVE_OPEN=0
+  if [ "${MOVE_SENT:-0}" = 1 ]; then
+    if ! move_ssh "${MOVE_SU}vyre-server move --hold" >/dev/null 2>&1; then
+      say ""
+      say "Could not stop the new computer, so this one stays stopped: two homes must never run at once."
+      say "Run 'vyre-server move --hold' there (or turn it off for good), then run here: vyre-server move --back"
+      return 0
+    fi
+    say ""
+    say "The new computer is stopped and cannot start by itself. It still holds the copy: chats, files, records and keys."
+  fi
+  rm -f "$(moved_file)"
+  if dc up -d --remove-orphans >/dev/null 2>&1; then say "This computer is the home again, as it was."; else say "Start this computer again with: vyre-server start"; fi
+  resume_strays || true
+}
+move_end() {
+  move_back
+  if [ -n "${MOVE_TMP:-}" ]; then move_ssh "${MOVE_SU}rm -f $MOVE_TMP" >/dev/null 2>&1 || true; MOVE_TMP=""; fi
+  if [ -n "${MOVE_CTL:-}" ]; then ssh -o ControlPath="$MOVE_CTL/c" -O exit "$MOVE_TO" >/dev/null 2>&1 || true; rm -rf "$MOVE_CTL"; fi
+}
+
+move_ask() { printf '%s' "$1"; answer=""; read -r answer || answer=""; [ "$answer" = "$2" ]; }
+
+disk_of() { df -P "$1" 2>/dev/null | awk 'NR==2 {print $1}'; }
+
+# backups-to: keep backups on a second disk or a network folder. The setting is written only after a backup was written there and read back, so any failure or interrupt leaves the old folder in use.
+# Backups already taken stay where they are; nothing is moved or deleted.
+cmd_backups_to() {
+  [ $# -gt 0 ] || { say "Backups are written to $BACKUP_DIR"; return 0; }
+  [ $# = 1 ] || die "backups-to takes one folder: vyre-server backups-to /mnt/disk/vyre-backups" 2
+  new=${1%/}; old=$BACKUP_DIR
+  case "$new" in /*) ;; *) die "give the folder's full path, like /mnt/disk/vyre-backups" 2 ;; esac
+  case "$new/" in *'$'*|*/../*) die "that folder name cannot be used. Nothing was changed." 2 ;; "$DATA_DIR/"|"$DATA_DIR/space/"*) die "backups cannot be kept inside the data they are a copy of. Nothing was changed." 2 ;; esac
+  [ "$new" != "$old" ] || die "backups are already written to $new."
+  near=$new; [ -d "$near" ] || near=$(dirname "$new")
+  [ -d "$near" ] || die "$near does not exist. Is the drive or network folder connected? Nothing was changed."
+  if [ -d "$new" ] && [ "$(spacedb_os)" != Darwin ] && [ "$(id -u)" = 0 ] && [ -z "$(find "$new" -maxdepth 0 \( -user 1000 -o -perm -0002 \) 2>/dev/null)" ]; then
+    die "Vyre cannot write to $new. Give it a folder of its own (one that does not exist yet, like $new/vyre-backups), or run: chown 1000:1000 $new. Nothing was changed."
+  fi
+  if [ "$(disk_of "$near")" = "$(disk_of "$DATA_DIR")" ]; then
+    say "WARNING: $new is on the same disk as your data. If that disk fails, both are lost. If you meant a drive or network folder, it may not be connected."
+    move_ask 'Type same to use it anyway: ' same || die "not confirmed; nothing was changed."
+  fi
+  say "Backups are not encrypted, and they hold your keys. Anyone who can read $new can read everything in your Space."
+  move_ask 'Type yes to write backups there: ' yes || die "not confirmed; nothing was changed."
+  lock_update_operation
+  if [ ! -d "$new" ]; then mkdir "$new" || die "could not make $new. Nothing was changed."; BACKUP_DIR=$new; own_backup_dir 1; fi
+  BACKUP_DIR=$new
+  if ( trap - EXIT; cmd_start && backup_data manual && gzip -t "$BACKUP_FILE" ) && printf '%s\n' "$new" >"$DIR/backup-dir"; then
+    say "Backups now go to $new. One was just written there and read back."
+    say "Earlier backups stay in $old."
+    return 0
+  fi
+  BACKUP_DIR=$old
+  cmd_start || say "Vyre did not start again by itself. Run: vyre-server start"
+  die "a backup could not be written to $new, so backups still go to $old."
+}
+
+cmd_move() {
+  case "${1:-}" in
+    --facts) move_facts; return 0 ;;
+    --sum) sum_of "$2"; return 0 ;;
+    --hold) move_hold || die "could not hold this computer."; return 0 ;;
+    --unhold) ! move_copy || rm -f "$(moved_file)"; return 0 ;;
+    --back)
+      [ -f "$(moved_file)" ] || die "this computer was not moved from; nothing to do." 2
+      [ -t 0 ] || [ "${VYRE_TEST_MODE:-0}" = 1 ] || die "run this from a terminal. Nothing was changed."
+      say "This makes this computer the home. Anything done on the other computer since the move is NOT brought back."
+      say "Stop the other computer first: two homes must never run at once."
+      move_ask 'Type back to go on: ' back || die "not confirmed; nothing was changed."
+      lock_update_operation
+      rm -f "$(moved_file)"
+      cmd_start
+      say "This computer is the home again."
+      return 0 ;;
+  esac
+  [ $# = 1 ] || die "move takes the new computer: vyre-server move root@new-computer" 2
+  case "$1" in -*|*[!A-Za-z0-9._@:-]*) die "that is not a computer's name: use user@name, like root@203.0.113.5" 2 ;; esac
+  [ ! -f "$(moved_file)" ] || die "this home was already moved (see $(moved_file)). To bring it back: vyre-server move --back"
+  [ -t 0 ] || [ "${VYRE_TEST_MODE:-0}" = 1 ] || die "move asks you questions; run it from a terminal. Nothing was changed."
+  [ -s "$DATA_DIR/space/events.db" ] || die "there is no Space here to move. Nothing was changed."
+  lock_update_operation
+  MOVE_TO=$1; MOVE_SU=""; MOVE_TMP=""; MOVE_OPEN=0; MOVE_SENT=0
+  MOVE_CTL=$(mktemp -d /tmp/vyre-move.XXXXXX) || die "could not make a folder for the connection; nothing was changed."
+  trap 'move_end; cleanup' EXIT
+  trap 'exit 1' INT TERM HUP
+
+  say "1. Looking at $MOVE_TO"
+  uid=$(move_ssh id -u) || die "could not sign in to $MOVE_TO over SSH. Nothing was changed."
+  [ "$uid" = 0 ] || MOVE_SU="sudo -n "
+  MOVE_FACTS=$(move_ssh "${MOVE_SU}vyre-server move --facts") || die "$MOVE_TO has no Vyre Server that can receive a move. Install this version there first ($(cur_version)), then run this again. Nothing was changed."
+  [ "$(move_fact version)" = "$(cur_version)" ] || die "$MOVE_TO runs Vyre $(move_fact version) and this computer runs $(cur_version). Update so they match. Nothing was changed."
+  for k in VYRE_ADDRESS VYRE_RELAY_URL; do
+    here=$(sed -n "s/^$k=//p" "$DIR/compose.env" 2>/dev/null | head -n 1)
+    [ "$(move_fact $k)" = "$here" ] || die "the new computer was installed with another address setting ($k is '$(move_fact $k)' there and '$here' here). Install it with the same one, so phones and laptops find it. Nothing was changed."
+  done
+  [ "$(move_fact moved)" != 1 ] || die "$MOVE_TO is an old home that was moved away from, and it is held. Moving back onto it is not built yet. Use another computer, or a fresh install. Nothing was changed."
+  need=$(($(backup_size_mb) * 3 + 512)); free=$(move_fact free_mb)
+  case "$free" in ""|*[!0-9]*) die "could not tell how much room $MOVE_TO has. Nothing was changed." ;; esac
+  [ "$free" -ge "$need" ] || die "$MOVE_TO has $free MB free and the move needs $need MB. Nothing was changed."
+
+  say ""
+  say "Vyre will stop here, be copied to $MOVE_TO, and start there. It is away while it copies."
+  say "This computer keeps everything. It is not deleted."
+  if [ "$(move_fact claimed)" = 1 ]; then
+    say "WARNING: $MOVE_TO already has someone's Space on it. The move replaces it (a backup of it is kept there)."
+    move_ask 'Type replace to go on: ' replace || die "not confirmed; nothing was changed."
+  else
+    move_ask 'Type move to go on: ' move || die "not confirmed; nothing was changed."
+  fi
+
+  say "2. Stopping Vyre here and copying everything into one file"
+  MOVE_OPEN=1
+  if ( trap - EXIT; BACKUP_KEEP_STOPPED=1; backup_data move; printf '%s\n' "$BACKUP_FILE" >"$MOVE_CTL/file" ); then :; else die "the copy could not be made."; fi
+  file=$(cat "$MOVE_CTL/file")
+  [ -s "$file" ] || die "the copy is missing after it was written."
+
+  say "3. Sending it to $MOVE_TO"
+  MOVE_TMP=$(move_ssh "${MOVE_SU}mktemp /var/tmp/vyre-move.XXXXXX") || die "could not make room on the new computer."
+  case "${MOVE_TMP#/var/tmp/vyre-move.}" in ""|"$MOVE_TMP"|*[!A-Za-z0-9]*) MOVE_TMP=""; die "the new computer answered with something unexpected." ;; esac
+  move_ssh "${MOVE_SU}tee $MOVE_TMP >/dev/null" <"$file" || die "the file did not arrive."
+  [ "$(move_ssh "${MOVE_SU}vyre-server move --sum $MOVE_TMP")" = "$(sum_of "$file")" ] || die "the file that arrived is not the file that was sent."
+
+  say "4. Putting it in place and starting it there"
+  # written BEFORE the new one can start: a power cut from here on leaves this computer held, never two homes
+  printf 'to=%s\nat=%s\n' "$MOVE_TO" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$(moved_file)" || die "could not mark this computer; nothing was started on the new one."
+  on_disk "$(moved_file)"
+  MOVE_SENT=1
+  # a second try onto a computer that holds the copy of a first one; move_back puts the hold on again if anything fails from here
+  move_ssh "${MOVE_SU}vyre-server move --unhold" || die "the new computer could not take it."
+  move_ssh "${MOVE_SU}vyre-server restore $MOVE_TMP --yes" || die "the new computer could not take it."
+
+  say ""
+  say "5. $MOVE_TO is running your Space now. Open Vyre and look around: chats, files, records."
+  say "If you answer anything but keep, the new one stops and this one starts again. Anything done on the new one since step 4 is then lost, and it keeps the copy, held so it cannot start."
+  move_ask 'Type keep to make it the home: ' keep || die "not kept."
+  MOVE_OPEN=0
+  say ""
+  say "Done. $MOVE_TO is the home. This computer is stopped, with its data untouched."
+  if [ -n "$(move_fact VYRE_ADDRESS)" ]; then say "Your own address $(move_fact VYRE_ADDRESS) still points here: change its DNS record to the new computer."; fi
+  say "If you ever need this one again: vyre-server move --back"
+}
+
 cmd_status() {
   dc ps
   printf '\nTrusted proxies: %s\n' "$(sed -n 's/^VYRE_TRUSTED_PROXIES=//p' "$DIR/compose.env" 2>/dev/null | head -n 1 | grep . || printf 'none (only this machine)')"
@@ -2452,6 +2631,7 @@ cmd_settings_updates() {
 
 cmd_rollback() {
   lock_update_operation
+  [ ! -f "$DIR/moved" ] || die "this computer is held after a move, and an earlier release would not know that and could start it. Nothing was changed."
   [ -f "$DIR/previous" ] || die "there is no earlier release to go back to."
   prev=$(sed -n 's|^releases/||p' "$DIR/previous" | head -n 1)
   [ -n "$prev" ] && [ -f "$DIR/releases/$prev/.complete" ] || die "the earlier release ($prev) is no longer on disk."
@@ -2478,7 +2658,7 @@ cmd_rollback() {
 
 main() {
   trap cleanup EXIT
-  [ $# -gt 0 ] || { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+  [ $# -gt 0 ] || { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
   cmd=$1; shift
   hand_off "$cmd" "$@"
   select_docker_context
@@ -2499,8 +2679,10 @@ main() {
     settings-updates) cmd_settings_updates "$@" ;;
     backup) cmd_backup "$@" ;;
     restore) cmd_restore "$@" ;;
+    move) cmd_move "$@" ;;
+    backups-to) cmd_backups_to "$@" ;;
     version|--version) say "$(cur_version)" ;;
-    -h|--help|help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' ;;
+    -h|--help|help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//' ;;
     *) die "unknown command $cmd (try: vyre-server help)" 2 ;;
   esac
 }

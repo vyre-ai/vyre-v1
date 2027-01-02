@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { closeBrowser } from "../harness/browser.ts";
-import { open } from "./tests/side-kit.ts";
+import { open, PRESS_SIDE } from "./tests/side-kit.ts";
 
 test.after(closeBrowser);
 
@@ -20,7 +20,7 @@ test("with a place beside the chat the panel is drawn there, the button asks the
   })()`);
   await s.page.waitForSelector("#beside .wr-side");
   assert.equal(await s.count(".rm > .wr-side"), 0, "not inside the chat as well");
-  await s.page.evaluate(`document.querySelector(\x27.rm [data-act="work-side"]\x27).click()`);
+  await s.page.evaluate(PRESS_SIDE);
   assert.deepEqual(await s.page.evaluate("window.__calls"), ["toggle"]);
   await s.page.evaluate(`window.__v2.surface.update({ side: null })`);
   assert.equal(await s.count("#beside .wr-side"), 0, "the place is given back empty");

@@ -8,9 +8,9 @@
 FROM node:24-bookworm-slim@sha256:55fb5f5a527ea2c5c4a95f963e48ef90aa38c7b346054fdc8ee9957a2b55d205
 
 # chromium: the browser. xvfb: the screen. ffmpeg: frames for the live view and the recording. python3-xlib: the input injector (XTEST, with a round trip so an input is acknowledged once the server
-# has it). openbox, tint2, feh, xterm and pcmanfm are the desktop: window manager, dock, wallpaper, Terminal and Files, nothing more. fonts: pages must render. procps and coreutils: ps, du. No sudo, no ssh, no docker client, no package manager left to use at run time.
+# has it). openbox, tint2, feh, xterm and pcmanfm are the desktop: window manager, dock, wallpaper, Terminal and Files, nothing more. fonts: pages must render, Thai and Chinese, Japanese and Korean too (noto core and cjk). procps and coreutils: ps, du. No sudo, no ssh, no docker client, no package manager left to use at run time.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates chromium xvfb ffmpeg python3 python3-xlib fonts-liberation fonts-noto-color-emoji procps coreutils \
+ && apt-get install -y --no-install-recommends ca-certificates chromium xvfb ffmpeg python3 python3-xlib fonts-liberation fonts-noto-color-emoji fonts-noto-core fonts-noto-cjk procps coreutils \
     openbox tint2 feh xterm pcmanfm librsvg2-bin \
  && rm -rf /var/lib/apt/lists/* /var/cache/apt/* \
  && rm -f /usr/bin/su /bin/su /usr/bin/passwd /usr/bin/chsh /usr/bin/chfn /usr/bin/newgrp /usr/bin/gpasswd /usr/bin/mount /usr/bin/umount

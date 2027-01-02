@@ -285,7 +285,7 @@ export function Button({
         disabled && { opacity: 0.5 },
       ]}
     >
-      <Text style={[s.buttonText, danger && { color: "var(--danger)" as string }, primary && { color: "#fff" }]}>
+      <Text style={[s.buttonText, danger && { color: "var(--danger)" as string }, primary && { color: "var(--accent-ink)" as string }]}>
         {label}
       </Text>
     </Pressable>

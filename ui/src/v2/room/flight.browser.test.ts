@@ -25,6 +25,8 @@ const open = async (motion: boolean, width = 1440) => {
 /** What is in the air the moment the icon is pressed: each copy, how it moves, and whether the real row waits unseen. */
 const press = (s: Awaited<ReturnType<typeof open>>, act: string) =>
   s.page.evaluate((a) => {
+    // the side is opened from the panel of the three dots
+    if (a === "work-side") document.querySelector<HTMLElement>('.v2 .rm-head [data-act="cmopen"]')!.click();
     document.querySelector<HTMLElement>(`.v2 [data-act="${a}"]`)!.click();
     return [...document.querySelectorAll<HTMLElement>(".wr-flight .wr-item, .wr-flight .wr-line")].map((copy) => ({
       words: copy.textContent ?? "",

@@ -1,8 +1,10 @@
 // The picture as video: one viewer's JPEG frames go into ffmpeg, VP8 frames come out, about a twelfth of the size. ffmpeg takes them as a multipart stream with a length on each part, so it
-// never waits for the next picture to know that the last one ended. One picture in, one frame out.
+// never waits for the next picture to know that the last one ended. ffmpeg itself still holds the newest frame back until another one arrives, so every picture goes in twice: the one to show
+// comes out at once, and the spare copy is the one that waits. It comes out ahead of the next picture.
 import { spawn } from "node:child_process";
 
-export type Chunk = { key: boolean; data: Buffer };
+/** `spare` is the second frame of a picture already sent: it shows nothing new, and the next frames build on it. */
+export type Chunk = { key: boolean; data: Buffer; spare?: boolean };
 export interface Encoder {
   push(jpeg: Buffer): void;
   close(): void;
@@ -68,13 +70,16 @@ export const ffmpegEncoder: StartEncoder = (_size, onChunk, onFail) => {
   p.on("error", fail);
   p.on("exit", fail);
   p.stdin!.on("error", fail);
-  p.stdout!.on("data", ivfReader(onChunk));
+  let out = 0;
+  p.stdout!.on("data", ivfReader((c) => onChunk({ ...c, spare: out++ % 2 === 1 })));
   return {
     push(jpeg) {
       if (over) return;
-      p.stdin!.write(`--ffmpeg\r\nContent-Type: image/jpeg\r\nContent-Length: ${jpeg.length}\r\n\r\n`);
-      p.stdin!.write(jpeg);
-      p.stdin!.write("\r\n");
+      for (let copy = 0; copy < 2; copy++) {
+        p.stdin!.write(`--ffmpeg\r\nContent-Type: image/jpeg\r\nContent-Length: ${jpeg.length}\r\n\r\n`);
+        p.stdin!.write(jpeg);
+        p.stdin!.write("\r\n");
+      }
     },
     close() {
       over = true;

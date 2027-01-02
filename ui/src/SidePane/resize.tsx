@@ -13,7 +13,6 @@ import {
   SHEET,
   SHEET_GAP,
   intoSheet,
-  sq,
   useRailOverlay,
   useSheetHost,
   useShellLayout,
@@ -324,7 +323,7 @@ export function ResizableColumn(p: ResizableColumnProps): ReactElement | null {
             {...a11y}
             {...(right && Platform.OS === "web" ? { dataSet: { panelIn: "1" } } : {})}
           >
-            <View style={[SHEET, p.style, SHEET_RESET]} {...sq("sheet")}>
+            <View style={[SHEET, p.style, SHEET_RESET]}>
               {p.children}
               {p.paneKey === "place-sidebar" ? host.hide : null}
             </View>

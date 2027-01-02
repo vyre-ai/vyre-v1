@@ -51,7 +51,7 @@ function sentence(v: View): string {
     return `<span class="db-pick"><button class="db-wh" data-a="menu" data-v="${k}" aria-haspopup="menu" aria-expanded="${v.menu === k}">${esc(text)}</button>${menu}</span>`;
   };
   const out = standsOut(drawn(v).items.map((i) => ({ name: i.name, now: v.now.get(keyOf(i.name)), was: v.was.get(keyOf(i.name)) })));
-  return `<h1 class="db-say">${word("period", periodName(v.period, v.today))} against ${word("against", againstName(v.period, v.today, v.against))}. <span>${esc(out)}</span></h1>`;
+  return `<h1 class="db-say">${word("period", periodName(v.period, v.today))} against <span class="db-end">${word("against", againstName(v.period, v.today, v.against))}.</span> <span>${esc(out)}</span></h1>`;
 }
 
 function node(v: View, name: string, size: number): string {
@@ -65,7 +65,7 @@ function node(v: View, name: string, size: number): string {
   const delta = sug ? "" : change(value, v.was.get(k));
   const near = !v.selected || v.selected === k || drawn(v).links.some((l) => [keyOf(l.from), keyOf(l.to)].includes(k) && [keyOf(l.from), keyOf(l.to)].includes(v.selected!));
   const cls = `db-nd${near ? "" : " lo"}${waiting(n) ? " sug" : ""}${value && !value.known ? " unknown" : ""}`;
-  return `<button class="${cls}" data-a="node" data-v="${esc(k)}" data-size="${size}" aria-pressed="${v.selected === k}">${face}<span class="db-c">${esc(shown)}</span><span class="db-t">${esc(title(name))}${sug ? "?" : ""}</span>${delta ? `<span class="db-d">${esc(delta)}</span>` : ""}</button>`;
+  return `<button class="${cls}" data-a="node" data-v="${esc(k)}" data-size="${size}" aria-pressed="${v.selected === k}">${face}<span class="db-c${shown.length > 8 ? " longer" : shown.length > 6 ? " long" : ""}">${esc(shown)}</span><span class="db-t">${esc(title(name))}${sug ? "?" : ""}</span>${delta ? `<span class="db-d">${esc(delta)}</span>` : ""}</button>`;
 }
 
 export function lines(v: View, page: Page = drawn(v)): { paths: string; words: string } {

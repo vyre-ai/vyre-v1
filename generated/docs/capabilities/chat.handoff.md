@@ -1,6 +1,6 @@
 # chat.handoff
 
-Open a linked thread for another agent, or for yourself by naming none. Hop limit applies
+Give another agent, or yourself, a linked thread; its result wakes the caller. Hop limit
 
 | | |
 |---|---|

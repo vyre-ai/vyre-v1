@@ -30,3 +30,8 @@
 :is(.v2-room, .v2-signin).v2-signin .si-in { box-sizing: border-box; width: 100%; height: 36px; padding: 0 12px; border: 0; border-radius: 9px; box-shadow: inset 0 0 0 1px var(--line2); background: transparent; color: var(--ink); font-family: var(--mono); font-size: 16px; }
 @media (max-width: 700px) { :is(.v2-room, .v2-signin).v2-signin { left: 0; width: auto; } }
 @media (pointer: coarse) { :is(.v2-room, .v2-signin).v2-signin .si-kb { display: inline-block; } }
+/* the picture a browser step took: small, under its line */
+.v2-room .lookline .ref { margin-bottom: 6px; }
+.v2-room .blk.shot.lookshot { width: 200px; margin: 0 0 22px 44px; }
+.v2-room .blk.shot.lookshot img { max-height: 130px; object-fit: cover; object-position: top; }
+.v2-room .rm-old .blk.shot.lookshot { margin-left: 0; }

@@ -2,7 +2,7 @@
 // by accident on a loaded CI runner; this test reports one as nearly full and checks the product rule still skips it.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bootDevice, bootSpace, hostLog, loaded, makeAgent, replyAfter, send, startChat } from "./support/runson.ts";
+import { bootDevice, bootSpace, hostLog, loaded, ownAssistant, replyAfter, send, startChat } from "./support/runson.ts";
 
 test(
   "Automatic skips a computer reported as nearly full and says so; a calm one takes the turn",
@@ -11,7 +11,7 @@ test(
     const s = await bootSpace();
     const calmMac = await bootDevice();
     try {
-      const agentId = await makeAgent(s.d, "Placer");
+      const agentId = await ownAssistant(s.d, "Placer");
       await calmMac.link(s);
       const chat = await startChat(s, agentId, "busy-calm");
       assert.equal(
@@ -32,7 +32,7 @@ test(
     const s2 = await bootSpace();
     const busyMac = await bootDevice({ reportMs: 300, machineReport: loaded });
     try {
-      const agentId = await makeAgent(s2.d, "Placer");
+      const agentId = await ownAssistant(s2.d, "Placer");
       await busyMac.link(s2);
       const rooms = async (): Promise<Array<{ machineId: string; score: number; why: string }>> =>
         ((await s2.as(null, "machines.rooms", { ids: ["device:dev_olivia_mac", "space"] })).data.rooms ?? []) as never;

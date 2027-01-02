@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { closeBrowser } from "../harness/browser.ts";
-import { open } from "./tests/side-kit.ts";
+import { open, PRESS_SIDE } from "./tests/side-kit.ts";
 
 test.after(closeBrowser);
 
@@ -23,10 +23,20 @@ test("another window beside the chat closes the work panel, and it comes back wh
     pane.appendChild(room);
   });
   const rows = () => s.count(".rm-conv .wr-item");
-  await s.page.evaluate(`document.querySelector('.v2 [data-act="work-side"]').click()`);
+  /** The buttons that would open the side, counted with the panel of the three dots open, where that button is now. */
+  const offered = async (): Promise<number> => {
+    await s.click('.rm-head [data-act="cmopen"]');
+    await s.waitFor(".rm-chat");
+    const n = await s.count('[data-act="work-side"]');
+    await s.click('.rm-head [data-act="cmopen"]');
+    assert.equal(await s.count(".rm-chat"), 0);
+    return n;
+  };
+  await s.page.evaluate(PRESS_SIDE);
   await s.page.waitForSelector(".v2 .wr-side");
   const rowsOpen = await rows();
-  const buttons = await s.page.evaluate(() => document.querySelectorAll('.v2 [data-act="work-side"]').length);
+  const buttons = await offered();
+  assert.equal(buttons, 1);
   await s.page.evaluate(() => {
     const other = document.createElement("article");
     other.className = "sg-pane";
@@ -34,11 +44,11 @@ test("another window beside the chat closes the work panel, and it comes back wh
     document.querySelector(".sg-panes")!.appendChild(other);
   });
   await s.page.waitForFunction(() => !document.querySelector(".v2 .wr-side"), null, { timeout: 5000 });
-  assert.equal(await s.page.evaluate(() => document.querySelectorAll('.v2 [data-act="work-side"]').length), 0, "no button that would open it inside the chat");
+  assert.equal(await offered(), 0, "no button that would open it inside the chat");
   assert.equal((await rows()) > rowsOpen, true, "the work is still listed under the chat");
   await s.page.evaluate(() => document.querySelectorAll(".sg-panes > .sg-pane")[1]!.remove());
   await s.page.waitForSelector(".v2 .wr-side", { timeout: 5000 });
-  assert.equal(await s.page.evaluate(() => document.querySelectorAll('.v2 [data-act="work-side"]').length), buttons);
+  assert.equal(await offered(), buttons);
   assert.deepEqual(s.errors(), []);
   await s.close();
 });

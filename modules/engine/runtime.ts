@@ -1427,7 +1427,7 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
       waiting: (threadId, agentId) => [
         ...(running?.waiting(threadId) ?? [])
           .filter((w) => w.agentId === agentId)
-          .map((w) => `an answer to task ${w.taskId} (a held call needs approval)`),
+          .map((w) => `an answer to task ${w.taskId} (a held call needs approval; if the person says to drop it, tasks_snooze with aside true)`),
         ...((): string[] => {
           const line = backgroundLine(ctx.db, threadId);
           return line === null ? [] : [line];

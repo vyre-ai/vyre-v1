@@ -26,8 +26,6 @@ const tapAt = (s: Opened, x: number, y: number): Promise<void> => (s.page as unk
 
 interface Sheet { name: string; options: OpenOptions; opener: string; panel: string; shut: string; outside: [number, number] }
 const SHEETS: Sheet[] = [
-  { name: 'your menu', options: { view: 'home' }, opener: '[data-a="me"]', panel: '.hm-mm', shut: '.hm-mx', outside: [20, 800] },
-  { name: 'the space menu', options: { view: 'home' }, opener: '[data-a="space"]', panel: '.hm-mm', shut: '.hm-mx', outside: [370, 800] },
   { name: 'the chat menu', options: { view: 'thread', id: 'calls:v3' }, opener: '[data-a="chatmenu"]', panel: '.bs', shut: '.bs [data-a="cmx"]', outside: [200, 12] },
   { name: 'a settings sheet', options: { view: 'settings' }, opener: '.w[data-a="setp"]', panel: '.bs', shut: '.bs [data-a="bsx"]', outside: [200, 12] },
   { name: 'a skill', options: { view: 'skills' }, opener: '.row2.kr', panel: '.bs', shut: '.bs [data-a="kx"]', outside: [200, 12] },

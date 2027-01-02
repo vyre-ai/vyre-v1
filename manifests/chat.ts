@@ -2387,7 +2387,7 @@ export default defineManifest({
     ),
     write(
       "chat.handoff",
-      "Open a linked thread for another agent, or for yourself by naming none. Hop limit applies",
+      "Give another agent, or yourself, a linked thread; its result wakes the caller. Hop limit",
       {
         in: { ...threadT, toAgentId: t.opt(id.agent), note: t.str(), idempotencyKey: t.opt(t.str({ minLength: 1, maxLength: 200 })) },
         out: { thread: threadRow, depth: t.int() },

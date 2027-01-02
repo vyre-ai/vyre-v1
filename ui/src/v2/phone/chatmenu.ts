@@ -52,7 +52,7 @@ function body(m: MenuUi, about: PanelAbout): { title: string; html: string } {
   if (pick) return { title: pick.title, html: `<p class="hint">${E(pick.words)}</p>${pick.list.map((p) => row('cmwho', `data-id="${E(p.id)}"${p.how ? ` data-how="${p.how}"` : ''}`, p.label, false, p.sub)).join('')}` };
   const q = k ? askFor(k, f) : null;
   if (q) return { title: q.title, html: `<p class="hint big">${E(q.words)}</p><button class="ak-go" data-a="cmyes">${E(q.yes)}</button><button class="ak-else" data-a="cmx">Cancel</button>` };
-  const chrome = m.chrome ? row('chromeopen', `data-id="${E(m.chrome)}"`, 'Chrome and terminal') : '';
+  const chrome = m.chrome ? row('chromeopen', `data-id="${E(m.chrome)}"`, 'Browser and terminal') : '';
   if (m.title) return { title: '', html: panelHtml(f, m.agents ?? [], m.text, about) + chrome };
   const lines = (): string => actsFor(f).map((a) => row('cmact', `data-k="${a.k}"`, a.label, a.danger === true)).join('');
   const at = m.runs?.find((r) => r.on);

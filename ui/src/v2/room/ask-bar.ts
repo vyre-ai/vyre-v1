@@ -15,9 +15,9 @@ type Ask = Extract<Message, { k: "ask" }>;
 /** More than this is read on a card. */
 const MOST_WORDS = 120;
 const MOST_ROWS = 2;
-const HOLD_MS = 5000;
-/** Money, and what cannot be undone. */
-const LONG_HOLD_MS = 7000;
+/** The hold when the server named none (gate.hold_time.set keeps a person's own), and the least there is. There is no most. */
+const HOLD_SECONDS = 5;
+const LEAST_SECONDS = 3;
 
 /** Parts of a request that need a card to be read or answered. */
 const needsCard = (v: HoldView): boolean =>
@@ -75,7 +75,7 @@ export function askBar(s: RoomState, a: Ask): VNode | null {
   const careful = !!a.price || !!v.forever;
   return h(
     "div",
-    { cls: "askbar" + (careful ? " careful" : ""), ...vars, data: { ...key, ms: String(careful ? LONG_HOLD_MS : HOLD_MS), ver: String(v.changed ?? 0) }, attrs: { role: "group", "aria-label": words.whole } },
+    { cls: "askbar" + (careful ? " careful" : ""), ...vars, data: { ...key, ms: String(Math.max(LEAST_SECONDS, v.holdSeconds ?? HOLD_SECONDS) * 1000), ver: String(v.changed ?? 0) }, attrs: { role: "group", "aria-label": words.whole } },
     who,
     h("div", { cls: "tx" }, v.changed ? changedChip() : null, h("b", null, words.urgent ? h("em", { cls: "urg" }, "Urgent") : null, words.urgent ? " " : null, words.title), words.sub ? h("span", null, words.sub) : null, oldValues(v.was ?? [])),
     h("button", { cls: "press", data: { holdkey: "1" }, attrs: { type: "button", "aria-label": `Hold to allow: ${words.whole}` } }, h("span", null, "Hold"), h("kbd", { attrs: { "aria-hidden": "true" } }, "space")),

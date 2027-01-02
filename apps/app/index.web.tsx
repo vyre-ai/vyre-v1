@@ -11,12 +11,13 @@ import { AppRoot } from "./src/startup/AppRoot.tsx";
 import { webUiStateStore } from "./src/startup/persisted.ts";
 import { resolveLastPlace } from "./src/startup/places.ts";
 import { frontAddress } from "./src/v2/front.ts";
-import { settleNewLook } from "./src/v2/NewLook.tsx";
 import { keepWindowFocus } from "../../ui/src/v2/window-focus.ts";
 import { guardFileDrops } from "../../ui/src/FileDrop/index.tsx";
 // Mermaid diagrams and KaTeX math in chat replies: each library is loaded the first time a reply holds one (ui/src/stream/enable-diagrams.ts, enable-math.ts)
 import "../../ui/src/stream/enable-diagrams.ts";
 import "../../ui/src/stream/enable-math.ts";
+// 2.0 colours from the first paint: the opening screen and the ways in wear them (data-v2old)
+import "../../ui/src/v2/tokens.css";
 
 // Files dropped where no field takes them do nothing, rather than the window opening the file in place of the app (the Mac app's web view does that too).
 guardFileDrops();
@@ -28,7 +29,6 @@ const loc = (globalThis as { location?: { pathname: string; search: string; hash
 const hist = (
   globalThis as { history?: { state: unknown; replaceState(state: unknown, title: string, url: string): void } }
 ).history;
-settleNewLook(webUiStateStore().read().lastPlace, (globalThis as { localStorage?: Parameters<typeof settleNewLook>[1] }).localStorage);
 if (loc && hist) {
   const front = frontAddress(loc);
   if (front !== null) hist.replaceState(hist.state, "", front);

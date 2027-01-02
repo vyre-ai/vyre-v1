@@ -5,14 +5,14 @@
     "machines.alerts_notify@1": "5b00c71e8d0b75c7e9d8ddaf33e4b7f80566b4493c9c9f47c730a8505ae9386c",
     "machines.fix@1": "f03515b20e9c36998601cee05db0fed8af0ab6c2757045d9caf661e3acb5929f",
     "machines.get@1": "9682d681805527fb7d7c005f519a188ebf4f0e0b168d94be994ff8b588e1be0d",
-    "machines.list@1": "af21209177dab05d837db6752f098f64a4c7266f68b5bef1b4ac0050a38bb29f",
+    "machines.list@1": "47adaafd86555eb77f431c459489fd52837b6bda3d836de8ae1efd44949ec143",
     "machines.move_record@1": "4c1693bf369ee6f1377a70380f35dcdb243d5d63ecf9b742e5f868cb33ec790b",
-    "machines.moves@1": "aa5777d65caecdeca195e22440e5cb8993874f8a53cceab681d8f89b6f84d840",
+    "machines.moves@1": "618eed5239827b957c9bcd2890b171f4292cda67afc8f3cabeb4d4545f551b13",
     "machines.rooms@1": "48f7b3a71cfb76f1b5b6357d4a4d65066da68715320ffbd213299fc795e538a3",
     "machines.set@1": "d9a5c4913e1aacf2d8e916956e7c6f23ecdac2789aeb0779532d93b6316ccaa9"
   },
   "events": {
-    "machine.alert": "fda64e3e5d3333458fbee3a7399fa396486b565b840bfbf3b69097e4584e2013",
+    "machine.alert": "87896f6409db9add50a772eedccd8300bea1cad74ffc4987854917cfa872b474",
     "machine.changed": "4210d27e71b2329aa241b1092784a888c5c02d10e73e21e45e24db4a5786fb21"
   }
 }

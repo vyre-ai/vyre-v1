@@ -40,7 +40,12 @@ export function signinView(s: CardState, a: Ask, sg: Signin, face: VNode | strin
 /** The line about a picture of the agent's live browser: who may take the browser over can open it from here. */
 export function liveLine(s: CardState, m: Line): VNode {
   const may = s.signin?.[m.id]?.s === "may";
-  return h("div", { cls: "ref quiet" }, h("em", null, m.text), may ? h("button", { cls: "undo", act: "looklive", data: { id: m.id, agent: m.live ?? "" }, attrs: { type: "button" } }, "Open browser") : null);
+  const line = h("div", { cls: "ref quiet" }, h("em", null, m.text), may ? h("button", { cls: "undo", act: "looklive", data: { id: m.id, agent: m.live ?? "" }, attrs: { type: "button" } }, "Open browser") : null);
+  const src = m.shot?.src;
+  if (!src) return line;
+  // set on the element itself: the shared attribute check refuses data: addresses, and this one was made here from a file the server gave
+  const shot = h("button", { cls: "blk shot lookshot", act: "open-file", data: { id: m.shot!.fileId }, attrs: { type: "button", title: m.text } }, h("img", { attrs: { alt: m.text }, draw: { kind: "own", paint: (el) => el.setAttribute("src", src) } }));
+  return h("div", { cls: "lookline" }, line, shot);
 }
 
 /** What a press on that line opens. */

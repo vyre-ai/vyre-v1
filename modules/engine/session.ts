@@ -195,11 +195,15 @@ export const GIT_RULE =
 export const RECIPE_RULE =
   "When no ready tool does what the person asked, do not stop there. Search memory for how it was done before (memory_search). Otherwise find another way with what you do have: web search, the browser, a terminal or code, inside the same permissions and approvals. When a way works, save its steps with memory_remember, beginning \"How to <the task>:\", so it is not worked out twice. Never save a key or a password in it.";
 
+/** What the chat's own shell has, said up front so an agent does not find out by trying (Ivan, 2 Jan). The server image names its tools in VYRE_SHELL_TOOLS; a person's own computer names none, and nothing is claimed there. */
+export const shellRule = (tools: string | undefined): string =>
+  tools ? `Your own shell has: ${tools}. It has no sudo.` : "";
+
 export function roleBlocks(host: OpenerHost["call"]): (spec: SessionSpec, input?: TurnInput) => Promise<SystemBlock[]> {
   return async (spec, input) => {
     const call = intoChat(host, spec.threadId);
     const memory: ContextSection[] = [
-      { id: "memory", stable: true, text: `${MEMORY_RULES} ${PROBE_RULE} ${PEOPLE_RULE} ${GIT_RULE} ${RECIPE_RULE}` },
+      { id: "memory", stable: true, text: `${MEMORY_RULES} ${PROBE_RULE} ${PEOPLE_RULE} ${GIT_RULE} ${RECIPE_RULE} ${shellRule(process.env.VYRE_SHELL_TOOLS)}`.trim() },
     ];
     try {
       const out = (await call("memory.map.get", { agentId: spec.agent.id }, spec.asker)) as { map?: { body?: string } };

@@ -429,7 +429,7 @@ export async function start(
       agent?: { name?: string; teammateOf?: string };
     };
     if (got.agent?.teammateOf !== input.threadId)
-      return raise(ctx, "validation.bad_input", "That agent is not a teammate of this chat.");
+      return raise(ctx, "validation.bad_input", "That agent is not a teammate of this chat. To ask another agent, use handoff.");
     mate = { agentId: input.teammateId, name: got.agent.name ?? "Teammate" };
   }
   const n =

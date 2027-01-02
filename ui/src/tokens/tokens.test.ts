@@ -76,8 +76,6 @@ test("fifteen skins, eight dark and seven light with Vyre's own first, system ke
     skins.some((s) => s.id === "system"),
     false,
   );
-  assert.equal(typeTokens["--ui"].includes("Inter"), true);
-  assert.equal(typeTokens["--mono"].includes("JetBrains Mono"), true);
 });
 
 test("each skin defines every token for light and for dark", () => {
@@ -97,62 +95,46 @@ test("each skin defines every token for light and for dark", () => {
   }
 });
 
-test("the Vyre palettes are vyre-palette.json, token for token", () => {
-  const black = skinById("vyre-black") as Skin;
-  const light = skinById("vyre-light") as Skin;
-  const want = (set: TokenSet, p: Record<string, string>): void => {
-    for (const [k, v] of Object.entries(p)) assert.equal(set[k as keyof TokenSet], v, k);
+test("the Vyre palettes are the 2.0 colours, read from the 2.0 stylesheet itself", async () => {
+  const { readFileSync } = await import("node:fs");
+  const css = String(readFileSync(new URL("../v2/tokens.css", import.meta.url).pathname, "utf8"));
+  const block = (open: string): Record<string, string> => {
+    const at = css.indexOf(open);
+    assert.ok(at >= 0, open);
+    const body = css.slice(at + open.length, css.indexOf("\n}", at));
+    return Object.fromEntries([...body.matchAll(/^\s*(--[\w-]+):\s*([^;]+);/gm)].map((m) => [m[1]!, m[2]!]));
   };
-  want(black.dark, {
-    "--win": "#121118",
-    "--side": "#16151D",
-    "--rail": "#07070A",
-    "--raised": "#201E29",
-    "--sunk": "#0B0A10",
-    "--field": "#201E29",
-    "--ink": "#F2F0F7",
-    "--ink-2": "#C6C2D2",
-    "--ink-3": "#928DA2",
-    "--ink-4": "#625D70",
-    "--me": "#2A2736",
-    "--accent": "#A092FF",
-    "--accent-ink": "#120E24",
-    "--beacon": "#FF8A66",
-    "--ok": "#5AD6A2",
-    "--warn": "#F4BE62",
-    "--danger": "#FF6F85",
-    "--accent-wash": "rgba(160,146,255,0.15)",
-    "--accent-line": "rgba(160,146,255,.4)",
-    "--hover": "rgba(255,255,255,0.05)",
-    "--sel": "rgba(255,255,255,0.085)",
-    "--line": "rgba(255,255,255,0.07)",
-    "--line-2": "rgba(255,255,255,0.12)",
-  });
-  want(light.light, {
-    "--win": "#FBFAFD",
-    "--side": "#F4F2F8",
-    "--rail": "#E8E5EF",
-    "--raised": "#FFFFFF",
-    "--sunk": "#EEEBF3",
-    "--field": "#EEEBF3",
-    "--ink": "#17141F",
-    "--ink-2": "#454052",
-    "--ink-3": "#6A6578",
-    "--ink-4": "#A29DAF",
-    "--me": "#E8E3F8",
-    "--accent": "#5A3FF0",
-    "--accent-ink": "#FFFFFF",
-    "--beacon": "#EE5A38",
-    "--ok": "#16805A",
-    "--warn": "#9C5C07",
-    "--danger": "#CC2A4A",
-    "--accent-wash": "rgba(90,63,240,0.1)",
-    "--accent-line": "rgba(90,63,240,.4)",
-    "--hover": "rgba(23,20,31,0.045)",
-    "--sel": "rgba(23,20,31,0.075)",
-    "--line": "rgba(23,20,31,0.08)",
-    "--line-2": "rgba(23,20,31,0.13)",
-  });
+  const day = block("\n.v2 {");
+  const night = { ...day, ...block('\n.v2[data-theme="dark"] {') };
+  // the older name on the left, the 2.0 name of the same colour on the right
+  const same: Record<string, string> = {
+    "--win": "--main",
+    "--side": "--strip",
+    "--raised": "--raised",
+    "--field": "--field",
+    "--ink": "--ink",
+    "--ink-2": "--ink2",
+    "--ink-3": "--ink3",
+    "--ink-4": "--ink4",
+    "--me": "--bubble",
+    "--accent": "--act",
+    "--accent-ink": "--act-ink",
+    "--beacon": "--live",
+    "--ok": "--green",
+    "--warn": "--amber",
+    "--danger": "--red",
+    "--hover": "--hover",
+    "--line": "--line",
+    "--line-2": "--line2",
+  };
+  const plain = (v: string): string => v.toLowerCase().replace(/\s+/g, "");
+  for (const [set, v2] of [
+    [documentTokens.light, day],
+    [documentTokens.dark, night],
+  ] as const)
+    for (const [old, now] of Object.entries(same)) assert.equal(plain(set[old]!), plain(v2[now]!), `${old} is ${now}`);
+  assert.equal(typeTokens["--ui"], day["--font"]);
+  assert.equal(typeTokens["--mono"], day["--mono"]);
 });
 
 test("palette colours from vyre-v1.html land on both modes, and status colours follow the mode", () => {
@@ -218,8 +200,6 @@ test("System paints Vyre Light by day and Vyre Black by night, distinct from Gra
   const light = skinById("vyre-light") as Skin;
   assert.equal(documentTokens.light, light.light);
   assert.equal(documentTokens.dark, black.dark);
-  assert.equal(documentTokens.light["--beacon"], "#EE5A38");
-  assert.equal(documentTokens.dark["--beacon"], "#FF8A66");
   const graphite = skinById("graphite") as Skin;
   const paper = skinById("paper") as Skin;
   assert.notEqual(documentTokens.dark["--win"], graphite.palette.win);

@@ -39,7 +39,7 @@ final class LineRunLiveTests: LiveCase {
         let env = ProcessInfo.processInfo.environment
         guard let locks = env["VYRE_RUN_LOCKS"].flatMap(Int.init) else { throw XCTSkip("a long run, asked for by name") }
         let app = try open()
-        chat(app, "Ilian Petrov")
+        chat(app, env["VYRE_TICK_CHAT"] ?? "Ilian Petrov")
         XCTAssertTrue(ticks(app, after: Date(), within: 30) != nil, "nothing is being written into the chat")
         for turn in 0..<20 {
             let away = [2.0, 5, 8, 12, 15][turn % 5]

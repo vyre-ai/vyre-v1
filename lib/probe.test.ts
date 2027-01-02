@@ -1,7 +1,7 @@
 // Placeholder arguments (lib/probe.ts): what is refused as a probe, and what real calls pass.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { probeIn } from "./probe.ts";
+import { PROBE_RULE, probeIn, testAsked } from "./probe.ts";
 
 test("placeholders are found: example hosts, a bare test, foo and bar, probe ids, lorem ipsum, in any depth", () => {
   for (const v of [
@@ -80,4 +80,13 @@ test("a word the tool's own schema lists as a choice is not a placeholder, but t
     }),
     null,
   );
+});
+
+test("a test the person asked for may be filled with made-up details in the browser, never in a card or a message", () => {
+  assert.equal(testAsked("chrome_send", "Open the form and test it with made-up details"), true);
+  assert.equal(testAsked("screen_app", "this is just a test, use any details"), true);
+  assert.equal(testAsked("chrome_send", "send my details to the clinic"), false);
+  assert.equal(testAsked("mail_send", "test the form"), false);
+  assert.equal(testAsked("steps_test", "draft a reply to every booking"), true, "the dry run takes sample data");
+  assert.match(PROBE_RULE, /make the details up yourself/);
 });

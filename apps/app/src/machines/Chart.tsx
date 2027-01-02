@@ -20,7 +20,7 @@ export interface ChartProps {
 const h = createElement;
 const STROKE: Record<string, string> = {
   cpu: "var(--accent)",
-  mem: "var(--beacon, var(--accent))",
+  mem: "var(--ink-3)",
   disk: "var(--ink-2)",
   net: "var(--accent)",
 };

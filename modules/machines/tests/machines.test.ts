@@ -1,4 +1,6 @@
 // Machines: reports in, the rows and series out, the privacy rule, set, alerts, and the points' size.
+import { validate } from "../../../packages/contracts/src/jsonschema.ts";
+import { registry } from "../../../generated/registry.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -58,9 +60,9 @@ function fleet(f: Parameters<typeof world>[0] = {}) {
   return w;
 }
 
-test("a report makes a row; the admin's list shows every machine with its load, what runs and what it can run", async () => {
+test("a report makes a row; the host's list shows every machine with its load, what runs and what it can run", async () => {
   const w = fleet();
-  const { machines, summary } = await w.call("machines.list", {}, admin);
+  const { machines, summary } = await w.call("machines.list", {}, host);
   assert.deepEqual(
     machines.map((m: { machineId: string }) => m.machineId),
     ["space", SRV, ILIAN_MAC, MAYA_AIR],
@@ -94,73 +96,40 @@ test("a report that is not one is dropped, and a machine id that is not an id is
   );
 });
 
-test("an admin sees only name, online, capacity and Vyre's own work on a member's own computer; the member sees everything", async () => {
+test("a person's computer is listed and opened only by that person, an admin included; the host still sees it", async () => {
   const w = fleet();
-  const a = (await w.call("machines.list", {}, admin)).machines.find(
-    (m: { machineId: string }) => m.machineId === MAYA_AIR,
-  );
-  assert.equal(a.restricted, true);
-  assert.equal(a.name, "Maya's MacBook Air");
-  assert.equal(a.online, true);
-  assert.equal(a.cores, 8);
-  assert.equal(a.memBytes, 16 * GB);
-  assert.equal(a.limits.maxTurns >= 1, true);
-  assert.equal(a.runs.turns, 1);
-  assert.deepEqual(a.vyreLoad, { cpuPct: 5, memBytes: 600 * 1024 * 1024 });
-  for (const k of ["load", "os", "arch", "gpu", "diskBytes"])
-    assert.equal(k in a, false, `${k} must not reach an admin`);
-  const own = (await w.call("machines.list", {}, maya)).machines.find(
-    (m: { machineId: string }) => m.machineId === MAYA_AIR,
-  );
+  const ids = async (who: typeof admin) =>
+    (await w.call("machines.list", {}, who)).machines.map((m: { machineId: string }) => m.machineId);
+  assert.deepEqual(await ids(admin), ["space", SRV], "an admin who owns neither computer");
+  assert.deepEqual(await ids({ ...admin, id: ILIAN }), ["space", SRV, ILIAN_MAC], "and only their own");
+  assert.deepEqual(await ids(maya), [MAYA_AIR]);
+  assert.deepEqual(await ids(host), ["space", SRV, ILIAN_MAC, MAYA_AIR]);
+  await assert.rejects(w.call("machines.get", { machineId: MAYA_AIR }, admin), /not in this Space/);
+  await assert.rejects(w.call("machines.set", { machineId: MAYA_AIR, drain: true }, admin), /not in this Space/);
+  await assert.rejects(w.call("machines.fix", { machineId: MAYA_AIR, fix: "clear_caches" }, admin), /not in this Space/);
+  assert.equal((await w.rooms(admin))[MAYA_AIR], undefined);
+  const own = (await w.call("machines.list", {}, maya)).machines[0];
   assert.equal(own.restricted, false);
   assert.equal(own.load.cpuPct, 22);
   assert.equal(own.os, "macOS 15.1");
   assert.equal(own.diskBytes, 500 * GB);
-  assert.equal("vyreLoad" in own, false);
-  // the admin's own computer is theirs in full, and a server is not a member's private machine
-  const mine = (await w.call("machines.list", {}, { ...admin, id: ILIAN })).machines.find(
-    (m: { machineId: string }) => m.machineId === ILIAN_MAC,
-  );
-  assert.equal(mine.restricted, false);
-  assert.equal(
-    (await w.call("machines.list", {}, admin)).machines.find((m: { machineId: string }) => m.machineId === SRV)
-      .restricted,
-    false,
-  );
+  const g = await w.call("machines.get", { machineId: MAYA_AIR }, maya);
+  assert.equal(g.series["1h"].at(-1).cpuPct, 22);
+  assert.equal(g.series["1h"].at(-1).diskFreePct, 60);
 });
 
-test("the room tightest cause on a restricted machine never names CPU, memory or disk", async () => {
-  const w = world({ devices: [{ id: "dev_mayaair", name: "Maya's MacBook Air", person: MAYA }] });
-  w.feed(MAYA_AIR, "computer", "Maya's MacBook Air", report({ cpu: 99 }), { ownerId: MAYA });
-  const a = (await w.call("machines.list", {}, admin)).machines[0];
-  assert.equal(a.room.tightest, "busy");
-  assert.equal((await w.call("machines.list", {}, maya)).machines[0].room.tightest, "cpu");
-});
 
-test("a member sees only their own machines; the series of a member's computer for an admin carries only Vyre's share", async () => {
+test("a member sees only their own machines", async () => {
   const w = fleet();
-  const mine = (await w.call("machines.list", {}, maya)).machines;
-  assert.deepEqual(
-    mine.map((m: { machineId: string }) => m.machineId),
-    [MAYA_AIR],
-  );
   await assert.rejects(w.call("machines.get", { machineId: SRV }, maya), /not in this Space/);
-  const g = await w.call("machines.get", { machineId: MAYA_AIR }, admin);
-  const last = g.series["1h"].at(-1);
-  assert.equal(last.vyreCpuPct, 5);
-  for (const k of ["cpuPct", "memPct", "diskFreePct", "netInBps", "netOutBps"])
-    assert.equal(k in last, false, `${k} must not reach an admin`);
-  const own = await w.call("machines.get", { machineId: MAYA_AIR }, maya);
-  assert.equal(own.series["1h"].at(-1).cpuPct, 22);
-  assert.equal(own.series["1h"].at(-1).diskFreePct, 60);
 });
 
 test("a machine that stops reporting is offline after three missed reports, and offline has no room", async () => {
   const w = fleet();
   w.advance(60_000);
-  assert.equal((await w.call("machines.list", {}, admin)).machines[2].online, true);
+  assert.equal((await w.call("machines.list", {}, host)).machines[2].online, true);
   w.advance(40_000);
-  const m = (await w.call("machines.list", {}, admin)).machines;
+  const m = (await w.call("machines.list", {}, host)).machines;
   assert.equal(m[1].online, false);
   assert.equal(m[1].room.score, 0);
   assert.equal(m[1].room.tightest, "offline");
@@ -242,7 +211,7 @@ test("size budget: a machine reporting every 30 seconds for 30 days keeps under 
   }
 });
 
-test("machines.set: the owner names and limits their server, an admin may drain a member's computer but not name it, a member cannot touch another's", async () => {
+test("machines.set: the owner names and limits their server, an admin cannot touch a member's computer, a member cannot touch another's", async () => {
   const w = fleet();
   const r1 = await w.call(
     "machines.set",
@@ -252,17 +221,7 @@ test("machines.set: the owner names and limits their server, an admin may drain 
   assert.equal(r1.machine.name, "Berlin");
   assert.equal(r1.machine.limits.maxTurns, 6);
   assert.equal(r1.machine.limits.maxAgentComputers, 3);
-  const d = await w.call("machines.set", { machineId: MAYA_AIR, drain: true }, admin);
-  assert.equal(d.machine.draining, true);
-  assert.equal(d.machine.room.score, 0);
-  await assert.rejects(
-    w.call("machines.set", { machineId: MAYA_AIR, nickname: "Hers" }, admin),
-    /Only the person it belongs to/,
-  );
-  await assert.rejects(
-    w.call("machines.set", { machineId: MAYA_AIR, maxTurns: 9 }, admin),
-    /Only the person it belongs to/,
-  );
+  await assert.rejects(w.call("machines.set", { machineId: MAYA_AIR, nickname: "Hers" }, admin), /not in this Space/);
   await assert.rejects(w.call("machines.set", { machineId: MAYA_AIR, drain: false }, ilian), /not in this Space/);
   await assert.rejects(w.call("machines.set", { machineId: "space", drain: true }, maya), /not in this Space/);
   const ok = await w.call(
@@ -301,7 +260,6 @@ test("alerts: disk under 10%, memory pressure with yesterday's number, offline w
       `backup_failed:space`,
       `disk_low:${SRV}`,
       `memory_pressure:${SRV}`,
-      `offline_pinned:${ILIAN_MAC}`,
       `update_waiting:${SRV}`,
       `update_waiting:space`,
     ].sort(),
@@ -309,7 +267,8 @@ test("alerts: disk under 10%, memory pressure with yesterday's number, offline w
   const mem = adminAlerts.find((a: { kind: string }) => a.kind === "memory_pressure");
   assert.match(mem.detail, /90% in use, up from 40% yesterday/);
   assert.match(adminAlerts.find((a: { kind: string }) => a.kind === "disk_low").next, /Free disk space/);
-  // Maya's disk and memory are hers: an admin gets no alert about them, Maya does
+  // a person's computer is theirs alone: an admin hears nothing of it, Ilian and Maya do
+  assert.deepEqual(kinds((await w.call("machines.alerts", {}, ilian)).alerts).filter((k) => k.endsWith(ILIAN_MAC)), [`offline_pinned:${ILIAN_MAC}`]);
   assert.equal(
     adminAlerts.some((a: { machineId: string }) => a.machineId === MAYA_AIR),
     false,
@@ -324,7 +283,7 @@ test("machines.rooms: the score the Machines page shows is the score placement g
   assert.equal(r[ILIAN_MAC]!.score, 0);
   assert.equal(r[ILIAN_MAC]!.why, "4 of 4 turns");
   assert.equal(r["space"]!.score > 0, true);
-  const list = (await w.call("machines.list", {}, admin)).machines;
+  const list = (await w.call("machines.list", {}, host)).machines;
   for (const m of list) assert.equal(m.room.score, r[m.machineId]!.score);
   w.bind({ turns: (id) => (id === "space" ? 12 : undefined) });
   assert.equal((await w.rooms())["space"]!.why, "12 of 4 turns");
@@ -339,7 +298,11 @@ test("a removed server or a signed-out computer leaves the list", async () => {
     { id: "dev_mayaair", name: "Maya's MacBook Air", person: MAYA },
   ];
   const ids = (await w.call("machines.list", {}, admin)).machines.map((m: { machineId: string }) => m.machineId);
-  assert.deepEqual(ids, ["space", MAYA_AIR]);
+  assert.deepEqual(ids, ["space"]);
+  assert.deepEqual(
+    (await w.call("machines.list", {}, maya)).machines.map((m: { machineId: string }) => m.machineId),
+    [MAYA_AIR],
+  );
 });
 
 test("agent computers sit under their host", async () => {
@@ -362,16 +325,14 @@ test("agent computers sit under their host", async () => {
 });
 void ADMIN;
 
-test("machines.rooms: a person asks for their own machines and the Space's and gets no words about another person's CPU or disk", async () => {
+test("machines.rooms: a person asks for their own machines and the Space's, never another person's", async () => {
   const w = fleet();
   w.feed(MAYA_AIR, "computer", "Maya's MacBook Air", report({ cpu: 99 }), { ownerId: MAYA });
   const mine = await w.rooms(ilian);
   assert.equal(mine[ILIAN_MAC]!.why, "4 of 4 turns");
   assert.equal(mine[MAYA_AIR], undefined, "another member's computer is not one to place on, and not one to ask about");
-  const asAdmin = await w.rooms(admin);
-  assert.equal(asAdmin[MAYA_AIR]!.why, "busy", "an admin sees that it is busy and not why");
-  const hers = await w.rooms(maya);
-  assert.match(hers[MAYA_AIR]!.why, /CPU at 99%/);
+  assert.equal((await w.rooms(admin))[MAYA_AIR], undefined);
+  assert.match((await w.rooms(maya))[MAYA_AIR]!.why, /CPU at 99%/);
 });
 
 test("a machine's page: its findings with the Fix to press, the work on it, and nothing of either on another person's computer", async () => {
@@ -428,17 +389,10 @@ test("a machine's page: its findings with the Fix to press, the work on it, and 
     mac.work.map((x: { agentId?: string }) => x.agentId),
     ["agt_scout"],
   );
-  const theirs = await w.call("machines.get", { machineId: MAYA_AIR }, admin);
-  assert.deepEqual(theirs.findings, [], "health checks of a member's computer stay on it");
-  assert.equal(theirs.privacy, "vyre_only");
-  assert.deepEqual(
-    theirs.work.map((x: { agentId?: string; what: string }) => [x.agentId, x.what]),
-    [["agt_helper", "Working on a turn"]],
-    "Vyre's own work, no chat, no title",
-  );
+  await assert.rejects(w.call("machines.get", { machineId: MAYA_AIR }, admin), /not in this Space/);
 });
 
-test("Fix: the host runs it and the outcome is kept; an admin cannot fix a member's computer; a bad fix, an offline machine and a made-up service are refused", async () => {
+test("Fix: the host runs it and the outcome is kept; an admin cannot reach a member's computer; a bad fix, an offline machine and a made-up service are refused", async () => {
   const w = fleet();
   const ran: string[] = [];
   w.bind({
@@ -455,7 +409,7 @@ test("Fix: the host runs it and the outcome is kept; an admin cannot fix a membe
   assert.deepEqual(failed, { state: "failed", detail: "The engine did not answer." });
   await w.call("machines.fix", { machineId: "space", fix: "restart_service", service: "caddy" }, admin);
   assert.deepEqual(ran, ["space:clear_caches", `${SRV}:stop_idle`, "space:restart_service:caddy"]);
-  await assert.rejects(w.call("machines.fix", { machineId: MAYA_AIR, fix: "clear_caches" }, admin), /Only the person/);
+  await assert.rejects(w.call("machines.fix", { machineId: MAYA_AIR, fix: "clear_caches" }, admin), /not in this Space/);
   assert.equal((await w.call("machines.fix", { machineId: MAYA_AIR, fix: "clear_caches" }, maya)).state, "done");
   await assert.rejects(
     w.call("machines.fix", { machineId: "space", fix: "restart_service", service: "../etc" }, admin),
@@ -468,7 +422,7 @@ test("Fix: the host runs it and the outcome is kept; an admin cannot fix a membe
   w.bind(null);
 });
 
-test("Recent moves: the engine records each move; an admin reads all of them, a member their own; a person cannot write one", async () => {
+test("Recent moves: the engine records each move; everyone reads only their own, admins included; a person cannot write one", async () => {
   const w = fleet();
   await w.call(
     "machines.move_record",
@@ -490,15 +444,19 @@ test("Recent moves: the engine records each move; an admin reads all of them, a 
   );
   assert.deepEqual(
     (await w.call("machines.moves", {}, admin)).moves.map((m: { from: string; to: string }) => `${m.from} > ${m.to}`),
-    ["Ilian's MacBook Pro > Northwind server", "Maya's MacBook Air > Berlin box"],
-    "newest first",
+    [],
+    "another person's move is not an admin's to read, whatever the computer is called now",
+  );
+  assert.deepEqual(
+    (await w.call("machines.moves", {}, { ...admin, id: ILIAN })).moves.map((m: { from: string; to: string }) => `${m.from} > ${m.to}`),
+    ["Ilian's MacBook Pro > Northwind server"],
   );
   assert.deepEqual(
     (await w.call("machines.moves", {}, maya)).moves.map((m: { from: string }) => m.from),
     ["Maya's MacBook Air"],
   );
   await assert.rejects(w.call("machines.move_record", { from: "x", to: "y", why: "z" }, maya), /Only the engine/);
-  for (let i = 0; i < 230; i++) await w.call("machines.move_record", { from: `A${i}`, to: "B", why: "w" }, host);
+  for (let i = 0; i < 230; i++) await w.call("machines.move_record", { asker: ADMIN, from: `A${i}`, to: "B", why: "w" }, host);
   assert.equal((await w.call("machines.moves", { limit: 200 }, admin)).moves.length, 200, "kept to the last 200");
 });
 
@@ -633,11 +591,7 @@ test("stop idle sessions: the Space server's is Space-wide; on a member's own co
   );
   assert.equal((await w.call("machines.get", { machineId: "space" }, admin)).idleSessions, 7);
   assert.equal((await w.call("machines.get", { machineId: MAYA_AIR }, maya)).idleSessions, 2);
-  assert.equal(
-    (await w.call("machines.get", { machineId: MAYA_AIR }, admin)).idleSessions,
-    0,
-    "an admin is told nothing of a member's own sessions",
-  );
+  await assert.rejects(w.call("machines.get", { machineId: MAYA_AIR }, admin), /not in this Space/);
   w.bind(null);
 });
 
@@ -746,7 +700,7 @@ test("one computer signed in twice is one row with its owner's name; a sign-in t
   );
 });
 
-test("removing a computer: every sign-in of one card is named, its owner and an admin may, and a member's removed sign-in is gone from their own list", async () => {
+test("removing a computer: every sign-in of one card is named, its owner may, and a member's removed sign-in is gone from their own list", async () => {
   const devices = ["dev_a", "dev_b"].map((id) => ({ id, name: "Vyre desktop", person: MAYA }));
   const w = world({ devices });
   const said = { id: "11111111-2222-3333-4444-555555555555", name: "Maya's MacBook Air" };
@@ -754,7 +708,8 @@ test("removing a computer: every sign-in of one card is named, its owner and an 
     w.feed(`device:${dev}`, "computer", "Vyre desktop", { ...report({}), computer: said }, { ownerId: MAYA });
     w.advance(HOUR);
   }
-  for (const who of [maya, admin]) {
+  assert.deepEqual((await w.call("machines.list", {}, admin)).machines.filter((x: { kind: string }) => x.kind === "computer"), []);
+  for (const who of [maya]) {
     const [m] = (await w.call("machines.list", {}, who)).machines.filter((x: { kind: string }) => x.kind === "computer");
     assert.deepEqual([...m.signIns].sort(), ["device:dev_a", "device:dev_b"]);
     assert.equal(m.removable, true);
@@ -794,7 +749,7 @@ test("who used a computer: each agent is counted once a minute where it works, a
   w.advance(60_000);
   await w.call("machines.alerts_notify", {}, host);
   assert.deepEqual((await look(ILIAN_MAC, ilian))["7d"], [{ agentId: "agent_a", minutes: 2 }], "two turns of one agent are one minute each minute");
-  assert.equal(await look(ILIAN_MAC), undefined, "an admin is not told who worked on a member's own computer");
+  await assert.rejects(look(ILIAN_MAC), /not in this Space/);
   w.advance(25 * 60 * 60_000);
   assert.deepEqual([(await look("space"))["24h"], (await look("space"))["7d"]], [[], [{ agentId: "agent_b", minutes: 2 }]]);
 });
@@ -818,4 +773,37 @@ test("machines.set: a name with hidden characters, or one another computer has, 
   await w.call("machines.set", { machineId: SRV, nickname: "Office box" }, ilian);
   const changed = w.state.events.filter((e) => e.name === "machine.changed").at(-1)!;
   assert.doesNotMatch(JSON.stringify(changed.payload), /Berlin box|Office box/, "the event log is read by people who may not see the computer, so it carries no names");
+});
+
+test("a computer that never said which it is shows the name it reported, not the app's default; a name a person gave the sign-in still stands", async () => {
+  const w = world({
+    devices: [
+      { id: "dev_old", name: "Vyre desktop", person: MAYA },
+      { id: "dev_named", name: "Studio Mac", person: MAYA },
+    ],
+  });
+  w.feed("device:dev_old", "computer", "mac.local", report({}), { ownerId: MAYA });
+  w.feed("device:dev_named", "computer", "Mac.lan", report({}), { ownerId: MAYA });
+  const { machines } = await w.call("machines.list", {}, maya);
+  assert.deepEqual(machines.map((m: { name: string }) => m.name).sort(), ["Studio Mac", "mac.local"]);
+});
+
+test("an alert about a person's computer goes to that person; one about a server to the admins", async () => {
+  const w = fleet();
+  await w.call("machines.set", { machineId: ILIAN_MAC, pinAgent: { agentId: "agt_scout", pinned: true } }, ilian);
+  w.advance(5 * MIN);
+  w.feed(SRV, "server", "Berlin box", report({ diskFree: 5 }), { ownerId: ILIAN });
+  w.state.events.length = 0;
+  await w.call("machines.alerts_notify", {}, host);
+  const told = w.state.events.filter((e) => e.name === "machine.alert").map((e) => e.payload as { machineId: string; personId?: string });
+  assert.deepEqual(
+    told.map((p) => [p.machineId, p.personId ?? "admins"]).sort(),
+    [[ILIAN_MAC, ILIAN], [SRV, "admins"]],
+  );
+  // and the record in the event log is theirs alone to read; one about a server stays open as before
+  const reads = w.state.events.filter((e) => e.name === "machine.alert").map((e) => [e.payload.machineId, e.opts ?? "open"]);
+  assert.deepEqual(reads.sort(), [[ILIAN_MAC, { vis: "private", onBehalf: ILIAN }], [SRV, "open"]]);
+  // the owner field has to be declared, or the event is refused
+  const schema = registry.events.find((e) => e.name === "machine.alert")!.payload;
+  for (const p of told) assert.deepEqual(validate(schema, p, "", registry.$defs), []);
 });

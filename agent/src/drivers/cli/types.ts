@@ -214,6 +214,8 @@ export type CliEvent =
 export interface CliDecoder {
   /** One decoder per process: it may keep state. A line that is not JSON, or of a shape it does not know, yields nothing. */
   push(line: string): CliEvent[];
+  /** What a finished call was given, for the turn's journal only (never an event: it is the person's work and may hold secrets). */
+  inputOf?(id: string): unknown;
   /** The process ended: whatever the engine said last about a failure is returned, once, when no `end` was seen. */
   finish(): CliEvent[];
 }

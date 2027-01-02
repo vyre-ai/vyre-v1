@@ -1,5 +1,5 @@
 // Machines (lane l-machines), on real daemons: a Team Space server and two members' computers (Olivia's, who is the admin, and Noah's), each linked with the member's own session.
-//   Reports arrive over the links; history appears; the admin sees Noah's computer by name, online, capacity and Vyre's own work only; Noah sees all of it and no one else's.
+//   Reports arrive over the links; history appears; the admin does not see Noah's computer at all; Noah sees all of it and no one else's.
 //   Drain skips a machine with the reason, and so does the turn limit; both are listed under Recent moves. An agent pinned to the Space server runs there; draining it moves the agent on.
 //   A Fix pressed on the Space server runs on the host and shows as the machine's last fix; Noah's computer runs a Fix when its owner presses it.
 import test from "node:test";
@@ -40,7 +40,7 @@ const OLIVIA = "device:dev_olivia_mac",
   NOAHS = "device:dev_noah_mac";
 
 test(
-  "machines: reports, history, the admin's limited view, drain and the turn limit with their reasons, an agent's pin, Recent moves, Fix",
+  "machines: reports, history, a member's computer hidden from the admin, drain and the turn limit with their reasons, an agent's pin, Recent moves, Fix",
   { timeout: 150_000 },
   async () => {
     const s = await bootSpace({ machineReport: calm });
@@ -76,7 +76,10 @@ test(
         async () => {
           const m = await list(null);
           seen = JSON.stringify(m.map((x) => x.machineId));
-          return ["space", OLIVIA, NOAHS].every((id) => m.some((x) => x.machineId === id)) ? m : null;
+          return ["space", OLIVIA].every((id) => m.some((x) => x.machineId === id)) &&
+            (await list(NOAH)).some((x) => x.machineId === NOAHS)
+            ? m
+            : null;
         },
         30_000,
         () => seen,
@@ -102,25 +105,13 @@ test(
       assert.deepEqual(Object.keys(page.series), ["1h", "24h", "7d", "30d"]);
       assert.equal(page.series["1h"]!.length, 60);
 
-      // the admin's view of Noah's computer
-      const theirs = (await list(null)).find((x) => x.machineId === NOAHS)!;
-      assert.equal(theirs.restricted, true);
-      assert.equal(theirs.name, "Noah's MacBook Air");
-      assert.equal(theirs.online, true);
-      assert.ok((theirs.cores ?? 0) >= 1, "its capacity");
-      assert.equal(theirs.load, undefined, "not his machine's load");
-      assert.equal(theirs.os, undefined, "not his system");
-      assert.ok(theirs.vyreLoad, "Vyre's own share");
-      const pg = (await get(null, NOAHS)).data as {
-        privacy: string;
-        findings: unknown[];
-        series: Record<string, Array<Record<string, unknown>>>;
-      };
-      assert.equal(pg.privacy, "vyre_only");
-      assert.deepEqual(pg.findings, []);
-      for (const p of pg.series["1h"]!)
-        for (const k of ["cpuPct", "memPct", "diskFreePct", "netInBps", "netOutBps"])
-          assert.equal(k in p, false, `${k} in the admin's series of his computer`);
+      // Noah's computer is his alone: the admin neither sees nor opens it
+      assert.deepEqual(
+        (await list(null)).filter((x) => x.machineId === NOAHS),
+        [],
+        "not on the admin's list",
+      );
+      assert.notEqual((await get(null, NOAHS)).status, 200, "nor by its address");
       const noahsOwn = await list(NOAH);
       assert.deepEqual(
         noahsOwn.map((x) => x.machineId),
@@ -128,6 +119,7 @@ test(
         "a member sees only their own",
       );
       assert.ok(noahsOwn[0]!.load && !noahsOwn[0]!.restricted);
+      assert.equal(noahsOwn[0]!.name, "Noah's MacBook Air");
       assert.notEqual((await get(NOAH, OLIVIA)).status, 200);
       assert.notEqual((await s.as(NOAH, "machines.set", { machineId: OLIVIA, drain: true })).status, 200);
       assert.notEqual(
@@ -237,7 +229,7 @@ test(
         200,
       );
 
-      // Recent moves, Space-wide
+      // Recent moves: her own turns
       let mv = "";
       const moves = await waitFor(
         async () => {

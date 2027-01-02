@@ -1,0 +1,15 @@
+/* What's new, in the 2.0 look: a veil, one card, plain lines, one button. */
+.v2.v2-whatsnew { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; padding: 16px; padding-top: max(16px, env(safe-area-inset-top)); padding-bottom: max(16px, env(safe-area-inset-bottom)); background: var(--scrim); animation: v2wn-fade .18s ease both; }
+.v2-whatsnew .wn-card { box-sizing: border-box; display: flex; flex-direction: column; width: 100%; max-width: 430px; max-height: 100%; border-radius: 20px; background: var(--raised); box-shadow: var(--pop); padding: 26px 26px 22px; animation: v2wn-rise .24s cubic-bezier(.3,.7,.2,1) both; }
+.v2-whatsnew h2 { margin: 0; font-size: 19px; font-weight: 650; letter-spacing: -.015em; color: var(--ink); }
+.v2-whatsnew .wn-version { margin: 4px 0 0; font-size: 12.5px; color: var(--ink3); }
+.v2-whatsnew ul { margin: 18px 0 0; padding: 0; list-style: none; min-height: 0; overflow-y: auto; }
+.v2-whatsnew li { position: relative; padding-left: 18px; font-size: 14px; line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; }
+.v2-whatsnew li + li { margin-top: 12px; }
+.v2-whatsnew li::before { content: ""; position: absolute; left: 2px; top: 8px; width: 5px; height: 5px; border-radius: 50%; background: var(--ink3); }
+.v2-whatsnew button { align-self: flex-end; flex: none; justify-content: center; text-align: center; margin-top: 22px; height: 36px; border: 0; border-radius: 11px; padding: 0 20px; background: var(--act); color: var(--act-ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.v2-whatsnew button:focus-visible { outline: 2px solid var(--act); outline-offset: 2px; }
+@media (max-width: 560px) { .v2-whatsnew button { align-self: stretch; height: 44px; } }
+@keyframes v2wn-fade { from { opacity: 0; } }
+@keyframes v2wn-rise { from { opacity: 0; transform: translateY(8px) scale(.985); } }
+@media (prefers-reduced-motion: reduce) { .v2.v2-whatsnew, .v2-whatsnew .wn-card { animation: none; } }

@@ -36,6 +36,8 @@ export const LONG = new Set([
   "test/chat-brain.live.test.ts",
   "test/chat-brain.sessions.live.test.ts",
   "test/chat.agents-together.live.test.ts",
+  // every check passed and it was stopped at 122 s on the busy build box (2 Jan 2027)
+  "test/reviewer-call.live.test.ts",
   // waits 80 s for a routine to start by its time; 88 to 106 s on a good machine, stopped at 120 s on GitHub (26 Dec 2026)
   "test/clock.step0.outside-routine.live.test.ts",
   "test/connect.services.safe.live.test.ts",

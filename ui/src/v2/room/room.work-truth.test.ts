@@ -221,10 +221,10 @@ test("the quiet line never calls a failed or stopped helper finished", async () 
     await push(raw({ rows: [AGENT, ...states.map((state, n) => ({ ...HELPERS[n], state }))] }));
     return textOf(q(room, "wr-fin")[0] as VNode);
   };
-  assert.equal(await line("failed"), "1 helper failed");
-  assert.equal(await line("failed", "failed"), "2 helpers failed");
+  assert.equal(await line("failed"), "Read contract 1 failed");
+  assert.equal(await line("failed", "failed"), "Read contract 1 and Read contract 2 failed");
   assert.equal(await line("done", "done", "failed"), "2 helpers finished, 1 failed");
-  assert.equal(await line("failed", "stopped"), "1 helper failed, 1 stopped");
+  assert.equal(await line("failed", "stopped"), "Read contract 1 failed, Read contract 2 stopped");
 });
 
 test("in the side the finished ones are folded and open on a press", async () => {
@@ -285,4 +285,35 @@ test("the line shows no number that was not counted for this answer, and Stop st
   await room.act("row-unfold", { id: "a1" });
   assert.equal(within(q(room, "wr-in")[0] as VNode, "wr-act").map(textOf).includes("Stop"), false);
   assert.equal(q(room, "send").filter((n) => String(n.cls).includes("stop")).length, 1);
+});
+
+test("the quiet line says who finished, by name", async () => {
+  keepDraftsIn(null);
+  const { room, push } = await bootWork();
+  const line = async (...rows: Record<string, unknown>[]) => {
+    await push(raw({ rows: [AGENT, ...rows] }));
+    return textOf(q(room, "wr-fin")[0] as VNode);
+  };
+  const read = { ...HELPER, state: "done" };
+  assert.equal(await line(read), "Read the contracts finished");
+  assert.equal(await line(read, { ...COMMAND, state: "done" }), "Read the contracts and npm test finished");
+  assert.equal(await line({ ...COMMAND, state: "failed" }), "npm test failed");
+});
+
+test("an agent stopped at a card says it is waiting for you: no dots, no clock, until it moves on", async () => {
+  keepDraftsIn(null);
+  let on: { frame(f: unknown): void } | null = null;
+  const { room, push } = await bootWork({ stream: (h) => (on = h) });
+  const send = (f: unknown): void => (on as unknown as { frame(f: unknown): void }).frame(f);
+  send({ type: "start", turnId: "t9", agentId: "sage" });
+  send({ type: "step", turnId: "t9", agentId: "sage", steps: [{ id: "s1", name: "Bash", say: "Running a command", state: "live", at: 900 }] });
+  await push(raw({ rows: [AGENT] }));
+  const said = (): string => textOf(q(room, "wr-said")[0] as VNode);
+  assert.match(said(), /Sage is/);
+  assert.equal(q(room, "dots").length > 0, true);
+  room.state.view!.messages = [...room.state.view!.messages.filter((m) => m.k !== "ask"), { k: "ask", id: "ask:t1", day: "", at: "", ts: 950, by: "sage", question: "Waiting for your OK", what: "", yes: "Allow", no: "Don\x27t allow", task: "t1" }];
+  assert.equal(said(), "Sage is waiting for you");
+  assert.equal(q(room, "dots").length, 0);
+  send({ type: "step", turnId: "t9", agentId: "sage", steps: [{ id: "s1", name: "Bash", say: "Ran a command", state: "done", at: 900 }, { id: "s2", name: "Read", say: "Reading a file", state: "live", at: 960 }] });
+  assert.doesNotMatch(said(), /waiting for you/);
 });

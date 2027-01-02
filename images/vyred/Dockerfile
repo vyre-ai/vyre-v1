@@ -8,10 +8,11 @@ LABEL org.opencontainers.image.title="vyred" \
       org.opencontainers.image.source="https://github.com/vyre-ai/vyre" \
       org.opencontainers.image.licenses="Elastic-2.0"
 
+# curl, jq, ripgrep, zip, python3 and a C compiler: a chat's own shell has the same tools as the Vyre terminal (images/agent-workspace), and VYRE_SHELL_TOOLS below tells the agent so.
 # git for project checkouts, tmux for terminals, tini as PID 1 (it reaps children and keeps tmux sessions alive across a vyred restart), bubblewrap for the sandbox a CLI engine runs in
 # on a computer that joined a Space (--role compute).
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates git tmux tini bubblewrap \
+ && apt-get install -y --no-install-recommends ca-certificates git tmux tini bubblewrap curl jq ripgrep unzip zip python3 python3-pip python3-venv build-essential pkg-config \
  && rm -rf /var/lib/apt/lists/*
 
 # The node image ships uid 1000 as `node`. vyred runs as that user and owns /data.
@@ -44,7 +45,8 @@ ENV VYRE_VERSION=${VYRE_VERSION} \
     VYRE_ROLE=space \
     VYRE_HOST=0.0.0.0 \
     VYRE_PORT=8420 \
-    VYRE_PROGRAM=vyre-server
+    VYRE_PROGRAM=vyre-server \
+    VYRE_SHELL_TOOLS="git, curl, jq, ripgrep, zip, python3 with pip and venv, gcc and make"
 
 USER node
 VOLUME ["/data"]

@@ -17,8 +17,6 @@ import {
   SIDEBAR_OVERLAY,
   SheetHostProvider,
   ShellLayoutProvider,
-  sq,
-  useSquircle,
 } from "../../../../../ui/src/SidePane/host.tsx";
 import type { ShellLayoutApi } from "../../../../../ui/src/SidePane/host.tsx";
 import { BREAKPOINTS, bandKey, layoutPanels } from "../../../../../ui/src/SidePane/layout.ts";
@@ -382,7 +380,6 @@ export function Sheets({
   const overlayOn = paneOverlay || mode === "overlay";
   const hidden = mode === "hidden";
   const docked = mode === "docked";
-  useSquircle();
   useEffect(() => {
     if (Platform.OS === "web") {
       installTips();
@@ -454,7 +451,7 @@ export function Sheets({
               }}
             />
           </View>
-          <View testID="sheet-main" ref={main as never} style={[styles.mainSheet, SLIDE]} {...sq("sheet")}>
+          <View testID="sheet-main" ref={main as never} style={[styles.mainSheet, SLIDE]}>
             <View style={styles.tabsRow}>
               <SidebarExpand />
               <View style={styles.tabsFill}>{tabs}</View>

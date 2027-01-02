@@ -1,5 +1,5 @@
 // Which screens an address opens. Vyre 2.0 is the front: the plain address, and every 1.0 address whose thing has a place in 2.0, is rewritten to /v2 before the app draws.
-// Everything else stays where it is, on its old page. `?old` on any address keeps this tab on the old screens until "Back to Vyre 2.0" (the lines in Settings and the walks that test old pages use it).
+// An old address 2.0 has no screen for opens 2.0 at that place; only the Console keeps its old page. `?old` on any address keeps this tab on the old screens until "Back to Vyre 2.0" (the lines in Settings and the walks that test old pages use it).
 import { parseHash, subjectOf } from "../shell/hash/hash.ts";
 import { parseOpenPath } from "../shell/reach/open-link.ts";
 import { FIND, placePath } from "./path.ts";
@@ -47,6 +47,9 @@ function placeOfThing(kind: string, id: string): string | null {
       return `w/file/${at}`;
     case "folder":
       return `w/files/${at}`;
+    // a short name is a service site's own address, opened by the page at that address; only an id names a page here
+    case "site":
+      return id.startsWith("sit_") ? `w/file/${at}` : null;
     case "automation":
       return `w/loop/${at}`;
     case "agent":
@@ -117,7 +120,7 @@ export function moveForSure(move: () => void): () => void {
 }
 export const toFrontForSure = (): (() => void) => moveForSure(toFront);
 
-/** An old page is being shown where 2.0 has none. */
+/** The Console is being shown on its old page: 2.0 has none yet. */
 function stayOld(): null {
   tab()?.setItem(KEPT, "page");
   return null;
@@ -145,19 +148,17 @@ export function frontAddress({ pathname, search, hash }: Address): string | null
   const link = parseOpenPath(pathname);
   if (link) {
     const place = placeOfThing(link.kind, link.id);
-    return place === null ? stayOld() : `${placePath(place)}${search}`;
+    if (place === null && link.kind === "site") return null;
+    return `${placePath(place ?? "")}${search}`;
   }
   if (OLD_ONLY.has(whole)) return stayOld();
   if (!Object.hasOwn(PLACES, whole)) return null;
   const target = parseHash(hash);
   if (target.screen === "tasks.my-work") return `${placePath(PLACES["tasks"]!)}${search}`;
   const thing = subjectOf(target);
-  if (thing) {
-    const place = placeOfThing(thing.type, thing.id);
-    return place === null ? stayOld() : `${placePath(place)}${search}`;
-  }
-  // a screen or an argument with no thing in it names a page of the old screens
+  const place = thing ? placeOfThing(thing.type, thing.id) : null;
+  if (place !== null) return `${placePath(place)}${search}`;
+  // an old screen or argument 2.0 has no screen for opens its place, never the old page.
   // box is a Space's own key, carried by the link a relay Space is first opened with: it names no page, and stays on the address
-  if (target.screen !== undefined || Object.keys(target.args).some((k) => k !== "box")) return stayOld();
   return `${placePath(PLACES[whole]!)}${search}${"box" in target.args ? hash : ""}`;
 }

@@ -10,7 +10,7 @@ import { esc } from '../esc.ts';
 // What each screen of the phone reads, and how its data becomes markup. The state of what is open lives in the surface; the data lives here in one object.
 import { currentZones, deviceZone, offsetMinAt } from '../../../../lib/zones.ts';
 import type { SurfaceCtx } from '../surface.ts';
-import { viewAccount } from './account.ts';
+import { viewAccount, viewSpaces } from './account.ts';
 import { viewAsk, whoAsks } from './ask.ts';
 import type { AskUi } from './ask.ts';
 import { viewDoor } from './door.ts';
@@ -144,6 +144,8 @@ export const emptyData = (): Data => ({ me: '', space: '', home: null, fileLine:
 
 /** What the person has open, per screen. */
 export interface Ui {
+  /** The account page was opened by the space name, so it draws Spaces and not the account. */
+  goSheet?: boolean;
   ask: AskUi;
   mail: MailUi;
   settings: SettingsUi;
@@ -155,8 +157,6 @@ export interface Ui {
   lockOpen: boolean;
   /** The list under your picture on Home. */
   /** The nav menu (all sections) is open. */
-  navOpen: boolean;
-  meOpen: boolean;
   draft: string;
   /** The chat whose title may be pressed to rename it (its "project:thread"). */
   renamable?: string;
@@ -193,7 +193,7 @@ const askLine = (r: ThreadRow): string => (r.urgent ? 'Urgent ' : '') + (r.q || 
 export function bodyOf(v: string, D: Data, u: Ui, clock: () => number = () => 0): string {
   if (D.thread) D = { ...D, thread: timed(D.thread, D.people.me, clock(), currentZones().space) };
   const gone = !!D.away?.away;
-  const home = D.home ? viewHome(withAsks({ ...D.home, space: D.home.space || D.space, ...(gone ? { awaySince: D.away?.since ?? '' } : {}), ...(gone && D.catchup ? { catchup: { ...D.catchup, done: D.catchup.done.map((d) => ({ ...d, undone: d.undone || D.undone.has(d.id) })) } } : {}), ...(D.made?.length ? { made: D.made } : {}), ...(D.aside?.length ? { aside: D.aside, asideOpen: !!u.open?.['aside'] } : {}), ...(D.gone?.length ? { gone: D.gone, goneOpen: !!u.open?.[listKeys('home').arch] } : {}), ...(u.swiped ? { swiped: u.swiped } : {}), ...(D.hello ? { hello: D.hello } : {}), ...(D.license ? { license: D.license } : {}), ...(D.fileLine ? { file: D.fileLine } : {}), ...(D.ideas ? { ideas: D.ideas } : {}), ...(D.asked ? { asked: D.asked } : {}), ...(D.unread !== null ? { messages: D.unread, chats: true as const } : {}) }, withStarts(D.asks, D.starts)), u.draft, D.me ? `<span class="vf" data-size="34" style="--s:34px">${esc(initials(D.me))}</span>` : person('jordan', 34), u.meOpen, u.navOpen, clock) + viewChatMenu(u.menu, 'home') : '';
+  const home = D.home ? viewHome(withAsks({ ...D.home, space: D.home.space || D.space, ...(gone ? { awaySince: D.away?.since ?? '' } : {}), ...(gone && D.catchup ? { catchup: { ...D.catchup, done: D.catchup.done.map((d) => ({ ...d, undone: d.undone || D.undone.has(d.id) })) } } : {}), ...(D.made?.length ? { made: D.made } : {}), ...(D.aside?.length ? { aside: D.aside, asideOpen: !!u.open?.['aside'] } : {}), ...(D.gone?.length ? { gone: D.gone, goneOpen: !!u.open?.[listKeys('home').arch] } : {}), ...(u.swiped ? { swiped: u.swiped } : {}), ...(D.hello ? { hello: D.hello } : {}), ...(D.license ? { license: D.license } : {}), ...(D.fileLine ? { file: D.fileLine } : {}), ...(D.ideas ? { ideas: D.ideas } : {}), ...(D.asked ? { asked: D.asked } : {}), ...(D.unread !== null ? { messages: D.unread, chats: true as const } : {}) }, withStarts(D.asks, D.starts)), u.draft, D.me ? `<span class="vf" data-size="34" style="--s:34px">${esc(initials(D.me))}</span>` : person('jordan', 34), clock) + viewChatMenu(u.menu, 'home') : '';
   if (v === 'spent') return D.spent ? viewSpent(D.spent) : '';
   if (v === 'talk') return viewTalk(u.note);
   if (v === 'project') return D.project && D.plan && D.board ? viewProject(D.project, D.plan, D.board, u.project) : '';
@@ -206,7 +206,7 @@ export function bodyOf(v: string, D: Data, u: Ui, clock: () => number = () => 0)
   if (v === 'find') return D.find ? viewFind(markGone(D.find, D.gone ?? []), u.q, D.space, { swiped: u.swiped, archived: !!u.open[listKeys('chats').arch] }) + viewChatMenu(u.menu, sheetAt(null)) : '';
   if (v === 'mail') return D.mail ? viewMail(D.mail, u.mail) : '';
   if (v === 'settings') return D.settings ? viewSettings(D.settings, u.settings) : '';
-  if (v === 'account') return D.home && D.account ? home + viewAccount(D.away?.away && D.away.since ? { ...D.account, awaySince: D.away.since } : D.account) : '';
+  if (v === 'account') return D.home && D.account ? home + (u.goSheet ? viewSpaces(D.account) : viewAccount(D.away?.away && D.away.since ? { ...D.account, awaySince: D.away.since } : D.account)) : '';
   if (v === 'ask') return D.asks ? viewAsk(withStarts(D.asks, D.starts)!, u.ask, clock) : '';
   if (v === 'lock') return D.lock ? viewLock(D.lock, u.lockOpen) : '';
   if (v === 'threads') {
@@ -578,6 +578,7 @@ export async function loadScreen(v: string, env: Env): Promise<void> {
       env.render();
     });
   } else if (v === 'account') {
+    u.goSheet = ctx.id === 'go';
     await loadHome(ctx, away, D, env);
     // on a real Space the list is the device's own (session.spaces); the sample brings its own
     const saved = (await ctx.data.get('session.spaces', {}).catch(() => null)) as Array<{ id: string; name: string; active: boolean; signIn?: boolean }> | null;

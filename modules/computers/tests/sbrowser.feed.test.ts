@@ -166,3 +166,22 @@ test("the video is read out of its container whatever pieces it comes in, and a 
   assert.deepEqual(jpegSize(jpeg(0, 800, 600)), { width: 800, height: 600 });
   assert.equal(jpegSize(Buffer.from("not a picture")), null);
 });
+
+test("the spare copy of a picture is sent on but is not counted as a picture on its way", () => {
+  const out: Buffer[] = [];
+  let pushed = 0;
+  // as the real one answers: each picture comes out at once, and the spare of the one before comes out ahead of it
+  const start: StartEncoder = (_size, onChunk) => ({
+    push: (j) => {
+      if (pushed++ > 0) onChunk({ key: false, data: Buffer.from([0]), spare: true });
+      onChunk({ key: pushed === 1, data: Buffer.from([j[j.length - 1]!]) });
+    },
+    close: () => undefined,
+  });
+  const feed = createFeed((b) => out.push(b), start);
+  feed.view(true);
+  for (let i = 1; i <= 50; i++) feed.picture(jpeg(i));
+  assert.equal(out.map(read).filter((f) => f.tag !== 0).length, AHEAD, "as many new pictures on their way as without spares");
+  assert.equal(out.length, AHEAD * 2 - 1, "and every spare reaches the viewer, whose video builds on it");
+  feed.close();
+});

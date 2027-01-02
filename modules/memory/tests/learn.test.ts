@@ -4,7 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { capture, factGet, factsAsOf } from "../handlers/facts.ts";
-import { chatLearningGet, chatLearningSet, learningToday, parseOps, shouldLearn } from "../handlers/learn.ts";
+import { chatLearningGet, chatLearningSet, learningToday, parseOps, sameSaid, shouldLearn } from "../handlers/learn.ts";
 import { cheapestModel, tierOf } from "../learn-model.ts";
 import { localDay } from "../learn-quota.ts";
 import { asPerson, assertEventsConform, contractErrors, DAY, harness, NOW, seedFact } from "../fixtures/harness.ts";
@@ -764,4 +764,32 @@ test("words an agent put into an automation are not learned as the person's, tho
   assert.equal(seen.complete.length, 1);
   assert.match(seen.complete[0]!.prompt, /short answers in the morning/);
   assert.doesNotMatch(seen.complete[0]!.prompt, /long answers in the evening/);
+});
+
+// Cy, 2 Jan: the agent saved a decision with its own tool after reading the web, then the pass after the turn saved it again
+test("what the agent already saved while answering a line is kept once, and the person's own words take the mark off", async () => {
+  for (const outside of [true, false]) {
+    const seen: Seen = { complete: [], listed: 0 };
+    const s: Script = {
+      messages: [say(1, "From now on every agent may use the internet for research.")],
+      models: priced,
+      answer: () => ({ text: JSON.stringify({ ops: [{ op: "add", kind: "decision", line: 1, text: "Every agent may use the internet for research." }] }) }),
+    };
+    const h = harness({ respond: chat(s, seen), outside: outside ? ["fct_agents"] : [] });
+    seedFact(h, { id: "fct_agents", layer: "person", ownerRef: DANA, agentId: "agt_intake", text: "Agents may use the internet for research", status: "current" } as never);
+    h.db.run("UPDATE memory_facts SET proposed_by = 'agt_intake' WHERE id = 'fct_agents'");
+    h.db.run("INSERT INTO memory_fact_links (fact_id, kind, ref) VALUES ('fct_agents', 'message', 'msg_1')");
+    await capture(h.ctx, turn());
+    if (outside) assert.ok(!seen.complete[0]!.prompt.includes("fct_agents"), "a marked copy is not shown to the learner");
+    const now = h.rows("SELECT id FROM memory_facts WHERE status = 'current'").map((r) => r["id"]);
+    assert.equal(now.length, 1, "one decision, kept once");
+    assert.equal(now[0] === "fct_agents", !outside, outside ? "the clean one replaced the marked one" : "the agent's copy stands");
+  }
+});
+
+test("two different things from one line are both kept", () => {
+  assert.equal(sameSaid("Cy may use the internet for research", "Cy may not use the internet for research"), false);
+  assert.equal(sameSaid("Invoices go out on day 5", "Invoices go out on day 15"), false);
+  assert.equal(sameSaid("Agents may use the internet", "Reports are due on Friday"), false);
+  assert.equal(sameSaid("Agents may use the internet for research", "Every agent may use the internet for research."), true);
 });

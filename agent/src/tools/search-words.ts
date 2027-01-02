@@ -7,6 +7,8 @@ export const SEARCH_WORDS: Readonly<Record<string, string>> = {
   tasks_update: "todo deadline due date change edit",
   tasks_transition: "done finished complete tick todo mark cross off",
   tasks_my_work: "todo plate today",
+  tasks_snooze: "set aside dismiss drop leave card request waiting approval later put off not now",
+  gate_hold_time_set: "how long hold press card button seconds approve approval",
   projects_create: "new start project spin space everything one place create teammates members",
   projects_overview: "how going progress status",
   projects_members_set: "add person project team",

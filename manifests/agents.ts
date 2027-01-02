@@ -1561,7 +1561,7 @@ export default defineManifest({
         blocks: ["model_switch"],
       },
     ),
-    atool("handoff", "Start a linked thread. No toAgentId: your own, for a long job or side topic. With one: that agent gets it. Hop limit applies", {
+    atool("handoff", "Linked thread for a side job, or to hand work to toAgentId. Its last words, or why it stopped, wake you here. Hop limit", {
       in: { toAgentId: t.opt(id.agent), note: t.str() },
       out: { thread: t.rec(), depth: t.int() },
       cap: "chat.handoff",

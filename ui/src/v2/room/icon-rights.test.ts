@@ -1,12 +1,11 @@
-// Rights: only who leads a project is offered another icon for it; everyone else just sees it, and a refusal keeps the old one.
+// Rights: only who leads a project is offered another icon for it, and a refusal keeps the old one.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { boot, q, acts, settle } from "./test-boot.ts";
+import { boot, acts, settle } from "./test-boot.ts";
 import { createSampleData } from "./sample.ts";
 import { maps } from "./live.ts";
-import { MARK_PATHS } from "../../ProjectMark/paths.ts";
 import { PROJECT_MARKS } from "../../../../lib/project-marks.ts";
-import { findAll } from "./vnode.ts";
+import { textOf } from "./vnode.ts";
 import type { Room } from "./room.ts";
 
 /** The project page with these people leading it; every icon sent is kept. */
@@ -30,26 +29,33 @@ async function page(leads: string[], refuse = false) {
   return { ...room, sent };
 }
 
-const shown = (room: Room) => findAll(q(room, "rm-picon")[0]!, (v) => v.tag === "path").map((v) => v.attrs?.["d"]);
-const offered = (room: Room) => acts(room, "choose").filter((v) => v.data?.["kind"] === "mark").map((v) => v.data?.["id"]);
+const line = (room: Room) => acts(room, "pop").filter((v) => v.data?.["kind"] === "mark");
+const offered = (room: Room) => acts(room, "choose").filter((v) => v.data?.["kind"] === "mark");
+/** The icon the project has now, as its grid marks it. */
+const now = (room: Room) => offered(room).filter((v) => v.attrs?.["aria-checked"] === "true").map((v) => v.data?.["id"]);
 
-test("who leads the project picks another icon, and the page shows it", async () => {
+test("who leads the project picks another icon from the three dots", async () => {
   const p = await page(["jordan"]);
-  assert.deepEqual(shown(p.room), [...MARK_PATHS.folder]);
-  p.room.act("pop", { kind: "mark" });
-  assert.deepEqual(offered(p.room), [...PROJECT_MARKS]);
-  p.room.act("choose", { kind: "mark", id: "rocket" });
+  await p.room.act("cmopen");
+  await settle();
+  assert.deepEqual(line(p.room).map(textOf), ["Change icon"]);
+  await p.room.act("pop", { kind: "mark" });
+  assert.deepEqual(offered(p.room).map((v) => v.data?.["id"]), [...PROJECT_MARKS]);
+  assert.deepEqual(now(p.room), ["folder"]);
+  await p.room.act("choose", { kind: "mark", id: "rocket" });
   await settle();
   assert.deepEqual(p.sent, [{ project: "web", mark: "rocket" }]);
-  assert.deepEqual(shown(p.room), [...MARK_PATHS.rocket]);
   assert.deepEqual(offered(p.room), []);
+  await p.room.act("pop", { kind: "mark" });
+  assert.deepEqual(now(p.room), ["rocket"]);
 });
 
-test("somebody who does not lead it sees the icon and is offered no other", async () => {
+test("somebody who does not lead it is offered no icon", async () => {
   const p = await page(["mira"]);
-  assert.deepEqual(shown(p.room), [...MARK_PATHS.folder]);
-  assert.equal(q(p.room, "rm-picon")[0]!.act, undefined);
-  p.room.act("pop", { kind: "mark" });
+  await p.room.act("cmopen");
+  await settle();
+  assert.deepEqual(line(p.room), []);
+  await p.room.act("pop", { kind: "mark" });
   await settle();
   assert.deepEqual(offered(p.room), []);
   assert.deepEqual(p.sent, []);
@@ -57,11 +63,12 @@ test("somebody who does not lead it sees the icon and is offered no other", asyn
 
 test("a refused icon leaves the old one", async () => {
   const p = await page(["jordan"], true);
-  p.room.act("pop", { kind: "mark" });
-  p.room.act("choose", { kind: "mark", id: "heart" });
+  await p.room.act("pop", { kind: "mark" });
+  await p.room.act("choose", { kind: "mark", id: "heart" });
   await settle();
   assert.equal(p.sent.length, 1);
-  assert.deepEqual(shown(p.room), [...MARK_PATHS.folder]);
+  await p.room.act("pop", { kind: "mark" });
+  assert.deepEqual(now(p.room), ["folder"]);
 });
 
 test("against a Space, leads come from the project's people and the folder takes the icon off", () => {

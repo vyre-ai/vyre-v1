@@ -19,7 +19,7 @@ const state = (s: Computer): string => (s.state === "down" ? "Offline" : s.state
 /** `c` carries what the page draws with and reads through (settings.ts). */
 export function makeComputers(c: Dyn) {
   const { ask, act, redraw, L, pw, btn, inp, nonce, now, later } = c;
-  let list: Computer[] | null = null, read = false, licence: unknown = null, polling = false, removing = "";
+  let list: Computer[] | null = null, read = false, licence: unknown = null, polling = false, removing = "", moving = "";
   let sheet: Sheet | null = null, busy = false, note = "";
   const care = makeComputerCare(c as Parameters<typeof makeComputerCare>[0]);
   // A Personal Space has no company server list: its computers copy it whole, and a server among them keeps the Chief of Staff on.
@@ -82,7 +82,19 @@ export function makeComputers(c: Dyn) {
     const head = `<b>${E(care.title(s, s.name))}</b>${s.role === "space" ? ", the main computer" : ""}. ${state(s)}.${facts ? ` ${E(facts)}.` : ""}`;
     if (s.role === "space") return L(head) + care.under(s);
     if (removing === s.serverId) return L(`${head} Removing it ends its access at once. ${pw("Remove it", "sv-removego", `data-id="${E(s.serverId)}"`)} ${pw("Cancel", "sv-removex", "", "q")}`);
-    return L(`${head} ${pw("Remove", "sv-remove", `data-id="${E(s.serverId)}"`, "q")}`) + care.under(s);
+    const line = L(`${head} ${pw("Make this the main computer", "sv-move", `data-id="${E(s.serverId)}"`, moving === s.serverId ? "on" : "")} ${pw("Remove", "sv-remove", `data-id="${E(s.serverId)}"`, "q")}`) + care.under(s);
+    return moving === s.serverId ? line + `<div class="vs-d">${moveSteps(s)}</div>` : line;
+  }
+
+  /** The move stops the home and starts it elsewhere, so it is typed on the home itself: nothing here can press it for you. */
+  function moveSteps(s: Computer): string {
+    const command = "vyre-server move root@its-address";
+    return L(`Your chats, files, records and keys move to ${E(s.name)}. Vyre is away while they copy. This computer keeps everything, and nothing on it is deleted.`, "g")
+      + L(`First install Vyre Server on ${E(s.name)}, the same version and address settings as here. Then paste this in the main computer's Terminal, with the other computer's address:`)
+      + L(`<code class="vs-code">${E(command)}</code>`)
+      + L(pw(c.copied("mvcmd") ? "Copied" : "Copy", "copy", `data-k="mvcmd" data-txt="${E(command)}"`))
+      + L("It asks before anything stops, and again before keeping the new one.", "g")
+      + L(pw("Close", "sv-movex", "", "q"));
   }
 
   const joined = (): Peer | undefined => peers?.find((p) => p.kind === "server" && !had.has(p.peerId));
@@ -161,6 +173,8 @@ export function makeComputers(c: Dyn) {
     else if (name === "deny") void run("Not refused.", async () => { await act("settings.computer-deny", { serverId: id }); if (sheet?.code) sheet = null; });
     else if (name === "remove") removing = id;
     else if (name === "removex") removing = "";
+    else if (name === "move") moving = moving === id ? "" : id;
+    else if (name === "movex") moving = "";
     else if (name === "removego") void run("Not removed.", async () => { if (personal) await act("settings.peer-remove", { peerId: id }); else await act("settings.computer-remove", { serverId: id }); removing = ""; });
     redraw();
   }

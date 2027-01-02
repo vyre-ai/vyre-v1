@@ -4,8 +4,8 @@ import VyreKit
 /// One row, with what depends on its neighbours worked out once.
 struct ChatItem: Identifiable {
     let row: Chat.Row
-    /// Set on the first message of a day.
-    let day: String?
+    /// The day and time over it: on the first message of a day, and after a long silence.
+    let line: String?
     /// The newest answer of an agent has its buttons in view; older ones on a long press.
     let newestAnswer: Bool
     /// The words this one answers.
@@ -15,6 +15,17 @@ struct ChatItem: Identifiable {
     /// What it asks of a person: questions and plans.
     var asked: [Part] = []
     var id: String { row.id }
+
+    var at: Date? {
+        switch row {
+        case .saved(let message): When.date(message.createdAt)
+        case .unsent(let unsent): unsent.writtenAt
+        case .writing: nil
+        }
+    }
+
+    /// An agent that has not said a word yet draws nothing here.
+    var silent: Bool { if case .writing(let turn) = row { turn.text.isEmpty && !turn.ended } else { false } }
 
     static func list(_ chat: Chat?, me: String = "", carded: Set<String> = [], name: (String) -> String? = { _ in nil }) -> [ChatItem] {
         guard let chat else { return [] }
@@ -26,11 +37,14 @@ struct ChatItem: Identifiable {
             bodies[message.messageId] = message.body
             if message.author.kind == "agent", !message.body.isEmpty { newest = message.messageId }
         }
-        var lastDay = ""
+        var last: Date?
         let echoes = Answered.echoes(chat.rows)
         return chat.rows.compactMap { row in
             guard case .saved(let message) = row else {
-                return ChatItem(row: row, day: nil, newestAnswer: false, quoted: nil)
+                guard case .unsent(let unsent) = row else { return ChatItem(row: row, line: nil, newestAnswer: false, quoted: nil) }
+                // it has its line at once, so nothing jumps when the server has it
+                defer { last = unsent.writtenAt }
+                return ChatItem(row: row, line: Times.line(unsent.writtenAt, after: last), newestAnswer: false, quoted: nil)
             }
             if echoes.contains(message.messageId) { return nil }
             // the line a card's answer is echoed in, for places that draw no card. The card says it here.
@@ -45,10 +59,10 @@ struct ChatItem: Identifiable {
             // a turn that only stopped to ask: the card, and later its one line, say what it did
             let parked = !(message.steps ?? []).isEmpty && (message.steps ?? []).allSatisfy { $0.state == "waiting" }
             if parked, message.body.isEmpty, message.files.isEmpty, ends.isEmpty, asked.isEmpty { return nil }
-            let day = When.day(When.date(message.createdAt))
-            defer { lastDay = day }
+            let at = When.date(message.createdAt)
+            defer { last = at }
             return ChatItem(
-                row: row, day: day == lastDay ? nil : day, newestAnswer: message.messageId == newest,
+                row: row, line: Times.line(at, after: last), newestAnswer: message.messageId == newest,
                 quoted: message.replyTo.flatMap { bodies[$0] },
                 endings: ends, asked: asked)
         }

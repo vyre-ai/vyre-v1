@@ -66,7 +66,8 @@ test("the agent asks, cannot press Start itself, and one press by the person run
   }
 });
 
-test("the chat's Stop all stops the swarm's helpers, and no other starts", async () => {
+// engine.stop_all is the agents' and the old screens' Stop all; the chat screen's Stop presses engine.stop and then engine.helpers.stop_all
+for (const press of [["engine.stop_all"], ["engine.stop", "engine.helpers.stop_all"]]) test(`Stop by ${press.join(" then ")} stops the swarm's helpers, and no other starts`, async () => {
   let chat = "";
   let helpers = 0;
   const model = scriptedModel(async function* (input) {
@@ -95,7 +96,7 @@ test("the chat's Stop all stops the swarm's helpers, and no other starts", async
     assert.doesNotMatch(card, /Others read this chat/, card);
     await ok(d, "tasks.act", { taskId: made.taskId, action: "answer" });
     await waitFor(async () => (helpers === 2 ? true : null), 60_000, () => String(helpers));
-    await ok(d, "engine.stop_all", { threadId: chat });
+    for (const cap of press) await ok(d, cap, { threadId: chat });
     const s = await waitFor(async () => {
       const x = (await ok(d, "engine.swarm.get", { threadId: chat })).swarms[0];
       return x.state === "stopped" && x.running === 0 ? x : null;

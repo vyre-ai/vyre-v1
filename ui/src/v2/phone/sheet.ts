@@ -6,10 +6,6 @@ export function bottomSheet(o: { close: string; label: string; inside: string; t
   return `<div class="bsl"${o.route ? shuts : ''}><div class="scrim2 on" data-a="${o.close}"></div><div class="bs open${o.tall ? ' tall' : ''}" role="dialog" aria-modal="true" aria-label="${o.label}"${o.route ? '' : shuts}>${o.inside}</div></div>`;
 }
 
-/** A menu under the button that opens it. The outer box is what Back closes; the menu inside keeps its own role. */
-export const dropMenu = (close: string, label: string, rows: string, style = ''): string =>
-  `<button class="hm-mx" data-a="${close}" aria-label="Close" tabindex="-1"></button><div class="hm-mm" role="dialog" aria-label="${label}" data-closes='.v2-phone .hm-mx[data-a="${close}"]'${style}><div role="menu" aria-label="${label}" style="display:contents">${rows}</div></div>`;
-
 // Esc leaves a name as it was: the old one is put back before ../layers.ts presses Close, which saves what is typed. It is heard first because this is added as the phone loads, before the page starts that rule.
 globalThis.addEventListener?.('keydown', (e) => {
   if ((e as KeyboardEvent).key !== 'Escape') return;

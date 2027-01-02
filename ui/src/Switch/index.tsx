@@ -35,7 +35,7 @@ export function Switch({ on, onChange, label, disabled = false, labelled = false
       }
     : {};
   const paint = [st.sw, { backgroundColor: (on ? "var(--accent)" : "var(--press)") as string }, disabled && st.dim];
-  const knob = <View style={[st.knob, { left: on ? 17 : 2 }]} />;
+  const knob = <View style={[st.knob, { left: on ? 17 : 2 }, on && st.knobOn]} />;
   const common = {
     accessibilityRole: "switch" as const,
     accessibilityLabel: label,
@@ -65,6 +65,7 @@ export function Switch({ on, onChange, label, disabled = false, labelled = false
 const st = StyleSheet.create({
   sw: { width: 34, height: 20, borderRadius: 10, justifyContent: "center" },
   knob: { position: "absolute", top: 2, width: 16, height: 16, borderRadius: 8, backgroundColor: "#fff" },
+  knobOn: { backgroundColor: "var(--accent-ink)" as string },
   dim: { opacity: 0.5 },
   row: { flexDirection: "row", alignItems: "center", gap: 8, alignSelf: "flex-start" },
   text: { color: "var(--ink-2)" as string, fontSize: 12.5 },

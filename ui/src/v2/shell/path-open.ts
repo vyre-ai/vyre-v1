@@ -23,9 +23,8 @@ const facts = (app: App, chats: RowFacts["chats"], working: RowFacts["working"],
 };
 
 /** Press an arrow: its menu opens under it; press it again and it closes. */
-export async function openPath(app: App, b: HTMLElement): Promise<void> {
+export async function openPath(app: App, b: HTMLElement, key = b.dataset["id"] ?? ""): Promise<void> {
   const { S } = app;
-  const key = b.dataset["id"] ?? "";
   const open = typeof S.menu === "object" && S.menu !== null && "path" in S.menu && S.menu.path.key === key;
   const at = b.getBoundingClientRect(), base = app.sg.getBoundingClientRect();
   const pane = [...app.live.values()].find((l) => l.article.contains(b))?.pane;

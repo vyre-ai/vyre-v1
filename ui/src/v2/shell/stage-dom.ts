@@ -5,6 +5,7 @@ import { boxWords, followWords, giveBack, showBox, tellOwnBox } from "./box.ts";
 import { addHtml, setHtml, swapHtml } from "./dom.ts";
 import { allPanes, backToFiles, besideChat, closeBeside, pageOn, roomPane } from "./stage.ts";
 import { tabRowHtml } from "./view.ts";
+import { windowLine } from "./window-lines.ts";
 import { hostSides, oneSide, sideEl } from "./activity.ts";
 import { fitTabs } from "./tabs.ts";
 import { nextNotice } from "../notice.ts";
@@ -192,6 +193,7 @@ export function installStage(app: App): void {
         if (a.type === "with") return withChat(app, p, a);
         if (a.type === "renamable") return renamableChat(app, p, String(a["id"] ?? ""));
         if (a.type === "title") return nameWindow(app, p.key, String(a["title"] ?? ""));
+        if (a.type === "window") return windowLine(app, p.key, String(a["what"] ?? ""));
         if (a.type === "unsent") return giveBack(app, `${p.key} ${allPanes(S.stage).find((x) => x.key === p.key)?.at ?? ""}`, String(a["text"] ?? ""));
         if (a.type === "at") return moveWithin(app, p.key, String(a["id"] ?? ""), a["view"] === "work" ? "work" : undefined);
         ctx.onAction(a);
@@ -298,13 +300,11 @@ export function installStage(app: App): void {
         rv.querySelector(".x7-capslot")?.remove();
         addHtml(rv, "afterbegin", convPathHtml(p, proj, i));
         /* the pill stops short of the head's icons (40 px each); on the first window its left edge clears the notch (see footer.css) */
-        /* a narrow window with a thread beside puts two of the main chat's icons away (footer.css), so they take no room */
-        const tight = !!st.panes[i + 1]?.beside && matchMedia("(max-width:1279px)").matches;
-        const icons = a.querySelectorAll(tight ? '.sg-ph button:not([data-act="work"],[data-act="fill"])' : ".sg-ph button").length;
-        /* the thread picker and the chat's own buttons sit between the pill and the icons, so the pill stops short of them too (footer.css) */
+        const icons = a.querySelectorAll(".sg-ph button").length;
+        /* the chat's three dots stand between the pill and the icons, so the pill stops short of them too (shell.css) */
         const clear = icons * 40 + 12;
         a.style.setProperty("--x7-head-r", `${clear}px`);
-        (rv.querySelector(".x7-capslot") as HTMLElement).style.right = `calc(${clear}px + var(${proj ? "--x7-pick" : "--x7-btns"}))`;
+        (rv.querySelector(".x7-capslot") as HTMLElement).style.right = `calc(${clear}px + var(--x7-btns))`;
       }
       children.push(a);
       if (i < st.panes.length - 1) {

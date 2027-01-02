@@ -2,6 +2,7 @@
 import type { SideHost } from "../surface.ts";
 import { activityPane, fill, isSolo, openPane, shelvePane, toggleSide, type Pane } from "./stage.ts";
 import type { App, Live } from "./app.ts";
+import { windowLines } from "./window-lines.ts";
 
 /** A window narrow enough to show one side at a time (the width is the one shell.css turns at). */
 export const oneSide = (): boolean => window.matchMedia("(max-width:884px)").matches;
@@ -26,11 +27,12 @@ export function hostSides(app: App): void {
     const tabs = mine ? st.tabs.length : (st.kept[key]?.tabs.length ?? 0);
     /* out of sight: the side is put away, or a small window has the chat in front */
     const fresh = mine && (st.panes.length < 2 || (oneSide() && st.focus === 0)) && st.tabs.some((p) => p.fresh);
-    const said = `${shown}|${tabs}|${fresh}|${app.S.theme}`;
+    const own = windowLines(st, l.pane);
+    const said = `${shown}|${tabs}|${fresh}|${app.S.theme}|${own.fill}|${own.forum}`;
     if (l.sideSaid === said) continue;
     l.sideSaid = said;
     const room = l.pane;
-    l.surface.update({ side: host(app, room, sideEl(app, l), shown, tabs, fresh) });
+    l.surface.update({ side: { ...host(app, room, sideEl(app, l), shown, tabs, fresh), window: own } });
   }
 }
 

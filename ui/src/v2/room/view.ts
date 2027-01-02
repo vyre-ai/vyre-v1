@@ -1,4 +1,5 @@
 // The room as trees. Same DOM classes as the prototype (head, msg, note, askc, comp), scoped under .v2-room by room.css.
+import type { SideHost } from "../surface.ts";
 import { ranLine } from "./ran.ts";
 import { cosView } from "./cos-note.ts";
 import type { Follows } from "./folder-notes.ts";
@@ -20,7 +21,7 @@ import { COMPOSER_NAME_AT, groupThreads, initial, layout, mainOf, openAsks, rowO
 import { installView } from "./install.ts";
 import { questionView, threadLink } from "./question.ts";
 import { repliesLine, type Replies } from "./replies.ts";
-import { markButton, markPicker } from "./project-icon.ts";
+import { leads, markPicker } from "./project-icon.ts";
 import type { HeadFit } from "./model.ts";
 import type { Block, Composer, Message, Person, ProjectInfo, RoomHead, Thread, ThreadView, LiveNow, Crew, Running, Wrote, SigninWho } from "./queries.ts";
 import type { WorkTruth } from "./work-truth.ts";
@@ -125,7 +126,7 @@ export interface RoomState {
   shorter?: ShortName | null;
   compName: boolean;
   menu: { open: boolean; filter: string; sel: string | null; doneOpen: boolean };
-  pop: null | "ai" | "lead" | "first-lead" | "mark" | "runs";
+  pop: null | "ai" | "lead" | "first-lead" | "mark";
   /** the AI menu while it is open: the account shown open, the models of the others, and how much of each limit is used */
   ai?: { open: string; lists: Record<string, Composer["models"] | "failed">; used: Record<string, { pct: number; resetsAt?: number }> };
   openNotes: Record<string, boolean>;
@@ -134,7 +135,7 @@ export interface RoomState {
   /** another window of the app stands beside this chat */
   crowded?: boolean;
   /** The host's place beside the chat, when it has one. */
-  hosted?: { shown: boolean; tabs: number; fresh?: boolean; ask(open: boolean): void; toggle(): void } | null;
+  hosted?: { shown: boolean; tabs: number; fresh?: boolean; window?: SideHost["window"]; ask(open: boolean): void; toggle(): void } | null;
   /** by chat, the thing shown large at the side; and the offers that were taken */
   shown?: Map<string, { id: string; title: string }>;
   taken?: Set<string>;
@@ -354,71 +355,85 @@ export const faceStack = (s: RoomState, ids: string[], size: number): VNode =>
 /* ---------------- the head ---------------- */
 const onMain = (s: RoomState): boolean => !!s.head && s.threads.some((t) => t.main && t.id === s.head?.thread.id);
 
-/** What the head's buttons do, as lines of Chat options: a narrow chat has no room for the buttons (shell.css shows one or the other). */
-const narrowRows = (s: RoomState): VNode[] => {
-  const line = (act: string, label: string): VNode => h("button", { cls: "opt rm-narrow", act, attrs: { type: "button" } }, label);
-  return [
-    s.head && !s.head.solo ? line("menu", "Threads") : null,
-    s.head ? line("copyctx", "Copy context") : null,
+/** Everything a chat can do that has no button in its head, as lines of Chat options: what is done in the chat first, the window's own last. */
+function moreRows(s: RoomState): { first: VNode[]; last: VNode[] } {
+  const line = (act: string, label: string, id?: string): VNode => h("button", { cls: "opt", act, attrs: { type: "button" }, ...(id ? { data: { id } } : {}) }, label);
+  const agent = s.head?.solo ? s.composer?.lead : undefined;
+  const win = s.hosted?.window;
+  const first = [
+    line("huddle", "Huddle"),
+    s.hosted || !s.crowded ? line("work-side", s.hosted?.fresh ? "Work in this chat, something new" : "Work in this chat") : null,
     s.pause?.may && s.pause.live ? line("pause", "Pause") : null,
-  ].filter((x): x is VNode => x !== null);
-};
+    !s.head?.solo && leads(s) ? h("button", { cls: "opt", act: "pop", data: { kind: "mark" }, attrs: { type: "button" } }, "Change icon") : null,
+    agent && win ? line("win", "Chats with " + (s.people.get(agent)?.name ?? "this agent"), "chats:" + agent) : null,
+    win?.forum ? line("win", "Forum", "forum") : null,
+    s.head ? line("copyctx", "Copy context") : null,
+  ];
+  const last = [win?.fill ? line("win", win.fill, "fill") : null, win ? line("win", "Minimise", "shelve") : null];
+  const there = (x: VNode | null): x is VNode => x !== null;
+  return { first: first.filter(there), last: last.filter(there) };
+}
 
 const openCount = (s: RoomState): string => {
   const n = s.threads.filter((t) => !t.main && t.status !== "done").length;
   return n === 1 ? "1 thread" : n + " threads";
 };
 
-/** In a chat with one agent, that agent's other chats, before the tasks as drawn. The window shell opens the list. */
-const chatsWith = (s: RoomState, agent: string): VNode => {
-  const label = "Chats with " + (s.people.get(agent)?.name ?? "this agent");
-  return iconButton("path-menu", label, "chats", { cls: "rm-chats", attrs: { "data-id": "with:" + agent, "aria-haspopup": "menu", title: label } });
-};
+/** The one button for the list of threads, at the left where the list stands. A narrow chat has no room for the list, so there it opens as a menu under the button. */
+function listButton(s: RoomState): VNode | null {
+  if (s.sideFits) {
+    const label = s.listOff ? "Show threads" : "Hide threads";
+    return iconButton("list-toggle", label, "side", { cls: "rm-tlist", attrs: { "aria-pressed": String(!s.listOff), title: (s.listOff && !s.head?.solo ? "Show threads, " + openCount(s) + " open" : label) + " (" + LIST_KEY + ")" } });
+  }
+  return s.head?.solo ? null : iconButton("menu", "Threads", "side", { cls: "rm-tlist" + (s.menu.open ? " on" : ""), attrs: { "aria-haspopup": "listbox", "aria-expanded": String(s.menu.open) } });
+}
+
+/** The three dots and the panel that opens right under them. Pressed on the name instead, the panel stands under the name (index.ts places it). */
+function dotsView(s: RoomState): (VNode | null)[] {
+  if (!s.view || s.gone) return [];
+  const more = moreRows(s);
+  const panel = chatPanel(s.chat, more.first, more.last);
+  const label = s.hosted?.fresh ? "Chat options, something new in the work" : "Chat options";
+  const dots = sideNew(s, sideRing(s, iconButton("cmopen", label, "more", { attrs: { "aria-expanded": String(!!s.chat && !s.chat.title), "aria-haspopup": "dialog" } })));
+  return [h("span", { cls: "rm-dots" }, dots, s.chat?.title ? null : panel, markPicker(s)), s.chat?.title ? panel : null];
+}
 
 export function headView(s: RoomState): VNode {
   const hd = s.head;
   if (!hd) return h("header", { cls: "rm-head" });
   const fit = s.fit;
-  /* the project's name says it already: in a window the pill does (shell/footer.css) */
   const same = onMain(s) || hd.thread.name === hd.project.name;
   const showTrend = fit.trend && hd.trend && hd.trend.length > 1;
   return h(
     "header",
     { cls: "rm-head", data: { centre: String(fit.centre), number: String(!!(fit.number && hd.number)), state: String(!!(fit.state && hd.state)), trend: String(!!showTrend) } },
+    listButton(s),
     faceStack(s, hd.faces, 22),
     h("div", { cls: "rm-mid" },
-    hd.solo ? null : markButton(s),
     hd.solo ? (s.renamable === hd.thread.id ? h("button", { cls: "rm-proj solo", act: "cmtitle", attrs: { type: "button", title: "Rename" } }, hd.thread.name) : h("span", { cls: "rm-proj solo", attrs: { title: hd.thread.name } }, hd.thread.name)) : h("span", { cls: "rm-proj", attrs: { title: hd.project.name } }, fit.longName ? hd.project.name : hd.project.short),
-    hd.solo || (s.side && onMain(s)) ? null : h(
-      "button",
-      { cls: "rm-thread" + (same ? " same" : "") + (s.menu.open ? " on" : ""), act: "menu", attrs: { type: "button", "aria-haspopup": "listbox", "aria-expanded": String(s.menu.open), "aria-label": "Threads, now " + hd.thread.name, title: "Threads" } },
-      // the list hidden on a wide chat: the head says how many threads are open
-      s.sideFits && s.listOff && onMain(s) ? h("span", { cls: "rm-count" }, openCount(s)) : h("b", null, hd.thread.name),
-      icon(same && !(s.sideFits && s.listOff) ? "branch" : "down"),
-    ),
+    hd.solo || same ? null : h("span", { cls: "rm-thread", attrs: { title: hd.thread.name } }, h("b", null, hd.thread.name)),
     showTrend ? h("span", { cls: "rm-trend", attrs: { "aria-hidden": "true" } }, h("svg", { svg: true, cls: "spark", attrs: { viewBox: "0 0 44 16", width: "44", height: "16" } }, h("polyline", { svg: true, attrs: { points: sparkPoints(hd.trend ?? [], 44, 16) } }))) : null,
     fit.state && hd.state ? h("span", { cls: "rm-state" }, hd.state) : null,
     fit.number && hd.number ? h("span", { cls: "rm-num" }, hd.number) : null,
     ),
-    h("div", { cls: "rm-right" }, s.sideFits && s.listOff ? iconButton("list-toggle", "Show threads", "side", { cls: "rm-lst rm-show", attrs: { title: "Show threads (" + LIST_KEY + ")" } }) : null, s.view && !s.gone && !underName(s) ? iconButton("cmopen", "Chat options", "more", { attrs: { "aria-expanded": String(!!s.chat) } }) : null, chatPanel(s.chat, narrowRows(s), underName(s) ? nameRows() : []), s.pause?.may && s.pause.live ? h("button", { cls: "rm-hud", act: "pause", attrs: { type: "button", title: "Nothing new starts until it carries on" } }, "Pause") : null, s.view && !underName(s) ? h("button", { cls: "rm-hud", act: "huddle", attrs: { type: "button", "aria-label": "Huddle", title: "Huddle" } }, huddleSign()) : null, s.head?.solo && s.composer?.lead ? chatsWith(s, s.composer.lead) : null, s.view && (s.hosted || !s.crowded) ? sideNew(s, sideRing(s, iconButton("work-side", s.hosted?.fresh ? "Work in this chat, something new" : "Work in this chat", "tasks", { attrs: { "aria-pressed": String(sideOpen(s)) } }))) : null, s.head ? iconButton("copyctx", "Copy context", "copy", { cls: "rm-copy" }) : null),
+    h("div", { cls: "rm-right" }, ...dotsView(s)),
     s.menu.open ? menuView(s) : null,
-    markPicker(s),
   );
 }
 
-/** A one-to-one chat on a wide screen: its name (a rename, or the list under an agent's pill) is the way to the chat's options, so the head carries no button for them. */
-const underName = (s: RoomState): boolean => !!s.head?.solo && !!s.sideFits && (s.renamable === s.head.thread.id || agentMain(s.mate, s.threads, s.head.thread.id));
-const nameRows = (): VNode[] => ([["huddle", "Huddle"], ["findopen", "Find in this chat"], ["cmlink", "Copy link"], ["cmexport", "Export"], ["cmreport", "Report a problem"]] as const).map(([act, label]) => h("button", { cls: "opt", act, attrs: { type: "button" } }, label));
 
 /* ---------------- the thread menu ---------------- */
 function threadRow(s: RoomState, t: Thread): VNode {
   const cur = s.head?.thread.id === t.id;
+  const asks = t.status === "needs" && !!t.question;
   return h(
     "div",
     { cls: "rm-trow" + (s.menu.sel === t.id ? " sel" : "") + (cur ? " cur" : "") + (t.status === "needs" ? " needs" : ""), act: "beside", data: { id: t.id }, attrs: { role: "option", id: "rm-opt-" + t.id, "aria-selected": String(s.menu.sel === t.id), tabindex: "-1" } },
-    faceStack(s, t.faces, 20),
-    h("span", { cls: "tx" }, h("b", null, t.name), h("span", { cls: "st" }, t.status === "needs" && t.question ? t.question : t.state)),
-    h("span", { cls: "mv" }, t.moved),
+    h("b", null, t.name),
+    // the main chat is its name alone; a question is long, so it has a line of its own
+    t.main ? null : asks ? h("span", { cls: "st ask" }, t.question) : h("span", { cls: "st" }, t.state),
+    t.main ? null : faceStack(s, t.faces, 20),
+    t.main ? null : h("span", { cls: "mv" }, t.moved),
     t.main || t.fixed ? null : archiveButton(t),
   );
 }
@@ -447,9 +462,7 @@ export function menuView(s: RoomState): VNode {
       "div",
       { cls: "rm-list", attrs: { id: "rm-list", role: "listbox", "aria-label": "Threads" } },
       main ? threadRow(s, main) : null,
-      g.needs.length ? h("div", { cls: "rm-sec" }, "Needs you") : null,
       g.needs.map((t) => threadRow(s, t)),
-      g.active.length ? h("div", { cls: "rm-sec" }, "Active") : null,
       g.active.map((t) => threadRow(s, t)),
       g.done.length
         ? h("button", { cls: "rm-sec fold", act: "done", attrs: { type: "button", "aria-expanded": String(doneOpen) } }, "Done", h("span", { cls: "n" }, String(g.done.length)), icon("down"))
@@ -459,7 +472,6 @@ export function menuView(s: RoomState): VNode {
       came,
       none ? h("div", { cls: "rm-none" }, "No thread matches") : null,
     ),
-    s.head && s.renamable === s.head.thread.id ? h("button", { cls: "rm-rename", act: "cmtitle", attrs: { type: "button" } }, "Rename this chat") : null,
   );
 }
 
@@ -690,6 +702,23 @@ export function holdDetail(hv: HoldView, open: boolean, editor: VNode | null): {
   return { node: parts.length || editor ? h("div", { cls: "hold" }, editor, parts) : null, hidden };
 }
 
+/** A command: one plain sentence, and the command itself for whoever wants to read it. Nobody has to, to answer. */
+function commandDetail(hv: HoldView, id: string, agent: string): VNode {
+  const c = hv.command!;
+  const what = c.does.deletes && c.does.sends ? "It deletes things and sends something out. " : c.does.deletes ? "It deletes things. " : c.does.sends ? "It sends something out. " : c.does.unread ? "Vyre cannot tell what it does. " : "";
+  const where = what + (c.computer ? `It runs on ${c.computer}.` : c.own ? "It runs on your own computer." : `It runs where ${agent} is working.`);
+  const rows = hv.rows.map((r) => h("div", { cls: "hrow" }, r.label === "Command" ? null : h("span", { cls: "hl" }, r.label), h("span", { cls: "ht" }, r.text)));
+  return h(
+    "div",
+    { cls: "hold" },
+    h("p", { cls: "cmdsay" }, where),
+    // the agent's own claim: labelled as its words, and under Vyre's sentence, never in its place
+    c.why ? h("p", { cls: "cmdwhy" }, `${agent} says: ${c.why}`) : null,
+    hv.note ? h("div", { cls: "hnote" }, hv.note) : null,
+    rows.length ? h("details", { cls: "cmdsee", data: { key: `cmd-${id}` } }, h("summary", null, "See the command"), h("div", { cls: "cmdall", attrs: { tabindex: "0" } }, rows)) : null,
+  );
+}
+
 /** Who asks, on top of every card that waits: the face and the name beside it. */
 export const askBy = (s: CardState, id: string): VNode => h("div", { cls: "askby" }, face(s, id, 32, "needs"), h("span", null, nameOf(s, id)));
 
@@ -698,8 +727,9 @@ export function askView(s: CardState, a0: Extract<Message, { k: "ask" }>): VNode
   const hold = a0.task ? s.holds[a0.task] : undefined;
   const by = hold?.need?.by ?? hold?.connect?.by ?? hold?.access?.by ?? a0.by;
   const drawn = askParts(s, a0);
-  const cross = crossOf(s, a0);
-  // under the title: what kind of thing it is where the title already names who asks, else who asks
+  // a command card has its No: a cross beside it would be a second way to say nearly the same
+  const cross = hold?.command && a0.no ? null : crossOf(s, a0);
+  // under the title: what kind of thing it is, else who asks (the shell drops it when the title already says who)
   return vak(cross ? { ...drawn, children: [...drawn.children, cross] } : drawn, by, hold?.mail && !a0.turnOn ? "Email" : nameOf(s, by), hold?.urgent);
 }
 
@@ -717,8 +747,10 @@ function askParts(s: CardState, a0: Extract<Message, { k: "ask" }>): VNode {
   const editor = hold?.mail && a.task && !a.turnOn ? editorView(a.task, hold.mail, s.edits?.[a.task], () => null) : null;
   // a held mail, as drawn: the no is one short word, and a line says the words can be changed where they stand
   const no = editor && a.no ? "No" : a.no;
-  const detail = hold ? holdDetail(hold, !!(a.task && s.unfolded?.[a.task]), editor) : null;
-  const held = needsHold(a.question);
+  const detail = !hold ? null : hold.command ? { node: commandDetail(hold, a.id, firstName(s, a.by)), hidden: 0 } : holdDetail(hold, !!(a.task && s.unfolded?.[a.task]), editor);
+  // a command that deletes, sends or cannot be read is a press and hold, whatever its title says
+  const does = hold?.command?.does;
+  const held = needsHold(a.question) || !!(does && (does.deletes || does.sends || does.unread));
   // the yes is offered only once everything it covers can be read; until then the same place opens it
   const first = hold?.gone
     ? h("button", { cls: "do", attrs: { type: "button", disabled: "" } }, a.yes)

@@ -5,7 +5,6 @@ import { ShellRuntimeProvider } from "../shell/providers/runtime.tsx";
 import type { ShellRuntime } from "../shell/providers/runtime.tsx";
 import { deviceZone } from "../../../../lib/zones.ts";
 import { mark } from "../startup/marks.ts";
-import { webUiStateStore } from "../startup/persisted.ts";
 import { linkMessagesWith } from "../../../../ui/src/v2/message-link.ts";
 import { linkOrigin, messageLink } from "../share/rows.ts";
 import { onOpenHeld, takeOpen } from "../shell/reach/open-link.ts";
@@ -18,7 +17,6 @@ import { keepFacesIn } from "../../../../ui/src/v2/faces/shapes.ts";
 import { keepDraftsIn } from "../../../../ui/src/v2/kept-words.ts";
 import { keepModelsIn } from "../../../../ui/src/v2/recent-models.ts";
 import { keepFoldersIn } from "../../../../ui/src/v2/files/folder-memory.ts";
-import { NewLook, newLookThisLoad } from "./NewLook.tsx";
 import { V2Route } from "./V2Route.tsx";
 import { usePageTheme } from "./V2Surface.tsx";
 import { mountComing, tellChanged } from "../../../../ui/src/v2/coming.ts";
@@ -85,9 +83,6 @@ export function V2Host({ runtime, onSignOut, onAddSpace, onSwitchSpace }: { runt
     keepFoldersIn(unsentBox(browserStore(), runtime.space.id, runtime.me.id, "folders"));
   });
   useState(() => linkMessagesWith(messageLink));
-  const [upgraded] = useState(() =>
-    newLookThisLoad(webUiStateStore().read().lastPlace, (globalThis as { localStorage?: Parameters<typeof newLookThisLoad>[1] }).localStorage),
-  );
   // a link held by the app (the desktop app's vyre://open) is opened by its address, which the front (front.ts) turns into its 2.0 place or its old page
   useEffect(() => {
     const open = (): void => {
@@ -111,7 +106,6 @@ export function V2Host({ runtime, onSignOut, onAddSpace, onSwitchSpace }: { runt
           <FindRoute onReady={lift}>
             <V2Route onReady={lift} {...(onSignOut ? { onSignOut } : {})} {...(onAddSpace ? { onAddSpace } : {})} {...(onSwitchSpace ? { onSwitchSpace } : {})} onAddPhone={() => setAddingPhone(true)} onOldChatsTold={() => keepTold(runtime, browserStore())} />
           </FindRoute>
-          <NewLook show={upgraded} />
           {addingPhone ? (
             <AddPhone
               call={runtime.call}

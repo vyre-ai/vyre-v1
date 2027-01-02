@@ -46,7 +46,7 @@ Requires: engine, hooks, mcp, members.
 - [chat.flow_card](../capabilities/chat.flow_card.md): Leave the card of a drafted Flow in its chat: its name, what it does in plain words and Turn on and Test buttons. Written by the server from the draft itself; only a draft gets one
 - [chat.folder.trust](../capabilities/chat.folder.trust.md): Whether the person a turn acts for trusts what a chat's folder brings; not yet puts the Trust this folder card in the chat
 - [chat.fork](../capabilities/chat.fork.md): Branch a chat at one message: a new private chat that holds a copy of everything up to there, with the same agents and a line that links back
-- [chat.handoff](../capabilities/chat.handoff.md): Open a linked thread for another agent, or for yourself by naming none. Hop limit applies
+- [chat.handoff](../capabilities/chat.handoff.md): Give another agent, or yourself, a linked thread; its result wakes the caller. Hop limit
 - [chat.helper.note](../capabilities/chat.helper.note.md): A note between a helper and its starter, either way, or `to` a helper beside it. needsPerson: only the person can answer
 - [chat.helper.note_seen](../capabilities/chat.helper.note_seen.md): Mark the notes waiting for a helper as read
 - [chat.helper.notes](../capabilities/chat.helper.notes.md): The notes in a helper chat with who sent each: the person, the agent that started it, or the helper

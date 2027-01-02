@@ -11,6 +11,8 @@ export const DIM = 384;
 /** Cosine at or above which this model calls two texts related: chosen on the 30 pairs in fixtures/meaning-pairs.ts (every related pair scores at least 0.578, every unrelated one at most 0.563 on the shipped runtime). */
 export const LOCAL_MIN_SCORE = 0.57;
 const RETRY_AFTER_MS = 10 * 60_000;
+/** Longer than fetching 50 MB on a slow line takes. A download or a runtime that never answers would otherwise stay "loading" until a restart, with nothing in the log. */
+const LOAD_LIMIT_MS = 5 * 60_000;
 
 /** The model's two files, as the host hands them over: it reads them from its data folder, fetching on first use, and refuses a file whose hash is not the pinned one. */
 export interface ModelFiles {
@@ -129,6 +131,8 @@ export interface LocalEmbedderOptions {
   batch?: number;
   maxTokens?: number;
   log?: (msg: string, attrs?: Record<string, unknown>) => void;
+  /** How long one load may take before it counts as failed. */
+  loadLimitMs?: number;
 }
 
 /**
@@ -217,10 +221,16 @@ export function createLocalEmbedder(o: LocalEmbedderOptions): Embedder {
     if (loading || state === "ready") return;
     if (state === "failed" && now() - failedAt < RETRY_AFTER_MS) return;
     state = "loading";
-    detail = o.files.here?.()
+    const here = o.files.here?.() === true;
+    o.log?.("meaning model loading", { filesHere: here });
+    detail = here
       ? "Meaning search is getting ready. Keyword search is in use until it is."
       : "Meaning search is getting ready: the language model is being fetched the first time (about 50 MB).";
-    loading = load()
+    const ms = o.loadLimitMs ?? LOAD_LIMIT_MS;
+    const late = new Promise<never>((_, reject) => {
+      AbortSignal.timeout(ms).addEventListener("abort", () => reject(new Error(`no answer after ${ms / 1000} seconds`)));
+    });
+    loading = Promise.race([load(), late])
       .then(
         () => {
           state = "ready";

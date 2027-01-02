@@ -7,7 +7,7 @@ import type { LiveClient } from "../provider/types.ts";
 import { maps } from "./live.ts";
 import { createRoom } from "./room.ts";
 import type { SurfaceCtx } from "../surface.ts";
-import { textOf } from "./vnode.ts";
+import { findAll, hasCls, textOf } from "./vnode.ts";
 
 const NOW = 1797498000000;
 const thread = (threadId: string, title: string, more: Record<string, unknown> = {}) => ({ threadId, kind: "chat", title, agents: [{ agentId: "agt_mira", mode: "lead" }], members: [], createdAt: NOW - 60_000, listed: true, planMode: false, projectId: "prj_web", ...more });
@@ -96,10 +96,17 @@ test("picking who leads in the main chat makes that agent the one lead of the ma
   assert.equal(room.state.composer?.lead, "agt_otto");
 });
 
-test("narrow, the list is gone and the head names the chat; Files opens the project's files", async () => {
+test("narrow, the list is gone, the head names the chat and has the threads button; Files opens the project's files", async () => {
   const { room, text, opened } = await boot({ width: 700 });
   assert.doesNotMatch(text(), /Automations/);
+  const named = (cls: string): string[] => findAll(room.tree(), (v) => hasCls(v, cls)).map((v) => textOf(v));
+  // the main chat is the project's own: its name is said once, as the project's
+  assert.deepEqual(named("rm-proj"), ["New site"]);
+  assert.deepEqual(findAll(room.tree(), (v) => hasCls(v, "rm-tlist")).map((v) => v.act), ["menu"]);
+  await room.act("menu");
   assert.match(text(), /Main chat/);
+  await room.act("thread", { id: "th_form" });
+  assert.deepEqual(named("rm-thread"), ["Contact form"]);
   room.setWidth(1200);
   assert.match(text(), /Automations/);
   await room.act("files");

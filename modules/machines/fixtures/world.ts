@@ -110,7 +110,7 @@ export function world(f: Fakes = {}, file = ":memory:", fast = false) {
   const state = {
     now: T0,
     fakes: f,
-    events: [] as Array<{ name: string; subject: string; payload: Record<string, unknown> }>,
+    events: [] as Array<{ name: string; subject: string; payload: Record<string, unknown>; opts?: { vis?: string; onBehalf?: string } }>,
   };
   const calls: Record<string, () => unknown> = {
     "network.servers": () => ({
@@ -140,8 +140,8 @@ export function world(f: Fakes = {}, file = ":memory:", fast = false) {
     trace: { traceId: "0123456789abcdef0123456789abcdef" },
     now: () => state.now,
     db,
-    emit: (name, subject, payload) => {
-      state.events.push({ name, subject, payload: payload as Record<string, unknown> });
+    emit: (name, subject, payload, opts) => {
+      state.events.push({ name, subject, payload: payload as Record<string, unknown>, ...(opts ? { opts } : {}) });
       return { id: "evt" };
     },
     call: async (cap, input) => {

@@ -77,12 +77,19 @@
 .v2-files .fcc em{display:block;font-style:normal;font-size:14px;color:var(--ink3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .v2-files .fcline{display:flex;margin-top:14px}
 .v2-files i.fcf{display:grid;place-items:center;flex:none;font-style:normal;color:var(--ink3)}
-.v2-files .fcfoot{position:sticky;bottom:0;background:var(--main);padding:12px 0 16px;margin-top:22px;z-index:2}.v2-files .col:has(>.fcfoot){padding-bottom:0}.v2-files.sg-pb:has(.fcfoot){padding-bottom:0}
+.v2-files .fcfoot{position:sticky;bottom:0;background:var(--main);padding:12px 0 16px;margin-top:22px;z-index:2}
+/* what goes on under the message box fades out before it, so no row is cut in half */
+.v2-files .fcfoot::before{content:"";position:absolute;left:-10px;right:-10px;bottom:100%;height:56px;background:linear-gradient(to top,var(--main) 20%,transparent);pointer-events:none}
+.v2-files .col:has(>.fcfoot){padding-bottom:0}.v2-files.sg-pb:has(.fcfoot){padding-bottom:0}
 .v2-files .fcall{margin-top:16px}
 .v2-files .fchats .v-box{margin:0}
 .v2-files .fcadd{position:relative;display:inline-flex;margin-left:-4px}.v2-files .fcadd .mn7{top:auto;left:0;bottom:calc(100% + 6px)}.v2-files .fcadd .mn7 button{padding:8px 10px}
 .v2-files .fchats select{appearance:auto;font:500 14px var(--font);color:var(--ink2);background:none;border:0;height:32px;max-width:220px;cursor:pointer}
-.v2-files .fcw{margin:-6px 0 10px;overflow-wrap:anywhere}.v2-files .fcw:empty{display:none}
+/* one quiet line under the folder's name; a long path is cut so the rest stays on it */
+.v2-files .fcw{display:flex;margin:-10px 0 18px;min-height:20px;font-size:14px;line-height:20px;color:var(--ink3)}.v2-files .fcw .lk{color:var(--ink2)}.v2-files .fwho .lk{margin-left:6px}
+.v2-files .fcw>span{flex:none;max-width:100%}.v2-files .fcw>[data-where]{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.v2-files .fcw>[hidden]{display:none}
+.v2-files .fcw>span:not([hidden])~span:not([hidden])::before{content:"\00b7";margin:0 8px}
+@container (max-width:720px){.v2-files .fcw{flex-wrap:wrap}}
 .v2-files .fcr span{flex:none;font-size:13px;color:var(--ink3);white-space:nowrap}
 .v2-files .fcn{margin:8px 4px 0}.v2-files .fcn:empty{display:none}
 .v2-files .fcl{margin:0 -10px}

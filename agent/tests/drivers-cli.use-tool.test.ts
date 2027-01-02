@@ -24,3 +24,15 @@ test("codex: the inner tool is named, with arguments as an object or as text", (
   const out = d.push(JSON.stringify({ type: "item.started", item: { id: "i2", type: "mcp_tool_call", server: "vyre", tool: "use_tool", arguments: "{not json" } }));
   assert.deepEqual(out, [{ type: "tool", phase: "call", id: "i2", name: "vyre.use_tool" }]);
 });
+
+// what a call was given goes to the turn's journal (for "keep this"), never into an event
+test("claude and codex: the decoder keeps what a finished call was given, the inner call's own for use_tool", () => {
+  const claude = createClaudeDecoder();
+  claude.push(JSON.stringify({ type: "assistant", message: { id: "m1", role: "assistant", content: [{ type: "tool_use", id: "t1", name: "mcp__vyre__use_tool", input: { name: "records_create", input: { type: "rt_deal" } } }] } }));
+  claude.push(JSON.stringify({ type: "assistant", message: { id: "m2", role: "assistant", content: [{ type: "tool_use", id: "t2", name: "Bash", input: { command: "git pull" } }] } }));
+  assert.deepEqual(claude.inputOf!("t1"), { type: "rt_deal" });
+  assert.deepEqual(claude.inputOf!("t2"), { command: "git pull" });
+  const codex = createCodexDecoder();
+  codex.push(JSON.stringify({ type: "item.completed", item: { id: "i1", type: "command_execution", command: "git pull", exit_code: 0 } }));
+  assert.deepEqual(codex.inputOf!("i1"), { command: "git pull" });
+});

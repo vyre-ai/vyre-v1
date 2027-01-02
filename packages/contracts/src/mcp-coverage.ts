@@ -658,7 +658,7 @@ export const NO_TOOL: ReadonlyArray<readonly [RegExp, string]> = [
   [exact(CREDENTIAL_CALLS), CREDENTIAL],
   [/^chat\.reviewer\.check$/, "Vyre asks this itself, for the person, after they switched the reviewer on in the chat; an agent is refused"],
   [/^gate\.links\.known$/, SYSTEM],
-  [/^gate\.hold_time\.(list|set)$/, "How long a person holds their own ask bar is theirs to set and see; an agent has nothing to call"],
+  [/^gate\.hold_time\.list$/, "The person's own list of the hold times they set; an agent sets one with gate_hold_time_set and has nothing to look up"],
   [/^gate\.allow\.used$/, "The quiet line in the chat, for the person: what ran under their rules. An agent sees what it ran and has nothing to look up"],
   [/^agents\.fresh_start\.move_files$/, "Part of a fresh start; the owner in person only, an agent is refused"],
   [/^agents\.fresh_start\.run$/, "A fresh start deletes every agent and chat; the owner in person only, an agent is refused"],

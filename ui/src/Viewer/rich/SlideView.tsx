@@ -55,7 +55,7 @@ const CSS = `
 .vws-foot button{border:0;background:none;color:var(--ink-2,#444);padding:4px 9px;border-radius:6px;cursor:pointer;font:600 12px system-ui}
 .vws-foot button:hover{background:var(--win,#fff)}
 .vws-pin{position:absolute;z-index:4;pointer-events:none;border:1.5px solid var(--accent,#5b5bd6);background:color-mix(in srgb,var(--accent,#5b5bd6) 10%,transparent);border-radius:3px}
-.vws-pin b{position:absolute;left:-9px;top:-9px;min-width:18px;height:18px;border-radius:9px;background:var(--accent,#5b5bd6);color:#fff;font:700 10.5px/18px system-ui;text-align:center}
+.vws-pin b{position:absolute;left:-9px;top:-9px;min-width:18px;height:18px;border-radius:9px;background:var(--accent,#0d0d0d);color:var(--accent-ink,#fff);font:700 10.5px/18px system-ui;text-align:center}
 .vws-drag{position:absolute;z-index:5;pointer-events:none;border:1.5px dashed var(--accent,#5b5bd6);background:color-mix(in srgb,var(--accent,#5b5bd6) 12%,transparent)}
 .vws-note{position:absolute;z-index:9;padding:4px;border-radius:10px;background:var(--raised,#fff);box-shadow:0 6px 24px rgba(0,0,0,.18),0 0 0 1px var(--line,rgba(0,0,0,.08))}
 .vws-note input{border:0;outline:0;background:none;font:13px system-ui;min-width:200px;padding:6px 8px;color:var(--ink,#111)}

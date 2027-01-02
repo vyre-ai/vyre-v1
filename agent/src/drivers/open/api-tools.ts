@@ -9,6 +9,7 @@ import type { ToolRunner } from "../../turn-engine/engine.ts";
 import type { SessionSpec, TurnInput } from "../../turn-engine/types.ts";
 import type { SessionContext } from "../api/session.ts";
 import type { ApiTool, ImagePart, SystemBlock } from "../api/types.ts";
+import { HELPER_RESULT_CHARS } from "../../tools/short-result.ts";
 import { splitPictures } from "../../tools/result-pictures.ts";
 
 export interface ApiToolsDeps {
@@ -212,6 +213,8 @@ export function createApiTools(d: ApiToolsDeps): ApiTools {
             }
           : {}),
         ...(sees ? { sees } : {}),
+        // what the chat is was read while the context was built, so it is asked for only now
+        ...(d.thread?.(input.threadId)?.kind === "helper" ? { resultChars: HELPER_RESULT_CHARS } : {}),
       };
     },
     runner: toolRunnerFrom(async (call, ctx) => {

@@ -205,15 +205,17 @@ test("the page area is the live picture; a press takes control and opens the vie
   const box = (await page.locator(".w-live").boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await until(() => conns[1]!.messages.some((m) => m["t"] === "up"), "the press");
-  const press = conns[1]!.messages.filter((m) => ["move", "down", "up"].includes(String(m["t"])));
-  assert.equal(press.length, 3);
-  assert.equal(press[0]!["t"], "move");
+  const pointer = conns[1]!.messages.filter((m) => ["move", "down", "up"].includes(String(m["t"])));
+  // the pointer is followed as it moves, so there may be moves before; a press and a release each go with the place they happened at
+  const press = pointer.slice(pointer.findIndex((m) => m["t"] === "down") - 1);
+  assert.deepEqual(press.map((m) => m["t"]), ["move", "down", "move", "up"]);
   assert.ok(Math.abs(Number(press[0]!["x"]) - 640) <= 2 && Math.abs(Number(press[0]!["y"]) - 400) <= 2, `the middle of the page is the middle of the frame: ${JSON.stringify(press[0])}`);
   assert.equal(press[1]!["n"], 1, "browserd numbers the left button 1");
   await page.keyboard.type("a");
   await until(() => conns[1]!.messages.some((m) => m["t"] === "type"), "the key");
   assert.deepEqual(conns[1]!.messages.find((m) => m["t"] === "type")!["text"], "a");
-  assert.ok(conns[1]!.messages.every((m, i, a) => i === 0 || Number(m["seq"]) > Number(a[i - 1]!["seq"])), "messages are numbered in order");
+  // what a person did is numbered; the reader's own messages are all 0
+  assert.ok(conns[1]!.messages.filter((m) => m["seq"] !== 0).every((m, i, a) => i === 0 || Number(m["seq"]) > Number(a[i - 1]!["seq"])), "messages are numbered in order");
 
   // the person's own pointer replaces the agent's
   assert.ok(await page.evaluate(() => getComputedStyle(document.querySelector("[data-ptr]")!).display === "none"));

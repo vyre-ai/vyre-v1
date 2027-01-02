@@ -164,11 +164,13 @@ if (process.argv[1] && path.resolve(process.argv[1]) === self) {
   const jobs = Number(val("--jobs")) || Math.max(2, Math.floor(os.cpus().length / 2));
   const queue = [...picked],
     results: RunResult[] = [];
+  const times = Math.min(4, Math.max(1, Number(process.env.VYRE_TEST_CAP_TIMES) || 1));
   await Promise.all(
     Array.from({ length: Math.min(jobs, queue.length) }, async () => {
       while (queue.length) {
         const f = queue.shift()!;
-        results.push(await runFile(f, { cwd: repo, capMs: capFor(f, slowAll) }));
+        // a retry on a busy machine asks for more time (release-tests.sh); test-run.mjs already gives it
+        results.push(await runFile(f, { cwd: repo, capMs: capFor(f, slowAll) * times }));
       }
     }),
   );
@@ -197,5 +199,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === self) {
       JSON.stringify(mergeTimings(JSON.parse(fs.readFileSync(tf, "utf8")), results), null, 2) + "\n",
     );
   }
-  process.exit(results.some((r) => !r.ok) || left.length > 0 || nothing ? 1 : 0);
+  // on a busy machine the reader of this pipe is slow, and leaving at once drops what is still unwritten: 740 results were lost in one release check (2 Jan 2027). Leave once it is out.
+  const code = results.some((r) => !r.ok) || left.length > 0 || nothing ? 1 : 0;
+  process.stdout.write("", () => process.exit(code));
 }

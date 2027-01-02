@@ -34,7 +34,7 @@ export function openSigninPanel(o: { data: SurfaceData; signin: Signin; at: { th
   const term = sg.surface === "terminal";
   // never the agent's words: what is open is read from the browser and shown under this
   const name = term ? "Terminal" : "Browser";
-  const root = make("div", "v2-signin");
+  const root = make("div", "v2 v2-signin");
   root.setAttribute("role", "dialog");
   root.setAttribute("data-closes", "");
   root.setAttribute("aria-label", name);

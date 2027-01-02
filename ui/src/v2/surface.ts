@@ -70,6 +70,8 @@ export interface SideHost {
   tabs: number;
   /** A tab an agent added is waiting where the person cannot see it. */
   fresh?: boolean;
+  /** What the window itself offers, as lines of Chat options: the words of the Fill line (none when it fills already and nothing waits), and whether its project has a Forum. */
+  window?: { fill: string; forum: boolean };
   /** Bring Activity to the front, or hide the side. */
   ask(open: boolean): void;
   /** The panel button: hide the right side, or show it. */

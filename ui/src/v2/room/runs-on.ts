@@ -1,4 +1,4 @@
-// "Runs on": the computer the next answer of this chat is written on, said under the message box, and the menu that changes it.
+// "Runs on": the computer the next answer of this chat is written on. It is a line of the model menu, and opens to the computers to choose from.
 // Automatic, the default, lets the engine's rules decide. A chat with other people always runs on the Space, and the menu says so.
 import type { CapMap } from "../../../../generated/types.ts";
 import type { LiveMap } from "../provider/types.ts";
@@ -11,6 +11,8 @@ import type { VNode } from "./vnode.ts";
 export type Places = CapMap["engine.placement.options"]["out"];
 type Option = Places["options"][number];
 type Place = Places["effective"];
+/** The part of the model menu that is open, when it is this one and not an AI account. */
+export const RUNS = "runs-on";
 export type PlacePick = CapMap["engine.placement.set"]["in"]["target"] | "";
 
 const obj = (x: unknown): Record<string, unknown> => (x && typeof x === "object" ? (x as Record<string, unknown>) : {});
@@ -101,14 +103,6 @@ export function placeName(s: RoomState, wrote: string): string {
   return now ? wordOf(s.places?.space, now, wrote) : wrote;
 }
 
-/** "Runs on Studio", the name being the button that opens the menu. */
-export function runsLine(s: RoomState, name: string): VNode[] {
-  if (!name) return [];
-  const open = s.pop === "runs";
-  const press = h("button", { cls: "rm-place", act: "pop", data: { kind: "runs" }, attrs: { type: "button", "aria-label": `Runs on ${name}. Change`, title: "Choose the computer", "aria-haspopup": "menu", "aria-expanded": String(open) } }, name);
-  return [h("span", null, "Runs on "), s.guest ? h("span", null, name) : press];
-}
-
 const WHY: Record<string, string> = { "No Vyre app": "Needs the Vyre app", "Not allowed": "Not allowed in this Space" };
 
 function row(name: string, note: string, on: boolean, off: boolean, data: Record<string, string>): VNode {
@@ -140,15 +134,23 @@ export function placeRows(p: Places, space: string | undefined, wrote: string): 
   ];
 }
 
-export function runsMenu(s: RoomState, wrote: string): VNode | null {
-  if (s.pop !== "runs") return null;
-  const menu = (...inside: (VNode | VNode[] | null)[]): VNode => h("div", { cls: "rm-pop left runs", attrs: { role: "menu", "aria-label": "Runs on" } }, ...inside);
-  const say = (text: string): VNode => h("p", { cls: "rm-pnote", attrs: { role: "status" } }, text);
-  const p = placesOf(s);
-  if (!p) return menu(say(s.places?.thread === s.view?.thread.id ? "Your computers could not be read. Close this and press again." : "Looking for your computers\u2026"));
-  if (!p.private) return menu(say("Chats with other people always run on the Space."));
-  return menu(
-    placeRows(p, s.places?.space, wrote).map((r) => row(r.name, r.note, r.on, r.off, r.pick)),
-    p.options.length < 2 ? say("There is no other computer to choose yet.") : null,
+/** The line "Runs on Studio" of the model menu, with the computers inside it. Nothing for a guest, who can not choose. */
+export function runsGroup(s: RoomState, wrote: string): VNode | null {
+  if (s.guest || !s.view) return null;
+  const open = s.ai?.open === RUNS;
+  const now = capital(placeName(s, wrote));
+  return h(
+    "div",
+    { cls: "ai-acc runs" + (open ? " open" : ""), data: { key: RUNS } },
+    h("button", { cls: "ai-head", act: "ai-open", data: { id: RUNS }, attrs: { type: "button", role: "menuitem", "aria-expanded": String(open) } }, h("span", { cls: "ai-who" }, h("b", null, "Runs on"), now ? h("span", null, now) : null), icon("down")),
+    open ? h("div", { cls: "ai-models" }, choices(s, wrote)) : null,
   );
+}
+
+function choices(s: RoomState, wrote: string): (VNode | null)[] {
+  const say = (text: string): VNode => h("p", { cls: "ai-note", attrs: { role: "status" } }, text);
+  const p = placesOf(s);
+  if (!p) return [say(s.places?.thread === s.view?.thread.id ? "Your computers could not be read. Close this and press again." : "Looking for your computers\u2026")];
+  if (!p.private) return [say("Chats with other people always run on the Space.")];
+  return [...placeRows(p, s.places?.space, wrote).map((r) => row(r.name, r.note, r.on, r.off, r.pick)), p.options.length < 2 ? say("There is no other computer to choose yet.") : null];
 }

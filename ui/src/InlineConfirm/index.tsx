@@ -319,7 +319,7 @@ export function InlineConfirm({
             onPress={() => (disabled || busy ? undefined : send("confirm"))}
             style={[s.btn, { backgroundColor: fill }, !armed || busy || disabled ? { opacity: 0.55 } : null]}
           >
-            <Text style={[s.btnText, s.btnFill]}>{confirmLabel}</Text>
+            <Text style={[s.btnText, s.btnFill, danger ? null : s.btnFillInk]}>{confirmLabel}</Text>
           </Pressable>
         </Tip>
       </View>
@@ -348,4 +348,5 @@ const s = StyleSheet.create({
   btn: { height: 30, paddingHorizontal: 12, borderRadius: 8, alignItems: "center", justifyContent: "center" },
   btnText: { fontSize: 13, fontWeight: "500", color: "var(--ink-2)" as string },
   btnFill: { color: "#FFFFFF", fontWeight: "600" },
+  btnFillInk: { color: "var(--accent-ink)" as string },
 });

@@ -1,4 +1,4 @@
-// Skins for @vyre/ui. Vyre Black and Vyre Light (team/v1/prototypes/src/vyre-palette.json) first, then thirteen palettes copied
+// Skins for @vyre/ui. Vyre Black and Vyre Light (the 2.0 colours, ui/src/v2/tokens.css) first, then thirteen palettes copied
 // from vyre-v1.html (VyreUI.skins), plus the document rules used when the choice is System: the default, shown as "Vyre", which
 // paints Vyre Light or Vyre Black by device. Every skin defines the frozen token set for light and for dark. The set is the one VyreUI.skins.vars writes, so a place can
 // paint either mode from this module with no fetch and no wait (spec: no theme flash).
@@ -74,10 +74,10 @@ export interface Skin {
   dark: TokenSet;
 }
 
-/** Type tokens from the vyre-v1.html :root rule. Skins do not restyle them. */
+/** The 2.0 type (ui/src/v2/tokens.css). Skins do not restyle it. */
 export const typeTokens = {
-  "--ui": '"Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif',
-  "--mono": '"JetBrains Mono", ui-monospace, Menlo, monospace',
+  "--ui": '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif',
+  "--mono": 'ui-monospace, "SF Mono", Menlo, monospace',
 } as const;
 
 function rgb(hex: string): string {
@@ -139,55 +139,63 @@ export function derive(palette: Palette, dark: boolean): TokenSet {
   };
 }
 
-/** The two Vyre palettes, as the prototype's build writes them (vyre-palette.json, build.py). */
+/** The two Vyre palettes: the 2.0 colours (ui/src/v2/tokens.css), so an older screen and a new one are the same product. What can be pressed is ink; there is no accent colour. */
 const VYRE_BLACK: Palette = {
-  win: "#121118",
-  side: "#16151D",
-  rail: "#07070A",
-  raised: "#201E29",
-  sunk: "#0B0A10",
-  field: "#201E29",
-  ink: "#F2F0F7",
-  ink2: "#C6C2D2",
-  ink3: "#928DA2",
-  ink4: "#625D70",
-  me: "#2A2736",
-  accent: "#A092FF",
-  accentInk: "#120E24",
-  beacon: "#FF8A66",
-  ok: "#5AD6A2",
-  warn: "#F4BE62",
-  danger: "#FF6F85",
+  win: "#212121",
+  side: "#171717",
+  rail: "#171717",
+  raised: "#2F2F2F",
+  sunk: "#1C1C1C",
+  field: "#262626",
+  ink: "#ECECEC",
+  ink2: "#B4B4B4",
+  ink3: "#9A9A9A",
+  ink4: "#6B6B6B",
+  me: "#2F2F2F",
+  accent: "#FFFFFF",
+  accentInk: "#171717",
+  ok: "#4CB86B",
+  warn: "#E2A33B",
+  danger: "#F0605A",
 };
 const VYRE_LIGHT: Palette = {
-  win: "#FBFAFD",
-  side: "#F4F2F8",
-  rail: "#E8E5EF",
+  win: "#FFFFFF",
+  side: "#F7F7F8",
+  rail: "#F7F7F8",
   raised: "#FFFFFF",
-  sunk: "#EEEBF3",
-  field: "#EEEBF3",
-  ink: "#17141F",
-  ink2: "#454052",
-  ink3: "#6A6578",
-  ink4: "#A29DAF",
-  me: "#E8E3F8",
-  accent: "#5A3FF0",
+  sunk: "#F2F2F2",
+  field: "#F2F2F2",
+  ink: "#0D0D0D",
+  ink2: "#5D5D5D",
+  ink3: "#737373",
+  ink4: "#A3A3A3",
+  me: "#F2F2F3",
+  accent: "#0D0D0D",
   accentInk: "#FFFFFF",
-  beacon: "#EE5A38",
-  ok: "#16805A",
-  warn: "#9C5C07",
-  danger: "#CC2A4A",
+  ok: "#1F8A3E",
+  warn: "#B86E00",
+  danger: "#CF222E",
 };
 
-/** The prototype's washes on top of the shared derivation. */
+/** The 2.0 lines, washes and shadows on top of the shared derivation. The selected row is see-through, so it also shows on a raised sheet. */
 function vyreSet(palette: Palette, dark: boolean): TokenSet {
-  const a = rgb(palette.accent),
-    t = dark ? "255,255,255" : rgb(palette.ink);
+  const t = dark ? "255,255,255" : "0,0,0";
   return {
     ...derive(palette, dark),
-    "--sel": `rgba(${t},${dark ? 0.085 : 0.075})`,
-    "--accent-wash": `rgba(${a},${dark ? 0.15 : 0.1})`,
-    "--accent-line": `rgba(${a},.4)`,
+    "--hover": `rgba(${t},${dark ? 0.05 : 0.04})`,
+    "--sel": `rgba(${t},${dark ? 0.1 : 0.075})`,
+    "--line": `rgba(${t},0.08)`,
+    "--line-2": `rgba(${t},${dark ? 0.13 : 0.12})`,
+    "--accent-wash": `rgba(${t},${dark ? 0.1 : 0.06})`,
+    "--accent-line": `rgba(${t},0.35)`,
+    "--sh-1": dark ? "0 0 #0000" : "0 1px 2px rgba(0,0,0,.04), 0 6px 20px rgba(0,0,0,.05)",
+    // an older card has no border of its own, so its shadow carries the hairline
+    "--sh-2": dark
+      ? "0 0 0 1px rgba(255,255,255,.06), 0 16px 48px rgba(0,0,0,.45)"
+      : "0 0 0 1px rgba(0,0,0,.06), 0 2px 6px rgba(0,0,0,.06), 0 16px 40px rgba(0,0,0,.08)",
+    "--sh-pop": dark
+      ? "0 0 0 1px rgba(255,255,255,.08), 0 24px 60px rgba(0,0,0,.6)"
+      : "0 0 0 1px rgba(0,0,0,.06), 0 4px 12px rgba(0,0,0,.08), 0 24px 60px rgba(0,0,0,.14)",
   };
 }
 
@@ -195,8 +203,8 @@ function vyreSkin(id: string, name: string, base: Mode, note: string, palette: P
   return { id, name, base, note, palette, light: vyreSet(palette, false), dark: vyreSet(palette, true) };
 }
 
-const vyreBlack = vyreSkin("vyre-black", "Vyre Black", "dark", "Deep ink, iris and coral", VYRE_BLACK);
-const vyreLight = vyreSkin("vyre-light", "Vyre Light", "light", "Soft white, iris and coral", VYRE_LIGHT);
+const vyreBlack = vyreSkin("vyre-black", "Vyre Black", "dark", "Dark grey and white", VYRE_BLACK);
+const vyreLight = vyreSkin("vyre-light", "Vyre Light", "light", "White and ink", VYRE_LIGHT);
 
 /** What the document paints when the choice is System: Vyre Light by day, Vyre Black by night. */
 export const documentTokens: { light: Record<string, string>; dark: Record<string, string> } = {

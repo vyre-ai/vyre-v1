@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { menuTrigger, useMenu } from "../../../../../ui/src/Menu/index.tsx";
-import { SHEET_GAP, SHEET_RADIUS, sq } from "../../../../../ui/src/SidePane/host.tsx";
+import { SHEET_GAP, SHEET_RADIUS } from "../../../../../ui/src/SidePane/host.tsx";
 import { RAIL_WIDTH as MODEL_RAIL_WIDTH } from "../../../../../ui/src/SidePane/layout.ts";
 import { Tooltip } from "../../../../../ui/src/Tooltip/index.tsx";
 import { ShellIcon, iconMarkup } from "./icons.tsx";
@@ -171,7 +171,7 @@ export function Rail({
     );
   }
   return (
-    <View testID="shell-rail" accessibilityRole="navigation" aria-label="Places" style={styles.rail} {...sq("sheet")}>
+    <View testID="shell-rail" accessibilityRole="navigation" aria-label="Places" style={styles.rail}>
       {header}
       <View testID="rail-track" style={styles.track}>
         {buttons(groups.top)}
@@ -229,7 +229,6 @@ function Isle({
       ref={box as never}
       testID="rail-isle"
       style={[styles.isle, ISLE_MOVE, open ? styles.isleOpen : null]}
-      {...sq("track")}
     >
       <View
         testID="rail-isle-places"
@@ -248,7 +247,6 @@ function Isle({
           testID="rail-isle-more"
           onPress={() => setOpen((o) => !o)}
           style={[styles.button, styles.labelled, cur && !open ? styles.on : null]}
-          {...sq("tile")}
         >
           <ShellIcon
             name={open ? "chev" : (cur?.place ?? "more")}
@@ -367,7 +365,6 @@ function RailButton({
           over && !on ? styles.over : null,
           on ? styles.on : null,
         ]}
-        {...sq("tile")}
         {...(on ? { "aria-current": "page" as const } : {})}
         {...trigger}
       >

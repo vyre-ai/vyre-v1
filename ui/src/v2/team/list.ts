@@ -11,7 +11,7 @@ export const statusWord = (m: Member): string => (m.status === "paused" ? "Pause
 
 /** A person has no drawn face: the first letters of their name. */
 export const initials = (name: string, size: number): string => {
-  const letters = name.split(/\s+/).map((w) => w.charAt(0)).join("").slice(0, 2).toUpperCase();
+  const letters = name.split(/\s+/).map((w) => w.charAt(0)).join("").slice(0, 2).toUpperCase().replace(/^II$/, "I");
   return `<span class="pp" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.36)}px" aria-hidden="true">${esc(letters)}</span>`;
 };
 

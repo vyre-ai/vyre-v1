@@ -159,7 +159,7 @@ export function heldNote(o: { approved: boolean; cap: string; by: string; result
       said = "";
     }
   }
-  return `Your held call ${what} was approved by ${by} and ran${said ? `: ${said.length > 600 ? `${startOf(said, 600)}...` : said}` : ""}. Carry on from there.`;
+  return `Your held call ${what} was approved by ${by} and ran${said ? `: ${said.length > 600 ? `${startOf(said, 600)}...` : said}` : ""}. Carry on from there. Your earlier reply is already in the chat: do not write it or its tables again, add only what this result changes, in a few lines.`;
 }
 
 /** The chat a held call came from, asked of the Gate as the server. Undefined when there is none, or when the hold is gone because its agent was erased: then nobody is left to wake. */

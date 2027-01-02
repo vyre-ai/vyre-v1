@@ -27233,6 +27233,32 @@
     },
     {
       "blocks": [],
+      "cap": "gate.hold_time.set",
+      "deferred": false,
+      "description": "Set how many seconds a person holds the card for one action: 3 or more, no longest; no seconds goes back to the default",
+      "effects": "write",
+      "inputSchema": {
+        "properties": {
+          "cap": {
+            "description": "The action, such as files.delete",
+            "type": "string"
+          },
+          "seconds": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cap"
+        ],
+        "type": "object"
+      },
+      "name": "gate_hold_time_set",
+      "planMode": "blocked",
+      "toolset": "meta",
+      "v": 1
+    },
+    {
+      "blocks": [],
       "cap": "gate.holds.get",
       "deferred": false,
       "description": "Read one hold",
@@ -34395,7 +34421,7 @@
       "blocks": [],
       "cap": "chat.handoff",
       "deferred": false,
-      "description": "Open a linked thread for another agent, or for yourself by naming none. Hop limit applies",
+      "description": "Give another agent, or yourself, a linked thread; its result wakes the caller. Hop limit",
       "effects": "write",
       "inputSchema": {
         "properties": {
@@ -39378,7 +39404,7 @@
       "blocks": [],
       "cap": "machines.list",
       "deferred": false,
-      "description": "Every computer you may see, by given name: load, what Vyre runs and can run, room left; agent computers under their host. Admins see all, members their own; on a member's computer an admin sees only name, online, capacity and Vyre's work",
+      "description": "Every computer you may see, by given name: load, what Vyre runs and can run, room left; agent computers under their host. A person's computer is listed for that person only; servers for admins",
       "effects": "read",
       "inputSchema": {
         "properties": {},
@@ -39435,7 +39461,7 @@
       "blocks": [],
       "cap": "machines.moves",
       "deferred": false,
-      "description": "Recent moves, Space-wide: each turn Automatic sent to another machine because the first in the order had no room, newest first. A member sees their own",
+      "description": "Recent moves: each of your turns Automatic sent to another machine because the first in the order had no room, newest first. Only your own, admins included",
       "effects": "read",
       "inputSchema": {
         "properties": {
@@ -72188,7 +72214,7 @@
       "blocks": [],
       "cap": "tasks.snooze",
       "deferred": false,
-      "description": "Snooze or set aside a task; until null ends it",
+      "description": "Snooze or set aside a task; until null ends it. aside true also drops your own waiting card, only when the person just told you to (no yes, no no)",
       "effects": "write",
       "inputSchema": {
         "properties": {

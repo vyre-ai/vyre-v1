@@ -214,7 +214,7 @@ const s = StyleSheet.create({
   count: { fontSize: 12.5, color: "var(--ink-3)" as string, marginRight: 2 },
   primary: { backgroundColor: "var(--accent)" as string },
   primaryHover: { backgroundColor: "var(--accent)" as string, opacity: 0.88 },
-  primaryText: { color: "var(--on-accent, #fff)" as string, fontWeight: "600" },
+  primaryText: { color: "var(--accent-ink)" as string, fontWeight: "600" },
   card: {
     position: "absolute",
     zIndex: 25,

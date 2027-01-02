@@ -3,6 +3,7 @@ import { BRAND_MARKS } from "../brand-marks.ts";
 import { companyOf, pickerKey, pickerView } from "../model-picker.ts";
 import { recentModels } from "../recent-models.ts";
 import { fullBlock, nearlyFull } from "./full.ts";
+import { RUNS, runsGroup } from "./runs-on.ts";
 import type { Composer } from "./queries.ts";
 import { icon } from "./view.ts";
 import type { RoomState } from "./view.ts";
@@ -26,7 +27,8 @@ const inUse = (s: RoomState): AiAccount | undefined => s.composer?.accounts.find
 
 export function aiButton(s: RoomState): VNode | null {
   const c = s.composer;
-  if (!c || (!c.models.length && !c.accounts.length)) return null;
+  // with no AI account yet the button stays: the computer is chosen in the same menu
+  if (!c || (!c.models.length && !c.accounts.length && (s.guest || s.places?.thread !== s.view?.thread.id || !s.places?.read))) return null;
   const account = inUse(s);
   const model = c.models.find((m) => m.id === s.model);
   const words = model?.name ?? account?.name ?? "Model";
@@ -114,17 +116,18 @@ function row(s: RoomState, a: AiAccount, open: boolean, only: boolean): VNode {
   );
 }
 
-export function aiMenu(s: RoomState): VNode {
+export function aiMenu(s: RoomState, wrote = ""): VNode {
   const accounts = s.composer?.accounts ?? [];
   const open = s.ai?.open ?? s.account;
   // no account list at all (a test or sample with models only): the models stand alone
   const rows = accounts.length
     ? accounts.map((a) => row(s, a, a.id === open, accounts.length === 1))
-    : [inside(s, { id: s.account, name: "", sub: "" })];
+    : s.composer?.models.length && open !== RUNS ? [inside(s, { id: s.account, name: "", sub: "" })] : [];
   return h(
     "div",
     { cls: "rm-pop ai", attrs: { role: "menu", "aria-label": "Model and AI account" } },
     rows,
+    runsGroup(s, wrote),
     h("button", { cls: "opt ai-add", act: "ai", attrs: { type: "button", role: "menuitem" } }, "Add an AI account"),
     fullBlock(s),
   );
@@ -142,7 +145,7 @@ export function fitMenu(root: Element): void {
 /** The search field, else the model in use, else the first line. A touch screen is not given the field: its keyboard would cover the list. */
 export function focusMenu(root: Element): void {
   const touch = root.ownerDocument.defaultView?.matchMedia?.("(pointer: coarse)").matches;
-  const to = (touch ? null : root.querySelector<HTMLElement>(".rm-pop.ai input")) ?? root.querySelector<HTMLElement>('.rm-pop.ai [aria-checked="true"]') ?? root.querySelector<HTMLElement>(".rm-pop.ai button");
+  const to = (touch ? null : root.querySelector<HTMLElement>(".rm-pop.ai input")) ?? root.querySelector<HTMLElement>('.rm-pop.ai [aria-checked="true"]') ?? root.querySelector<HTMLElement>(".rm-pop.ai button") ?? root.querySelector<HTMLElement>('.rm-marks [aria-checked="true"]');
   to?.focus({ preventScroll: true });
 }
 

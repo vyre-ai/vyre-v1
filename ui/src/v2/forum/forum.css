@@ -42,8 +42,8 @@
 .v2-forum .vfp{--s: 34px;--c: var(--ink3);display:grid;place-items:center;width:var(--s);height:var(--s);border-radius:50%;background:var(--c);color:var(--act-ink);font-size:calc(var(--s) * .36);font-weight:600;flex:none}
 .v2-forum.dark .vfp{color:var(--ink)}
 .v2-forum .f-bd{min-width:0;position:relative}
-.v2-forum .f-nm{display:flex;align-items:baseline;gap:8px;font-size:var(--fs-15)}
-.v2-forum .f-nm b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.v2-forum .f-nm{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:8px;font-size:var(--fs-15)}
+.v2-forum .f-nm b{flex:none;max-width:100%;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .v2-forum .f-where{color:var(--ink3);font-size:var(--fs-14);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .v2-forum .f-tm{margin-left:auto;white-space:nowrap;color:var(--ink3);font-size:var(--fs-14)}
 .v2-forum .f-tm:hover{color:var(--ink);text-decoration:underline;text-underline-offset:3px}

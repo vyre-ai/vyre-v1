@@ -2,7 +2,7 @@
 // once at the end for the kept output; a stop and a deadline still end it; and anything unexpected falls back to the loop without typing the line twice or never.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createTmuxHost, parseRunScript, RUN_SCRIPT, STOPPED_LINE } from "../impl.ts";
+import { createTmuxHost, parseRunScript, RUN_SCRIPT, STILL_LINE, STOPPED_LINE } from "../impl.ts";
 import type { Exec } from "../impl.ts";
 import { fakeTmux } from "../fixtures/fake-tmux.ts";
 import type { FakeTmuxOptions } from "../fixtures/fake-tmux.ts";
@@ -15,6 +15,7 @@ function rig(
     oneExec?: boolean;
     wrap?: (exec: Exec) => Exec;
     real?: boolean;
+    stillMs?: number;
   } = {},
 ) {
   const tm = fakeTmux(o);
@@ -31,6 +32,7 @@ function rig(
           },
     pollMs: 50,
     oneExec: extra.oneExec ?? true,
+    ...(extra.stillMs === undefined ? {} : { stillMs: extra.stillMs }),
     ...(extra.maxOutput === undefined ? {} : { maxOutput: extra.maxOutput }),
     ...(extra.scrollback === undefined ? {} : { scrollback: extra.scrollback }),
   });
@@ -146,6 +148,15 @@ test("a stopped turn ends a waiting script at once: the cancel option is set on 
     ),
     "the cancel option was set",
   );
+  assert.ok(tm.calls.some((c) => c[1] === "send-keys" && c.at(-1) === "C-c"));
+});
+
+test("a command that is waited on and shows nothing new is ended, with the line that says so; a longer limit on the command does not save it", async () => {
+  const { tm, host } = rig({ scripts: { "sleep 999": { hang: true } } }, { oneExec: false, stillMs: 10_000 });
+  await open(host);
+  const r = await run(host, "sleep 999", 60_000);
+  assert.equal(r.exitCode, 124);
+  assert.ok(r.output.endsWith(STILL_LINE));
   assert.ok(tm.calls.some((c) => c[1] === "send-keys" && c.at(-1) === "C-c"));
 });
 

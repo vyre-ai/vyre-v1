@@ -75,7 +75,14 @@ function newsIssues(filter: unknown): ReadIssue[] {
 export function filterIssues(def: Definition): ReadIssue[] {
   const out: ReadIssue[] = [];
   for (const t of def.triggers) {
-    if (t.key === "happening") out.push(...newsIssues(t.filter));
+    if (t.key === "happening") {
+      // the event written beside the filter, or in a "config", reads as no event at all: say where it goes
+      const loose = t as unknown as { event?: unknown; config?: { event?: unknown } };
+      const at = loose.event ?? loose.config?.event;
+      if (t.filter === undefined && typeof at === "string")
+        out.push({ message: `Put the event inside "filter": {"key":"happening","filter":{"event":${JSON.stringify(at)}}}.` });
+      else out.push(...newsIssues(t.filter));
+    }
     if (t.filter === undefined || t.filter === null) continue;
     const title = TRIGGERS.get(t.key)?.title ?? t.key;
     if (!isRec(t.filter)) {

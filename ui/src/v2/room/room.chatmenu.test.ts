@@ -125,7 +125,6 @@ test("opening the thread list or pressing outside closes the chat menu", async (
   assert.equal(panel(room), "");
 });
 
-const SOLO = 'Rename this chat';
 const id = (room: Room): string => room.state.view!.thread.id;
 const renames = (): unknown[] => calls.filter((c) => c.name === "chatmenu.rename").map((c) => c.input["title"]);
 
@@ -180,19 +179,17 @@ test("a name half typed is saved before the line pressed below it", async () => 
   assert.equal(calls.length, 1, "nothing is deleted before the yes");
 });
 
-test("who may rename sees the title as a button, and a project chat has the line in its list", async () => {
+test("who may rename is told so, and the list of threads has no second Rename", async () => {
   const { room } = await menuRoom();
   assert.equal(room.state.renamable, id(room));
   await press(room, "menu");
-  assert.equal(q(room, "rm-rename").map((n) => textOf(n as VNode)).join(), SOLO);
+  assert.equal(acts(room, "cmtitle").length, 0);
 });
 
 test("someone who may not rename sees plain text", async () => {
   const { room } = await menuRoom({ kind: 'channel', channelId: 'ch1', members: [], mayManage: false });
   assert.equal(room.state.renamable, undefined);
   assert.equal(acts(room, "cmtitle").length, 0);
-  await press(room, "menu");
-  assert.equal(q(room, "rm-rename").length, 0);
 });
 
 // every kind of chat the menu is opened on, old shared rooms too: what they held stays readable

@@ -133,3 +133,9 @@ test("an old picture is only a line", () => {
   const m = picture({ agentId: "cy", caption: "Price list" });
   assert.equal(m.k === "line" && m.live, undefined);
 });
+
+test("the browser step\x27s picture stands small under its line, and opens the file", () => {
+  const m = { k: "line" as const, id: "m:b", day: "", at: "", text: "Opened httpbin.org/forms/post", live: "cy", shot: { fileId: "fil_a", src: "data:image/png;base64,AA==" } };
+  assert.deepEqual(acts(liveLine({} as CardState, m)), ["open-file"]);
+  assert.deepEqual(acts(liveLine({} as CardState, { ...m, shot: { fileId: "fil_a" } })), []);
+});

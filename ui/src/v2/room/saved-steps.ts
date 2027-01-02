@@ -2,6 +2,7 @@
 import { stepDid, type StepLine } from "../../stream/work.ts";
 import type { Worked } from "./queries.ts";
 import { opensAs } from "../md.ts";
+import { plainSaid } from "../../../../lib/tool-said.ts";
 import { foldSame, isHelperLine, joined } from "./same-steps.ts";
 
 const obj = (x: unknown): Record<string, unknown> => (x && typeof x === "object" ? (x as Record<string, unknown>) : {});
@@ -54,7 +55,7 @@ export function foldLines(row: { steps?: unknown }, lines: Worked["steps"]): Wor
 
 export function savedLines(row: unknown, calls: StepLine[]): Worked["steps"] {
   const kept = obj(row)["steps"];
-  if (Array.isArray(kept) && kept.length) return kept.map((x) => ({ title: str(obj(x)["say"]) || "A step", did: did(obj(x)), ...(obj(x)["state"] === "failed" ? { failed: true as const } : {}), ...(opensAs(str(obj(x)["ref"])) ? { ref: str(obj(x)["ref"]) } : {}) }));
+  if (Array.isArray(kept) && kept.length) return kept.map((x) => ({ title: plainSaid(str(obj(x)["say"])) || "A step", did: did(obj(x)), ...(obj(x)["state"] === "failed" ? { failed: true as const } : {}), ...(opensAs(str(obj(x)["ref"])) ? { ref: str(obj(x)["ref"]) } : {}) }));
   // a long reply saved before its steps were kept has only their number: say that, not "Done."
   return calls.map((s) => ({ title: s.title, did: /^\d+ steps$/.test(s.title) ? "What each one did was not kept." : stepDid(s), ...(s.ok === false ? { failed: true as const } : {}) }));
 }

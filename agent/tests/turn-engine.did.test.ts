@@ -95,3 +95,40 @@ test("a routine, a helper, an agent writing for them, and another person line ar
   assert.deepEqual(await run({ message: { author: { kind: "agent", id: "docs" }, body: "@intake bill Pat", asker: "dana" } }), [undefined], "an agent writing for them");
   assert.deepEqual(await run({ message: { author: { kind: "person", id: "erin" }, job: "dana" } }), [undefined], "run for one person on another line");
 });
+
+// ---- the steps that were not seen before: commands, file edits, other servers' tools, and jobs that only share tool names
+
+/** A step of an engine that runs its own tools (Claude Code, Codex), as it arrives: what it was given comes beside the result, never in the chat. */
+const own = (id: string, name: string, args: unknown): DriverEvent[] => [
+  { type: "block", kind: "tool_call", payload: { id, name, own: true } },
+  { type: "block", kind: "tool_result", payload: { id, ok: true }, args } as DriverEvent,
+];
+async function didOfWork(script: DriverEvent[]): Promise<string[]> {
+  const e = engine(script);
+  e.receive({ threadId: "T", author: person, body: "do the job" });
+  await e.idle("T");
+  return (did(e)[0] as string[] | undefined) ?? [];
+}
+
+test("commands, file edits and another server's tools are work; looking around is not", async () => {
+  const d = await didOfWork([
+    ...own("1", "Read", { file_path: "/w/in.csv" }),
+    ...own("2", "Bash", { command: "ls -la && git status" }),
+    ...own("3", "Bash", { command: "cd /w && python3 invoice.py --month 12" }),
+    ...own("4", "Edit", { file_path: "/w/report.csv", old_string: "a", new_string: "b" }),
+    ...own("5", "mcp__ghl__contacts_get", { id: "c1" }),
+    ...own("6", "mcp__ghl__contacts_update", { id: "c1" }),
+    ...own("7", "mcp__vyre__files_read", { id: "f1" }),
+  ]);
+  assert.deepEqual(d.map((x) => x.replace(/#.*/, "")), ["shell", "edit", "mcp__ghl__contacts_update"]);
+});
+
+test("two jobs that only share tool names do not match, and the same job with other values does", async () => {
+  const job = (list: string, cmd: string, title: string): Promise<string[]> =>
+    didOfWork([...own("1", "mcp__vyre__records_create", { type: list, fields: { name: title } }), ...own("2", "Bash", { command: cmd })]);
+  const a = await job("rt_deal", "python3 invoice.py --for Pat", "Pat");
+  assert.deepEqual(await job("rt_deal", "python3 invoice.py --for Lee", "Lee"), a);
+  assert.notDeepEqual(await job("rt_candidate", "python3 invoice.py --for Pat", "Pat"), a, "another list");
+  assert.notDeepEqual(await job("rt_deal", "python3 backup.py", "Pat"), a, "another program");
+  assert.ok(!JSON.stringify(a).includes("rt_deal"), "the event carries a mark, not what it was on");
+});

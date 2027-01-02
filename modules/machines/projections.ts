@@ -24,7 +24,7 @@ export interface MachinesCtx {
   trace: { traceId: string };
   now(): number;
   db: Db;
-  emit(name: string, subject: string, payload: unknown, opts?: { idempotencyKey?: string }): unknown;
+  emit(name: string, subject: string, payload: unknown, opts?: { idempotencyKey?: string; vis?: "private"; onBehalf?: string }): unknown;
   call?(cap: string, input: unknown, opts?: { idempotencyKey?: string }): Promise<unknown>;
   /** May this person see this chat? The chat's own answer (host/src/seams/people.ts): grants alone do not say who is in it. */
   chatSees?(personId: string, r: { type: "thread"; id: string }): Promise<boolean>;
@@ -439,11 +439,14 @@ export function roomOf(r: Rec, now: number, turnsNow?: number): Room {
   });
 }
 
-/** Who is looking: the person, whether they manage servers, so an admin sees every machine and a member only their own. */
+/** Who is looking: the person, whether they manage servers (an admin sees every server, a member only their own), and whether it is the host itself with no person behind it. */
 export interface Viewer {
   id: string;
   admin: boolean;
+  host?: boolean;
 }
-/** An admin looking at a member's own computer sees only its name, whether it is online, its capacity and Vyre's own work. The owner sees everything. */
+/** Only the host ever reaches another person's computer (mayList), and of it only its name, whether it is online, its capacity and Vyre's own work. The owner sees everything. */
 export const restrictedFor = (r: Rec, v: Viewer): boolean => r.kind === "computer" && r.ownerId !== v.id;
-export const mayList = (r: Rec, v: Viewer): boolean => v.admin || r.ownerId === v.id;
+/** A person's computer is listed, opened and alerted about only for that person, admins included (Ivan, 2 Jan 2027). A server is an admin's and its owner's. */
+export const mayList = (r: Rec, v: Viewer): boolean =>
+  r.kind === "computer" ? v.host === true || r.ownerId === v.id : v.admin || r.ownerId === v.id;

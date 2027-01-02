@@ -13,7 +13,7 @@
 // CHECKED against codex-cli 0.180.0 with a stand-in model server: the `-c mcp_servers.vyre.*` overrides on the command line, the item field names, and the flags before `resume`.
 // STILL NEEDS A REAL ACCOUNT to prove: a ChatGPT sign-in (auth.json) through the sandbox. The docs give no complete schema for every event.
 // Codex does not stream deltas: a message arrives whole when it is done.
-import { calledTool } from "../../../../lib/tool-said.ts";
+import { calledInput, calledTool } from "../../../../lib/tool-said.ts";
 import { testLines } from "./test-lines.ts";
 import { num, obj, parseLine, str } from "./json.ts";
 import { canonical, shortHash } from "../../tools/fill.ts";
@@ -131,8 +131,10 @@ export function createCodexDecoder(): CliDecoder {
   const called = new Set<string>();
   let lastError = "";
   let ended = false;
+  const inputs = new Map<string, unknown>();
 
   return {
+    inputOf: (id) => inputs.get(id),
     push(line) {
       const j = parseLine(line);
       if (!j) return [];
@@ -172,6 +174,12 @@ export function createCodexDecoder(): CliDecoder {
             called.add(str(item["id"]));
             out.push({ type: "tool", phase: "call", id: str(item["id"]), name, ...wrappedIn(item, name) });
           }
+          inputs.set(
+            str(item["id"]),
+            str(item["type"]) === "mcp_tool_call"
+              ? calledInput(`${str(item["server"])}.${str(item["tool"])}`, argsOf(item["arguments"]))
+              : { ...(item["command"] !== undefined ? { command: item["command"] } : {}), ...(item["changes"] !== undefined ? { changes: item["changes"] } : {}) },
+          );
           const said = str(item["type"]) === "command_execution" ? testLines(str(item["aggregated_output"])) : "";
           out.push({
             type: "tool",

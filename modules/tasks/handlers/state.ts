@@ -3,6 +3,7 @@
 // Group and role slots: the pipeline authorizes the call at level use on the task, so holders pass; the first Take locks the task to one person (tasks.take).
 import { isSetAside, SET_ASIDE } from "../../../lib/set-aside.ts";
 import { REDRAWN } from "../shown.ts";
+import { NOT_TOLD, ownCard, toldToSetAside } from "./told-aside.ts";
 import { projectOfChat, type ChatScope } from "../../../lib/chat-project.ts";
 import { together } from "../../../lib/together.ts";
 import { NOT_BEHIND, QUESTION_WAITS, clearsItsCard, hiddenBehind, waitsForAnother } from "../../../lib/whose-list.ts";
@@ -1277,14 +1278,16 @@ export async function snooze(ctx: TasksCtx, input: In): Promise<unknown> {
     raise(ctx, "validation.precondition_failed", "Only the person this task is waiting on can snooze it.", {
       reason: "wrong_actor",
     });
-  guardHeldWords(ctx, t);
-  guardLimitAway(ctx, t);
-  guardOwnAway(ctx, t);
   const aside = input.aside === true;
+  const onWord = aside && (await toldToSetAside(ctx, t));
+  if (aside && !onWord && ownCard(ctx, t)) raise(ctx, "validation.precondition_failed", NOT_TOLD, { reason: "wrong_actor" });
+  if (!onWord) guardHeldWords(ctx, t);
+  guardLimitAway(ctx, t);
+  if (!onWord) guardOwnAway(ctx, t);
   if (!aside && input.until === undefined) raise(ctx, "validation.bad_input", "Say until when, or set it aside.", { reason: "no_time" });
-  // setting an ask aside, and bringing one back, is the person's own: an agent that wants it back says so in chat, where the person decides
+  // setting an ask aside, and bringing one back, is the person's own (an agent only passes their words on, told-aside.ts): an agent that wants it back says so in chat, where the person decides
   // the date itself means set aside, however it arrives
-  if ((aside || isSetAside(input.until) || isSetAside(t.snoozedUntil)) && ctx.principal.kind !== "person")
+  if (!onWord && (aside || isSetAside(input.until) || isSetAside(t.snoozedUntil)) && ctx.principal.kind !== "person")
     raise(ctx, "validation.precondition_failed", "Only a person sets an ask aside or brings it back.", { reason: "wrong_actor" });
   // setting aside is for the whole request and its held action, so a shared one is not set aside; Later (putAway below) hides it for the one who pressed
   const slot = actionableSlot(t.state);

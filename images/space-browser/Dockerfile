@@ -8,7 +8,7 @@
 FROM node:24-bookworm-slim@sha256:55fb5f5a527ea2c5c4a95f963e48ef90aa38c7b346054fdc8ee9957a2b55d205
 
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates chromium ffmpeg fonts-liberation fonts-noto-color-emoji procps coreutils \
+ && apt-get install -y --no-install-recommends ca-certificates chromium ffmpeg fonts-liberation fonts-noto-color-emoji fonts-noto-core fonts-noto-cjk procps coreutils \
  && rm -rf /var/lib/apt/lists/* /var/cache/apt/* \
  && rm -f /usr/bin/su /bin/su /usr/bin/passwd /usr/bin/chsh /usr/bin/chfn /usr/bin/newgrp /usr/bin/gpasswd /usr/bin/mount /usr/bin/umount
 

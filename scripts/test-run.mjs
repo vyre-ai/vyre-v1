@@ -204,4 +204,6 @@ if (process.env.GITHUB_ACTIONS === "true")
 // files were asked for and none ran: that is not a pass. Only a list a program made (--rest-ok) may come out empty
 const nothing = arg("--files") && !arg("--rest-ok") && results.length === 0 && !perfOnly;
 if (nothing) console.log("NOTHING RAN: files were asked for and no test ran, so this is a failure");
-process.exit(failed.length || leftFails || nothing ? 1 : 0);
+// on a busy machine the reader of this pipe is slow, and leaving at once drops what is still unwritten: 740 results were lost in one release check (2 Jan 2027). Leave once it is out.
+const code = failed.length || leftFails || nothing ? 1 : 0;
+process.stdout.write("", () => process.exit(code));

@@ -19,6 +19,10 @@ const CODEC = "vp8";
 const KEY = 1;
 const DELTA = 2;
 
+/** The size a VP8 key frame says it has, as "900x624", or "" when it does not say. */
+export const keySize = (b: Uint8Array): string =>
+  b.length >= 10 && b[3] === 0x9d && b[4] === 0x01 && b[5] === 0x2a ? `${(b[6]! | (b[7]! << 8)) & 0x3fff}x${(b[8]! | (b[9]! << 8)) & 0x3fff}` : "";
+
 /** Whether this device can play the video. Asked once. */
 let can: Promise<boolean> | null = null;
 const canPlay = (): Promise<boolean> =>
@@ -32,6 +36,8 @@ export function createReader(d: ReaderDeps): Reader {
   /** A picture is read in its own time, so a late one must not be drawn over a newer frame. */
   let newest = 0;
   let time = 0;
+  /** The size the decoder began with. */
+  let shape = "";
 
   const stop = (): void => {
     if (decoder && decoder.state !== "closed") decoder.close();
@@ -58,8 +64,11 @@ export function createReader(d: ReaderDeps): Reader {
     }
   };
   const play = (bytes: Uint8Array<ArrayBuffer>, key: boolean, n: number): void => {
+    // a decoder can keep the size it began with (seen in WebKit): another size gets a new one, or the picture stays stretched and a press lands high
+    if (key && decoder && keySize(bytes) !== shape) stop();
     if (!decoder) {
       if (!key) return;
+      shape = keySize(bytes);
       decoder = new VideoDecoder({
         output: (f) => {
           if (closed) return f.close();

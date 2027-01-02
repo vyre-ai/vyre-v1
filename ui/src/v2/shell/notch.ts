@@ -159,6 +159,14 @@ export function createNotch(host: NotchHost): Notch {
       sv.__d = o.d;
     }
   }
+  /** A window that is no longer the one under the mark (a chat opened to its left) loses the outline it was cut to, which is the size it had then. */
+  function uncut(el: Cut): void {
+    el.style.clipPath = "";
+    delete el.__vn;
+    el.classList.remove("x7-notched", "vn-cut", "vn-glint");
+    FOOT.forEach((k) => el.style.removeProperty(k));
+    el.querySelector(":scope > .vn-line")?.remove();
+  }
   function shape(el: Cut, cx: number, cy: number, w: number, h: number): ReturnType<typeof outline> {
     const o = w && h ? outline(w, h, cx, cy) : null;
     if (!o) { el.style.clipPath = ""; el.__vn = ""; el.classList.remove("vn-cut"); FOOT.forEach((k) => el.style.removeProperty(k)); return null; }
@@ -194,6 +202,7 @@ export function createNotch(host: NotchHost): Notch {
         const e = el.getBoundingClientRect(), ow = el.offsetWidth || 1, k = Math.abs(e.width / ow - 1) < 0.02 ? 1 : e.width / ow, r2 = (v: number) => Math.round(v * 100) / 100;
         return shape(el, Math.round(((M.cx - e.left) / k) * 2) / 2, Math.round(((M.cy - e.top) / k) * 2) / 2, r2(e.width / k), r2(e.height / k));
       };
+      root.querySelectorAll<Cut>(".sg-pane").forEach((el) => { if (el !== p0 && el.__vn !== undefined) uncut(el); });
       if (p0) {
         p0.classList.add("x7-notched");
         const o = cut(p0), back = ps && ps.querySelector(":scope > .x7-nback .f");

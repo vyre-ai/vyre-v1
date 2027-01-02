@@ -257,7 +257,7 @@ export function structuralIssues(def: Definition): Issue[] {
     if (!TRIGGERS.has(t.key)) out.push(issue("error", `There is no trigger called ${t.key}.`));
   for (const n of def.nodes) {
     if (!STEPS.has(n.key) && connectorLevel(n) === undefined)
-      out.push(issue("error", `There is no step called ${n.key}.`, n.id));
+      out.push(issue("error", `There is no step called ${n.key}. The step names are in automations_steps_list.`, n.id));
     for (const to of edges(n))
       if (!ids.has(to)) out.push(issue("error", `This step points at ${to}, which does not exist.`, n.id));
   }

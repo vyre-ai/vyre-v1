@@ -17,6 +17,9 @@ export const boxesNear = (a: Box, b: Box, by = 1.5): void => {
 };
 export const sameEase = (easing: string): boolean => easing.replace(/\s+/g, "") === "cubic-bezier(0.32,0.72,0,1)";
 
+/** Opens the work side as a person does, in one go inside the page: the chat's three dots, then "Work in this chat". */
+export const PRESS_SIDE = `(() => { document.querySelector('.v2 .rm-head [data-act="cmopen"]').click(); document.querySelector('.v2 .rm-chat [data-act="work-side"]').click(); })()`;
+
 export const boxOf = (s: Awaited<ReturnType<typeof openSurface>>, sel: string): Promise<Box | null> =>
   s.page.evaluate((q) => {
     const el = document.querySelector<HTMLElement>(q);

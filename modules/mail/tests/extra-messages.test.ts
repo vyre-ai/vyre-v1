@@ -524,3 +524,8 @@ test("search by sender takes a name or an address, needs no words, and gives the
   assert.deepEqual(ids(await messageSearch(h.ctx, { sender: "nobody" })), []);
   await assert.rejects(messageSearch(h.ctx, {}), (e) => codeOf(e) === "validation.bad_input");
 });
+
+test("a search with nothing to search for says how to see the newest mail", async () => {
+  const h = harness();
+  await assert.rejects(async () => messageSearch(h.ctx, {}), (e) => /use mail_message_list/.test(e instanceof Error ? e.message : JSON.stringify(e)));
+});

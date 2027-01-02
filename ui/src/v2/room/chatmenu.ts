@@ -281,7 +281,7 @@ export function createChatMenu(d: ChatMenuDeps): ChatMenu {
 const button = (act: string, label: string, cls = "opt", data?: Record<string, string>, sub?: string): VNode =>
   h("button", { cls, act, attrs: { type: "button" }, ...(data ? { data } : {}) }, sub ? h("span", { cls: "cm-w" }, label, h("small", null, sub)) : label);
 
-const chromeLine = (m: ChatUi): VNode | null => (m.chrome ? button("chromeopen", "Chrome and terminal", "opt", { id: m.chrome }) : null);
+const chromeLine = (m: ChatUi): VNode | null => (m.chrome ? button("chromeopen", "Browser and terminal", "opt cm-web", { id: m.chrome }) : null);
 
 function body(m: ChatUi): { title: string; kids: (VNode | null)[] } {
   const f = m.facts;
@@ -304,9 +304,11 @@ function body(m: ChatUi): { title: string; kids: (VNode | null)[] } {
   return { title: f.name || "Chat", kids: [button("findopen", "Find in this chat"), button("cmlink", "Copy link"), button("cmexport", m.busy ? "Exporting" : "Export"), chromeLine(m), ...actsFor(f).map((a) => button("cmact", a.label, a.danger ? "opt cm-bad" : "opt", { k: a.k })), button("cmreport", "Report a problem")] };
 }
 
-/** `named`: what a one-to-one head no longer has buttons for, huddle first. The full panel has all the rest itself. */
-export function chatPanel(m: ChatUi | null, narrow: VNode[] = [], named: VNode[] = []): VNode | null {
+/** `first` and `last`: what the chat's head has no buttons for, before and after the chat's own lines. */
+export function chatPanel(m: ChatUi | null, first: VNode[] = [], last: VNode[] = []): VNode | null {
   if (!m) return null;
   const b = body(m);
-  return h("div", { cls: "rm-pop rm-chat" + (m.title ? " at-title" : ""), attrs: { role: "dialog", "aria-label": "Chat options" } }, b.title ? h("b", { cls: "cm-t" }, b.title) : null, ...b.kids, ...(m.step === "" && !m.title ? narrow : []), ...(m.step === "" ? (m.title ? named : named.slice(0, 1)) : []), m.err ? h("p", { cls: "hint cm-err", attrs: { role: "alert" } }, m.err) : null);
+  const whole = m.step === "" && !m.title;
+  const rule = (on: boolean): VNode | null => (on ? h("hr", { cls: "cm-hr" }) : null);
+  return h("div", { cls: "rm-pop rm-chat" + (m.title ? " at-title" : ""), attrs: { role: "dialog", "aria-label": "Chat options" } }, b.title ? h("b", { cls: "cm-t" }, b.title) : null, ...(whole ? [...first, rule(first.length > 0)] : []), ...b.kids, ...(whole ? [rule(last.length > 0), ...last] : []), m.err ? h("p", { cls: "hint cm-err", attrs: { role: "alert" } }, m.err) : null);
 }

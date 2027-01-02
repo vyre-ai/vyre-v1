@@ -155,6 +155,8 @@ export function acceptWebSocket(req: IncomingMessage, socket: Duplex, head: Buff
     drain();
   });
   socket.on("error", () => shut(1006));
+  // an HTTP server keeps its half of a connection open after the other side has finished: one who left without a close frame is closed here, or it is held for ever
+  socket.on("end", () => shut(1001));
   socket.on("close", () => {
     if (!closed) {
       closed = true;

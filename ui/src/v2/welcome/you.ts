@@ -18,7 +18,7 @@ export function usernameFor(name: string): string {
   return usernameOk(all) ? all : "";
 }
 export const initials = (name: string): string =>
-  name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((x) => [...x][0]!.toUpperCase()).join("");
+  name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((x) => [...x][0]!.toUpperCase()).join("").replace(/^II$/, "I"); // two capital I look like a pause button
 export function hintFor(password: string): string {
   const n = password.length;
   if (!n) return "It opens Vyre and locks your Vault.";

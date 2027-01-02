@@ -70,8 +70,8 @@ function exportBlock() {
 
 function pStorage() {
   if (!SAMPLE) {
-    const own = c.backups.html(), out = c.zip.html(), chats = c.chats.html();
-    const kept = (own ? `<p class="vs-sub">Backups</p>` + own : '') + (chats ? `<p class="vs-sub">Old chats</p>` + chats : '') + (out ? `<p class="vs-sub">Export</p>` + out : '') + c.keeping.html() + c.erasing.html();
+    const own = c.backups.html(), out = c.zip.html(), chats = c.chats.html(), away = c.cloud.html();
+    const kept = (own ? `<p class="vs-sub">Backups</p>` + own : '') + (away ? `<p class="vs-sub">Cloud storage</p>` + away : '') + (chats ? `<p class="vs-sub">Old chats</p>` + chats : '') + (out ? `<p class="vs-sub">Export</p>` + out : '') + c.keeping.html() + c.erasing.html();
     return only(kept || none('An owner or admin looks after storage and backups.'));
   }
   const bk = S.vals['k-back'];

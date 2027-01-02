@@ -92,7 +92,7 @@ export function viewAsk(d: Asks, u: AskUi, clock: () => number = () => 0): strin
   // an agent's own answers start with none picked: nothing says which it would take
   const pk = u.pick[a.id] ?? (a.keys ? -1 : Math.max(0, a.ch.findIndex((c) => c[2])));
   const ev = a.ev
-    ? `<button class="ak-ev${u.ev ? ' on' : ''}" data-a="ui" data-f="ev" aria-expanded="${u.ev}"><span><b>${E(a.evT)}</b><small>${E(a.evS)}</small></span>${I.chev}</button>${u.ev ? `<div class="ak-mail">${E(a.ev)}</div>` : ''}`
+    ? `<button class="ak-ev${u.ev ? ' on' : ''}" data-a="ui" data-f="ev" aria-expanded="${u.ev}"><span><b>${E(a.evT)}</b><small>${E(a.evS)}</small></span>${I.chevdown}</button>${u.ev ? `<div class="ak-mail">${E(a.ev)}</div>` : ''}`
     : a.evS
       ? `<div class="ak-ev" style="min-height:0;padding:14px 16px"><span><b${a.steps ? ' style="white-space:pre-line"' : ""}>${E(a.evS)}</b></span></div>`
       : '';

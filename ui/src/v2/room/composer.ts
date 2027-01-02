@@ -12,7 +12,6 @@ import { asideView } from "./aside.ts";
 import { folderNotesLine } from "./folder-notes.ts";
 import { compactingLine } from "./full.ts";
 import { invitedViews } from "./invited.ts";
-import { placeName, runsLine, runsMenu } from "./runs-on.ts";
 import { quoteLine } from "./msg-view.ts";
 import { nowView } from "./side.ts";
 import { draftView, pausedView } from "./start.ts";
@@ -110,10 +109,10 @@ function filesRow(files: File[], up: RoomState["upload"][string] | undefined, se
 
 function popView(s: RoomState): VNode | null {
   const c = s.composer;
-  if (!s.pop || !c || s.pop === "first-lead" || s.pop === "mark" || s.pop === "runs") return null; // those open under the message (side.ts), by the name (project-icon.ts) and by the line under the box
+  if (!s.pop || !c || s.pop === "first-lead" || s.pop === "mark") return null; // those open under the message (side.ts) and by the name (project-icon.ts)
   if (s.pop === "lead")
     return h("div", { cls: "rm-pop left", attrs: { role: "menu", "aria-label": "Who leads" } }, (s.project?.team ?? []).map((id) => h("button", { cls: "opt" + (c.lead === id ? " on" : ""), act: "choose", data: { kind: "lead", id }, attrs: { type: "button", role: "menuitemradio", "aria-checked": String(c.lead === id) } }, face(s, id, 20), nameOf(s, id), c.lead === id ? icon("check") : null)));
-  return aiMenu(s);
+  return aiMenu(s, wroteOn(s));
 }
 
 function box(s: RoomState): VNode | null {
@@ -131,6 +130,8 @@ function box(s: RoomState): VNode | null {
   const mic = listening || can || (!!s.talk?.unset && !s.guest);
   // while there is nothing to send, the Send button is the voice button (DESIGN-ONE-LINE part 4)
   const voice = can && !listening && !working && !canSend && !sending;
+  // one button at a time: Stop while a reply runs and there is nothing to send, Send once something is written (it queues)
+  const stopping = working && !canSend;
   const pick = !!c.lead && choosesLead(s);
   const one = inThread(s);
   const who = answerer(s);
@@ -157,8 +158,8 @@ function box(s: RoomState): VNode | null {
       h("span", { cls: "cx-gap" }),
       aiButton(s),
       mic ? iconButton("talk", listening ? "Stop listening" : "Talk", "mic", { cls: "mic" + (listening ? " on" : ""), attrs: { id: "rm-mic", "aria-pressed": String(listening), title: listening ? "Stop listening" : "Talk" } }) : null,
-      working ? h("button", { cls: "send stop", act: "stop", attrs: { type: "button", "aria-label": "Stop", title: "Stop" } }, icon("stop")) : null,
-      voice ? h("button", { cls: "send", act: "voice", attrs: { type: "button", "aria-label": "Voice mode", title: "Voice mode" } }, icon("voice")) : h("button", { cls: "send" + (canSend ? "" : " off"), act: "send", attrs: { type: "button", "aria-label": "Send", title: "Send", ...(canSend ? {} : { "aria-disabled": "true" }) } }, icon("up")),
+      stopping ? h("button", { cls: "send stop", act: "stop", attrs: { type: "button", "aria-label": "Stop", title: "Stop" } }, icon("stop")) : null,
+      stopping ? null : voice ? h("button", { cls: "send", act: "voice", attrs: { type: "button", "aria-label": "Voice mode", title: "Voice mode" } }, icon("voice")) : h("button", { cls: "send" + (canSend ? "" : " off"), act: "send", attrs: { type: "button", "aria-label": "Send", title: "Send", ...(canSend ? {} : { "aria-disabled": "true" }) } }, icon("up")),
     ),
     popView(s),
   );
@@ -206,6 +207,6 @@ export function composerView(s: RoomState): VNode {
     asideView(s),
     s.shorter ? h("div", { cls: "rm-shorter" }, h("button", { cls: "ql", act: "shorter", data: { id: s.shorter.id, name: s.shorter.to }, attrs: { type: "button" } }, "Rename to " + s.shorter.to)) : null,
     box(s),
-    h("div", { cls: "rm-under" }, folderNotesLine(s, runsLine(s, placeName(s, wroteOn(s)))), runsMenu(s, wroteOn(s))),
+    folderNotesLine(s),
   );
 }

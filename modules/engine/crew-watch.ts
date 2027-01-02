@@ -15,6 +15,7 @@ import { workFolder } from "./sandbox.ts";
 import { agentDisplay } from "./agent-names.ts";
 import { createSubNodes } from "./sub-nodes.ts";
 import { keepWord, rowOfTurn } from "./word.ts";
+import { handedBack, type HandedThread } from "./handoff-back.ts";
 import type { InTurn } from "./word.ts";
 
 type Row = Record<string, unknown>;
@@ -70,6 +71,7 @@ export function createCrewWatcher(o: {
   });
   const ended = new Map<string, "done" | "failed" | "cancelled" | "waiting" | "lost">();
   const askers = new Map<string, string>(); // turnId -> the person it ran for, kept from its start for the result of a helper
+  const codes = new Map<string, string>(); // turnId -> why a failed turn failed, for work that was handed over
   const warn = (msg: string, attrs: Record<string, unknown>): void => o.host.log?.(msg, attrs);
   /** The person a turn ran for, from its record. */
   /** The turn that did the work: its result goes on being the word of whoever began it. */
@@ -98,12 +100,20 @@ export function createCrewWatcher(o: {
     const state = ended.get(e.turnId) ?? "done";
     askers.delete(e.turnId);
     ended.delete(e.turnId);
+    const code = codes.get(e.turnId);
+    codes.delete(e.turnId);
     if (!asker || state === "waiting" || state === "cancelled") return;
     const th = (
       (await o.host.call("threads.get", { threadId: e.threadId }, asker)) as {
-        thread?: { kind?: string; title?: string; parentThreadId?: string };
+        thread?: HandedThread;
       }
     ).thread;
+    // work one agent handed to another sits in a thread under the chat it came from (chat.handoff)
+    if (th?.kind === "thread" && th.parentThreadId) {
+      const source = th.parentThreadId;
+      const keep = (m: { id: string; threadId: string }): void => keepWord(o.db, m, inTurn(e.threadId, e.agentId, e.turnId), o.now());
+      return handedBack({ db: o.db, host: o.host, keep }, e, { state, code, asker }, { ...th, parentThreadId: source });
+    }
     if (th?.kind !== "helper" || !th.parentThreadId) return;
     // a helper whose own helpers still work has nothing final to say: their reports wake it, and the turn after the last one reports
     if (state === "done") {
@@ -314,6 +324,7 @@ export function createCrewWatcher(o: {
         }
       }
       if (e.kind === "end") ended.set(e.turnId, e.code === "host_lost" || e.code === "host_resumed" ? "lost" : e.state);
+      if (e.kind === "end" && e.state === "failed" && e.code) codes.set(e.turnId, e.code);
       if (e.kind === "final") await helperResult(e);
       return;
     }

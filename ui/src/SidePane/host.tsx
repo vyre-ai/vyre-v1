@@ -7,7 +7,6 @@ import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Platform, useWindowDimensions } from "react-native";
 import type { ViewStyle } from "react-native";
-import { injectCss } from "../theme/css.ts";
 import { GUTTER } from "./layout.ts";
 import { RADIUS } from "../tokens/radius.ts";
 import type { Band, Layout } from "./layout.ts";
@@ -100,24 +99,6 @@ export const SIDEBAR_OVERLAY: ViewStyle = {
   zIndex: 40,
   ...(Platform.OS === "web" ? ({ boxShadow: "var(--sh-pop)", borderRadius: SHEET_RADIUS } as ViewStyle) : {}),
 };
-
-/**
- * Where the browser has corner-shape, sheets and the smaller shapes are true squircles. Marked with data-sq on the element, so one rule covers every place: a browser without it keeps the plain radius.
- * The !important beats the atomic style React Native Web writes for borderRadius.
- */
-export const SQUIRCLE_CSS = [
-  "@supports (corner-shape:squircle){[data-sq]{corner-shape:squircle}[data-sq=sheet],[data-sq=card],[data-sq=row],[data-sq=track],[data-sq=tile]{border-radius:12px!important}[data-sq=face]{border-radius:38%!important}}",
-].join("\n");
-
-export function useSquircle(): void {
-  if (Platform.OS !== "web") return;
-  injectCss((globalThis as { document?: Parameters<typeof injectCss>[0] }).document, "vyre-ui-squircle", SQUIRCLE_CSS);
-}
-
-/** The web prop that marks a shape; nothing on native. */
-export function sq(shape: "sheet" | "card" | "row" | "track" | "tile" | "face"): Record<string, unknown> {
-  return Platform.OS === "web" ? { dataSet: { sq: shape } } : {};
-}
 
 /**
  * A panel tells the shell it is open. Returns false while another pane owns the right side (one side pane at a time) or before the shell has seen this one, so the caller draws nothing then.

@@ -195,3 +195,10 @@ test("two routines that answer each other stop at the limit", async () => {
   assert.deepEqual(reason(await fired(h, made("evt_1", "prj_1", { ranBy: b, depth: 99 }))), ["depth_limit"]);
   assert.deepEqual(reason(await fired(h, made("evt_2", "prj_1"))), ["depth_limit"], "later news keeps how long the chain is");
 });
+
+test("an event written beside the filter, or in a config, is answered with where it goes", () => {
+  for (const loose of [{ config: { event: "file.created" } }, { event: "file.created" }]) {
+    const issues = filterIssues(goodDefinition({ triggers: [{ key: "happening", ...loose } as never], nodes: [] }) as never);
+    assert.match(issues[0]!.message, /Put the event inside "filter": \{"key":"happening","filter":\{"event":"file.created"\}\}/);
+  }
+});

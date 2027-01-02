@@ -22,6 +22,8 @@ test('with nothing typed: three of each kind, by kind, with one field at the thu
   assert.equal(await p.locator('.row2.fr').count(), 3 + 3 + 3 + 3 + 3 + 1 + 3);
   assert.equal(await p.locator('input[data-in=find]').getAttribute('placeholder'), 'Find anything in Northwind');
   assert.equal(await p.locator('.at-top .cap').innerText(), 'Find anything');
+  // projects, files and tables each carry their sign, as drawn
+  assert.equal(await p.locator('.row2.fr .r2l .ic').count(), 9);
   await p.close();
 });
 

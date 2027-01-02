@@ -17,7 +17,7 @@ import { NotEnabled, hasDiagramLoader, renderDiagram, renderMath } from "./loade
 import type { DiagramTheme } from "./loaders.ts";
 
 const web = Platform.OS === "web";
-const MONO = '"JetBrains Mono", ui-monospace, Menlo, monospace';
+const MONO = 'ui-monospace, "SF Mono", Menlo, monospace';
 type Hover = { hovered?: boolean };
 const webProps = (p: Record<string, unknown>): Record<string, unknown> => (web ? p : {});
 

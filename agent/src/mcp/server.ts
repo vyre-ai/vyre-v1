@@ -15,7 +15,7 @@ import { TOOL_PICTURE_UNSEEN_LINE } from "../engine/lines.ts";
 import { IMAGE_MAX_BASE64, IMAGE_TYPES } from "../../../lib/images.ts";
 
 import { WAITS_FOR_ANSWER, WAITS_FOR_YES } from "../../../lib/asked-elsewhere.ts";
-import { PROBE_MESSAGE, probeIn } from "../../../lib/probe.ts";
+import { PROBE_MESSAGE, probeIn, testAsked } from "../../../lib/probe.ts";
 import { createToolSession } from "../tools/call.ts";
 import { keepNames, memoryToldNames } from "./told-names.ts";
 import type { ToolView } from "./told-names.ts";
@@ -556,7 +556,7 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
     // an engine Vyre runs works in the person's own turn, so a word they typed there is theirs to ask for; an agent from outside shows no such words
     const said =
       s.caller.kind === "driver" ? turnSaidOf(s.ctx.thread.threadId, s.ctx.agentId, s.ctx.asker) : "";
-    if (probeIn(args, "", said, fullSchema(t.name, t.inputSchema)) !== null) {
+    if (!testAsked(t.name, said) && probeIn(args, "", said, fullSchema(t.name, t.inputSchema)) !== null) {
       const error = makeError("validation.bad_input", traceId, {
         message: PROBE_MESSAGE,
         details: { tool: t.name, reason: "placeholder" },

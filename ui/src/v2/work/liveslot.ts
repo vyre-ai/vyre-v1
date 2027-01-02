@@ -5,6 +5,7 @@ import { createLiveView } from "./liveview.ts";
 import type { LiveHandle } from "./liveview.ts";
 import type { RealTabs } from "./tabs.ts";
 import type { StreamHandle, StreamHandlers } from "../surface.ts";
+import type { Clock } from "../clock.ts";
 
 export interface LiveSlot {
   address: AddressRow;
@@ -34,6 +35,7 @@ export function createLiveSlot(d: {
   control(): boolean;
   takeControl(): Promise<void>;
   stream(id: string, control: boolean, on: StreamHandlers): StreamHandle;
+  later: Clock["later"];
   /** What is known of the browser's own tabs. */
   tabs: RealTabs;
   /** One line about the page ("" when it is over), and whether it means that the controls are gone. */
@@ -59,7 +61,7 @@ export function createLiveSlot(d: {
     show(id, control) {
       if (live?.id !== id) drop();
       if (!live) {
-        const view = createLiveView({ control, stream: (c, on) => d.stream(id, c, on), note: d.note, page: address.page, tabs: (list) => d.tabs.told(id, list), settled });
+        const view = createLiveView({ control, later: d.later, stream: (c, on) => d.stream(id, c, on), note: d.note, page: address.page, tabs: (list) => d.tabs.told(id, list), settled });
         view.el.append(keyboardButton(view));
         live = { id, view };
       }

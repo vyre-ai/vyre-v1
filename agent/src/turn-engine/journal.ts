@@ -47,25 +47,7 @@ export function createMemoryJournal(): JournalStore {
   };
 }
 
-/** What an agent keeps for itself (its notes, its plan, looking a tool up, asking) and a program's own file and shell tools: none of it is work an Automation could do. */
-const NOT_WORK = /^(memory|chat|engine|forum|plan|todo|ask|tool|use_tool|shell|apply_patch|update_plan|exec_command|write_stdin|web_search|view_image|a tool)([._ ]|$)/;
-/**
- * The names of the things a turn changed, in the order it did them: what Vyre compares to notice the same work done again. Names only, never what a call was given or answered.
- * A read is not work, a call that failed did nothing, and the same thing done several times in a row is one step (two mails or three are the same routine).
- */
-export function didOf(entries: readonly JournalEntry[]): string[] {
-  const did: string[] = [];
-  for (const e of entries) {
-    if (e.state !== "done" || e.safety === "read") continue;
-    const name = e.name.replace(/^mcp__vyre__/, "");
-    // another server's tool, or a program's own (Bash, Edit), is not something of Vyre's
-    if (name.startsWith("mcp__") || /^[A-Z]/.test(name) || NOT_WORK.test(name)) continue;
-    if (did.at(-1) !== name) did.push(name);
-  }
-  return did;
-}
-
-/** Where the steps of the tries before a yes (or a cut) are kept for didOf: the turn that finishes the work is not the one that did the first steps. Nothing else reads this list. */
+/** Where the steps of the tries before a yes (or a cut) are kept for didOf (jobs.ts): the turn that finishes the work is not the one that did the first steps. Nothing else reads this list. */
 export const didKey = (turnId: string): string => `did:${turnId}`;
 
 export interface ResumePlan {

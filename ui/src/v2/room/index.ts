@@ -46,6 +46,8 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
   let shownThread: string | null = null;
   /** The work beside the chat is being opened or closed: only the side and its rows change, not the whole chat. */
   let fastSide = false;
+  /** A press in Chat options closes that panel and turns the side: two redraws asked for, one made. */
+  let sideDue = false;
   /** The chat whose box was last given the cursor: once per chat opened. */
   let aimed = "";
   /** what the window was last told about who this chat is with */
@@ -161,8 +163,11 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     const rm = root.querySelector<HTMLElement>(".rm");
     const wasOpen = rm ? rm.classList.contains("has-work") : false;
     if (rm) rm.classList.toggle("has-work", open);
-    const btn = root.querySelector<HTMLElement>('[data-act="work-side"]');
-    if (btn) btn.setAttribute("aria-pressed", String(open));
+    // pressed in Chat options: that panel goes, and its button says so
+    if (!room.state.chat) {
+      root.querySelector(".rm-chat")?.remove();
+      root.querySelector('.rm-head [data-act="cmopen"]')?.setAttribute("aria-expanded", "false");
+    }
     const oldSide = root.querySelector<HTMLElement>(".rm > .wr-side");
     const nextSide = hosted.el() ? null : sidePanel(room.state);
     const sideEl = nextSide ? materialize(doc, nextSide, drawFaces) : null;
@@ -196,15 +201,12 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
   const hosted = createHosted(doc, () => ctx, () => sidePanel(room.state), drawFaces, (e) => press(e));
   const takeSide = (side: SurfaceCtx["side"]): void => {
     hosted.take(side ?? null);
-    room.state.hosted = side ? { shown: side.shown, tabs: side.tabs, fresh: !!side.fresh, ask: side.ask, toggle: side.toggle } : null;
+    room.state.hosted = side ? { shown: side.shown, tabs: side.tabs, fresh: !!side.fresh, window: side.window, ask: side.ask, toggle: side.toggle } : null;
     paint();
   };
   const paint = (): void => {
     if (fastSide) {
-      fastSide = false;
-      drawSide();
-      hosted.draw();
-      shown.sync();
+      sideDue = true;
       return;
     }
     const active = doc.activeElement as HTMLElement | null;
@@ -275,7 +277,7 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     /* an empty chat asks for the cursor by itself: one an agent opened beside does not get it until the person is in it */
     const want = asked === "field" && root.closest("[data-quiet]") && !root.contains(doc.activeElement) ? null : asked;
     const item = want === "menu" ? root.querySelector<HTMLElement>(".rm-mmenu .opt") : null;
-    const target = want === "menu" ? item : want === "find" ? finder : want === "filter" ? filter : want === "field" ? field : want === "edit" ? edit : want === "thread" ? root.querySelector<HTMLElement>(".rm-thread") : keep ? root.querySelector<HTMLElement>("#" + CSS.escape(keep)) : null;
+    const target = want === "menu" ? item : want === "find" ? finder : want === "filter" ? filter : want === "field" ? field : want === "edit" ? edit : want === "thread" ? root.querySelector<HTMLElement>(".rm-tlist") : keep ? root.querySelector<HTMLElement>("#" + CSS.escape(keep)) : null;
     fitMenu(root);
     if (want === "picker") focusMenu(root);
     if (target && (want || target !== doc.activeElement)) {
@@ -385,6 +387,12 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
         fastSide = true;
         void room.act(b.dataset["act"] ?? "", { ...b.dataset } as Record<string, string>);
         fastSide = false;
+        if (sideDue) {
+          sideDue = false;
+          drawSide();
+          hosted.draw();
+          shown.sync();
+        }
       } else void room.act(b.dataset["act"] ?? "", { ...b.dataset } as Record<string, string>);
       if (b.dataset["act"] === "askopen") showOpened();
       return;

@@ -15,7 +15,7 @@ const flat = (s: string): string => s.replace(/\s+/g, " ").trim();
 const isJob = (b: Block): boolean => b.type === "helper" || b.type === "crew_result" || (b.type === "helper_note" && obj(b.data)["direction"] === "up");
 
 /** Vyre's own sentence about a job that ended, when no words of the helper came with it. */
-const OWN = /^(Helper ".*" (could not finish\.|was stopped when the server restarted\.)|A (helper|teammate)('s job (is done|failed)| was stopped when the server restarted)\.)/;
+const OWN = /^(The work handed over (is done|stopped)\.|Helper ".*" (could not finish\.|was stopped when the server restarted\.)|A (helper|teammate)('s job (is done|failed)| was stopped when the server restarted)\.)/;
 
 /** What happened, without the name of the job; and the sentence Vyre wrote in the message about it, when it is nothing but that. */
 function happened(b: Block, body: string): { said: string; own: boolean } {
@@ -26,6 +26,10 @@ function happened(b: Block, body: string): { said: string; own: boolean } {
     const name = str(d["name"]) || "A teammate";
     const said = `${name} ${d["state"] === "failed" ? "could not finish" : "finished"}`;
     return { said, own: line && (OWN.test(body) || body.startsWith(`${said} "`)) };
+  }
+  if (d["handoff"] === true) {
+    const said = `${str(d["name"]) || "An agent"} ${d["status"] === "done" ? "finished" : "could not finish"}`;
+    return { said, own: line && OWN.test(body) };
   }
   if (d["status"] !== "done" && d["status"] !== "failed") return { said: "Started a helper", own: flat(body) === "Started a helper." || flat(body) === flat(`Started a helper: ${str(d["title"])}`) };
   const said = d["status"] === "done" ? "A helper finished" : /^[^\n]*was stopped when the server restarted\./.test(body) ? "A helper was stopped when the server restarted" : "A helper could not finish";
@@ -47,5 +51,5 @@ export function jobLines<R extends Posted>(r: R): { before: Message[]; rest: R; 
   const what = line(b.id, said + (title ? `: ${title}` : "") + (files ? `. ${files} ${files === 1 ? "file" : "files"} changed` : ""));
   const rest = { ...r, body: framed ? framed.words : own ? "" : r.body, blocks: (r.blocks ?? []).filter((x) => x !== b) };
   if (!framed && !own) return { before: [], rest, after: [what] };
-  return { before: [what], rest, after: framed?.cut ? [line(`${b.id}:rest`, `The rest is in the ${b.type === "crew_result" ? "teammate" : "helper"}'s own chat`)] : [] };
+  return { before: [what], rest, after: framed?.cut ? [line(`${b.id}:rest`, d["handoff"] === true ? "The rest is in the other agent's thread" : `The rest is in the ${b.type === "crew_result" ? "teammate" : "helper"}'s own chat`)] : [] };
 }

@@ -1,10 +1,10 @@
 // The side opens and closes in one movement: chat and side move together over the same half second, rows keep one width,
-// the header and button stay under the pointer, the reader keeps their place, and a project room keeps chat and composer
+// the header and the three dots (where the side is opened from) stay under the pointer, the reader keeps their place, and a project room keeps chat and composer
 // clear of the side.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { closeBrowser, openSurface } from "../harness/browser.ts";
-import { boxOf, boxesNear, near, open, settled, sameEase } from "./tests/side-kit.ts";
+import { boxOf, boxesNear, near, open, PRESS_SIDE, settled, sameEase } from "./tests/side-kit.ts";
 
 test.after(closeBrowser);
 
@@ -13,13 +13,13 @@ test("the side opens and closes in one movement, rows keep one width, and each r
   const srcWidth = await s.page.evaluate(() => document.querySelector<HTMLElement>(".v2 .wr-item")!.offsetWidth);
   const area = (await boxOf(s, ".v2 .rm"))!;
   const headBefore = (await boxOf(s, ".v2 .rm-head"))!;
-  const toggleBefore = (await boxOf(s, '.v2 [data-act="work-side"]'))!;
+  const toggleBefore = (await boxOf(s, '.v2 .rm-head [data-act="cmopen"]'))!;
   const opened = await s.page.evaluate(() => {
-    const btn = document.querySelector<HTMLElement>('.v2 [data-act="work-side"]')!;
-    btn.click();
+    document.querySelector<HTMLElement>('.v2 .rm-head [data-act="cmopen"]')!.click();
+    document.querySelector<HTMLElement>('.v2 .rm-chat [data-act="work-side"]')!.click();
     const side = document.querySelector<HTMLElement>(".v2 .wr-side");
     const head = document.querySelector<HTMLElement>(".v2 .rm-head")!;
-    const toggle = document.querySelector<HTMLElement>('.v2 [data-act="work-side"]')!;
+    const toggle = document.querySelector<HTMLElement>('.v2 .rm-head [data-act="cmopen"]')!;
     const room = document.querySelector<HTMLElement>(".v2 .rm")!;
     const sc = document.querySelector<HTMLElement>("#rm-scroll")!;
     const copies = Array.from(document.querySelectorAll<HTMLElement>(".wr-flight .wr-item"));
@@ -70,7 +70,8 @@ test("the side opens and closes in one movement, rows keep one width, and each r
       head: rect(head),
       toggle: rect(toggle),
       room: rect(room),
-      pressed: toggle.getAttribute("aria-pressed"),
+      expanded: toggle.getAttribute("aria-expanded"),
+      panels: document.querySelectorAll(".v2 .rm-chat").length,
       sideAnim: sideAnim ? { duration: eff?.getComputedTiming().duration ?? 0, easing: side ? getComputedStyle(side).animationTimingFunction : "", name: sideAnim.animationName ?? "", frames: eff?.getKeyframes().map((k) => String(k["transform"] ?? "")) ?? [] } : null,
       chat: trans ? { duration: trans.effect?.getComputedTiming().duration ?? 0, easing: getComputedStyle(sc).transitionTimingFunction, start: scStart, mid: scMid } : null,
       copies: copies.map((c) => ({
@@ -95,7 +96,8 @@ test("the side opens and closes in one movement, rows keep one width, and each r
   assert.equal(near(side.bottom, area.bottom, 2), true, "the side reaches the bottom");
   boxesNear(opened.head!, headBefore);
   boxesNear(opened.toggle!, toggleBefore);
-  assert.equal(opened.pressed, "true");
+  assert.equal(opened.expanded, "false", "the three dots say their panel is shut");
+  assert.equal(opened.panels, 0, "the panel is gone, not left over the side");
   assert.equal(opened.home.length, 1, "one real row, in the side");
   assert.deepEqual(opened.home, ["side"]);
   assert.equal(opened.copies.length, 1, "the row goes over as one copy");
@@ -126,7 +128,7 @@ test("the side opens and closes in one movement, rows keep one width, and each r
     const btn = document.querySelector<HTMLElement>('.v2 [data-act="work-close"]')!;
     btn.click();
     const ghost = document.querySelector<HTMLElement>(".wr-leave");
-    const toggle = document.querySelector<HTMLElement>('.v2 [data-act="work-side"]')!;
+    const toggle = document.querySelector<HTMLElement>('.v2 .rm-head [data-act="cmopen"]')!;
     const head = document.querySelector<HTMLElement>(".v2 .rm-head")!;
     const sc = document.querySelector<HTMLElement>("#rm-scroll")!;
     const copies = Array.from(document.querySelectorAll<HTMLElement>(".wr-flight .wr-item"));
@@ -194,23 +196,23 @@ test("the side opens and closes in one movement, rows keep one width, and each r
 test("nothing moves under the pointer at 1440 x 790", { timeout: 60_000 }, async () => {
   const s = await open({ width: 1440, height: 790 });
   const headBefore = (await boxOf(s, ".v2 .rm-head"))!;
-  const toggleBefore = (await boxOf(s, '.v2 [data-act="work-side"]'))!;
+  const toggleBefore = (await boxOf(s, '.v2 .rm-head [data-act="cmopen"]'))!;
   const under = () =>
     s.page.evaluate(() => {
-      const b = document.querySelector<HTMLElement>('.v2 [data-act="work-side"]')!;
+      const b = document.querySelector<HTMLElement>('.v2 .rm-head [data-act="cmopen"]')!;
       const r = b.getBoundingClientRect();
       const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-      return !!hit?.closest('[data-act="work-side"]');
+      return !!hit?.closest('[data-act="cmopen"]');
     });
   assert.equal(await under(), true, "the button is under the pointer before");
   for (const act of ["work-side", "work-close"]) {
-    await s.page.evaluate(`document.querySelector('.v2 [data-act="${act}"]').click()`);
+    await s.page.evaluate(act === "work-side" ? PRESS_SIDE : `document.querySelector('.v2 [data-act="${act}"]').click()`);
     assert.equal(await under(), true, `the button is under the pointer while ${act} answers`);
-    boxesNear((await boxOf(s, '.v2 [data-act="work-side"]'))!, toggleBefore);
+    boxesNear((await boxOf(s, '.v2 .rm-head [data-act="cmopen"]'))!, toggleBefore);
     boxesNear((await boxOf(s, ".v2 .rm-head"))!, headBefore);
     await settled(s);
     assert.equal(await under(), true, `the button is under the pointer after ${act}`);
-    boxesNear((await boxOf(s, '.v2 [data-act="work-side"]'))!, toggleBefore);
+    boxesNear((await boxOf(s, '.v2 .rm-head [data-act="cmopen"]'))!, toggleBefore);
     boxesNear((await boxOf(s, ".v2 .rm-head"))!, headBefore);
   }
   assert.deepEqual(s.errors(), []);
@@ -221,8 +223,8 @@ test("the side opens under the head and slides both ways at 390 x 844", { timeou
   const s = await open({ width: 390, height: 844 });
   const area = (await boxOf(s, ".v2 .rm"))!;
   const headBefore = (await boxOf(s, ".v2 .rm-head"))!;
-  const toggleBefore = (await boxOf(s, '.v2 [data-act="work-side"]'))!;
-  assert.deepEqual(await s.page.evaluate(`(() => { document.querySelector('.v2 [data-act="work-side"]').click(); return [...document.querySelectorAll('.wr-flight')].length; })()`), 0, "a narrow screen has no flying copies");
+  const toggleBefore = (await boxOf(s, '.v2 .rm-head [data-act="cmopen"]'))!;
+  assert.deepEqual(await s.page.evaluate(`(() => { ${PRESS_SIDE}; return [...document.querySelectorAll('.wr-flight')].length; })()`), 0, "a narrow screen has no flying copies");
   await settled(s);
   const side = (await boxOf(s, ".v2 .wr-side"))!;
   assert.equal(near(side.left, area.left, 2), true);
@@ -230,7 +232,7 @@ test("the side opens under the head and slides both ways at 390 x 844", { timeou
   assert.equal(near(side.top, headBefore.bottom, 1.5), true, "the head stays on top");
   assert.equal(near(side.bottom, area.bottom, 2), true);
   boxesNear((await boxOf(s, ".v2 .rm-head"))!, headBefore);
-  boxesNear((await boxOf(s, '.v2 [data-act="work-side"]'))!, toggleBefore);
+  boxesNear((await boxOf(s, '.v2 .rm-head [data-act="cmopen"]'))!, toggleBefore);
   assert.equal(await s.count(".wr-item"), 1);
   const leaving = await s.page.evaluate(() => {
     document.querySelector<HTMLElement>('.v2 [data-act="work-close"]')!.click();
@@ -261,7 +263,7 @@ test("the side never covers the chat or the message box in a project room", { ti
   const s = await openSurface("room", { id: "web", size: { width: 1440, height: 900 }, motion: true });
   await s.page.waitForSelector(".v2 .rm-side");
   const before = (await boxOf(s, ".v2 .rm"))!;
-  await s.page.evaluate(`document.querySelector('.v2 [data-act="work-side"]').click()`);
+  await s.page.evaluate(PRESS_SIDE);
   await settled(s);
   const got = await s.page.evaluate(() => {
     const rect = (sel: string) => {

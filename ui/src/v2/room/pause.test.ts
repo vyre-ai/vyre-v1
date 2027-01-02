@@ -62,21 +62,28 @@ async function room(more: Record<string, unknown> = {}, onOpen: SurfaceCtx["onOp
 
 test("a project chat pauses, says who paused and since when, and carries on", async () => {
   const { r, calls, text, tree } = await room();
+  assert.doesNotMatch(tree(), /"act":"pause"/, "not a button of the head");
+  await r.act("cmopen", {});
   assert.match(tree(), /"act":"pause"/);
   await r.act("pause", {});
   assert.ok(calls.includes("goals.pause"));
   assert.match(text(), /Paused by you since .*Nothing new starts until it carries on\./);
   assert.match(text(), /Carry on/);
+  await r.act("cmopen", {});
+  assert.match(tree(), /"cls":"rm-pop rm-chat/, "Chat options is open");
   assert.doesNotMatch(tree(), /"act":"pause"/);
   await r.act("resume", {});
   assert.ok(calls.includes("goals.resume"));
   assert.doesNotMatch(text(), /paused/);
+  await r.act("cmopen", {});
   assert.match(tree(), /"act":"pause"/);
   r.destroy();
 });
 
 test("somebody who may not control it is told it is paused and offered no button", async () => {
   const { r, text, tree } = await room({ status: "paused", pausedBy: "usr_me", pausedAt: NOW, mayControl: false });
+  await r.act("cmopen", {});
+  assert.match(tree(), /"cls":"rm-pop rm-chat/, "Chat options is open");
   assert.match(text(), /Paused by you since /);
   assert.doesNotMatch(tree(), /"act":"(pause|resume)"/);
   r.destroy();

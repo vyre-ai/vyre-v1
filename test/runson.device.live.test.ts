@@ -9,7 +9,7 @@ import {
   bootSpace,
   hostLog,
   hostSpawns,
-  makeAgent,
+  ownAssistant,
   replyAfter,
   send,
   startChat,
@@ -24,7 +24,7 @@ test(
     const s = await bootSpace();
     const mac = await bootDevice();
     try {
-      const agentId = await makeAgent(s.d, "Placer");
+      const agentId = await ownAssistant(s.d, "Placer");
       await mac.link(s);
       const threadId = await startChat(s, agentId, "rs-dev");
       assert.equal(

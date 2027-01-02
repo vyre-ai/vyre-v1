@@ -67,6 +67,8 @@ test("1. a sleeping tab wakes", async () => {
 test("2. control, and giving back", async () => {
   await load();
   assert.match((await txt(".w-cap")) ?? "", /Sage is checking 94 new emails/, "the capsule starts with Sage checking");
+  const under = await page.evaluate(() => document.querySelector("[data-cap]")!.getBoundingClientRect().top - document.querySelector(".w-pgw")!.getBoundingClientRect().bottom);
+  assert.ok(under >= 0, `the capsule is under the page, not over it: ${under}`);
   await click("[data-a=whand]");
   assert.match((await txt(".w-cap")) ?? "", /You have control/);
   assert.ok(await has(".w-tab.on.me"), "the tab in front carries the person's ring");

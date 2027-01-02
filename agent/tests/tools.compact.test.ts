@@ -236,6 +236,14 @@ test("mail rows: subject, from, date, a one-line snippet and needs-reply (newest
   assert.equal(t.meta.read, "mail_thread_get");
 });
 
+test("a mail row says the sender's address as well as the name, so a company can be told from it", () => {
+  const out = { messages: [{ id: "eml_1", threadId: "th1", subject: "Invoice", from: { name: "Pat Lee", address: "pat@harborbakery.example" }, sentAt: DAY0, snippet: "hi" }] };
+  for (const cap of ["mail.message.search", "mail.message.list"]) {
+    const row = (shapeOutput(cap, out)!.data as { messages: Array<{ from: string }> }).messages[0]!;
+    assert.equal(row.from, "Pat Lee <pat@harborbakery.example>");
+  }
+});
+
 test("one message and one thread are read whole by their own tools: text kept, raw HTML and quoted history left out, long text cut and said so", () => {
   const m = shapeOutput("mail.message.get", {
     message: { ...(mailRowsOut(1) as { messages: object[] }).messages[0] },

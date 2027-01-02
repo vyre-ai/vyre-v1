@@ -658,7 +658,7 @@ export function AgentCursor({ drawn, name }: { drawn: Drawn; name: string }): Re
         />
       ) : null}
       <View style={[st.cursor, { left: drawn.x, top: drawn.y } as never]}>
-        <Icon name="point" size={20} color="#fff" fill="var(--accent)" width={1.2} />
+        <Icon name="point" size={20} color="var(--accent-ink)" fill="var(--accent)" width={1.2} />
         <View style={st.cursorTag}>
           <Text style={st.cursorName} numberOfLines={1}>
             {name}

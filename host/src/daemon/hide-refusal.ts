@@ -1,6 +1,6 @@
 // In Ask first an agent's new blocking task is a question to the person. Put under a request that waits for somebody else it would take that request off their list, which the question does not say, and the save
 // refuses it also after a yes. So it is refused before anybody is asked. Making a request wait (tasks.dependencies.add) is not here: its question says so, and a yes to it counts. A project link does the same under a question that does not
-// say so, and its yes fails, so the agent is sent to the call that asks well. An open question of the Gate is changed by nobody but a person, by hand.
+// say so, and its yes fails, so the agent is sent to the call that asks well. An open question of the Gate is changed by nobody but a person, by hand. Setting it aside goes on to the tasks module, which lets an agent do that only on the person's own words (tasks/handlers/told-aside.ts).
 import { NOT_BEHIND, QUESTION_WAITS, clearsItsCard, hiddenBehind } from "../../../lib/whose-list.ts";
 import type { ListedTask } from "../../../lib/whose-list.ts";
 import type { CtxSeed } from "../invoke.ts";
@@ -31,7 +31,7 @@ export function hideRefusal(
     const refuse = (code: "validation.precondition_failed" | "validation.field_locked", message: string, reason: string): never => {
       throw fail(code, seed.trace?.traceId ?? "0".repeat(32), { message, details: { reason } });
     };
-    if (CHANGES_A_TASK.has(cap)) {
+    if (CHANGES_A_TASK.has(cap) && !(cap === "tasks.snooze" && i.aside === true)) {
       const t = await task(i.taskId);
       if (rec(t?.source).kind === "gate" && t?.state !== "done" && t?.state !== "canceled") refuse("validation.field_locked", QUESTION_WAITS, "waits_for_answer");
     }

@@ -64,6 +64,8 @@ export function options(who: readonly Who[], used: string): string {
 }
 
 /** Where the open folder is. `path` runs from the top folder to the open one. */
+const ON_SERVER = "On the server";
+
 export function whereLine(drives: readonly Drive[], path: ReadonlyArray<{ id: string; name?: string }>): string {
   for (let i = path.length - 1; i >= 0; i--) {
     const m = drives.find((d) => d.folderId === path[i]?.id);
@@ -74,7 +76,7 @@ export function whereLine(drives: readonly Drive[], path: ReadonlyArray<{ id: st
     const below = path.slice(i + 1).map((p) => sep + (p.name ?? "")).join("");
     return `On ${computerWords({ platform: m.localPath.startsWith("/Users/") ? "Mac" : sep === "\\" ? "Win" : "" }).your} \u00b7 ${m.localPath.replace(/[\\/]+$/, "")}${below}`;
   }
-  return "On the server";
+  return ON_SERVER;
 }
 
 /** The open folder when work can happen in it: a real folder, not a database, a list or the Company shelf. "" when there is none. */
@@ -97,7 +99,8 @@ export function localRoot(drives: readonly Drive[], path: ReadonlyArray<{ id: st
 
 export interface FolderChats {
   /** Put the chats of this folder into `slot` and the box that starts one into `foot`; "" takes them off the screen. */
-  seat(slot: Element | null, foot: Element | null, folderId: string, path: ReadonlyArray<{ id: string; name?: string }>): void;
+  /** `who` is the words about who can open the folder, as html: undefined while they are read, "" when there are none. */
+  seat(slot: Element | null, foot: Element | null, folderId: string, path: ReadonlyArray<{ id: string; name?: string }>, who?: string): void;
   /** Whether the open folder has any chat yet. */
   has(folderId: string): boolean;
   /** Whether it has been read, so the page knows which of the two it is. */
@@ -133,6 +136,9 @@ export function createFolderChats(o: { ctx: () => SurfaceCtx; name: () => string
   const terminal = createTerminalChats({ ctx: o.ctx, changed: o.changed });
   let root = "";
   let away = false;
+  /** Where the folder is, and who can open it: undefined until it is read, "" when there is nothing to say. */
+  let place = "";
+  let open: string | undefined;
 
   const field = (): HTMLTextAreaElement | null => dock?.querySelector("textarea") ?? null;
 
@@ -171,7 +177,7 @@ export function createFolderChats(o: { ctx: () => SurfaceCtx; name: () => string
   function build(doc: Document): { head: HTMLElement; foot: HTMLElement } {
     const head = doc.createElement("div");
     head.className = "fchats";
-    head.innerHTML = `<p class="ds7 fcw" data-where></p><p class="ds7" data-proj hidden><button class="lk" data-c="project">Make a project from this folder</button> <span role="status" data-said></span></p><div data-list></div><div data-term></div>`; // standard-ok: fixed markup
+    head.innerHTML = `<p class="fcw"><span data-where hidden></span><span data-who hidden></span><span data-proj hidden><button class="lk" data-c="project">Make a project from this folder</button> <span role="status" data-said></span></span></p><div data-list></div><div data-term></div>`; // standard-ok: fixed markup
     head.addEventListener("click", press);
     const el = doc.createElement("div");
     el.className = "fchats fcdock";
@@ -341,6 +347,20 @@ export function createFolderChats(o: { ctx: () => SurfaceCtx; name: () => string
     await where(g);
   }
 
+  /** One quiet line: where the folder is, then who can open it or, for a folder that is no project yet, the way to make it one. */
+  function paintLine(): void {
+    const put = (name: string, html: string): void => {
+      const at = box?.querySelector<HTMLElement>(`[data-${name}]`);
+      if (!at) return;
+      at.hidden = !html;
+      if (name !== "proj" && at.innerHTML !== html) at.innerHTML = html; // standard-ok: the callers put every value through esc()
+    };
+    // a project on the server is the usual case, so only another place is worth the words
+    put("where", open && place === ON_SERVER ? "" : esc(place));
+    put("who", open ?? "");
+    put("proj", open === "" && canBeProject(trail) ? "show" : "");
+  }
+
   /** Say where the folder is, and find the chats had in it on this computer. */
   async function where(g: number): Promise<void> {
     let drives: Drive[];
@@ -350,8 +370,8 @@ export function createFolderChats(o: { ctx: () => SurfaceCtx; name: () => string
       return; // not known where it is: say nothing about it
     }
     if (g !== gen) return;
-    const at = box?.querySelector("[data-where]");
-    if (at) at.textContent = whereLine(drives, trail);
+    place = whereLine(drives, trail);
+    paintLine();
     root = localRoot(drives, trail);
     // a folder on another of their computers has no path here, and is a computer folder all the same
     away = drives.some((m) => m.kind === "local" && trail.some((p) => p.id === m.folderId));
@@ -365,7 +385,7 @@ export function createFolderChats(o: { ctx: () => SurfaceCtx; name: () => string
   return {
     has,
     known,
-    seat(slot, foot, folderId, path) {
+    seat(slot, foot, folderId, path, who) {
       trail = path;
       if (folderId) usedFolder({ id: folderId, name: path[path.length - 1]?.name ?? "" });
       if (folderId !== id) {
@@ -377,14 +397,15 @@ export function createFolderChats(o: { ctx: () => SurfaceCtx; name: () => string
         said = "";
         gen += 1;
         root = "";
+        place = "";
         away = false;
         terminal.seat(null, "");
       }
       if (!slot || !foot || !folderId) return;
       const fresh = !box;
       if (!box || !dock) ({ head: box, foot: dock } = build(slot.ownerDocument));
-      const proj = box.querySelector<HTMLElement>("[data-proj]");
-      if (proj) proj.hidden = !canBeProject(path);
+      open = who;
+      paintLine();
       const active = slot.ownerDocument.activeElement;
       slot.append(box);
       foot.append(dock);

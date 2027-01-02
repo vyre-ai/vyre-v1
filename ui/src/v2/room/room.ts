@@ -74,7 +74,7 @@ import { readMine } from "./empty.ts";
 import { goOnHere, readCameOver } from "./came-over.ts";
 import { compactNow, readFull } from "./full.ts";
 import { readFolderNotes } from "./folder-notes.ts";
-import { choosePlace, readPlaces } from "./runs-on.ts";
+import { choosePlace, readPlaces, RUNS } from "./runs-on.ts";
 import type { PlacePick } from "./runs-on.ts";
 import { readShorter } from "../shorter.ts";
 import { exportChat } from "./export.ts";
@@ -915,6 +915,9 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
   async function act1(name: string, data: Record<string, string>): Promise<void> {
   if (GROUP_PRESSES.has(name) && state.view) return groupPress(name, data, state, waiting(state), asks, state.view.thread.id, repaint).then((sent) => (sent && state.view ? reread(state.view.thread.id) : undefined));
   switch (name) {
+    case "win":
+      // Chat options is already closed here, so the window hears what was pressed and not the button
+      return ctx.onAction({ type: "window", what: data["id"] ?? "" });
     case "chromeopen":
       // the menu is already closed here, so the button carries whose Chrome it is
       return data.id ? void ctx.onOpen({ kind: "work", id: data.id }) : undefined;
@@ -1280,9 +1283,10 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
       return chooseEffort(ctx.data, state, data["effort"] ?? "", repaint);
     case "pop": {
       const k = data["kind"];
-      if (k === "ai" || k === "lead" || k === "first-lead" || k === "mark" || k === "runs") state.pop = state.pop === k ? null : k;
-      if (state.pop === "runs") void readPlaces(ctx.data, state, repaint);
+      if (k === "ai" || k === "lead" || k === "first-lead" || k === "mark") state.pop = state.pop === k ? null : k;
+      if (state.pop === "mark") focus = "picker";
       if (state.pop !== "ai") return repaint();
+      void readPlaces(ctx.data, state, repaint); // a computer can have gone off since
       focus = "picker";
       const asked = openAi(ctx.data, state, repaint);
       repaint();
@@ -1306,6 +1310,10 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     }
     case "ai-open":
     case "ai-again":
+      if (data["id"] === RUNS) {
+        if (state.ai) state.ai.open = state.ai.open === RUNS ? state.account : RUNS;
+        return repaint();
+      }
       focus = "picker";
       return openAccount(ctx.data, state, data["id"] ?? "", repaint);
     case "allmodels":
@@ -1362,13 +1370,6 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
       const folder = state.project?.folderId;
       return void ctx.onOpen({ kind: "files", ...(folder ? { id: folder } : {}) });
     }
-    case "files-limit": {
-      const p = state.project;
-      if (!p?.filesOpen?.mayLimit) return;
-      await ctx.data.act("room.files_limit", { recordId: p.filesOpen.recordId });
-      state.project = { ...p, filesOpen: { ...p.filesOpen, limited: true, mayLimit: false } };
-      return repaint();
-    }
     case "automations":
       return void ctx.onOpen({ kind: "running", ...(initial.id ? { id: initial.id } : {}) });
     case "attach": {
@@ -1383,7 +1384,8 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     case "drop-file":
       return files.drop(Number(data["k"]));
     case "looklive":
-      return void (state.view && asks.watch(state.view.thread.id, String(data["agent"] ?? "")));
+      // watching is the Browser and terminal tab beside the chat; the sheet is only for signing in
+      return void ctx.onOpen({ kind: "work", id: state.project?.id ?? String(data["agent"] ?? "") });
     case "open-ref": {
       const kind = opensAs(data["id"] ?? "");
       return kind ? void ctx.onOpen({ kind, id: data["id"] ?? "", ...(data["title"] ? { title: data["title"] } : {}) }) : undefined;

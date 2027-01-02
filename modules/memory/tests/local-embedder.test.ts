@@ -134,3 +134,20 @@ test("a failed load says so in plain words, is not retried at once, and is retri
   await settle(e, "ready");
   assert.equal(e.status().state, "ready");
 });
+
+// Larkin, Beta 38: search by meaning said it was being fetched for a day, with no line in the log
+test("a load that never answers counts as failed, is said in the log, and is tried again", async () => {
+  const lines: string[] = [];
+  let hang = true;
+  const good = files(() => false);
+  const e = createLocalEmbedder({
+    files: { name: "stand-in@1", load: () => (hang ? new Promise(() => {}) : good.load()) },
+    ort: async () => fakeOrt(),
+    loadLimitMs: 20,
+    log: (m, a) => lines.push(a?.["reason"] ? `${m}: ${String(a["reason"])}` : m),
+  });
+  e.status();
+  await settle(e, "failed");
+  assert.equal(e.status().state, "failed");
+  assert.deepEqual(lines, ["meaning model loading", "meaning model failed: no answer after 0.02 seconds"]);
+});

@@ -360,7 +360,8 @@ export type DriverEvent =
   | { type: "tool_wait" }
   /** One step of the model, timed: the tokens it wrote and how long that took. Only a driver that saw both says it. */
   | { type: "speed"; tokens: number; ms: number }
-  | { type: "block"; kind: string; payload?: unknown }
+  /** `args` on a tool_result is what the call of an engine that runs its own tools was given: for the journal only, never put in the chat */
+  | { type: "block"; kind: string; payload?: unknown; args?: unknown }
   /**
    * inputTokens counts every input token, cache reads and writes included. The optional fields are present only when the provider reported them: cache reads and writes, reasoning tokens
    * (already inside outputTokens), and the provider's own price for the call in dollars (Claude Code's total_cost_usd, OpenRouter's usage.cost). Absent means not reported, never zero.

@@ -80,14 +80,15 @@ export function faceTint(seed: string): string {
 
 export function initialsOf(name: string, size: number, person: boolean): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
-  if (person && size >= 24)
-    return (
-      words
-        .map((w) => Array.from(w)[0] ?? "")
-        .slice(0, 2)
-        .join("")
-        .toUpperCase() || "?"
-    );
+  if (person && size >= 24) {
+    const two = words
+      .map((w) => Array.from(w)[0] ?? "")
+      .slice(0, 2)
+      .join("")
+      .toUpperCase();
+    // two capital I side by side look like a pause button
+    return two === "II" ? "I" : two || "?";
+  }
   return Array.from(words[0] ?? "?")[0]?.toUpperCase() ?? "?";
 }
 

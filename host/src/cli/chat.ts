@@ -22,7 +22,21 @@ interface Message {
   author: { kind: string; id: string };
   kind: string;
   body: string;
-  blocks: { type: string; data?: { state?: string; code?: string; text?: string } }[];
+  blocks: { id?: string; type: string; state?: string; data?: Block }[];
+}
+interface Block {
+  state?: string;
+  code?: string;
+  text?: string;
+  prompt?: string;
+  mode?: string;
+  options?: { key: string; label: string }[];
+  card?: unknown;
+}
+interface Question {
+  blockId: string;
+  mode: string;
+  keys: string[];
 }
 
 /** Nothing somebody else wrote may move the cursor, recolour the screen or retitle the window. */
@@ -39,6 +53,20 @@ function turnLine(data: { state?: string; code?: string; text?: string }): strin
   if (data.state === "waiting") return "[Waiting for a yes. Answer it in the Vyre app.]";
   if (data.state === "stopped") return "[Stopped.]";
   return data.text ? `[${plain(data.text)}]` : "";
+}
+/** An agent's question in words. A card that opens something (a sign-in, a command to run) is not one: the app has that. */
+function questionLines(q: Block): string {
+  const options = (q.options ?? []).map((o, i) => `  ${i + 1}. ${plain(o.label)}`);
+  const how = options.length ? `Answer with /answer 1${q.mode === "multi" ? ",2" : ""}` : "Answer with /answer and your words";
+  return [plain(q.prompt ?? ""), ...options, how].join("\n");
+}
+
+/** What `/answer ...` says, as the call takes it. Null: it names a choice the question does not have. */
+export function answerOf(q: { mode: string; keys: string[] }, said: string): { keys: string[]; text?: string } | null {
+  if (!q.keys.length || !/^\d+(\s*,\s*\d+)*$/.test(said)) return { keys: [], text: said };
+  const picked = said.split(",").map((n) => q.keys[Number(n) - 1]);
+  if (picked.some((k) => k === undefined) || (q.mode === "single" && picked.length > 1)) return null;
+  return { keys: picked as string[] };
 }
 const HISTORY = 15;
 const EVERY_MS = 1200;
@@ -57,7 +85,7 @@ export function isChatCommand(positional: readonly string[]): boolean {
 
 export async function chatInTerminal(io: CliIo, args: Parsed, input: Readable = process.stdin): Promise<number> {
   if (args.flags.has("help")) {
-    line(io, "vyre chat            your latest chats, then pick one\nvyre chat <number>   open a chat from that list\nIn a chat: type a line and press Enter to send. /quit or Ctrl-D leaves.");
+    line(io, "vyre chat            your latest chats, then pick one\nvyre chat <number>   open a chat from that list\nIn a chat: type a line and press Enter to send. /answer answers a question. /quit or Ctrl-D leaves.");
     return EXIT.OK;
   }
   const target = resolveTarget(io, args.flags);
@@ -160,6 +188,8 @@ async function talk(
   let lost = false;
   let typing = false; // the prompt is on screen, so a new line is written above it
 
+  let question = null as Question | null; // the newest question still waiting; set inside show()
+
   const print = (text: string): void => {
     if (typing) io.out("\r\x1b[K");
     line(io, text);
@@ -167,9 +197,20 @@ async function talk(
   };
   const show = (m: Message): void => {
     if (mine.has(m.messageId)) return;
-    const card = m.blocks.some((b) => CARD.test(b.type)) ? "[There is a card here. Answer it in the Vyre app.]" : "";
+    const asked: string[] = [];
+    let other = false;
+    for (const b of m.blocks) {
+      if (b.type === "question" && b.state === "waiting" && b.id && !b.data?.card) {
+        question = { blockId: b.id, mode: b.data?.mode ?? "free", keys: (b.data?.options ?? []).map((o) => o.key) };
+        asked.push(questionLines(b.data ?? {}));
+      } else if (CARD.test(b.type)) other = true;
+    }
+    const card = other ? "[There is a card here. Answer it in the Vyre app.]" : "";
     const turn = m.blocks.filter((b) => b.type === "turn_status").map((b) => turnLine(b.data ?? {}));
-    const text = [plain(m.body).trimEnd(), ...turn, card].filter(Boolean).join("\n");
+    // a question card carries its own words: a message body that only repeats them is not said twice
+    const body = plain(m.body).trimEnd();
+    const repeats = body !== "" && asked.some((a) => a.startsWith(body));
+    const text = [repeats ? "" : body, ...asked, ...turn, card].filter(Boolean).join("\n");
     if (text) print(`${who(m.author)}: ${text.replace(/\n/g, "\n  ")}`);
   };
 
@@ -206,7 +247,19 @@ async function talk(
       if (got) {
         if (got.done || got.value.trim() === "/quit") break;
         const body = got.value.trim();
-        if (body) {
+        if (body === "/answer" || body.startsWith("/answer ")) {
+          const said = body.slice("/answer".length).trim();
+          const answer = question && said ? answerOf(question, said) : null;
+          if (!question) print("No question is waiting here.");
+          else if (!answer) print("That is not one of the choices.");
+          else {
+            const r = await callCap(io, target, "chat.answer_block", { threadId, blockId: question.blockId, answer });
+            if (r.ok) {
+              question = null;
+              print("Answered.");
+            } else showError(io, r);
+          }
+        } else if (body) {
           const r = await callCap(io, target, "chat.post", { threadId, body, idempotencyKey: `cli-${mintUuid()}` });
           if (r.ok) mine.add((r.data as { message: { messageId: string } }).message.messageId);
           else showError(io, r);

@@ -416,7 +416,7 @@ const s = StyleSheet.create({
   },
   swOn: { backgroundColor: "var(--accent)" as string },
   knob: { width: 16, height: 16, borderRadius: 99, backgroundColor: "#fff" },
-  knobOn: { alignSelf: "flex-end" },
+  knobOn: { alignSelf: "flex-end", backgroundColor: "var(--accent-ink)" as string },
   seg: {
     flexDirection: "row",
     height: 24,

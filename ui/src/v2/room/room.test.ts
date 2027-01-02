@@ -9,14 +9,22 @@ import type { VNode } from "./vnode.ts";
 import { acts, boot, q, settle } from "./test-boot.ts";
 
 /* ---- the head ---- */
-test("the head reads project, then the thread's name with a chevron; opening a project lands in the thread that needs you", async () => {
+test("the head reads project, then the thread's name, with the thread list's button; opening a project lands in the thread that needs you", async () => {
   const { room } = await boot();
   const head = q(room, "rm-head")[0] as VNode;
   assert.equal(textOf(q(room, "rm-proj")[0] as VNode), "Demo calls");
   const th = q(room, "rm-thread")[0] as VNode;
   assert.equal(textOf(th), "Version 3 copy");
-  assert.equal(findAll(th, (v) => v.tag === "svg").length, 1, "one chevron");
-  assert.equal(th.attrs?.["aria-haspopup"], "listbox");
+  assert.equal(findAll(th, (v) => v.tag === "svg").length, 0, "the name has no chevron");
+  assert.equal(th.act, undefined, "the name is not the way to the threads");
+  room.setWidth(560);
+  const narrow = q(room, "rm-tlist");
+  assert.equal(narrow.length, 1, "one button for the threads");
+  assert.deepEqual([narrow[0]!.act, narrow[0]!.attrs?.["aria-haspopup"], narrow[0]!.attrs?.["aria-label"]], ["menu", "listbox", "Threads"]);
+  room.setWidth(1200);
+  const wide = q(room, "rm-tlist");
+  assert.equal(wide.length, 1);
+  assert.equal(wide[0]!.act, "list-toggle");
   assert.ok(findAll(head, (v) => hasCls(v, "face")).length >= 3, "faces");
   assert.match(textOf(head), /3 of 10 demos booked/);
 });
@@ -123,15 +131,15 @@ test("a person's message sits on the right, the last one shows who has seen it",
   assert.ok(findAll(marks[0]!, (v) => v.tag === "path").length > 0, "the ticks are drawn");
 });
 
-test("the live line shows while an agent works; the composer then offers stop beside send", async () => {
+test("the live line shows while an agent works; the composer shows stop while the box is empty and send once something is written", async () => {
   const { room, sample } = await boot();
   assert.equal(q(room, "wr-line").length, 0);
   await room.act("thread", { id: "list" });
   assert.match(textOf(q(room, "wr-line")[0] as VNode), /Sage is checking 94 new emails, 61 done/);
   assert.equal(acts(room, "stop").length, 1);
-  assert.equal(acts(room, "send").length, 1);
+  assert.equal(acts(room, "send").length, 0, "nothing to send, so only stop");
   room.input("field", "wait");
-  assert.equal(acts(room, "stop").length, 1, "stopping stays one press while you write");
+  assert.equal(acts(room, "stop").length, 0, "one button: what is written can be sent");
   assert.equal(acts(room, "send").length, 1);
   room.input("field", "");
   await room.act("stop");
@@ -184,13 +192,15 @@ test("firstUnread: the divider goes before the first unread message, never first
   assert.equal(firstUnread(list, undefined), undefined);
 });
 
-test("a chat named like its project is marked, so its name is said once; a chat with its own name is not", async () => {
+test("a chat named like its project has its name said once; a chat with its own name has both", async () => {
   const { room } = await boot();
-  const cls = (): string => String((q(room, "rm-thread")[0] as VNode).cls);
-  assert.doesNotMatch(cls(), /\bsame\b/);
+  const said = (words: string): number => textOf(q(room, "rm-mid")[0] as VNode).split(words).length - 1;
   const hd = room.state.head!;
+  assert.equal(q(room, "rm-thread").length, 1);
+  assert.equal(said(hd.thread.name), 1);
   room.state.head = { ...hd, thread: { ...hd.thread, name: hd.project.name } };
-  assert.match(cls(), /\bsame\b/);
+  assert.equal(q(room, "rm-thread").length, 0);
+  assert.equal(said(hd.project.name), 1);
 });
 
 test("the Huddle faces are filled by their own paths, so the shared icon style cannot empty them", () => {
@@ -199,10 +209,13 @@ test("the Huddle faces are filled by their own paths, so the shared icon style c
   for (const p of paths) assert.deepEqual([p.attrs?.["fill"], p.attrs?.["stroke"]], ["currentColor", "none"]);
 });
 
-test("the chat's head has a Huddle button that opens the huddle of this thread", async () => {
+test("Chat options has a Huddle row that opens the huddle of this thread", async () => {
   const { room, opened } = await boot();
-  const b = q(room, "rm-hud")[0] as VNode;
-  assert.deepEqual([b.attrs?.["aria-label"], b.attrs?.["title"]], ["Huddle", "Huddle"]);
+  assert.equal(acts(room, "huddle").length, 0, "not a button of the head");
+  await room.act("cmopen", {});
+  const b = acts(room, "huddle");
+  assert.equal(b.length, 1);
+  assert.equal(textOf(b[0]!), "Huddle");
   await room.act("huddle", {});
   assert.deepEqual(opened.at(-1), { kind: "huddle", id: room.state.view!.thread.id, view: "huddle" });
 });

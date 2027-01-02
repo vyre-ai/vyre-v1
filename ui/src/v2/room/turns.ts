@@ -1,5 +1,6 @@
 // The turns being written in a thread, from the frames of the `session.turns` stream, and what the room shows of the one being written.
 import { stepLabel } from "../../stream/step-words.ts";
+import { plainSaid } from "../../../../lib/tool-said.ts";
 import type { FlowItem, LiveNow } from "./queries.ts";
 import { foldSame, isHelperLine, joined } from "./same-steps.ts";
 
@@ -52,7 +53,7 @@ function doing(steps: TurnNow["steps"]): string {
   return on.length > 1 ? `Working on ${on.length} things` : sentence(last);
 }
 
-const sentence = (s: TurnNow["steps"][number]): string => s.say || stepLabel(s.name, s.detail);
+const sentence = (s: TurnNow["steps"][number]): string => plainSaid(s.say || stepLabel(s.name, s.detail));
 
 /** Something a person wrote while the turn ran. */
 export interface Said { id?: string; who: string; text: string; at: number }

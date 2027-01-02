@@ -69,6 +69,21 @@ test("a person lists their chats, reads one, sends a line and sees the answer", 
     await until(/: ran for .* on the space key/);
     third.end();
     assert.equal(await answered, 0, err);
+    // a question with choices: shown with numbers, answered from the terminal
+    const q = await ok(d, ada.token, "chat.question.ask", { threadId: withAgent, prompt: "Which day suits you best?", mode: "single", options: [{ key: "thu", label: "Thursday" }, { key: "fri", label: "Friday" }] });
+    out = "";
+    const fourth = new PassThrough();
+    const choosing = chatInTerminal(io, parseArgs(["chat", withAgent, ...flags], new Set()), fourth);
+    await until(/Which day suits you best\?\s+1\. Thursday\s+2\. Friday\s+Answer with \/answer 1/);
+    fourth.write("/answer 3\n");
+    await until(/That is not one of the choices\./);
+    fourth.write("/answer 2\n");
+    await until(/Answered\./);
+    fourth.end();
+    assert.equal(await choosing, 0, err);
+    const blocks = (await ok(d, ada.token, "chat.messages.list", { threadId: withAgent })).messages.flatMap((m: { blocks: unknown[] }) => m.blocks) as { id: string; state: string; data: { answer?: unknown } }[];
+    const day = blocks.find((b) => b.id === q.blockId)!;
+    assert.deepEqual([day.state, day.data.answer], ["done", "fri"]);
     const said = (await ok(d, kim.token, "chat.messages.list", { threadId })).messages.map((m: { body: string }) => m.body);
     assert.ok(said.includes("Ten o clock works"), JSON.stringify(said));
   } finally {

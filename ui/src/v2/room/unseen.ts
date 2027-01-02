@@ -82,7 +82,9 @@ export function unseenLine(b: Seen, body = ""): string | null {
   if (!words) return unknown(b.type);
   const [plain, before, field] = b.type === "link_card" && obj(b.data)["icon"] === "approval" ? REQUEST : b.type === "tab_opened" && obj(b.data)["closed"] === true ? PUT_AWAY : words;
   const name = field ? obj(b.data)[field] : undefined;
-  const said = linked(b) ?? (typeof name === "string" && name.trim() ? `${before ?? ""} ${name.replace(/\s+/g, " ")}`.trim() : plain);
+  // a browser step's caption already says what was done ("Opened httpbin.org/forms/post"): nothing goes before it
+  const lead = b.type === "browser_screenshot" ? "" : (before ?? "");
+  const said = linked(b) ?? (typeof name === "string" && name.trim() ? `${lead} ${name.replace(/\s+/g, " ")}`.trim() : plain);
   if (said === body.replace(/\s+/g, " ").trim()) return null; // the message says it in the same words
   return clip(said);
 }

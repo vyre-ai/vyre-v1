@@ -5,9 +5,11 @@
 import type { StreamHandle, StreamHandlers, StreamState } from "../surface.ts";
 import { tabsIn } from "./tabs.ts";
 import type { RealTab, TabMove } from "./tabs.ts";
-import { fingerScroll, phoneSize, typingBox } from "./phone-live.ts";
+import { deskSize, fingerScroll, phoneSize, typingBox } from "./phone-live.ts";
 import { createReader } from "./video.ts";
 import type { Picture, Reader } from "./video.ts";
+import { createScrollAhead } from "./scroll.ts";
+import type { Clock } from "../clock.ts";
 
 /** Where the page is, and whether there is one before and after it. */
 export interface PageAt {
@@ -36,6 +38,8 @@ export interface LiveHandle {
 export interface LiveDeps {
   /** Open the frame stream for who holds the controls. */
   stream(control: boolean, on: StreamHandlers): StreamHandle;
+  /** The app's clock. Without it the picture waits for the far page to scroll. */
+  later?: Clock["later"];
   /** Whether the person already holds the controls when the view opens. */
   control?: boolean;
   /** One quiet line about the view, and whether it means that the controls are gone ("A person has to take over before the view takes input."). */
@@ -70,17 +74,31 @@ const isMove = (m: Record<string, unknown>): boolean => m["t"] === "go" || m["t"
 /** The keys the agent's browser knows, by its names for them. */
 const KEY_NAMES: Record<string, string> = { Enter: "Enter", Backspace: "Backspace", Delete: "Delete", Home: "Home", End: "End", ArrowLeft: "Left", ArrowRight: "Right", ArrowUp: "Up", ArrowDown: "Down", PageUp: "Page_Up", PageDown: "Page_Down" };
 
-/** What a key sends: a letter or digit alone is text; a key the browser knows by name is a press and release; any other key is nothing. Tab and Escape are how a person leaves the view, unless `tab` gives Tab to the page. A sign that Option or AltGr makes (@) is text. */
+/** The modifier bits of a press or a key, as Chrome counts them. A Mac's Command is the page's Control: the browser there is a Linux one. */
+export function modsOf(e: { altKey?: boolean; ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean }): number {
+  return (e.altKey ? 1 : 0) | (e.ctrlKey || e.metaKey ? 2 : 0) | (e.shiftKey ? 8 : 0);
+}
+
+/** What Command with an arrow does on a Mac, by the names the page knows. */
+const MAC_ARROWS: Record<string, { name: string; ctrl: boolean }> = { ArrowLeft: { name: "Home", ctrl: false }, ArrowRight: { name: "End", ctrl: false }, ArrowUp: { name: "Home", ctrl: true }, ArrowDown: { name: "End", ctrl: true } };
+
+/** What a key sends: a letter or digit alone is text; a key the browser knows by name, and select all, copy, cut, undo and redo, are a press and release with what is held; any other key is nothing. Paste is the browser's own. Tab and Escape are how a person leaves the view, unless `tab` gives Tab to the page. A sign that Option or AltGr makes (@) is text. */
 export function keyMessages(e: { key: string; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; shiftKey?: boolean }, tab = false): Array<Record<string, unknown>> {
   const sign = e.altKey ? !/^[a-z0-9]$/i.test(e.key) : !e.ctrlKey;
   if (e.key.length === 1 && !e.metaKey && sign) return [{ t: "type", text: e.key }];
+  const press = (name: string, mods: number): Array<Record<string, unknown>> => [true, false].map((down) => ({ t: "key", name, down, ...(mods ? { mods } : {}) }));
+  if (e.key.length === 1) return (e.metaKey || e.ctrlKey) && !e.altKey && /^[acxzy]$/i.test(e.key) ? press(e.key.toLowerCase(), modsOf(e)) : [];
+  const arrow = e.metaKey ? MAC_ARROWS[e.key] : undefined;
+  if (arrow) return press(arrow.name, (arrow.ctrl ? 2 : 0) | (e.shiftKey ? 8 : 0));
   const name = Object.hasOwn(KEY_NAMES, e.key) ? KEY_NAMES[e.key]! : tab && e.key === "Tab" && !e.shiftKey ? "Tab" : null;
   if (!name) return [];
-  return [
-    { t: "key", name, down: true },
-    { t: "key", name, down: false },
-  ];
+  // Option with an arrow or delete jumps a word on a Mac: Control does that in the page
+  const mods = modsOf(e);
+  return press(name, mods & 1 ? (mods & ~1) | 2 : mods);
 }
+
+/** The pointer shapes a page may ask for; any other word is not put on the view. */
+const SHAPES = new Set(["default", "none", "context-menu", "help", "pointer", "progress", "wait", "cell", "crosshair", "text", "vertical-text", "alias", "copy", "move", "no-drop", "not-allowed", "grab", "grabbing", "all-scroll", "col-resize", "row-resize", "n-resize", "e-resize", "s-resize", "w-resize", "ne-resize", "nw-resize", "se-resize", "sw-resize", "ew-resize", "ns-resize", "nesw-resize", "nwse-resize", "zoom-in", "zoom-out"]);
 
 export function createLiveView(deps: LiveDeps): LiveHandle {
   const el = document.createElement("div");
@@ -140,13 +158,27 @@ export function createLiveView(deps: LiveDeps): LiveHandle {
   };
 
   /** A phone that holds the controls says its size, so it gets the page as a phone sees it. */
+  const sizeNow = () => phoneSize(el) ?? deskSize(el);
+  let toldHeight = 0;
   const tellSize = (): void => {
-    const size = control && ready ? phoneSize(el) : null;
+    const size = control && ready ? sizeNow() : null;
     if (!size) return;
     told = size.width;
+    toldHeight = size.height;
     send({ t: "screen", ...size });
   };
 
+  /** Screen dots for one dot of the page. */
+  const pageDot = (): number => {
+    const r = el.getBoundingClientRect(),
+      frame = natural ?? BROWSER_VIEW;
+    return (frame.width * Math.min(r.width / frame.width, r.height / frame.height)) / (told || frame.width) || 1;
+  };
+  const ahead = deps.later && createScrollAhead(
+    (by) => void (canvas.style.transform = by ? `translateY(${-by * pageDot()}px)` : ""),
+    () => (el.getBoundingClientRect().height * 0.6) / pageDot(),
+    deps.later,
+  );
   const draw = (p: Picture): void => {
     const width = "displayWidth" in p ? p.displayWidth : p.width;
     const height = "displayHeight" in p ? p.displayHeight : p.height;
@@ -156,6 +188,7 @@ export function createLiveView(deps: LiveDeps): LiveHandle {
     }
     canvas.getContext("2d")?.drawImage(p, 0, 0);
     natural = { width, height };
+    ahead?.drawn();
     p.close();
     unreadable = 0;
   };
@@ -165,8 +198,10 @@ export function createLiveView(deps: LiveDeps): LiveHandle {
   };
 
   const STATE_LINE: Partial<Record<StreamState, string>> = { reconnecting: "Reconnecting", unavailable: "Could not reach the browser. Press to try again." };
+  let address = "";
   const open = (): void => {
     handle?.close();
+    ahead?.reset();
     failed = false;
     ready = false;
     say(null);
@@ -179,8 +214,13 @@ export function createLiveView(deps: LiveDeps): LiveHandle {
         const m = f as { t?: string; seq?: number; reason?: string; lost?: boolean; url?: string; back?: boolean; forward?: boolean; tabs?: unknown } | null;
         // seq 0 is what the reader and the line's own pings send: nothing a person did, so a refusal of it is not theirs to read
         if (!m || (m.t === "refused" && m.seq === 0)) return;
+        if (m.t === "at") ahead?.at(Number((f as { y?: unknown }).y) || 0);
+        if (m.t === "page" && String(m.url ?? "") !== address) address = String(m.url ?? ""), ahead?.reset();
         if (m.t === "page") deps.page?.({ url: String(m.url ?? ""), back: m.back === true, forward: m.forward === true });
         if (m.t === "tabs") deps.tabs?.(tabsIn(m));
+        const more = f as { c?: unknown; text?: unknown };
+        if (m.t === "cursor" && typeof more.c === "string" && SHAPES.has(more.c)) el.style.cursor = control ? more.c : "";
+        if (m.t === "copy" && typeof more.text === "string") copied(more.text);
         if ((m.t === "ack" || m.t === "refused") && moves.delete(m.seq ?? -1) && moves.size === 0) deps.settled?.();
         if (m.t === "refused" && m.reason) {
           refusedAt = seq;
@@ -202,22 +242,99 @@ export function createLiveView(deps: LiveDeps): LiveHandle {
     });
   };
 
+  /** Where an event is on the page, in the picture's own dots. */
+  const place = (e: MouseEvent): { x: number; y: number; w: number; h: number } => {
+    const r = el.getBoundingClientRect(),
+      frame = natural ?? BROWSER_VIEW;
+    return { ...pointOf(e.clientX - r.left, e.clientY - r.top, { width: r.width, height: r.height }, frame), w: frame.width, h: frame.height };
+  };
+  // A mouse or pen is followed as it happens: pressed, moved and lifted are each sent when they are done, so hovering, dragging and marking words work.
+  // Nothing waits for the browser's own click, which a redraw or a small slip of the hand can swallow. A finger keeps the tap and the drag that scrolls.
+  let touching = false;
+  let pressed = 0;
+  let last = { at: 0, x: 0, y: 0, n: 0, count: 0 };
+  let moving: PointerEvent | null = null;
+  const BUTTONS: Record<number, number> = { 0: LEFT_BUTTON, 1: 2, 2: 3 };
+  const heldBits = (n: number): number => (n === LEFT_BUTTON ? 1 : n === 2 ? 4 : n === 3 ? 2 : 0);
+  /** The latest place of the pointer, sent once a frame however often it moved. */
+  const sendMove = (): void => {
+    const e = moving;
+    moving = null;
+    if (!e || gone || !control || !ready) return;
+    const mods = modsOf(e);
+    handle?.send({ t: "move", ...place(e), ...(pressed ? { buttons: heldBits(pressed) } : {}), ...(mods ? { mods } : {}), seq: ++seq });
+  };
+  const onDown = (e: PointerEvent): void => {
+    touching = e.pointerType === "touch";
+    const n = BUTTONS[e.button];
+    if (touching || !n || (e.target as Element).closest("button, input, textarea")) return;
+    if (failed) return open();
+    if (!control && !expected) return;
+    e.preventDefault(); // the app behind must not mark its own text while the page is dragged over
+    el.focus({ preventScroll: true });
+    try {
+      el.setPointerCapture(e.pointerId);
+    } catch { // standard-ok: a pointer that is already gone cannot be held, and there is nothing to tell
+      // a pointer that is already gone
+    }
+    sendMove();
+    const again = n === last.n && e.timeStamp - last.at < 500 && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 5;
+    const count = again ? Math.min(3, last.count + 1) : 1;
+    last = { at: e.timeStamp, x: e.clientX, y: e.clientY, n, count };
+    pressed = n;
+    const mods = modsOf(e);
+    send({ t: "move", ...place(e), ...(mods ? { mods } : {}) });
+    send({ t: "down", n, ...(count > 1 ? { count } : {}), ...(mods ? { mods } : {}) });
+  };
+  const onMove = (e: PointerEvent): void => {
+    if (e.pointerType === "touch" || !control || !ready) return;
+    const waiting = moving !== null;
+    moving = e;
+    if (!waiting) requestAnimationFrame(sendMove);
+  };
+  const onUp = (e: PointerEvent): void => {
+    const n = pressed;
+    if (!n || (e.type === "pointerup" && BUTTONS[e.button] !== n)) return;
+    sendMove();
+    pressed = 0;
+    const mods = modsOf(e);
+    send({ t: "move", ...place(e), ...(mods ? { mods } : {}) });
+    send({ t: "up", n, ...(last.count > 1 ? { count: last.count } : {}), ...(mods ? { mods } : {}) });
+  };
+  const onMenu = (e: Event): void => {
+    if (control) e.preventDefault(); // the right button is the page's
+  };
+  /** A tap with a finger. A mouse has already said everything by the time the browser calls it a click. */
   const onPress = (e: MouseEvent): void => {
+    if (!touching) return;
     if (failed) return open();
     if (finger.dragged()) return;
     if (!control && !expected) return;
-    const r = el.getBoundingClientRect();
-    const p = pointOf(e.clientX - r.left, e.clientY - r.top, { width: r.width, height: r.height }, natural ?? BROWSER_VIEW);
-    send({ t: "move", x: p.x, y: p.y, w: (natural ?? BROWSER_VIEW).width });
+    const p = place(e);
+    send({ t: "move", ...p });
     send({ t: "down", n: LEFT_BUTTON });
     send({ t: "up", n: LEFT_BUTTON });
     el.focus();
+  };
+  // Safari lets only the key press itself write the clipboard, so the write starts there and is filled when the page's text arrives.
+  let waitingCopy: ((text: string) => void) | null = null;
+  const claimClipboard = (): void => {
+    if (typeof ClipboardItem !== "function" || !navigator.clipboard?.write) return;
+    const text = new Promise<Blob>((done) => (waitingCopy = (t) => done(new Blob([t], { type: "text/plain" }))));
+    navigator.clipboard.write([new ClipboardItem({ "text/plain": text })]).catch(() => undefined); // standard-ok: a browser that refuses the clipboard leaves it as it was
+  };
+  const copied = (text: string): void => {
+    const take = waitingCopy;
+    waitingCopy = null;
+    if (take) take(text);
+    else navigator.clipboard?.writeText(text).catch(() => undefined); // standard-ok: a browser that refuses the clipboard leaves it as it was
   };
   const onWheel = (e: WheelEvent): void => {
     if (!control || !ready) return;
     e.preventDefault();
     const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 800 : 1;
     send({ t: "scroll", dx: e.deltaX * k, dy: e.deltaY * k });
+    ahead?.wheel(e.deltaY * k);
   };
   const onKey = (e: KeyboardEvent): void => {
     if (!control && !expected) return;
@@ -225,6 +342,7 @@ export function createLiveView(deps: LiveDeps): LiveHandle {
     if (out.length === 0) return;
     e.preventDefault();
     e.stopPropagation();
+    if (control && (e.metaKey || e.ctrlKey) && /^[cx]$/i.test(e.key)) claimClipboard();
     for (const m of out) send(m);
   };
   const finger = fingerScroll(el, (dx, dy) => {
@@ -234,6 +352,7 @@ export function createLiveView(deps: LiveDeps): LiveHandle {
     // one dot under the finger, in the page's own dots
     const k = (told || frame.width) / (frame.width * Math.min(r.width / frame.width, r.height / frame.height) || 1);
     send({ t: "scroll", dx: dx * k, dy: dy * k });
+    ahead?.wheel(dy * k);
   });
   const typing = typingBox((key) => {
     if (!control && !expected) return;
@@ -246,9 +365,16 @@ export function createLiveView(deps: LiveDeps): LiveHandle {
   });
   // turned on its side the phone has another width; its keyboard coming up changes only the height, which is not told
   const turned = new ResizeObserver(() => {
-    if (phoneSize(el)?.width !== told) tellSize();
+    // a phone is told again only for a new width; a computer's panel for a new shape too
+    const size = sizeNow();
+    if (size && (size.width !== told || ("desk" in size && size.height !== toldHeight))) tellSize();
   });
   turned.observe(el);
+  el.addEventListener("pointerdown", onDown);
+  el.addEventListener("pointermove", onMove);
+  el.addEventListener("pointerup", onUp);
+  el.addEventListener("pointercancel", onUp);
+  el.addEventListener("contextmenu", onMenu);
   el.addEventListener("click", onPress);
   el.addEventListener("wheel", onWheel, { passive: false });
   el.addEventListener("keydown", onKey, true);
@@ -267,6 +393,8 @@ export function createLiveView(deps: LiveDeps): LiveHandle {
     el.toggleAttribute("data-ctl", on);
     if (on) return open();
     told = 0;
+    pressed = 0;
+    el.style.cursor = "";
     drop();
     // the picture stays on its line: nothing is sent without control, the Space refuses it too, and the next take-over sends its own pass
     if (!ready) open();
@@ -302,7 +430,13 @@ export function createLiveView(deps: LiveDeps): LiveHandle {
       finger.off();
       reader?.close();
       handle?.close();
+      ahead?.close();
       handle = null;
+      el.removeEventListener("pointerdown", onDown);
+      el.removeEventListener("pointermove", onMove);
+      el.removeEventListener("pointerup", onUp);
+      el.removeEventListener("pointercancel", onUp);
+      el.removeEventListener("contextmenu", onMenu);
       el.removeEventListener("click", onPress);
       el.removeEventListener("wheel", onWheel);
       el.removeEventListener("keydown", onKey, true);

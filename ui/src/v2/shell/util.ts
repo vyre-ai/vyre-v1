@@ -21,7 +21,7 @@ export const moneyOf = (p: Pick<Project, "spent" | "budget">): string =>
 export function personOf(id: string, name: string): Person {
   let h = 0;
   for (const c of name) h = (h * 31 + c.charCodeAt(0)) % 360;
-  const initials = name.split(/\s+/).filter(Boolean).map((w) => w[0]).join("").slice(0, 2).toUpperCase() || "?";
+  const initials = name.split(/\s+/).filter(Boolean).map((w) => w[0]).join("").slice(0, 2).toUpperCase().replace(/^II$/, "I") || "?";
   return { id, name, initials, color: `hsl(${h} 38% 46%)` };
 }
 

@@ -7,6 +7,10 @@ import type { VNode } from "./vnode.ts";
 
 const has = (v: VNode | string, cls: string): v is VNode => typeof v !== "string" && (v.cls ?? "").split(" ").includes(cls);
 
+const words = (v: VNode | string | undefined): string => (v === undefined ? "" : typeof v === "string" ? v : v.children.map((k) => words(k as VNode | string)).join(""));
+/** A name is said once on a card: a title that already says who asks gets no second line saying it. */
+const again = (title: string, sub: string): boolean => !!sub && ` ${title} `.replace(/[^\p{L}\p{N}]+/gu, " ").includes(` ${sub.split(" ")[0]} `);
+
 /** Puts a card's parts (face, words, buttons) under a header, a body and a footer. `by` colours the card, `name` is who asks, `urgent` says so before the title. */
 export function vak(card: VNode, by: string, name: string, urgent = false): VNode {
   const asker = card.children.find((k): k is VNode => has(k, "askby"));
@@ -16,10 +20,11 @@ export function vak(card: VNode, by: string, name: string, urgent = false): VNod
   const foot = inner.children.find((k): k is VNode => has(k, "prb"));
   const away = card.children.find((k): k is VNode => has(k, "qaway"));
   const rest = inner.children.filter((k) => k !== title && k !== foot);
+  const sub = again(words(title), name) ? "" : name;
   return h(
     "div",
     { cls: "askc vak", data: { ...card.data }, vars: { "--vk": tint(by) } },
-    h("header", null, asker.children[0] ?? null, h("div", null, title && urgent ? { ...title, children: [h("em", { cls: "urg" }, "Urgent"), " ", ...title.children] } : title ?? null, h("span", { cls: "s" }, name)), away ?? null),
+    h("header", null, asker.children[0] ?? null, h("div", null, title && urgent ? { ...title, children: [h("em", { cls: "urg" }, "Urgent"), " ", ...title.children] } : title ?? null, sub ? h("span", { cls: "s" }, sub) : null), away ?? null),
     rest.length ? h("div", { cls: inner.cls ? "bd " + inner.cls : "bd" }, rest) : null,
     foot ?? null,
   );
@@ -33,7 +38,7 @@ export function vakCard(c: { cls: string; data: Record<string, string>; by?: str
   return h(
     "div",
     { cls: "askc vak " + c.cls, data: c.data, vars: { "--vk": tint(c.by) } },
-    h("header", null, c.face, h("div", null, h("b", null, c.title), h("span", { cls: "s" }, c.sub))),
+    h("header", null, c.face, h("div", null, h("b", null, c.title), again(c.title, c.sub) ? null : h("span", { cls: "s" }, c.sub))),
     body.length ? h("div", { cls: "bd" }, body) : null,
     c.buttons.length ? h("div", { cls: "prb" }, c.buttons) : null,
   );

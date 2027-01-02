@@ -49,10 +49,15 @@ export const KINDS: Readonly<Record<string, string>> = {
 /** Of the tools below: the ones only the person who asked reads about. */
 export const CLOSED: ReadonlySet<string> = new Set([
   "terminal_app", "terminal_file_get", "terminal_file_put", "vault_use", "vault_request", "vault_connect", "memory_search", "memory_propose", "memory_remember", "memory_forget", "memory_quote", "facts_as_of", "use_tool", "message_person", "Skill", "load_skill", "switch_model",
+  "steps_keep", "helper_note", "chat_ask", "chat_answer", "task_ask", "task_block", "task_decide", "task_review", "table_rows", "browser_screenshot", "computer_screenshot", "sub_task_model", "models_for_helpers",
 ]);
 
 /** The most used tools: what the person who asked reads when it is done, and while it runs. */
 export const OFTEN: Readonly<Record<string, readonly [string, string]>> = {
+  // the agent's own ways of keeping track and talking to others: their names mean nothing to a person
+  steps_keep: ["Noted what is left to do", "Noting what is left to do"], helper_note: ["Sent a note about the job", "Sending a note about the job"], chat_ask: ["Asked a question", "Asking a question"], chat_answer: ["Answered a question", "Answering a question"],
+  task_ask: ["Asked about the task", "Asking about the task"], task_block: ["Said the task is stuck", "Saying the task is stuck"], task_decide: ["Decided on a task", "Deciding on a task"], task_review: ["Checked a task", "Checking a task"], table_rows: ["Read a table", "Reading a table"],
+  browser_screenshot: ["Took a picture of the page", "Taking a picture of the page"], computer_screenshot: ["Took a picture of the screen", "Taking a picture of the screen"], sub_task_model: ["Picked an AI model for a smaller job", "Picking an AI model for a smaller job"], models_for_helpers: ["Looked at which AI models helpers can use", "Looking at which AI models helpers can use"],
   mail_message_search: ["Searched your email", "Searching your email"], mail_message_list: ["Looked at your email", "Looking at your email"], mail_message_get: ["Read an email", "Reading an email"],
   mail_thread_get: ["Read an email conversation", "Reading an email conversation"], mail_draft: ["Drafted an email", "Drafting an email"], mail_send: ["Sent an email", "Sending an email"],
   mail_send_as: ["Sent an email", "Sending an email"], mail_attachment_save: ["Saved a file from an email", "Saving a file from an email"],

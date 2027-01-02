@@ -2472,7 +2472,7 @@ const s = StyleSheet.create({
     justifyContent: "center",
     marginRight: 10,
   },
-  brandLetter: { color: "#FFFFFF", fontSize: 12.5, fontWeight: "700" },
+  brandLetter: { color: "var(--accent-ink)" as string, fontSize: 12.5, fontWeight: "700" },
   askHead: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 10 },
   msgYou: {
     alignSelf: "flex-end",

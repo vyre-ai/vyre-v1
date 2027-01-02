@@ -1,6 +1,6 @@
 # machines.moves
 
-Recent moves, Space-wide: each turn Automatic sent to another machine because the first in the order had no room, newest first. A member sees their own
+Recent moves: each of your turns Automatic sent to another machine because the first in the order had no room, newest first. Only your own, admins included
 
 | | |
 |---|---|

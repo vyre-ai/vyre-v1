@@ -614,6 +614,7 @@ export function createCliSession(deps: CliSessionDeps, spec: SessionSpec): CliSe
                       ...(item.parent ? { parent: item.parent } : {}),
                       ...(item.result ? { result: item.result } : {}),
                     },
+                    ...(r.decoder.inputOf ? { args: r.decoder.inputOf(item.id) } : {}),
                   };
             break;
           case "usage":

@@ -182,12 +182,15 @@ const views = startViewServer({
     const p = manager.get(id);
     return {
       hub: hubOf(id),
-      input: createCdpInput(() => pageOf(id)),
+      input: createCdpInput((tab) => (tab && p.chrome?.alive() ? p.chrome.attach(tab) : pageOf(id)), () => hubOf(id).target?.() ?? null),
       tab: tabMovesOf(id),
       takenOver: () => p.state.takeover !== null,
       onInput: (event) => {
-        audit.push({ profileId: id, at: Date.now(), event });
-        if (audit.length > 1000) audit.shift();
+        // the pointer moving is not an action: dozens a second would push every press out of the list
+        if (event["type"] !== "move") {
+          audit.push({ profileId: id, at: Date.now(), event }); // standard-ok: this runs inside the browser computer, which has no kernel clock
+          if (audit.length > 1000) audit.shift();
+        }
         manager.touch(id);
         p.personActiveAt = Date.now();
         manager.personSaw(id, p.state.takeover?.personId);

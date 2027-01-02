@@ -20,6 +20,13 @@ struct ChatView: View {
     @State private var firstDrawn: String?
     /// The message somebody came for, marked for a moment.
     @State private var marked: String?
+    /// The first message of a day somebody went to, until they scroll on.
+    @State private var wentTo: String?
+    @State private var going = false
+    @State private var picking = false
+    @State private var picked: Date?
+    @State private var held = HeldDate()
+    @State private var pull = TimePull()
 
     var body: some View {
         ScrollViewReader { scroll in
@@ -27,23 +34,29 @@ struct ChatView: View {
                 let (before, newest) = parted
                 let (answers, last) = answered(before + newest)
                 VStack(spacing: 20) {
-                    LazyVStack(spacing: 20) {
-                        if chat?.hasOlder == true {
-                            ProgressView().onAppear { older(scroll) }
-                        }
-                        ForEach(before) { line($0, after: answers[$0.id]) }
+                    // not lazy: a lazy stack guesses the height of rows it has not drawn, and the view jumps as it learns them
+                    if chat?.hasOlder == true {
+                        ProgressView().onScrollVisibilityChange(threshold: 0.01) { there in if there { older(scroll) } }
                     }
+                    ForEach(before) { line($0, after: answers[$0.id]) }
                     ForEach(newest) { line($0, after: answers[$0.id]) }
                     ForEach(last) { AnsweredLine(answered: $0.answered, time: $0.at) }
                     if let words = unread { NoAgent(words: words) { addingAgent = true } }
                     if !Opening.isPlace(row.threadId) { Helpers(threadId: row.threadId) }
                 }
-                .padding(.horizontal, 18).padding(.vertical, 12)
+                .padding(.horizontal, TimeBehind.edge).padding(.vertical, 12)
                 .environment(\.mineWash, wash)
+                .contentShape(Rectangle())
+                .gesture(SidewaysPan(toLeft: true, moved: { pull.pull($0) }, ended: { _ in pull.release() }))
             }
-            .modifier(FollowTheEnd(sent: lastSent, away: marked))
+            .modifier(FollowTheEnd(sent: lastSent, away: marked ?? wentTo))
+            .onScrollPhaseChange { _, phase in
+                if phase == .interacting { wentTo = nil }
+                if phase != .animating { held.moves(phase == .interacting || phase == .decelerating) }
+            }
             .scrollDismissesKeyboard(.interactively)
             .task(id: here.place?.message) { await goToPlace(scroll) }
+            .task(id: picked) { await goToDay(scroll) }
         }
         .overlay {
             if let chat, chat.rows.isEmpty {
@@ -55,7 +68,12 @@ struct ChatView: View {
             }
         }
         // under what stands at the top, and never over the box or the newest words
-        .overlay(alignment: .top) { LineNote().padding(.top, 8) }
+        .overlay(alignment: .top) {
+            VStack(spacing: 0) {
+                LineNote().padding(.top, 8)
+                HeldDateButton(held: held, going: going) { picking = true }
+            }
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             let waits = waits
             VStack(alignment: .leading, spacing: 0) {
@@ -74,6 +92,7 @@ struct ChatView: View {
             AskSheet(asker: asker, ask: ask, card: ask.card { model.names[$0] }) { cards.trouble = await answer(ask, allow: $0) }
         }
         .sheet(isPresented: $addingAgent) { AddAgent(row: row) }
+        .sheet(isPresented: $picking) { DayPicker(day: held.date ?? Date()) { picked = $0 } }
         .background(Theme.floor)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -100,6 +119,9 @@ struct ChatView: View {
         }
         .onChange(of: row.threadId) {
             firstDrawn = nil
+            wentTo = nil
+            picked = nil
+            held = HeldDate()
             cards = Cards()
         }
         .task(id: newestSaved?.messageId) {
@@ -122,12 +144,23 @@ struct ChatView: View {
 
     @ViewBuilder private func line(_ item: ChatItem, after earlier: [Cards.Fact]?) -> some View {
         ForEach(earlier ?? []) { AnsweredLine(answered: $0.answered, time: $0.at) }
-        if let day = item.day {
-            Text(day).font(.footnote).foregroundStyle(Theme.ink3)
+        if item.silent {
+            message(item)
+        } else {
+            // one piece with its line, so that going to a day shows the line too
+            VStack(spacing: 20) {
+                if let line = item.line { Text(line).font(.footnote).foregroundStyle(Theme.ink3) }
+                message(item).modifier(TimeBehind(at: item.at, pull: pull))
+            }
+            .onScrollVisibilityChange(threshold: 0.01) { there in if let at = item.at { held.see(item.id, at, there) } }
+            .onDisappear { if let at = item.at { held.see(item.id, at, false) } }
+            .id(item.id)
         }
+    }
+
+    private func message(_ item: ChatItem) -> some View {
         MessageRow(item: item, myId: account.personId, speaker: speaker, session: session, stuck: stuck)
             .background { RoundedRectangle(cornerRadius: 14).fill(Theme.amber.opacity(0.16)).padding(-8).opacity(marked == item.id ? 1 : 0) }
-            .id(item.id)
             .transition(.asymmetric(insertion: .identity, removal: .scale(scale: 0.9, anchor: .trailing).combined(with: .opacity)))
     }
 
@@ -244,6 +277,34 @@ struct ChatView: View {
         if marked == place.message { withAnimation(.easeOut(duration: 0.6)) { marked = nil } }
     }
 
+    /// To the first message of a picked day, or the next one after it. Older messages are read back until the day is there.
+    private func goToDay(_ scroll: ScrollViewProxy) async {
+        guard let picked else { return }
+        let start = Calendar.current.startOfDay(for: picked)
+        going = true
+        defer {
+            going = false
+            if !Task.isCancelled { self.picked = nil }
+        }
+        while let first = rows.first(where: { $0.at != nil })?.at, first >= start, chat?.hasOlder == true, !Task.isCancelled {
+            let had = chat?.rows.first?.id
+            do { try await session.older(row.threadId) } catch {
+                if !Task.isCancelled { model.said = AppModel.words(error) }
+                return
+            }
+            try? await Task.sleep(for: .seconds(0.05))
+            // nothing came: asking on would never end
+            if chat?.rows.first?.id == had { break }
+        }
+        let rows = rows
+        guard !Task.isCancelled, let there = rows.first(where: { ($0.at ?? .distantPast) >= start }) ?? rows.last else { return }
+        held.hide()
+        wentTo = there.id
+        try? await Task.sleep(for: .seconds(0.1))
+        scroll.scrollTo(there.id, anchor: .top)
+        AccessibilityNotification.LayoutChanged().post()
+    }
+
     private func has(_ id: String) -> Bool { chat?.rows.contains { $0.id == id } ?? false }
 
     private func older(_ scroll: ScrollViewProxy) {
@@ -251,7 +312,7 @@ struct ChatView: View {
         Task {
             // without a line nothing older can be read; scrolling up again asks again
             try? await session.older(row.threadId)
-            scroll.scrollTo(first, anchor: .top)
+            scroll.scrollTo(wentTo ?? first, anchor: .top)
         }
     }
 }

@@ -23,14 +23,14 @@ const webOnly = (props: Record<string, unknown>): Record<string, unknown> => (Pl
 
 const SVG = (d: string): string =>
   `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
-// The highlighted row takes the accent with white text (the prototype palette, ruling 82); the tokens the row reads are re-pointed inside it.
+// The highlighted row takes the accent with the accent's own ink; the tokens the row reads are re-pointed inside it.
 // A plain object, not StyleSheet.create, like the shared Row's own wash: it is written inline, so it is in the markup and not behind a generated class.
 const LIT = {
   backgroundColor: "var(--accent)",
   borderRadius: 6,
-  "--ink": "#FFFFFF",
-  "--ink-2": "rgba(255,255,255,0.86)",
-  "--ink-3": "rgba(255,255,255,0.74)",
+  "--ink": "var(--accent-ink)",
+  "--ink-2": "color-mix(in srgb, var(--accent-ink) 86%, transparent)",
+  "--ink-3": "color-mix(in srgb, var(--accent-ink) 74%, transparent)",
 } as object;
 const SPARK = SVG('<path d="M8 2v3M8 11v3M2 8h3M11 8h3M4 4l2 2M10 10l2 2M12 4l-2 2M6 10l-2 2"/>');
 const KIND_ICON: Partial<Record<Hit["kind"], string>> = {
@@ -388,7 +388,7 @@ function renderRow(
         titleSuffix={r.question}
         leading={
           <View style={styles.tile}>
-            <MenuIcon icon={SPARK} color={on ? "#FFFFFF" : "var(--accent)"} size={16} />
+            <MenuIcon icon={SPARK} color={on ? "var(--accent-ink)" : "var(--accent)"} size={16} />
           </View>
         }
         trailing={<Text style={styles.kind}>{chatMode ? askChord(platform) : "Answer"}</Text>}
@@ -404,8 +404,8 @@ function renderRow(
         {...(meta ? { titleSuffix: meta } : {})}
         leading={
           <View style={styles.tile}>
-            <View style={[styles.num, on ? { backgroundColor: "rgba(255,255,255,0.22)" } : null]}>
-              <Text style={[styles.numText, on ? { color: "#FFFFFF" } : null]}>{r.source.n}</Text>
+            <View style={[styles.num, on ? { backgroundColor: "color-mix(in srgb, var(--accent-ink) 22%, transparent)" } : null]}>
+              <Text style={[styles.numText, on ? { color: "var(--accent-ink)" } : null]}>{r.source.n}</Text>
             </View>
           </View>
         }

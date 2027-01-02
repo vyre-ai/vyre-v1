@@ -15,6 +15,8 @@ import { acceptWebSocket } from "../../agent-computer/agentd/ws.ts";
 import { createFeed } from "./feed.ts";
 import { screenOf, takeOffPhone, wearPhone } from "./phone-screen.ts";
 import type { Screen } from "./phone-screen.ts";
+import { createSharpener } from "./sharpen.ts";
+import type { Sharpener } from "./sharpen.ts";
 import { ffmpegEncoder } from "./video.ts";
 import type { StartEncoder } from "./video.ts";
 import { followPage, forWatcher, goOf, goTo } from "./page.ts";
@@ -30,7 +32,7 @@ const BOUNDARY = "vyreframe";
 
 export interface Hub {
   /** `onPage` hears where the front tab is, and `onTabs` which tabs are open: at once when that is known, and after every change. */
-  watch(onFrame: (jpeg: Buffer) => void, onPage?: (p: PageAt) => void, onTabs?: (open: HubTab[]) => void): () => void;
+  watch(onFrame: (jpeg: Buffer, sharp?: boolean) => void, onPage?: (p: PageAt) => void, onTabs?: (open: HubTab[]) => void, onScroll?: (y: number) => void): () => void;
   /** Resolves once everybody who watches has heard which tabs are open and where the front one is now. */
   tellPage(): Promise<void>;
   viewers(): number;
@@ -38,8 +40,12 @@ export interface Hub {
   latest(): Buffer | null;
   /** Show the front tab as a phone of this size sees it, or wide again (null). */
   setScreen(s: Screen | null): Promise<void>;
-  /** How many pixels of the picture a phone pressed on make one of the page. A phone's pictures come in two sizes, so it says how wide the one it saw was. */
-  scale(width?: number): number;
+  /** How many pixels of the picture that was pressed on make one of the page, across and down. Pictures come in more than one size, and the browser can stretch one to another shape than the page, so the viewer says how wide and high the one it saw was. */
+  scale(width?: number, height?: number): { x: number; y: number };
+  /** The tab whose picture is shown: input goes to that one. */
+  target?(): string | null;
+  /** The person did something to the page other than move the mouse. */
+  touched?(): void;
 }
 
 /** What the hub needs of a running browser: its tabs, the front one first, and a connection to one (over the browser's own DevTools pipe; no port). */
@@ -65,13 +71,15 @@ export interface HubOptions {
 
 /** Frames of the front tab of one browser. Starts when the first viewer comes, follows the front tab, and stops a few seconds after the last viewer leaves. */
 export function createScreencastHub(o: HubOptions): Hub {
-  const watchers = new Set<(jpeg: Buffer) => void>();
+  const watchers = new Set<(jpeg: Buffer, sharp?: boolean) => void>();
   const readers = new Set<(p: PageAt) => void>();
   const listers = new Set<(open: HubTab[]) => void>();
   let page: PageAt | null = null;
   let open: HubTab[] = [];
   let where: ReturnType<typeof followPage> | null = null;
   let last: Buffer | null = null;
+  let lastSharp = false;
+  let sharpener: Sharpener | null = null;
   let lastAt: number | null = null;
   let conn: Cdp | null = null;
   let target: string | null = null;
@@ -81,10 +89,14 @@ export function createScreencastHub(o: HubOptions): Hub {
   let screen: Screen | null = null;
   const log = o.log ?? (() => undefined);
 
-  const push = (jpeg: Buffer): void => {
+  /** How far down the front page is scrolled, as Chrome says with each moving picture. */
+  let scrolled = 0;
+  const scrollers = new Set<(y: number) => void>();
+  const push = (jpeg: Buffer, sharp = false): void => {
     last = jpeg;
+    lastSharp = sharp;
     lastAt = Date.now();
-    for (const w of watchers) w(jpeg);
+    for (const w of watchers) w(jpeg, sharp);
   };
 
   /** How long a tab may take to answer: no other look at the tabs starts before that. */
@@ -97,6 +109,8 @@ export function createScreencastHub(o: HubOptions): Hub {
   async function drop(): Promise<void> {
     const c = conn;
     conn = null;
+    sharpener?.close();
+    sharpener = null;
     if (!c) return;
     await shot;
     if (c === worn) await takeOffPhone(c).catch((e: unknown) => log(`screencast: ${e instanceof Error ? e.message : "failed"}`));
@@ -109,7 +123,14 @@ export function createScreencastHub(o: HubOptions): Hub {
     target = t.id;
     c.on("Page.screencastFrame", (p) => {
       const data = p["data"];
-      if (typeof data === "string" && conn === c) push(Buffer.from(data, "base64")); // a closed line's late frame is the old size
+      // a closed line's late frame is the old size
+      const y = (p["metadata"] as { scrollOffsetY?: unknown } | undefined)?.scrollOffsetY;
+      // said before the picture it belongs to, so the screen has it when that one is drawn
+      if (typeof y === "number" && conn === c && y !== scrolled) {
+        scrolled = y;
+        for (const f of scrollers) f(y);
+      }
+      if (typeof data === "string" && conn === c) (sharpener ? sharpener.frame : push)(Buffer.from(data, "base64"));
       c.send("Page.screencastFrameAck", { sessionId: p["sessionId"] }).catch(() => undefined);
     });
     const mine = followPage(c, (p) => {
@@ -123,6 +144,16 @@ export function createScreencastHub(o: HubOptions): Hub {
       worn = c;
       await wearPhone(c, screen);
     }
+    const sharp = screen?.desk === true && screen.scale !== undefined;
+    if (sharp) {
+      sharpener = createSharpener(() => {
+        const taken = c.send<{ data: string }>("Page.captureScreenshot", { format: "jpeg", quality: 70 }, ANSWER_MS);
+        shot = taken.then(() => undefined, () => undefined);
+        return taken.then((t) => Buffer.from(t.data, "base64"));
+      }, (jpeg, big) => {
+        if (conn === c) push(jpeg, big);
+      });
+    }
     void mine.read();
     await c.send("Page.startScreencast", {
       format: "jpeg",
@@ -134,7 +165,7 @@ export function createScreencastHub(o: HubOptions): Hub {
     // A page that is not changing sends no frame: give the viewer the picture as it is now. Nothing waits for it: of a page that is never drawn there is none, and the next look at the tabs comes after this.
     shot = c.send<{ data: string }>("Page.captureScreenshot", { format: "jpeg", quality: o.quality ?? 60 }, ANSWER_MS).then(
       (taken) => {
-        if (conn === c) push(Buffer.from(taken.data, "base64"));
+        if (conn === c) push(Buffer.from(taken.data, "base64"), sharp);
       },
       () => undefined, // the next frame will do
     );
@@ -200,8 +231,12 @@ export function createScreencastHub(o: HubOptions): Hub {
   };
 
   return {
-    watch(onFrame, onPage, onTabs) {
+    watch(onFrame, onPage, onTabs, onScroll) {
       watchers.add(onFrame);
+      if (onScroll) {
+        scrollers.add(onScroll);
+        onScroll(scrolled);
+      }
       if (onPage) readers.add(onPage);
       if (onTabs) listers.add(onTabs);
       o.activity?.();
@@ -213,11 +248,12 @@ export function createScreencastHub(o: HubOptions): Hub {
         generation += 1;
         loop = run(generation);
       }
-      if (last) onFrame(last);
+      if (last) onFrame(last, lastSharp);
       if (page) onPage?.(page);
       if (open.length > 0) onTabs?.(open);
       return () => {
         watchers.delete(onFrame);
+        if (onScroll) scrollers.delete(onScroll);
         if (onPage) readers.delete(onPage);
         if (onTabs) listers.delete(onTabs);
         o.activity?.();
@@ -231,12 +267,17 @@ export function createScreencastHub(o: HubOptions): Hub {
     viewers: () => watchers.size,
     lastFrameAt: () => lastAt,
     latest: () => last,
+    target: () => target,
+    touched: () => sharpener?.touched(),
     setScreen: (s) => {
       if (JSON.stringify(s) === JSON.stringify(screen)) return looked;
       screen = s;
       return (looked = looked.then(fit));
     },
-    scale: (width) => (screen && width ? width / screen.width : 1),
+    scale: (width, height) => {
+      const x = screen && width ? width / screen.width : 1;
+      return { x, y: screen && height ? height / screen.height : x };
+    },
   };
 }
 
@@ -247,8 +288,12 @@ export interface Pointer {
   y: number;
 }
 export interface Input {
-  /** One input; resolves once the browser has taken it, with where the pointer is. */
-  call(req: Record<string, unknown>): Promise<Pointer>;
+  /** One input; resolves once the browser has taken it, with where the pointer is, and what a copy or cut took from the page. */
+  call(req: Record<string, unknown>): Promise<Pointer & { copy?: string }>;
+  /** The pointer's shape where it is now, by its CSS name. */
+  cursor?(): Promise<string>;
+  /** The viewer left: close the line to the tab. */
+  close?(): void;
 }
 
 // X keysym names (what the viewer sends) to DevTools keys.
@@ -271,70 +316,127 @@ const KEYS: Record<string, { key: string; code: string; vk: number; text?: strin
   space: { key: " ", code: "Space", vk: 32, text: " " },
 };
 
-/** A pointer and a keyboard for a browser, through DevTools. `page` gives a connection to the front tab (closed after each input: inputs are rare next to frames). */
-export function createCdpInput(page: () => Promise<Cdp>): Input {
+/** Editing shortcuts: Chrome does them when named with the key, whatever the keyboard it thinks it has. Ctrl or Meta, with Shift for redo. */
+const EDITS: Record<string, string> = { a: "selectAll", c: "copy", x: "cut", z: "undo", y: "redo" };
+
+/** What a copy would take: the marked text of a field or of the page. Never a password's. */
+const MARKED = `(() => { const a = document.activeElement; if (a && typeof a.selectionStart === "number") return a.type === "password" ? "" : a.value.slice(a.selectionStart, a.selectionEnd); return String(getSelection()); })()`;
+
+/** The shape the pointer would have on a real desk: what the page asks for, or a hand on a link and a text bar on a field or on letters. */
+const SHAPE = `((x, y) => { const e = document.elementFromPoint(x, y); if (!e) return "default"; const c = getComputedStyle(e).cursor; if (c !== "auto") return c; if (e.closest("a[href]")) return "pointer"; if (e.isContentEditable || e.tagName === "TEXTAREA" || (e.tagName === "INPUT" && !/^(button|submit|reset|checkbox|radio|range|color|file|image)$/.test(e.type))) return "text"; const r = document.caretRangeFromPoint(x, y); if (r && r.startContainer.nodeType === 3) { const m = document.createRange(); m.selectNodeContents(r.startContainer); for (const q of m.getClientRects()) if (x >= q.left && x <= q.right && y >= q.top && y <= q.bottom) return "text"; } return "default"; })`;
+
+/** A pointer and a keyboard for a browser, through DevTools. One line to the tab in the picture stays open, and inputs run on it in the order they came. `open` connects to that tab (null: whichever is in front). */
+export function createCdpInput(open: (tab: string | null) => Promise<Cdp>, tab: () => string | null = () => null): Input {
   let at: Pointer = { x: 0, y: 0 };
   let buttons = 0;
+  let line: { tab: string | null; cdp: Cdp } | null = null;
+  let turn: Promise<unknown> = Promise.resolve();
+  const close = (): void => {
+    line?.cdp.close();
+    line = null;
+  };
+  const connect = async (): Promise<Cdp> => {
+    const want = tab();
+    // a held button stays on the tab it was pressed on
+    if (line && line.tab !== want && buttons === 0) close();
+    line ??= { tab: want, cdp: await open(want) };
+    return line.cdp;
+  };
+  const inTurn = <T>(run: (c: Cdp) => Promise<T>): Promise<T> => {
+    const done = turn.then(async () => {
+      try {
+        return await run(await connect());
+      } catch (e) {
+        close(); // a line that failed is not used again
+        throw e;
+      }
+    });
+    turn = done.catch(() => undefined); // standard-ok: only keeps the line of turns going; the caller gets this same failure from done
+    return done;
+  };
+  const read = async (c: Cdp, expression: string): Promise<string> => {
+    const got = await c.send<{ result?: { value?: unknown } }>("Runtime.evaluate", { expression, returnByValue: true }).catch(() => null);
+    return typeof got?.result?.value === "string" ? got.result.value : "";
+  };
   const BUTTON: Record<number, { name: string; bit: number }> = {
     1: { name: "left", bit: 1 },
     2: { name: "middle", bit: 4 },
     3: { name: "right", bit: 2 },
   };
+  const stroke = (c: Cdp, k: { key: string; code: string; vk: number; text?: string }, down: boolean, modifiers: number, commands?: string[]) =>
+    c.send("Input.dispatchKeyEvent", {
+      type: down ? (k.text ? "keyDown" : "rawKeyDown") : "keyUp",
+      key: k.key,
+      code: k.code,
+      windowsVirtualKeyCode: k.vk,
+      nativeVirtualKeyCode: k.vk,
+      ...(modifiers ? { modifiers } : {}),
+      ...(down && k.text ? { text: k.text } : {}),
+      ...(down && commands ? { commands } : {}),
+    });
+  const one = async (c: Cdp, req: Record<string, unknown>): Promise<Pointer & { copy?: string }> => {
+    const op = String(req["op"]);
+    const mods = Number(req["mods"] ?? 0) || 0;
+    const held = mods ? { modifiers: mods } : {};
+    if (op === "move") {
+      at = { x: Number(req["x"]), y: Number(req["y"]) };
+      // a viewer that says which buttons are held is believed: a release it never sent does not stay held
+      if (typeof req["buttons"] === "number") buttons = req["buttons"];
+      const name = buttons & 1 ? "left" : buttons & 2 ? "right" : buttons & 4 ? "middle" : "none";
+      await c.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: at.x, y: at.y, button: name, buttons, ...held });
+    } else if (op === "button") {
+      const b = BUTTON[Number(req["n"])];
+      if (!b) throw new Error("that button does not exist");
+      const down = req["down"] === true;
+      buttons = down ? buttons | b.bit : buttons & ~b.bit;
+      await c.send("Input.dispatchMouseEvent", {
+        type: down ? "mousePressed" : "mouseReleased",
+        x: at.x,
+        y: at.y,
+        button: b.name,
+        buttons,
+        clickCount: Number(req["count"] ?? 1) || 1,
+        ...held,
+      });
+    } else if (op === "scroll") {
+      await c.send("Input.dispatchMouseEvent", {
+        type: "mouseWheel",
+        x: at.x,
+        y: at.y,
+        deltaX: Number(req["dx"] ?? 0),
+        deltaY: Number(req["dy"] ?? 0),
+        ...held,
+      });
+    } else if (op === "key") {
+      const name = String(req["name"]);
+      const down = req["down"] === true;
+      const k = KEYS[name];
+      if (k) await stroke(c, k, down, mods);
+      else if (name.length === 1 && mods & 6) {
+        const letter = name.toLowerCase();
+        const edit = letter === "z" && mods & 8 ? "redo" : EDITS[letter];
+        const copy = down && (edit === "copy" || edit === "cut") ? await read(c, MARKED) : "";
+        await stroke(c, { key: letter, code: `Key${letter.toUpperCase()}`, vk: letter.toUpperCase().charCodeAt(0) }, down, mods, edit ? [edit] : undefined);
+        if (copy) return { ...at, copy };
+      } else if (name.length === 1) {
+        if (down) await c.send("Input.dispatchKeyEvent", { type: "keyDown", key: name, text: name });
+        else await c.send("Input.dispatchKeyEvent", { type: "keyUp", key: name });
+      } else throw new Error(`I do not know the key ${name}`);
+    } else if (op === "type") {
+      const text = String(req["text"] ?? "");
+      // one letter is a key press, which pages listen for; more than that was pasted or composed
+      if (text.length === 1 && text >= " ") {
+        await c.send("Input.dispatchKeyEvent", { type: "keyDown", key: text, text });
+        await c.send("Input.dispatchKeyEvent", { type: "keyUp", key: text });
+      } else await c.send("Input.insertText", { text });
+    } else if (op === "go") await goTo(c, req["go"] as Go);
+    else throw new Error("I do not know that input");
+    return at;
+  };
   return {
-    async call(req) {
-      const c = await page();
-      try {
-        const op = String(req["op"]);
-        if (op === "move") {
-          at = { x: Number(req["x"]), y: Number(req["y"]) };
-          await c.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: at.x, y: at.y, buttons });
-        } else if (op === "button") {
-          const b = BUTTON[Number(req["n"])];
-          if (!b) throw new Error("that button does not exist");
-          const down = req["down"] === true;
-          buttons = down ? buttons | b.bit : buttons & ~b.bit;
-          await c.send("Input.dispatchMouseEvent", {
-            type: down ? "mousePressed" : "mouseReleased",
-            x: at.x,
-            y: at.y,
-            button: b.name,
-            buttons,
-            clickCount: 1,
-          });
-        } else if (op === "scroll") {
-          await c.send("Input.dispatchMouseEvent", {
-            type: "mouseWheel",
-            x: at.x,
-            y: at.y,
-            deltaX: Number(req["dx"] ?? 0),
-            deltaY: Number(req["dy"] ?? 0),
-          });
-        } else if (op === "key") {
-          const name = String(req["name"]);
-          const down = req["down"] === true;
-          const k = KEYS[name];
-          if (k)
-            await c.send("Input.dispatchKeyEvent", {
-              type: down ? (k.text ? "keyDown" : "rawKeyDown") : "keyUp",
-              key: k.key,
-              code: k.code,
-              windowsVirtualKeyCode: k.vk,
-              nativeVirtualKeyCode: k.vk,
-              ...(down && k.text ? { text: k.text } : {}),
-            });
-          else if (name.length === 1) {
-            if (down) await c.send("Input.dispatchKeyEvent", { type: "keyDown", key: name, text: name });
-            else await c.send("Input.dispatchKeyEvent", { type: "keyUp", key: name });
-          } else throw new Error(`I do not know the key ${name}`);
-        } else if (op === "type") {
-          await c.send("Input.insertText", { text: String(req["text"] ?? "") });
-        } else if (op === "go") await goTo(c, req["go"] as Go);
-        else throw new Error("I do not know that input");
-        return at;
-      } finally {
-        c.close();
-      }
-    },
+    call: (req) => inTurn((c) => one(c, req)),
+    cursor: () => inTurn((c) => read(c, `${SHAPE}(${at.x}, ${at.y})`)),
+    close: () => void turn.then(close),
   };
 }
 
@@ -385,6 +487,7 @@ export function startViewServer(d: ViewDeps): ViewServer {
   /** The viewers on each page that told a phone's size. */
   const phones = new WeakMap<Hub, Set<object>>();
   const byPerson = new Map<string, number>();
+  const watching = new Set<Duplex>();
   const count = (key: string | null, d: number): void => {
     if (!key) return;
     const n = (byPerson.get(key) ?? 0) + d;
@@ -465,20 +568,39 @@ export function startViewServer(d: ViewDeps): ViewServer {
     const view = got.view;
     const ws = acceptWebSocket(req, socket, head);
     if (!ws) return;
+    watching.add(socket);
+    socket.once("close", () => watching.delete(socket));
     viewers += 1;
     count(keyOf(got), 1);
     if (got.personId) d.seen?.(got.profileId, got.personId);
     const feed = createFeed((bytes) => ws.send(bytes), d.encoder === undefined ? ffmpegEncoder : d.encoder);
     const stop = view.hub.watch(
-      (jpeg) => feed.picture(jpeg),
+      (jpeg, sharp) => feed.picture(jpeg, sharp),
       (p) => ws.send(JSON.stringify({ t: "page", ...(view.takenOver() ? p : forWatcher(p)) })),
       (open) => ws.send(JSON.stringify({ t: "tabs", tabs: (view.takenOver() ? tabsAt : tabsForWatcher)(open) })),
+      (y) => ws.send(JSON.stringify({ t: "at", y })),
     );
     // a view that opens is wide until it says otherwise: a page last shown on a phone goes back when it is opened on a computer. Not while the phone that holds the controls is still here.
     if (!view.takenOver() || !phones.get(view.hub)?.size) void view.hub.setScreen(null);
     let gone = false;
+    // The pointer's shape, asked for after a move and told when it changes; one question at a time, the last place wins.
+    let shape = "default";
+    let asking = false;
+    let moved = false;
+    const tellShape = async (): Promise<void> => {
+      moved = true;
+      if (asking) return;
+      asking = true;
+      while (moved && !gone) {
+        moved = false;
+        const now = await view.input.cursor?.().catch(() => "");
+        if (now && now !== shape && !gone) ws.send(JSON.stringify({ t: "cursor", c: (shape = now) }));
+      }
+      asking = false;
+    };
     ws.onClose(() => {
       gone = true;
+      view.input.close?.();
       const here = phones.get(view.hub);
       if (here?.delete(ws) && here.size === 0) void view.hub.setScreen(null);
       stop();
@@ -508,6 +630,10 @@ export function startViewServer(d: ViewDeps): ViewServer {
         width?: number;
         height?: number;
         w?: number;
+        h?: number;
+        buttons?: number;
+        count?: number;
+        mods?: number;
       };
       try {
         m = JSON.parse(data);
@@ -529,17 +655,22 @@ export function startViewServer(d: ViewDeps): ViewServer {
       }
       if (m.t === "screen") {
         const screen = screenOf(m);
-        if (!screen) return ws.send(JSON.stringify({ t: "refused", seq, reason: "That is not the size of a phone." }));
+        if (!screen) return ws.send(JSON.stringify({ t: "refused", seq, reason: "That is not a size the page can take." }));
         phones.set(view.hub, (phones.get(view.hub) ?? new Set()).add(ws));
         void view.hub.setScreen(screen).then(() => ws.send(JSON.stringify({ t: "ack", seq })));
         return;
       }
       let req2: Record<string, unknown> | null = null;
-      if (m.t === "move" && Number.isInteger(m.x) && Number.isInteger(m.y)) req2 = { op: "move", x: Math.round(m.x! / view.hub.scale(m.w)), y: Math.round(m.y! / view.hub.scale(m.w)) };
+      // small whole numbers only: the shift, control, alt and meta bits, the buttons held, and how many presses in a row
+      const few = (n: unknown, most: number): number | null => (Number.isInteger(n) && (n as number) >= 0 && (n as number) <= most ? (n as number) : null);
+      const mods = few(m.mods, 15);
+      const held = few(m.buttons, 7);
+      const count = few(m.count, 3);
+      if (m.t === "move" && Number.isInteger(m.x) && Number.isInteger(m.y)) req2 = { op: "move", x: Math.round(m.x! / view.hub.scale(m.w, m.h).x), y: Math.round(m.y! / view.hub.scale(m.w, m.h).y), ...(held === null ? {} : { buttons: held }), ...(mods ? { mods } : {}) };
       else if ((m.t === "down" || m.t === "up") && Number.isInteger(m.n))
-        req2 = { op: "button", n: m.n, down: m.t === "down" };
+        req2 = { op: "button", n: m.n, down: m.t === "down", ...(count ? { count } : {}), ...(mods ? { mods } : {}) };
       else if (m.t === "key" && typeof m.name === "string" && m.name.length <= 32)
-        req2 = { op: "key", name: m.name, down: m.down === true };
+        req2 = { op: "key", name: m.name, down: m.down === true, ...(mods ? { mods } : {}) };
       else if (m.t === "scroll") req2 = { op: "scroll", dx: Number(m.dx ?? 0), dy: Number(m.dy ?? 0) };
       else if (m.t === "type" && typeof m.text === "string" && m.text.length <= 2000)
         req2 = { op: "type", text: m.text };
@@ -550,7 +681,8 @@ export function startViewServer(d: ViewDeps): ViewServer {
         ws.send(JSON.stringify({ t: "refused", seq, reason: "I do not know that input." }));
         return;
       }
-      const done: Promise<Partial<Pointer>> = tab ? view.tab(tab, () => !gone).then(() => ({})) : view.input.call(req2!);
+      if (m.t !== "move") view.hub.touched?.();
+      const done: Promise<Partial<Pointer> & { copy?: string }> = tab ? view.tab(tab, () => !gone).then(() => ({})) : view.input.call(req2!);
       done.then(
         async (p) => {
           if (go || tab) await view.hub.tellPage();
@@ -565,6 +697,8 @@ export function startViewServer(d: ViewDeps): ViewServer {
                 ? { down: m.down === true, ...(String(m.name).length > 1 ? { name: m.name } : {}) }
                 : (req2 ?? {});
           view.onInput({ type: String(m.t), by: "person", ...what });
+          if (p.copy) ws.send(JSON.stringify({ t: "copy", text: p.copy.slice(0, 100_000) }));
+          if (m.t === "move") void tellShape();
           ws.send(
             JSON.stringify({ t: "ack", seq, x: p.x, y: p.y, ms: Math.round((performance.now() - t0) * 100) / 100 }),
           );
@@ -591,6 +725,8 @@ export function startViewServer(d: ViewDeps): ViewServer {
         : `http://${d.address()}:${d.port}/stream?t=${token}`,
     close() {
       server.close();
+      // a view that is open is no longer a request the server waits for: it is dropped here
+      for (const s of watching) s.destroy();
     },
     viewers: () => viewers,
     viewersOf: (profileId, personId) => byPerson.get(`${profileId}|${personId}`) ?? 0,

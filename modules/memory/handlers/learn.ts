@@ -30,7 +30,7 @@ import {
 } from "../learn-quota.ts";
 import { trail, whoIs } from "../trail.ts";
 import type { Who } from "../trail.ts";
-import { actorOf, autoMergeKinds, bm25, ensure, mintId, num, raise, readFact, rowsOf } from "../projections.ts";
+import { actorOf, autoMergeKinds, bm25, ensure, mintId, num, raise, readFact, rowsOf, str } from "../projections.ts";
 import type { Fact, FactStatus, Layer, MemCtx, SourceKind } from "../projections.ts";
 import { heuristicExtract } from "./facts.ts";
 import { takenBack } from "./taken-back.ts";
@@ -327,6 +327,7 @@ export async function learnTurn(ctx: MemCtx, input: LearnIn): Promise<LearnOut> 
     live.map((f) => f.id),
   );
   const known = live.filter((f) => !strange.has(f.id));
+  const saved = savedByAgent(ctx, live, lines, asker).map((s) => ({ ...s, outside: strange.has(s.fact.id) }));
   const keepLessons = await lessonsOn(ctx);
   const w: Writer = {
     ctx,
@@ -338,6 +339,7 @@ export async function learnTurn(ctx: MemCtx, input: LearnIn): Promise<LearnOut> 
     statusFor,
     low: (kind) => kinds.includes(kind),
     known,
+    saved,
     mode,
     lessons: keepLessons,
     shared,
@@ -497,6 +499,8 @@ interface Writer {
   statusFor(kind: string): FactStatus;
   low(kind: string): boolean;
   known: Fact[];
+  /** what the agent saved with its own tool while it answered one of these lines, outside ones too: never shown to the learner, only compared */
+  saved: Array<{ messageId: string; fact: Fact; outside: boolean }>;
   mode: CaptureMode | null;
   lessons: boolean;
   shared: boolean;
@@ -603,6 +607,18 @@ function write(
 
 function addFact(w: Writer, f: { text: string; kind: string; messageId: string; key: string }, tally: Tally): void {
   const want = normal(f.text);
+  const own = privateIntent(w.said?.get(f.messageId) ?? "") || w.beforeJoin?.has(f.messageId) === true;
+  const at = w.saved.findIndex((s) => s.messageId === f.messageId && (!own || s.fact.layer === "person") && sameSaid(s.fact.text, f.text));
+  if (at >= 0) {
+    const twin = w.saved.splice(at, 1)[0]!;
+    if (!twin.outside) return; // already kept, once
+    // the agent wrote its copy after reading words from outside, so it keeps that mark: the one made from the person's own line takes its place
+    closeAsReplaced(w, twin.fact.id);
+    write(w, { ...f, kind: twin.fact.kind ?? f.kind, replaces: twin.fact.id, why: "updated" }, "current");
+    tally.proposed++;
+    tally.merged++;
+    return;
+  }
   if (w.known.some((k) => normal(k.text) === want)) return;
   const status = w.statusFor(f.kind);
   write(w, f, status);
@@ -674,13 +690,7 @@ function updateFact(w: Writer, old: Fact, f: { text: string; messageId: string; 
   const status = w.statusFor(kind);
   const { ctx } = w;
   if (status === "current") {
-    const now = ctx.now();
-    ctx.db.run(
-      "UPDATE memory_facts SET status = 'closed', valid_to = ?, closed_at = ? WHERE id = ? AND status = 'current'",
-      now,
-      now,
-      old.id,
-    );
+    closeAsReplaced(w, old.id);
     w.known.splice(
       w.known.findIndex((k) => k.id === old.id),
       1,
@@ -693,6 +703,51 @@ function updateFact(w: Writer, old: Fact, f: { text: string; messageId: string; 
     question(ctx, "contradiction", old, fresh.id);
   }
   tally.proposed++;
+}
+
+/** The old wording stops being current; it stays in the history behind the new one. */
+function closeAsReplaced(w: Writer, id: string): void {
+  const now = w.ctx.now();
+  w.ctx.db.run(
+    "UPDATE memory_facts SET status = 'closed', valid_to = ?, closed_at = ? WHERE id = ? AND status = 'current'",
+    now,
+    now,
+    id,
+  );
+}
+
+/** Of the live facts, those an agent saved itself while answering one of the asker's lines here: linked to the line, and not written by a learning pass. */
+function savedByAgent(ctx: MemCtx, live: Fact[], lines: Line[], asker: string): Array<{ messageId: string; fact: Fact }> {
+  const ids = lines.filter((l) => l.mine).map((l) => l.m.messageId);
+  if (ids.length === 0) return [];
+  const byId = new Map(live.map((f) => [f.id, f]));
+  return rowsOf(
+    ctx.db,
+    `SELECT fact_id, ref FROM memory_fact_links WHERE kind = 'message' AND ref IN (${ids.map(() => "?").join(",")}) AND fact_id NOT IN (SELECT fact_id FROM memory_fact_links WHERE kind = 'capture')`,
+    ...ids,
+  ).flatMap((r) => {
+    const fact = byId.get(str(r["fact_id"]));
+    return fact && fact.proposedBy !== asker ? [{ messageId: str(r["ref"]), fact }] : [];
+  });
+}
+
+const FILLER = new Set("the and for that this with from was are has have had will can may now its his her their they them our your you any all into about".split(" "));
+const DENIES = /\b(not|no|never|without|stop|cannot|nobody|none|off)\b|n['’]t\b/i;
+
+/** Two wordings of one statement: they share most of their words, and agree on any number and on whether something is denied. Unsure is no, so nothing is lost: at worst it is kept twice. */
+export function sameSaid(a: string, b: string): boolean {
+  const words = (t: string) =>
+    new Set(
+      (normal(t).match(/[\p{L}\p{N}]+/gu) ?? [])
+        .filter((x) => (x.length > 2 || /\d/.test(x)) && !FILLER.has(x))
+        .map((x) => x.replace(/s$/, "")),
+    );
+  const x = words(a);
+  const y = words(b);
+  const numbers = (s: Set<string>) => [...s].filter((w) => /\d/.test(w)).sort().join();
+  if (numbers(x) !== numbers(y) || DENIES.test(a) !== DENIES.test(b)) return false;
+  const both = [...x].filter((w) => y.has(w)).length;
+  return both >= 2 && both / Math.min(x.size, y.size) >= 0.6;
 }
 
 /** A line says a known fact is no longer true. With saving on it closes now, its history kept; otherwise it becomes a question. */

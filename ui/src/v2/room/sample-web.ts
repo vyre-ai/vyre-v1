@@ -8,11 +8,11 @@ const th = (id: string, name: string, state: string, faces: string[], more: Part
 const from = (message: string): Pick<Thread, "from"> => ({ from: { thread: MAIN, message } });
 
 export const WEB_THREADS: Thread[] = [
-  th("web-form", "Contact form", "Mira testing the send", ["mira", "otto", "sage"], { working: true, ...from("w2") }),
-  th("web-copy", "Home page copy", "Otto reading the price strip", ["otto", "mira"], { working: true, ...from("w2") }),
-  th("web-launch", "Launch checklist", "Mira checking 9 things", ["mira", "sage"], from("w3")),
-  th("web-pages", "Old pages", "Done", ["sage"], { status: "done" }),
-  th("web-blog", "Blog move", "Done", ["rook"], { status: "done" }),
+  th("web-form", "Contact form", "Mira testing the send", ["mira", "otto", "sage"], { moved: "2 min", working: true, ...from("w2") }),
+  th("web-copy", "Home page copy", "Otto reading the price strip", ["otto", "mira"], { moved: "9 min", working: true, ...from("w2") }),
+  th("web-launch", "Launch checklist", "Mira checking 9 things", ["mira", "sage"], { moved: "1 h", ...from("w3") }),
+  th("web-pages", "Old pages", "Done", ["sage"], { moved: "yesterday", status: "done" }),
+  th("web-blog", "Blog move", "Done", ["rook"], { moved: "12 dec", status: "done" }),
 ];
 
 /** Chats that came over from another tool into this project; the days are counted from the sample's own clock. */
@@ -44,8 +44,6 @@ export function webRead(q: string): unknown {
       return { projectId: WEB, lead: "mira" };
     case "room.record":
       return { name: "New site", recordId: "rec_web", channelId: "chn_web", folderId: "fld_web" };
-    case "room.files_open":
-      return { recordId: "rec_web", limited: false, mayLimit: true };
     case "room.channel":
       return { thread: MAIN, lead: "mira" };
     case "room.managers":

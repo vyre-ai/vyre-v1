@@ -18,7 +18,8 @@ for (const theme of ["light", "dark"] as const)
   for (const [chat, id] of [["short", "c:th_ctx"], ["long", "c:th_ctxlong"]] as const)
     test(`${chat} chat, ${theme}: the shape, a part that opens and, in a long chat, a fold`, async () => {
       const s = await openSurface("room", { view: "room", id, theme, size: { width: 1440, height: 900 } });
-      await s.click('[data-act="work-side"]');
+      await s.click('.rm-head [data-act="cmopen"]');
+      await s.click('.rm-chat [data-act="work-side"]');
       await s.click('.in-tile[data-id="context"]');
       await s.waitFor(".cx-svg");
       await shot(s.page, `context-${chat}-${theme}-1440`);

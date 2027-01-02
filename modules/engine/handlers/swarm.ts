@@ -118,7 +118,7 @@ export async function swarmStart(ctx: EngineCtx, input: StartInput): Promise<{ s
       priority: "normal",
       // tasks takes only the person's own press on a card with this note: no agent may finish, rewrite or dismiss it
       notes: { "engine.limit": `swarm:${id}` },
-      actions: [{ key: "answer", label: "Start" }],
+      actions: [{ key: "answer", label: "Start" }, { key: "dismiss", label: "Not now" }],
       idempotencyKey: `swarm:${id}`,
     })) as { task: { id: string } };
     ctx.db.run("UPDATE engine_swarm SET task_id = ? WHERE id = ?", made.task.id, id);

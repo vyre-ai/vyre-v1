@@ -62904,6 +62904,7 @@ export type MachineAlertPayload = {
   kind: "disk_low" | "memory_pressure" | "offline_pinned" | "update_waiting" | "backup_failed";
   title: string;
   detail: string;
+  personId?: string;
 };
 export type MachineChangedPayload = {
   machineId: string;

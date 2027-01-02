@@ -306,7 +306,7 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
             const split = splitPictures(r.content);
             const raw = typeof split.value === "string" ? split.value : JSON.stringify(split.value ?? null);
             const owner = keptOwner(input.threadId, input.agent.id, input.asker);
-            const content = shortResult(p.name, raw, owner);
+            const content = shortResult(p.name, raw, owner, ctx.resultChars);
             keepForLater(owner, content);
             // the stuck watch compares whole results: two that differ only in the part cut out are not the same
             answers.push(raw);

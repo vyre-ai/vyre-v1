@@ -122,14 +122,31 @@ test("no empty line under your own message: its hidden buttons share the line wi
   await s.close();
 });
 
+/** The work side is opened from the panel of the chat's three dots. */
+const openSide = async (s: Awaited<ReturnType<typeof openSurface>>): Promise<void> => {
+  await s.click('.rm-head [data-act="cmopen"]');
+  await s.click('.rm-chat [data-act="work-side"]');
+};
+
 test("in a window of the app no button of the chat head shows through the open side", async () => {
   for (const width of [420, 1280]) {
     const s = await openSurface("room", { size: { width, height: 800 } });
     const showing = (): Promise<boolean> => s.page.evaluate(() => [".rm-head .rm-right", ".rm-head .rm-thread"].some((q) => getComputedStyle(document.querySelector(q) as Element).visibility !== "hidden"));
     await s.page.evaluate(() => document.querySelector(".v2-room")!.parentElement!.classList.add("x7-roomv"));
     assert.equal(await showing(), true);
-    await s.click("[data-act=work-side]");
+    await openSide(s);
     assert.equal(await showing(), false, `${width} px`);
+    // the thread button stands at the left: it is either clear of the side or wholly under it
+    await s.page.waitForFunction(() => document.querySelector(".wr-side")!.getAnimations().every((a) => a.playState !== "running"));
+    const through = await s.page.evaluate(() => {
+      const list = document.querySelector<HTMLElement>(".rm-head .rm-tlist")!;
+      if (getComputedStyle(list).visibility === "hidden") return false;
+      const b = list.getBoundingClientRect();
+      const side = document.querySelector(".wr-side")!.getBoundingClientRect();
+      if (b.right <= side.left || b.left >= side.right || b.bottom <= side.top || b.top >= side.bottom) return false;
+      return !!document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)?.closest(".rm-tlist");
+    });
+    assert.equal(through, false, `the thread button shows through the side at ${width} px`);
     await s.close();
   }
 });
@@ -137,7 +154,7 @@ test("in a window of the app no button of the chat head shows through the open s
 test("in a window of the app the side's heading stands under the window's buttons, its cross away from theirs", async () => {
   const s = await openSurface("room", { size: { width: 1280, height: 800 } });
   await s.page.evaluate(() => document.querySelector(".v2-room")!.parentElement!.classList.add("x7-roomv"));
-  await s.click("[data-act=work-side]");
+  await openSide(s);
   const seen = await s.page.evaluate(() => {
     const box = (q: string): DOMRect => document.querySelector(q)!.getBoundingClientRect();
     const side = box(".wr-side");
@@ -153,7 +170,7 @@ test("in a window of the app the side's heading stands under the window's button
 
 test("what is still missing in the side has no box around a line", async () => {
   const s = await openSurface("room", { size: { width: 1280, height: 800 } });
-  await s.click("[data-act=work-side]");
+  await openSide(s);
   const seen = await s.page.evaluate(() => {
     const list = document.createElement("div");
     list.className = "wr-missing";

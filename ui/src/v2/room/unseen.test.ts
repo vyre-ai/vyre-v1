@@ -190,3 +190,11 @@ test("a press that comes after an answer given elsewhere shows that answer and n
   assert.match(textOf(room.tree()), /Tools left off/);
   assert.doesNotMatch(textOf(room.tree()), /can only be reopened/);
 });
+
+test("a browser step says one plain thing, and its live line keeps the picture to draw", () => {
+  const live = messagesOf(row({ blocks: [block("browser_screenshot", { caption: "Opened httpbin.org/forms/post", fileId: "fil_a", agentId: "agt_a", live: true })] }));
+  const line = live.find((m) => m.k === "line");
+  assert.equal(line?.k === "line" ? line.text : "", "Opened httpbin.org/forms/post");
+  assert.deepEqual(line?.k === "line" ? line.shot : null, { fileId: "fil_a" });
+  assert.deepEqual(lines(row({ blocks: [block("browser_screenshot", {})] })), ["Took a picture of the browser"]);
+});

@@ -11,7 +11,6 @@ import type { ChatMode } from "../../../../../../ui/src/Composer/brain.ts";
 import { DeferredComposer as Composer } from "../../../../../../ui/src/Composer/Deferred.tsx";
 import type { AccessPick } from "../../../../../../ui/src/AccessSheet/index.tsx";
 import { WorkingMark } from "../../../../../../ui/src/WorkingMark/index.tsx";
-import { sq } from "../../../../../../ui/src/SidePane/host.tsx";
 import { useCutTip } from "../../../../../../ui/src/Row/index.tsx";
 import type { ShellRuntime } from "../../../shell/providers/runtime.tsx";
 import type { CapMap } from "../../../../../../generated/types.ts";
@@ -539,7 +538,6 @@ function NeedRow({
     <View
       testID={`landing-need-${row.id}`}
       style={[st.need, over && st.hover]}
-      {...sq("row")}
       {...{ onMouseEnter: () => setOver(true), onMouseLeave: () => setOver(false) }}
     >
       <Pressable
@@ -572,12 +570,11 @@ function NeedRow({
             testID={`landing-open-${row.id}`}
             onPress={() => openNeed(row.id)}
             style={st.quietBtn}
-            {...sq("row")}
           >
             <Text style={st.quietText}>Open</Text>
           </Pressable>
         ) : null}
-        <Pressable role="button" testID={`landing-act-${row.id}`} onPress={act} style={st.primary} {...sq("row")}>
+        <Pressable role="button" testID={`landing-act-${row.id}`} onPress={act} style={st.primary}>
           <Text style={st.primaryText}>{row.actionLabel}</Text>
         </Pressable>
       </View>

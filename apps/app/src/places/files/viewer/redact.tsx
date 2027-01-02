@@ -882,7 +882,7 @@ const s = StyleSheet.create({
   switch: { width: 30, height: 18, borderRadius: 99, backgroundColor: "var(--line-2)" as string, padding: 2 },
   switchOn: { backgroundColor: "var(--accent)" as string },
   knob: { width: 14, height: 14, borderRadius: 99, backgroundColor: "#FFFFFF" },
-  knobOn: { transform: [{ translateX: 12 }] },
+  knobOn: { transform: [{ translateX: 12 }], backgroundColor: "var(--accent-ink)" as string },
   sec: { gap: 6 },
   secHead: { flexDirection: "row", alignItems: "center", gap: 6 },
   secTitle: { color: "var(--ink-2)" as string, fontWeight: "600", fontSize: 12 },

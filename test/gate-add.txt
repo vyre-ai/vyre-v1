@@ -1,2 +1,9 @@
 # Tests that block a release although the rules in scripts/lib/gate.mjs would send them to the night. guard adds names here.
 test/chat-ecosystem.live.test.ts
+test/runson.approvals.device.live.test.ts
+test/runson.approvals.space.live.test.ts
+test/runson.busy.live.test.ts
+test/runson.device.live.test.ts
+test/runson.handover.live.test.ts
+test/runson.pinned.live.test.ts
+test/runson.signin.live.test.ts

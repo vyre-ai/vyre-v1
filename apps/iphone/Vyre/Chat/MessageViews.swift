@@ -111,13 +111,15 @@ struct MessageRow: View {
             Button("Nod", systemImage: sign == Sign.nod ? "hand.thumbsup.fill" : "hand.thumbsup") { give(Sign.nod, message) }
         }
         .controlGroupStyle(.compactMenu)
-        Button("Reply", systemImage: "arrowshape.turn.up.left") { reply(message) }
-        Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = message.body }
-        if message.author.id != myId {
-            Button("Read aloud", systemImage: "speaker.wave.2") { speaker.toggle(message.messageId, message.body) }
-        } else {
-            if !message.body.isEmpty { Button("Edit", systemImage: "pencil") { model.edit(message) } }
-            Button("Delete", systemImage: "trash", role: .destructive) { deleting = true }
+        Section(When.time(When.date(message.createdAt))) {
+            Button("Reply", systemImage: "arrowshape.turn.up.left") { reply(message) }
+            Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = message.body }
+            if message.author.id != myId {
+                Button("Read aloud", systemImage: "speaker.wave.2") { speaker.toggle(message.messageId, message.body) }
+            } else {
+                if !message.body.isEmpty { Button("Edit", systemImage: "pencil") { model.edit(message) } }
+                Button("Delete", systemImage: "trash", role: .destructive) { deleting = true }
+            }
         }
     }
 
@@ -180,7 +182,7 @@ struct Mine: View {
     }
 }
 
-/// Who says it, and when. The face opens the card.
+/// Who says it. The face opens the card.
 private struct Said: View {
     @Environment(Here.self) private var here
     let who: Party
@@ -199,11 +201,9 @@ private struct Said: View {
                 .buttonStyle(Shrink()).frame(width: 24)
                 .accessibilityLabel(name).accessibilityHint("Opens the card")
             }
-            HStack(spacing: 8) {
-                Text(name).font(.subheadline.weight(.semibold))
-                if let time { Text(When.time(time)).font(.footnote).foregroundStyle(Theme.ink3) }
-            }
-            .accessibilityElement(children: .combine)
+            // the time shows when the chat is pulled to the left; VoiceOver says it with the name
+            Text(name).font(.subheadline.weight(.semibold))
+                .accessibilityLabel(time.map { "\(name), \(When.time($0))" } ?? name)
         }
         .foregroundStyle(Theme.ink)
         // the face is larger to a finger than to the eye

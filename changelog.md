@@ -1,5 +1,7 @@
 # Changelog
 
+- The live browser on a Retina screen is drawn at double sharpness while you have control.
+- Open browser opens the Browser and terminal tab beside the chat, not the sign-in sheet; the sign-in sheet has the new design; the chat column and message box are wider on a wide window.
 - Fix: an agent noting its own list of steps no longer asks for approval in a chat only you read. A chat anybody else reads, or ever read, still asks. An open list is dropped when somebody joins the chat.
 - 68 test files that only watched the old screens are gone (12,681 lines). Nobody gets those screens any more. Every test that guards access, sign-in, keys, approvals, a restore or lost data stays until 2.0 has its own.
 - The test for a quiet agent on the Forum waits until the agent has started, up to 30 seconds. It counted 100 looks before, which a fast machine finished first, and that stopped Beta 22.

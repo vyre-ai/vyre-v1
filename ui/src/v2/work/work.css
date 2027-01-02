@@ -135,6 +135,12 @@
   .g-hd:where(.v2-work,.v2-work *){padding:0 20px;gap:20px}.g-bd:where(.v2-work,.v2-work *){padding:20px 20px 120px}.g-st:where(.v2-work,.v2-work *){gap:32px}
 }
 @container wroot (max-width:560px){.w-rs:where(.v2-work,.v2-work *){display:none}}
+/* the page in front keeps its title where there is room for one */
+@container wroot (min-width:560px) and (max-width:760px){
+  .w-tab.on:where(.v2-work,.v2-work *):not(.tm){width:auto;padding:0 12px 0 10px;justify-content:flex-start}.w-tab.on:where(.v2-work,.v2-work *):not(.tm) .w-tt{display:inline}
+}
+/* in a pane the buttons sit in the pane head, not over this strip */
+.sg-pane .w-strip:where(.v2-work,.v2-work *){padding-right:8px}
 @media (prefers-reduced-motion:reduce){.w-ptr:where(.v2-work,.v2-work *){transition:none}.g-cr:where(.v2-work,.v2-work *),.w-trail:where(.v2-work,.v2-work *){animation:none}}
 [data-vf-still]:where(.v2-work,.v2-work *) .g-cr,[data-vf-still]:where(.v2-work,.v2-work *) .w-trail{animation:none}
 .w-tab.sm:where(.v2-work,.v2-work *){flex:0 0 40px;height:32px;padding:0;justify-content:center}.w-tab.sm:where(.v2-work,.v2-work *) .w-tt{display:none}.w-tab.sm:where(.v2-work,.v2-work *) .w-af{position:absolute;right:0;top:0;margin:0}
@@ -142,8 +148,12 @@
 .w-pl:where(.v2-work,.v2-work *){position:relative;flex:none;display:flex;margin:0 0 2px 4px}
 .w-tab.me:where(.v2-work,.v2-work *) .w-fi{outline:1.5px solid var(--w-me);outline-offset:2px;border-radius:6px}
 
+/* under a web page the capsule has its own row, so the page stays readable; only a terminal has it floating */
+.v2-work .w-main:has(.w-pgw) .w-cap{position:relative;left:auto;bottom:auto;transform:none;flex:none;align-self:center;margin:6px 0 8px;border-radius:22px}
+.v2-work .w-main:has(.w-pgw) .w-cap:not(.whole){height:44px}
+
 /* the live picture (live only) */
-.v2-work .w-live{position:absolute;inset:0;background:var(--w-pg);outline:none}
+.v2-work .w-live{position:absolute;inset:0;overflow:hidden;background:var(--w-pg);outline:none}
 .v2-work .w-live-c{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
 .v2-work .w-live-n{position:absolute;left:50%;top:16px;transform:translateX(-50%);padding:6px 14px;border-radius:14px;background:var(--w-bar);box-shadow:0 0 0 .5px var(--w-glass-line),var(--w-glass-sh);font-size:13px;color:var(--ink2);z-index:4}
 .v2-work .w-live[data-ctl]{touch-action:none}

@@ -108,6 +108,7 @@ function ActionButton({
       <Pressable
         ref={self as never}
         testID={a.testID}
+        {...({ dataSet: { dlgbtn: "1" } } as object)}
         accessibilityRole="button"
         accessibilityLabel={a.label}
         accessibilityState={{ disabled: a.disabled === true }}

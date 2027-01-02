@@ -35,6 +35,11 @@ const plain = (name) => {
   const n = String(name ?? "").replace(/^mcp__[a-z0-9-]+__/i, "");
   return /^[A-Za-z][\w.-]{0,80}$/.test(n) ? n : "(no name)";
 };
+/** Why a step failed: the error's name only (a fixed word of Vyre's own), never the sentence around it. */
+const reasonOf = (b) =>
+  /\b(?:permission|validation|rate_limit|connector|provider|internal|engine|budget|conflict)\.[a-z_]+\b/.exec(
+    JSON.stringify(b ?? {}),
+  )?.[0] ?? "(no error name)";
 const LOOKUP = /^(tool_search|ToolSearch)$/;
 
 const out = {
@@ -50,7 +55,7 @@ const out = {
 };
 
 /** One tool's line: how often it ran, failed, and failed the first time it was used in an answer. */
-const tool = (name) => (out.tools[name] ??= { ran: 0, failed: 0, firstFailed: 0 });
+const tool = (name) => (out.tools[name] ??= { ran: 0, failed: 0, firstFailed: 0, why: {} });
 
 // answers in a deleted chat count too: their steps were real, and only numbers leave this script
 const modules = open("modules.db");
@@ -69,7 +74,7 @@ if (has(modules, "chat_message")) {
     let failures = 0;
     let lookups = 0;
     let steps = 0;
-    const ended = (rawName, ok) => {
+    const ended = (rawName, ok, from) => {
       const name = plain(rawName);
       const t = tool(name);
       steps++;
@@ -78,6 +83,7 @@ if (has(modules, "chat_message")) {
       if (!ok) {
         failures++;
         t.failed++;
+        bump(t.why, reasonOf(from));
         if (!seen.has(name)) t.firstFailed++;
       }
       seen.add(name);
@@ -89,7 +95,7 @@ if (has(modules, "chat_message")) {
         // a long answer folds its steps into one block; each listed step keeps its name and how it ended
         const list = Array.isArray(b.list) ? b.list : [];
         for (const s of list) {
-          if (s?.ended === true) ended(s.name, s.ok !== false);
+          if (s?.ended === true) ended(s.name, s.ok !== false, s);
           else unended++;
         }
         out.folded = (out.folded ?? 0) + Math.max(0, Number(b.calls ?? 0) - list.length);
@@ -97,7 +103,7 @@ if (has(modules, "chat_message")) {
         waiting.set(b.id, b.name);
         calls++;
       } else if (b.type === "tool_result") {
-        ended(b.name ?? waiting.get(b.id), b.ok !== false);
+        ended(b.name ?? waiting.get(b.id), b.ok !== false, b);
         waiting.delete(b.id);
       }
     }
@@ -135,6 +141,31 @@ if (has(logs, "logs")) {
     )
     .all(since))
     bump(out.refused, `${r.cap ?? "?"} ${r.result}`, r.n);
+  // who sent the refused calls: an agent's own step names its tool, a call Vyre made by itself in an agent's name has none. Counts, names of actions and times only.
+  out.from = {};
+  const rows = logs.prepare(
+    "SELECT at, trace_id, actor, thread_id, run_id, server_version, attrs FROM logs WHERE at >= ? AND msg = 'invoke' AND actor LIKE 'agt_%' AND cap IS ? AND result = ? ORDER BY at",
+  );
+  const around = has(logs, "spans") ? logs.prepare("SELECT attrs FROM spans WHERE trace_id = ? LIMIT 200") : null;
+  const table = ["chat_thread", "threads_thread"].find((t) => has(modules, t));
+  const chats = table ? modules.prepare(`SELECT 1 FROM ${table} WHERE id = ?`) : null;
+  for (const [key] of top(out.refused, 12)) {
+    const [cap, result] = key.split(" ");
+    const list = rows.all(since, cap === "?" ? null : cap, result);
+    const f = { tools: {}, beside: {}, versions: {}, chat: {}, agents: 0, runs: 0, times: [] };
+    for (const r of list) {
+      const name = parse(r.attrs)?.tool;
+      bump(f.tools, name ? plain(name) : "(no tool: Vyre itself)");
+      bump(f.versions, r.server_version ?? "?");
+      bump(f.chat, !r.thread_id ? "no chat" : !chats ? "?" : chats.get(r.thread_id) ? "chat is there" : "chat is gone");
+      const beside = new Set((r.trace_id ? (around?.all(r.trace_id) ?? []) : []).map((s) => parse(s.attrs)?.cap));
+      for (const c of beside) if (typeof c === "string" && c !== cap) bump(f.beside, c);
+      f.times.push(new Date(r.at).toISOString().slice(5, 19)); // standard-ok: a script a person runs by hand
+    }
+    f.agents = new Set(list.map((r) => r.actor)).size;
+    f.runs = new Set(list.map((r) => r.run_id).filter(Boolean)).size;
+    out.from[key] = f;
+  }
 }
 
 if (asJson) console.log(JSON.stringify(out, null, 1));
@@ -151,9 +182,17 @@ else {
   const bad = Object.entries(out.tools).filter(([, t]) => t.failed > 0);
   bad.sort((a, b) => b[1].failed - a[1].failed);
   console.log("\nfailed steps by tool (failed of ran, failed on first use in an answer)");
-  for (const [n, t] of bad.slice(0, 25)) console.log(`  ${n}: ${t.failed} of ${t.ran}, ${t.firstFailed}`);
+  for (const [n, t] of bad.slice(0, 25))
+    console.log(`  ${n}: ${t.failed} of ${t.ran}, ${t.firstFailed} (${line(t.why)})`);
   console.log(`\nrefused calls by action and reason (the log goes back ${out.logDays ?? 0} days)`);
   for (const [k, n] of top(out.refused, 25)) console.log(`  ${k}: ${n}`);
+  console.log("\nwhere the refused calls came from (times are UTC)");
+  for (const [k, f] of Object.entries(out.from ?? {})) {
+    console.log(`  ${k}: ${f.agents} agents, ${f.runs} runs`);
+    console.log(`    sent by ${line(f.tools)}; ${line(f.chat)}; version ${line(f.versions)}`);
+    console.log(`    in one go with ${line(f.beside) || "nothing else"}`);
+    console.log(`    at ${f.times.slice(0, 20).join(", ")}`);
+  }
   console.log("\ncards shown, by action and answer");
   const cards = Object.entries(out.cards).sort((a, b) => sum(b[1]) - sum(a[1]));
   for (const [cap, s] of cards.slice(0, 25))
@@ -165,4 +204,9 @@ else {
 }
 function sum(o) {
   return Object.values(o).reduce((a, b) => a + b, 0);
+}
+function line(o) {
+  return top(o, 8)
+    .map(([k, n]) => `${k} ${n}`)
+    .join(", ");
 }

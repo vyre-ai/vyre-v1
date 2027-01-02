@@ -81,7 +81,26 @@ function withBegun(rows: WorkRow[], runs: WorkRun[]): WorkRow[] {
   return [...begun.map(rowOf), ...rows.filter((r) => !(over(r) && begun.some((run) => run.by === r.agentId)))];
 }
 
-function parts(s: RoomState): { runs: WorkRun[]; rows: WorkRow[]; look: RowLook } {
+/** An agent whose call is stopped at a card nobody has answered is not running it: it waits for you. The log still says "working", since the call has not come back. */
+function heldAtCard(s: RoomState, rows: WorkRow[], runFor: (r: WorkRow) => WorkRun | undefined): { rows: WorkRow[]; held: Set<string> } {
+  const asked = new Map<string, number>();
+  for (const m of s.view?.messages ?? []) if (m.k === "ask" && !m.answered) asked.set(m.by, Math.max(asked.get(m.by) ?? 0, m.ts ?? 0));
+  const held = new Set<string>();
+  const out = rows.map((r): WorkRow => {
+    if (r.kind !== "agent" || r.state !== "working") return r;
+    const at = asked.get(r.agentId);
+    const run = at === undefined ? undefined : runFor(r);
+    // what is stopped at the card is a step already begun. A reply with no step yet, or with one begun after the card went up, is not waiting at it
+    const steps = run?.flow.flatMap((f) => (f.k === "step" ? [f.at ?? 0] : [])) ?? [];
+    if (at === undefined || !steps.length || steps.some((begun) => begun > at)) return r;
+    held.add(r.id);
+    const { doing: _doing, startedAt: _began, worked: _worked, tokens: _tokens, use: _use, waitsFor: _waits, ...bare } = r;
+    return { ...bare, state: "needs_you" };
+  });
+  return { rows: out, held };
+}
+
+function parts(s: RoomState): { runs: WorkRun[]; rows: WorkRow[]; look: RowLook; held: Set<string> } {
   const away = !!s.workAway;
   // nothing is shown as running while the server can not be reached
   const runs = away ? [] : atWork(s);
@@ -118,7 +137,8 @@ function parts(s: RoomState): { runs: WorkRun[]; rows: WorkRow[]; look: RowLook 
   };
   // the log is the one source when it has answered; the live turns and the crew are only a stand-in while it has not
   const rows = s.work ? withBegun(rowsOfTruth(s.work, chatOf(s), colourOf), runs) : [...runs.map(rowOf), ...helpers(s), ...commands(s)];
-  return { runs, rows, look };
+  const held = heldAtCard(s, rows, runFor);
+  return { runs, rows: held.rows, look, held: held.held };
 }
 
 /** The one who leads is the first agent at work, else the first that waits for a person. */
@@ -162,7 +182,7 @@ function leadLine(s: RoomState, lead: WorkRow, runs: WorkRun[], look: RowLook): 
   // the log counts the time worked; only a reply that began after the log was read counts from its own start
   const known = lead.worked !== undefined && (began === undefined || lead.state !== "working" || began <= (s.work?.at ?? 0));
   const { worked: _worked, tokens: _tokens, use: _use, ...bare } = lead;
-  const line = known || began === undefined ? lead : { ...bare, startedAt: began };
+  const line = known || began === undefined || lead.state === "needs_you" ? lead : { ...bare, startedAt: began };
   // with two agents at work the box ends both, so the first keeps a Stop of its own
   const boxStops = runs.length <= 1 && !!(s.view?.live ?? s.live) && (!lead.stopIn || lead.stopIn === thread(s));
   const writing = rowsOf(s.view?.live ?? s.live).some((r) => r.by === lead.agentId && !!r.words);
@@ -172,11 +192,11 @@ function leadLine(s: RoomState, lead: WorkRow, runs: WorkRun[], look: RowLook): 
 
 /** Under the last message: the line of the agent that leads and, while the side is shut, a row for each one still at work and one line for the finished. */
 export function underChat(s: RoomState): VNode | null {
-  const { runs, rows, look } = parts(s);
+  const { runs, rows, look, held } = parts(s);
   const found = leading(s, runs, rows);
   // a card that asks says it all: no row above it says the same. A sign-in takes a while, so its line stays and says what it waits for
   const asked = asking(s);
-  const quiet = (r: WorkRow): boolean => r.kind === "agent" && r.state === "needs_you" && r.waitsFor?.kind !== "signin" && asked.has(r.agentId);
+  const quiet = (r: WorkRow): boolean => r.kind === "agent" && r.state === "needs_you" && r.waitsFor?.kind !== "signin" && asked.has(r.agentId) && !held.has(r.id);
   const lead = found && !quiet(found) ? found : null;
   const rest = sideOpen(s) ? [] : rows.filter((r) => r !== found && !quiet(r));
   const list = rowsView(rest.filter(isGoing), look);

@@ -129,10 +129,12 @@ export function JoinFrame({ children }: { children: ReactNode }): ReactElement {
   const phone = width <= PHONE_MAX;
   const theme = useMemo(() => ({ p: ENTRY, phone }), [phone]);
   useEffect(ensureMotion, []);
+  // every way in wears 2.0's look: data-v2old gives the shared old colour names 2.0's values here (ui/src/v2/tokens.css, loaded by index.web.tsx)
   return (
     <ThemeCtx.Provider value={theme}>
       <View
         testID="join-frame"
+        {...({ dataSet: { v2old: "1" } } as object)}
         style={{
           flex: 1,
           minHeight: "100%" as unknown as number,
@@ -2078,6 +2080,7 @@ export function FirstFrame(): ReactElement | null {
       {...(web
         ? {
             dataSet: {
+              v2old: "1",
               entryFirst: "",
               ...(stage === "landing" ? { entryLanding: "" } : stage === "fading" ? { entryFading: "" } : {}),
             },

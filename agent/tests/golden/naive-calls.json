@@ -2240,6 +2240,10 @@
     },
     "act": "send"
   },
+  "gate_hold_time_set": {
+    "cap": "files.delete",
+    "seconds": 10
+  },
   "gate_holds_get": {
     "holdId": "hld_a1b2c3"
   },

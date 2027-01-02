@@ -23,7 +23,7 @@ Requires: nothing.
 - [gate.grants.set](../capabilities/gate.grants.set.md): Replace what an automation may send without a hold, for its definition as saved now. A person pressing Save or Turn on writes rows for the outward steps it names; anyone else leaves the automation with none. carry moves the rows of fromHash to defHash and adds none
 - [gate.grants.take](../capabilities/gate.grants.take.md): System: does a grant cover this call? Asked by the Gate hook at act time, it spends a single-use grant; only the server may call it
 - [gate.hold_time.list](../capabilities/gate.hold_time.list.md): The actions you set your own hold time for, and when
-- [gate.hold_time.set](../capabilities/gate.hold_time.set.md): Set how long you hold the ask for one action; with no seconds it goes back to 5, or 7 for money and what cannot be taken back. Never under 3
+- [gate.hold_time.set](../capabilities/gate.hold_time.set.md): Set how many seconds a person holds the card for one action: 3 or more, no longest; no seconds goes back to the default
 - [gate.holds.chat](../capabilities/gate.holds.chat.md): System: the chat a held call came from, to wake the agent there. Only the server may ask
 - [gate.holds.get](../capabilities/gate.holds.get.md): Read one hold
 - [gate.holds.list](../capabilities/gate.holds.list.md): List holds with their state, act and task

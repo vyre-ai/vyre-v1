@@ -26,6 +26,19 @@ const KINDS = {
 const panel = (data: Record<string, unknown>, o: { picked?: Record<string, string[]>; typed?: Record<string, string> } = {}) =>
   trayHtml({ asks: asksOf({ items: [{ task: task(data) }] }), projects: [], dark: false, away: false, ...o });
 
+test("the card for many helpers has Start and Not now, and each sends its own answer", async () => {
+  const card = { id: "t1", kind: "answer", title: "Start the swarm: read the reviews", createdBy: "agt_mira", workingNotes: { "engine.limit": "swarm:swm_1" }, actions: [{ key: "answer", label: "Start" }, { key: "dismiss", label: "Not now" }] };
+  const html = trayHtml({ asks: asksOf({ items: [{ task: card }] }), projects: [], dark: false, away: false });
+  assert.match(html, />Start</);
+  assert.match(html, />Not now</);
+  const sent: unknown[] = [];
+  const call = async (cap: string, input: unknown): Promise<unknown> => (cap === "tasks.act" ? void sent.push(input) : { items: [{ task: card }] });
+  const p = createLiveProvider({ call }, maps, createTestClock());
+  await p.act("shell.approve", { ask: "t1", key: "answer" });
+  await p.act("shell.reject", { ask: "t1", key: "dismiss" });
+  assert.deepEqual(sent, [{ taskId: "t1", action: "answer" }, { taskId: "t1", action: "dismiss" }]);
+});
+
 test("the panel draws the right controls for each kind of question", () => {
   const role = (html: string) => [...new Set([...html.matchAll(/role="(radio|checkbox)"/g)].map((m) => m[1]))];
   assert.deepEqual([role(panel(KINDS.one)), role(panel(KINDS.several)), role(panel(KINDS.typed))], [["radio"], ["checkbox"], []]);

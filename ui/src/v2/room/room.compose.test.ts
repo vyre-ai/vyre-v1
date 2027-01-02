@@ -71,12 +71,15 @@ test("in a project nobody leads, the box names the agent that will answer, and d
   assert.equal(q(room, "lead").length, 0, "nobody known: nobody named");
 });
 
-test("under the box stands the computer the newest answer was written on, and nothing when it is not known", async () => {
+test("the model menu says the computer the newest answer was written on, and none when it is not known", async () => {
   const { room } = await boot();
-  const line = () => q(room, "rm-runs").map((n) => textOf(n));
-  assert.deepEqual(line(), ["Runs on Studio"]);
+  assert.equal(q(room, "rm-runs").length, 0, "no line under the box");
+  await room.act("pop", { kind: "ai" });
+  await settle();
+  const line = () => q(room, "runs").map((n) => textOf(n));
+  assert.deepEqual(line(), ["Runs onStudio"]);
   for (const id of Object.keys(room.state.stamps ?? {})) room.state.stamps![id] = { model: "m" };
-  assert.deepEqual(line(), []);
+  assert.deepEqual(line(), ["Runs on"]);
 });
 
 test("where an answer ran is kept when its model is not known, and the other way round", async () => {
@@ -131,15 +134,15 @@ test("typing gets the agent ready: once as the words start, not again for a few 
 });
 
 /* ---- the thread menu ---- */
-test("the thread menu: needs you first with the question, active next, Done folded", async () => {
+test("the thread menu: a question first, then who is working, Done folded", async () => {
   const { room } = await boot();
   await room.act("menu");
   const m = q(room, "rm-menu")[0] as VNode;
   const heads = findAll(m, (v) => hasCls(v, "rm-sec")).map((v) => textOf(v).replace(/\d+$/, ""));
-  assert.deepEqual(heads, ["Needs you", "Active", "Done"]);
+  assert.deepEqual(heads, ["Done"]);
   const rows = findAll(m, (v) => hasCls(v, "rm-trow"));
   assert.deepEqual(rows.map((r) => r.data?.["id"]), ["v3", "replies", "list", "followup"], "Done is folded away");
-  assert.match(textOf(rows[0] as VNode), /Send version 3 to 120 dental clinics\?/, "the question is the state line");
+  assert.match(textOf(rows[0] as VNode), /Send version 3 to 120 dental clinics\?/, "it says what is asked");
   assert.ok(hasCls(rows[0] as VNode, "needs"));
   assert.match(textOf(rows[2] as VNode), /Sage checking, 61 of 94/);
   assert.equal(findAll(m, (v) => v.act === "thread-new").length, 1, "a plus starts one");

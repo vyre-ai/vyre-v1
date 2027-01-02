@@ -135,7 +135,7 @@ test("steps and triggers that are not in the catalogue are errors", async () => 
       .filter((i) => i.severity === "error")
       .map((i) => i.message)
       .sort(),
-    ["There is no step called do_magic.", "There is no trigger called teleport."],
+    ["There is no step called do_magic. The step names are in automations_steps_list.", "There is no trigger called teleport."],
   );
 });
 

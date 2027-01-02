@@ -35,7 +35,7 @@ export function viewerOf(ctx: MachinesCtx): Viewer {
   const admin =
     isHostService(ctx.principal) ||
     ctx.authorize?.({ perm: "server.network", level: "manage" }, { type: "space", id: ctx.space }).effect === "allow";
-  return { id: person, admin };
+  return { id: person, admin, host: isHostService(ctx.principal) && !person };
 }
 
 interface Dir {
@@ -140,8 +140,13 @@ async function agentComputers(ctx: MachinesCtx): Promise<Comp[]> {
 
 /** The turns running on a machine now. The host knows it exactly for the machines it holds a socket to; a report is up to 30 seconds old. */
 
-const shownName = (r: Rec, dir: Map<string, Dir>): string =>
-  r.nickname ?? (dir.get(r.machineId)?.ownName ? r.name : dir.get(r.machineId)?.name || r.name);
+/** What the desktop app calls every sign-in (apps/app/src/join/logic.ts): it says nothing about which computer this is. */
+const APP_SIGN_IN_NAME = "Vyre desktop";
+const shownName = (r: Rec, dir: Map<string, Dir>): string => {
+  const d = dir.get(r.machineId);
+  const signIn = d?.ownName || d?.name === APP_SIGN_IN_NAME ? "" : d?.name;
+  return r.nickname ?? (signIn || r.name);
+};
 
 function out(
   ctx: MachinesCtx,
@@ -732,12 +737,11 @@ export async function fix(
   return { state, detail };
 }
 
-/** Where Automatic moved turns off a machine with no room, newest first: every move for an admin, a member's own for a member. */
+/** Where Automatic moved turns off a machine with no room, newest first: only the caller's own, admins included. A move names machines by words that change, and may name the asker's own computer. */
 export async function moves(ctx: MachinesCtx, input: { limit?: number }) {
   const limit =
     typeof input.limit === "number" && input.limit >= 1 && input.limit <= 200 ? Math.floor(input.limit) : 50;
-  const v = viewerOf(ctx);
-  return { moves: readMoves(ctx, limit, v.admin ? undefined : v.id) };
+  return { moves: readMoves(ctx, limit, viewerOf(ctx).id) };
 }
 
 /** The engine tells the Space a turn was moved. Never a person's call: a nested call or the host. */
@@ -759,7 +763,7 @@ export async function moveRecord(
 }
 
 /**
- * Host only, about once a minute: tell every admin about each new alert once while it lasts (the Inbox line), and tell the placement caches when a machine ran out of room or has room again
+ * Host only, about once a minute: tell each new alert once while it lasts (the Inbox line), a person's computer to that person and everything else to the admins, and tell the placement caches when a machine ran out of room or has room again
  * (machine.changed), so a cached answer never goes on ignoring room.
  */
 export async function alertsNotify(ctx: MachinesCtx, _input: Record<string, never>) {
@@ -775,13 +779,23 @@ export async function alertsNotify(ctx: MachinesCtx, _input: Record<string, neve
   const fresh = now.filter((a) => !seen.has(a.alertId) && a.kind !== "update_waiting");
   for (const a of fresh) {
     ctx.db.run("INSERT OR REPLACE INTO machines_alert_seen (alert_id, at) VALUES (?, ?)", a.alertId, ctx.now());
-    ctx.emit("machine.alert", a.machineId, {
-      alertId: a.alertId,
-      machineId: a.machineId,
-      kind: a.kind,
-      title: a.title,
-      detail: a.detail,
-    });
+    const r = recs.find((x) => x.machineId === a.machineId);
+    if (r?.kind === "computer" && !r.ownerId) continue;
+    // the event log is read through events.since and events.list too: an alert about a person's computer is made for them and read by them alone
+    const theirs = r?.kind === "computer" ? r.ownerId : undefined;
+    ctx.emit(
+      "machine.alert",
+      a.machineId,
+      {
+        ...(theirs ? { personId: theirs } : {}),
+        alertId: a.alertId,
+        machineId: a.machineId,
+        kind: a.kind,
+        title: a.title,
+        detail: a.detail,
+      },
+      theirs ? { vis: "private", onBehalf: theirs } : undefined,
+    );
   }
   const live = new Set(now.map((a) => a.alertId));
   for (const id of seen) if (!live.has(id)) ctx.db.run("DELETE FROM machines_alert_seen WHERE alert_id = ?", id);

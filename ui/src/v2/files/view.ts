@@ -54,7 +54,7 @@ function maker(n: Node, look: Look, size: number): string {
   const p = n.by ? look.who.get(n.by) : undefined;
   if (!n.by || !p) return "";
   if (p.agent) return `<span class="vf v2-faces" role="img" aria-label="${esc(p.name)}" style="width:${size}px;height:${size}px">${faceSvg(n.by, size)}</span>`;
-  return `<span class="pp" role="img" aria-label="${esc(p.name)}" style="--s:${size}px">${esc(p.name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase())}</span>`;
+  return `<span class="pp" role="img" aria-label="${esc(p.name)}" style="--s:${size}px">${esc(p.name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase().replace(/^II$/, "I"))}</span>`;
 }
 
 /** Only folders and files that are not kept in place by the product can be renamed, moved or deleted. */

@@ -30,6 +30,31 @@ import Testing
     }
 }
 
+/// The day and time in the middle of a chat.
+struct TimesTests {
+    private let calendar = Calendar.current
+    private func at(_ year: Int, _ month: Int, _ day: Int, _ hour: Int, _ minute: Int = 0) throws -> Date {
+        try #require(calendar.date(from: DateComponents(year: year, month: month, day: day, hour: hour, minute: minute)))
+    }
+
+    @Test func aLineComesWithANewDayAndAfterAnHourOfSilence() throws {
+        let now = try at(2026, 12, 31, 20)
+        let eight = try at(2026, 12, 31, 8)
+        #expect(Times.line(eight, after: nil, now: now) == "Today \(When.time(eight))")
+        #expect(Times.line(eight.addingTimeInterval(3599), after: eight, now: now) == nil)
+        #expect(Times.line(eight.addingTimeInterval(3600), after: eight, now: now)?.hasPrefix("Today ") == true)
+        #expect(Times.line(try at(2026, 12, 31, 0, 1), after: try at(2026, 12, 30, 23, 59), now: now)?.hasPrefix("Today ") == true)
+    }
+
+    @Test func anOlderDayIsADate() throws {
+        let now = try at(2026, 12, 31, 0, 5)
+        #expect(Times.day(try at(2026, 12, 30, 23), now: now) == "Yesterday")
+        let tuesday = Times.day(try at(2026, 12, 29, 9), now: now)
+        #expect(tuesday.contains("29") && !tuesday.contains("2026"))
+        #expect(Times.day(try at(2025, 12, 29, 9), now: now).contains("2025"))
+    }
+}
+
 /// What a chat leaves out because a card already says it.
 @MainActor struct CardEchoTests {
     private func message(_ id: String, _ body: String, _ blocks: String = "[]") throws -> Message {

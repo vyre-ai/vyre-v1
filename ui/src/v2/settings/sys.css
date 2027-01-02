@@ -196,3 +196,16 @@ html[data-vf-still] .v2-settings *,.v2-settings.still *{animation:none!important
 .v2-settings .c2{color:var(--ink2)}
 .v2-settings .c3{color:var(--ink3)}
 .v2-settings .mono{font-family:var(--mono)}
+
+/* AI accounts on a narrow screen: the account, its whole sentence, then a bar the width of the row */
+.sy-bar.sy-under:where(.v2-settings,.v2-settings *){display:none}
+[data-alist] .sy-t:where(.v2-settings,.v2-settings *)>span:not(.sy-bar){white-space:normal}
+.sy-list[data-alist]:where(.v2-settings,.v2-settings *){margin-bottom:12px}
+@container (max-width:560px){
+  [data-alist] .sy-t:where(.v2-settings,.v2-settings *){flex-direction:column;align-items:stretch;gap:3px;overflow:visible}
+  [data-alist] .sy-t:where(.v2-settings,.v2-settings *) b{max-width:100%}
+  [data-alist] .sy-t:where(.v2-settings,.v2-settings *)>span:not(.sy-bar){flex:none;display:block}
+  [data-alist] .sy-t:where(.v2-settings,.v2-settings *)>.sy-bar.sy-under{display:block;flex:none;width:100%;height:3px;margin-top:4px}
+  [data-alist] .sy-gauge:where(.v2-settings,.v2-settings *),[data-alist] .sy-faces:where(.v2-settings,.v2-settings *){display:none}
+  .sy-addrow .sy-t:where(.v2-settings,.v2-settings *) b{max-width:100%}
+}

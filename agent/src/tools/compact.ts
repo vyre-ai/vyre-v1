@@ -66,6 +66,13 @@ const who = (a: unknown): string => {
   const o = obj(a);
   return str(o["name"]) || str(o["displayName"]) || str(o["address"]) || str(o["email"]);
 };
+/** Who wrote a letter, with the address: the name alone does not say which company they are at, or where to answer. */
+const sender = (a: unknown): string => {
+  const o = obj(a);
+  const name = who(a);
+  const address = str(o["address"]) || str(o["email"]);
+  return address !== "" && address !== name ? `${name} <${address}>` : name;
+};
 const bytesOf = (v: unknown): number => new TextEncoder().encode(JSON.stringify(v)).length;
 const cut = (s: string, n: number): { text: string; cut?: number } =>
   s.length > n ? { text: s.slice(0, n), cut: s.length - n } : { text: s };
@@ -124,7 +131,7 @@ function mailRow(m: Obj, needsReply: boolean): Obj {
     id: str(m["id"]),
     thread: str(m["threadId"]),
     subject: oneLine(str(m["subject"]), 100),
-    from: who(m["from"]),
+    from: sender(m["from"]),
     at: iso(num(m["sentAt"])),
     snippet: oneLine(str(m["snippet"]), SNIPPET),
   };
@@ -279,7 +286,7 @@ function readThread(o: Obj): Shaped {
         id: str(m["id"]),
         at: iso(num(m["at"])),
         ...(m["direction"] === "out" ? { sent: true } : {}),
-        from: who(m["from"]),
+        from: sender(m["from"]),
         to: arr(m["to"]).map(who),
         ...(arr(m["cc"]).length > 0 ? { cc: arr(m["cc"]).map(who) } : {}),
         text: b.text,

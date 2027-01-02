@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { closeBrowser, openSurface } from "../harness/browser.ts";
-import { boxOf, markedWork, near, open, pageWork, reload, sameEase, settled } from "./tests/side-kit.ts";
+import { boxOf, markedWork, near, open, pageWork, PRESS_SIDE, reload, sameEase, settled } from "./tests/side-kit.ts";
 
 test.after(closeBrowser);
 
@@ -48,7 +48,7 @@ test("the chat keeps the reader's place on open and close, and follows new words
     assert.equal(start.max > 2000, true, `the long chat scrolls: ${start.max}`);
     // middle of the chat stays in the middle through open and close
     await s.page.evaluate(() => { document.querySelector<HTMLElement>("#rm-scroll")!.scrollTop = 500; });
-    await s.page.evaluate(`document.querySelector('.v2 [data-act="work-side"]').click()`);
+    await s.page.evaluate(PRESS_SIDE);
     await settled(s);
     const midOpen = await place();
     assert.equal(near(midOpen.top, 500, 2), true, `opening keeps the reader at 500: ${midOpen.top} (motion ${motion})`);
@@ -60,7 +60,7 @@ test("the chat keeps the reader's place on open and close, and follows new words
     await s.page.evaluate(() => { const sc = document.querySelector<HTMLElement>("#rm-scroll")!; sc.scrollTop = sc.scrollHeight; });
     const bottom = await place();
     assert.equal(bottom.left < 2, true, `at the bottom before opening: ${bottom.left}`);
-    await s.page.evaluate(`document.querySelector('.v2 [data-act="work-side"]').click()`);
+    await s.page.evaluate(PRESS_SIDE);
     await settled(s);
     const openAtEnd = await place();
     assert.equal(openAtEnd.left < 2, true, `the newest message stays in view when the side opens (motion ${motion}): ${openAtEnd.left}`);
@@ -102,14 +102,16 @@ test("every press answers under 0.1 s while three agents write", { timeout: 60_0
   await s.page.evaluate(`window.__v2.surface.update({ id: "c:list" })`);
   await s.page.waitForFunction(() => document.querySelectorAll(".v2 .wr-item").length >= 1, null, { timeout: 5000 });
   const times: number[] = [];
-  for (const act of ["work-side", "work-close", "work-side", "work-close"]) {
+  // opening the side is two presses now (the three dots, then the row); each is held to the same time
+  for (const act of ["cmopen", "work-side", "work-close", "cmopen", "work-side", "work-close"]) {
     const { out: ms, workMs } = await pageWork(s, () => s.page.evaluate((a) => {
       const b = document.querySelector<HTMLElement>(`.v2 [data-act="${a}"]`);
       if (!b) return -1;
-      const before = document.querySelector<HTMLElement>('.v2 [data-act="work-side"]')?.getAttribute("aria-pressed");
+      const shown = (): number => document.querySelectorAll(a === "cmopen" ? ".v2 .rm-chat" : ".v2 .wr-side").length;
+      const before = shown();
       const t0 = performance.now();
       b.click();
-      const after = document.querySelector<HTMLElement>('.v2 [data-act="work-side"]')?.getAttribute("aria-pressed");
+      const after = shown();
       const t1 = performance.now();
       return before !== after ? t1 - t0 : -1;
     }, act));
@@ -139,6 +141,8 @@ test("the side opens under 0.3 s in a chat of 2,000 messages", { timeout: 90_000
   await reload(s, "c:replies");
   await s.page.evaluate(`window.__v2.surface.update({ id: "c:list" })`);
   await s.page.waitForFunction(() => document.querySelectorAll(".v2 .msg").length >= 2000, null, { timeout: 30_000 });
+  await s.click('.rm-head [data-act="cmopen"]');
+  await s.waitFor('.rm-chat [data-act="work-side"]');
   const { out: ms, workMs } = await markedWork(s, () => s.page.evaluate(
     () =>
       new Promise<number>((resolve) => {
@@ -187,6 +191,7 @@ test("opening and closing at the bottom keep the newest message in view on every
   const run = (act: string) =>
     s.page.evaluate((a) => new Promise<Run>((resolve) => {
       const sc = document.querySelector<HTMLElement>("#rm-scroll")!;
+      if (a === "work-side") document.querySelector<HTMLElement>('.v2 .rm-head [data-act="cmopen"]')!.click();
       sc.scrollTop = sc.scrollHeight;
       requestAnimationFrame(() => {
         const samples: Frame[] = [];
@@ -236,7 +241,8 @@ test("a press during the slide carries on from where the side is, with no jump a
   const midOpen = await s.page.evaluate(
     () =>
       new Promise<{ before: { left: number; top: number; width: number }; after: { left: number; top: number; width: number }; sides: number; ghosts: number; running: boolean; fromRest: number }>((resolve) => {
-        document.querySelector<HTMLElement>('.v2 [data-act="work-side"]')!.click();
+        document.querySelector<HTMLElement>('.v2 .rm-head [data-act="cmopen"]')!.click();
+        document.querySelector<HTMLElement>('.v2 .rm-chat [data-act="work-side"]')!.click();
         const check = (): void => {
           const side = document.querySelector<HTMLElement>(".v2 .wr-side");
           const anim = side?.getAnimations().find((a): a is CSSAnimation => a instanceof CSSAnimation && a.animationName === "wr-in");
@@ -271,7 +277,8 @@ test("a press during the slide carries on from where the side is, with no jump a
   // two presses in one tick: the side never flashes from its resting place
   const dbl = await s.page.evaluate(() => {
     const room = document.querySelector<HTMLElement>(".v2 .rm")!.getBoundingClientRect();
-    document.querySelector<HTMLElement>('.v2 [data-act="work-side"]')!.click();
+    document.querySelector<HTMLElement>('.v2 .rm-head [data-act="cmopen"]')!.click();
+    document.querySelector<HTMLElement>('.v2 .rm-chat [data-act="work-side"]')!.click();
     const side = document.querySelector<HTMLElement>(".v2 .wr-side")!.getBoundingClientRect();
     document.querySelector<HTMLElement>('.v2 [data-act="work-close"]')!.click();
     const ghostEl = document.querySelector<HTMLElement>(".wr-leave");
@@ -296,7 +303,11 @@ test("a press during the slide carries on from where the side is, with no jump a
   const reopen = await s.page.evaluate(async () => {
     const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => r()));
     const btn = (act: string): HTMLElement => document.querySelector<HTMLElement>(`.v2 [data-act="${act}"]`)!;
-    btn("work-side").click();
+    const openSide = (): void => {
+      document.querySelector<HTMLElement>('.v2 .rm-head [data-act="cmopen"]')!.click();
+      document.querySelector<HTMLElement>('.v2 .rm-chat [data-act="work-side"]')!.click();
+    };
+    openSide();
     for (;;) {
       const side = document.querySelector<HTMLElement>(".v2 .wr-side");
       const anim = side?.getAnimations().find((a): a is CSSAnimation => a instanceof CSSAnimation && a.animationName === "wr-in");
@@ -316,7 +327,7 @@ test("a press during the slide carries on from where the side is, with no jump a
       if (ghost && typeof t === "number" && t >= 150) break;
     }
     const g = ghost!.getBoundingClientRect();
-    btn("work-side").click();
+    openSide();
     const side = document.querySelector<HTMLElement>(".v2 .wr-side")!;
     const r = side.getBoundingClientRect();
     const run = side.getAnimations().find((a) => a.playState === "running");

@@ -13,6 +13,8 @@ export interface SessionContext {
   maxOutputTokens?: number;
   /** The tool set as it stands now. Read again after a step that ran tool_search: what the search loaded is callable in the next step of the same turn. */
   reload?(): Promise<readonly ApiTool[]>;
+  /** The most characters of one tool result this chat's model is given. Absent: TOOL_RESULT_CHARS. */
+  resultChars?: number;
   /** A file attached to the asker's own message, read as the asker: the picture, or null when it is not a picture the model can take (or cannot be read). */
   readImage?(fileId: string): Promise<ImagePart | null>;
   /** Whether the model can be shown pictures, as the models catalog knows it: false keeps them as their lines; undefined (a model it does not know) sends them. */

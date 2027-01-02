@@ -2030,7 +2030,7 @@ const s = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  pinText: { color: "#FFFFFF", fontSize: 12, fontWeight: "700" },
+  pinText: { color: "var(--accent-ink)" as string, fontSize: 12, fontWeight: "700" },
   noteBox: {
     width: "100%",
     maxWidth: 480,

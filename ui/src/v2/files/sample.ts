@@ -68,8 +68,15 @@ const taken = (names: readonly string[], name: string): void => {
 };
 const every = (): ReturnType<typeof file>[] => Object.values(FILES).flat().sort((a, b) => b.updatedAt - a.updatedAt);
 
+let limited = false;
+
 export const sample: SampleSet = {
   ...share,
+  "files.place.open": (input) => ((input as { folderId: string }).folderId === "f_web" ? { recordId: "rec_web", limited, mayLimit: !limited } : null),
+  "files.place.limit": () => {
+    limited = true;
+    return { ok: true };
+  },
   "files.place.uploadUrl": { url: "/upload/sample", blobId: "blb_sample" },
   "files.place.create": (input) => {
     const { folderId, name } = input as { folderId: string; name: string };

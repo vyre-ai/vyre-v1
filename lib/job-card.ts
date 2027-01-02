@@ -4,7 +4,7 @@
 type Block = Record<string, unknown>;
 
 /** What the card keeps for everyone. Anything not named here goes to the person who asked alone. */
-const OPEN = ["jobId", "threadId", "helperThreadId", "parentThreadId", "agentId", "name", "status", "state", "path", "crew", "dependsOn", "retryOf", "model", "pick", "direction", "kind", "from"];
+const OPEN = ["jobId", "threadId", "helperThreadId", "parentThreadId", "agentId", "name", "status", "state", "path", "crew", "dependsOn", "retryOf", "model", "pick", "direction", "kind", "from", "handoff"];
 
 const isJob = (b: Block): boolean =>
   (b["type"] === "helper" || b["type"] === "crew_result" || b["type"] === "helper_note") && typeof (b["data"] as Block | undefined)?.["words"] === "string";

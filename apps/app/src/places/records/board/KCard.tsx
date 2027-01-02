@@ -239,7 +239,7 @@ export function KCard({ row, board, lane }: { row: RecordRow; board: Board; lane
           onPress={() => board.toggle(row.id)}
           style={[k.ck, selected && k.ckOn, !selected && !multi && !hover && !coarse && k.ckHidden]}
         >
-          {selected ? <Glyph name="check" size={11} color="#fff" width={2} /> : null}
+          {selected ? <Glyph name="check" size={11} color="var(--accent-ink)" width={2} /> : null}
         </Pressable>
         <Text numberOfLines={2} style={[k.title, face.preset !== "simple" ? k.titleBold : null]}>
           {title}
@@ -509,5 +509,5 @@ const k = StyleSheet.create({
   btnOn: { backgroundColor: "var(--accent)" as string },
   btnOnOver: { opacity: 0.9 },
   btnText: { fontSize: 12.5, fontWeight: "600", color: "var(--ink-2)" as string },
-  btnOnText: { color: "#fff" },
+  btnOnText: { color: "var(--accent-ink)" as string },
 });

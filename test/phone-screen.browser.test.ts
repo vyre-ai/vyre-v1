@@ -6,6 +6,9 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { chromium } from "playwright-core";
 import type { Cdp } from "../images/agent-computer/agentd/cdp.ts";
+import { screenOf } from "../images/space-browser/browserd/phone-screen.ts";
+import { createFeed, KIND } from "../images/space-browser/browserd/feed.ts";
+import { createSharpener } from "../images/space-browser/browserd/sharpen.ts";
 import { createCdpInput, createScreencastHub, startViewServer } from "../images/space-browser/browserd/view.ts";
 
 const PHONE = { t: "screen", width: 390, height: 700 };
@@ -124,7 +127,10 @@ test("somebody else opening the view while the phone holds the controls leaves t
   const other = await w.open();
   await other.say({ t: "ping" });
   await phone.say({ t: "ping" });
-  assert.equal(w.hub.scale(780), 2);
+  assert.deepEqual(w.hub.scale(780), { x: 2, y: 2 });
+  // a picture stretched to another shape than the page is undone each way on its own
+  assert.equal(w.hub.scale(780, 390 * 4).x, 2);
+  assert.ok(w.hub.scale(780, 390 * 4).y > 0);
 });
 
 test("typed text is never thrown away: a rich box, a box in a frame, a box the page keeps in step", async (t) => {
@@ -175,4 +181,74 @@ test("a press from a phone lands on the button it was on, and typed text is kept
   w.giveBack();
   assert.equal(await until(() => w.page.evaluate(() => innerWidth), (v) => v === 1280), 1280);
   assert.equal(await w.page.inputValue("#f"), "half typed");
+});
+
+test("a computer's sharp screen is kept, up to two pixels a point", () => {
+  const desk = { desk: true, width: 900, height: 625 };
+  assert.deepEqual(screenOf({ ...desk, scale: 2 }), { ...desk, scale: 2 });
+  for (const scale of [1, 3, "2", undefined]) assert.deepEqual(screenOf({ ...desk, scale }), desk);
+});
+
+test("a still page gets one sharp picture, and a blinking cursor is never shown soft again", async () => {
+  const shown: string[] = [];
+  let page = "a";
+  let takes = 0;
+  const s = createSharpener(async () => {
+    takes += 1;
+    // what Chrome does when asked: a frame of its own doing, then the old one
+    s.frame(Buffer.from("echo"));
+    s.frame(Buffer.from(page));
+    return Buffer.from(page.toUpperCase());
+  }, (jpeg) => shown.push(String(jpeg)), 20, async () => undefined);
+  const turn = async (to: string, then: number): Promise<void> => {
+    page = to;
+    s.frame(Buffer.from(to));
+    await until(async () => shown.length, (n) => n === then);
+  };
+  await turn("a", 2);
+  await turn("b", 4);
+  await turn("a", 5);
+  await turn("b", 6);
+  s.close();
+  assert.deepEqual(shown, ["a", "A", "b", "B", "A", "B"]);
+  assert.equal(takes, 2);
+});
+
+test("after the person presses or types, a page that looks as before goes out soft and fast again", async () => {
+  const shown: string[] = [];
+  let page = "a";
+  const s = createSharpener(async () => Buffer.from(page.toUpperCase()), (jpeg) => shown.push(String(jpeg)), 20, async () => undefined);
+  const turn = async (to: string, then: number): Promise<void> => {
+    page = to;
+    s.frame(Buffer.from(to));
+    await until(async () => shown.length, (n) => n === then);
+  };
+  await turn("a", 2);
+  await turn("b", 4);
+  s.touched();
+  await turn("a", 6);
+  s.close();
+  assert.deepEqual(shown, ["a", "A", "b", "B", "a", "A"]);
+});
+
+test("a sharp picture goes to a video viewer as a picture, and nothing soft follows it", async () => {
+  const sent: number[] = [];
+  let pushed = 0;
+  const feed = createFeed((b) => sent.push(b[0]!), () => ({ push: () => void (pushed += 1), close: () => undefined }), 20);
+  feed.view(true);
+  feed.picture(Buffer.from("big"), true);
+  feed.close();
+  assert.deepEqual(sent, [KIND.jpeg]);
+  assert.equal(pushed, 0);
+});
+
+test("the screen is told how far the page is scrolled, so it can move the picture before the next one comes", async (t) => {
+  const w = await world(t);
+  await w.page.evaluate(() => (document.body.style.height = "4000px"));
+  const told: number[] = [];
+  const stop = w.hub.watch(() => undefined, undefined, undefined, (y) => void told.push(y));
+  t.after(stop);
+  await until(() => w.hub.latest(), Boolean);
+  await w.page.evaluate(() => scrollTo(0, 600));
+  assert.equal(await until(() => told.at(-1), (y) => y === 600), 600);
 });

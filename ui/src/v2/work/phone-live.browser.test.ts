@@ -41,15 +41,16 @@ async function start(t: import("node:test").TestContext, phone: boolean, control
   return { page, sent, clear, drag };
 }
 
-test("a phone that holds the controls says its size; one that only watches, and a computer, say nothing", async (t) => {
+test("whoever holds the controls says the size: a phone as a phone, a computer the shape of its panel; one that only watches says nothing", async (t) => {
   const held = await start(t, true, true);
   assert.deepEqual((await held.sent()).filter((m) => m["t"] === "screen"), [{ t: "screen", width: 390, height: 600 }]);
   const watching = await start(t, true, false);
   assert.deepEqual((await watching.sent()).filter((m) => m["t"] === "screen"), []);
   const computer = await start(t, false, true);
-  assert.deepEqual((await computer.sent()).filter((m) => m["t"] === "screen"), []);
+  const [wide] = (await computer.sent()).filter((m) => m["t"] === "screen");
+  assert.equal(wide?.["desk"], true);
   const narrow = await start(t, false, true, 480);
-  assert.deepEqual((await narrow.sent()).filter((m) => m["t"] === "screen"), [], "a narrow window on a computer is not a phone");
+  assert.equal((await narrow.sent()).find((m) => m["t"] === "screen")?.["desk"], true, "a narrow window on a computer is not a phone");
 });
 
 test("a dragged finger scrolls the page the other way and presses nothing; a tap still presses", async (t) => {

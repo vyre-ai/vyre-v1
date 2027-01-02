@@ -182,7 +182,7 @@ export function Badge({
   testID?: string;
 }): ReactElement {
   const bg = tone === "danger" ? "var(--danger)" : tone === "accent" ? "var(--accent)" : "var(--press)";
-  const fg = tone === "muted" ? "var(--ink-2)" : "#fff";
+  const fg = tone === "muted" ? "var(--ink-2)" : tone === "accent" ? "var(--accent-ink)" : "#fff";
   return (
     <View testID={testID} style={[s.badge, { backgroundColor: bg as string }]}>
       <Text style={[s.badgeText, { color: fg as string }]}>{String(n)}</Text>

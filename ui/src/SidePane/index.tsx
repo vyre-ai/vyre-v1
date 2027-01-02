@@ -15,7 +15,6 @@ import {
   SHEET,
   SHEET_GAP,
   intoSheet,
-  sq,
   useRailOverlay,
   useSheetHost,
   usePanelPresence,
@@ -28,7 +27,7 @@ export type { PaneProps, PaneTab, PaneToggle, SidePaneProps } from "./props.ts";
 export { PANE_HEADER_ORDER, SIDE_PANE_MAX, SIDE_PANE_MIN, paneToggleLabel } from "./props.ts";
 export { FIRST_TAB, forgetTabs, keepTab, keptTab, openingTab } from "./tab.ts";
 export { usePaneTab } from "./usePaneTab.ts";
-export { SheetHostProvider, useSheetHost, useSquircle, sq } from "./host.tsx";
+export { SheetHostProvider, useSheetHost } from "./host.tsx";
 
 /* ---------- width memory ---------- */
 
@@ -316,7 +315,7 @@ export function SidePane(props: SidePaneViewProps): ReactElement | null {
             {...a11y}
             {...webProps({ dataSet: { paneKey, min: String(min), max: String(maxFraction), panelIn: "1" } })}
           >
-            <View style={SHEET} {...sq("sheet")}>
+            <View style={SHEET}>
               {inner}
             </View>
             {overlay ? null : edge}

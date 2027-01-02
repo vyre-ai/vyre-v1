@@ -142,6 +142,8 @@ export interface TmuxOptions {
   maxOutput?: number;
   /** Lines of scrollback read when looking for a command's end. Default 5000. */
   scrollback?: number;
+  /** A command that is waited on and shows nothing new for this long is ended. Default STILL_MS. */
+  stillMs?: number;
   /** Run a command through one script inside the machine (type, wait, read, clear) instead of a round trip per look: a host whose exec is a container exec asks for it. Default off. */
   oneExec?: boolean;
   /** The command a new session runs instead of the default shell (a workspace: a bash with a private umask). */
@@ -287,6 +289,10 @@ export type TmuxHost = TerminalHost & { sweep(): Promise<void> };
 
 /** The most a command's retained output holds: the answer is cut to `maxOutput`, the kept copy to this (the log's per-command cap is the same). */
 const FULL_MAX = 5 * 1024 * 1024;
+/** A command nobody left running, with nothing new on its screen for this long, is taken to be stuck: it is ended and this line goes under what it printed. */
+export const STILL_MS = 600_000;
+export const STILL_LINE =
+  "Ended a command that stood still for 10 minutes. One that is meant to be quiet belongs in the background.";
 /**
  * The script of a run, run as `sh -c SCRIPT sh session line end rcOption scrollbackLines deadlineMs cancelOption` in the machine the session lives on. It types the line, then looks at the pane (the screen and the
  * stored exit code and the cancel option, in ONE tmux call) until the end marker shows, the exit code is stored, the cancel option is set (the turn was stopped) or the deadline passes; then it prints one header
@@ -295,13 +301,13 @@ const FULL_MAX = 5 * 1024 * 1024;
  * session's tmux server can set it. The looks come fast at first (most commands end at once) and back off to 0.2 s, so a long build costs about 15 forks a second, not about 250.
  */
 export const RUN_SCRIPT = `# vyre-run
-s=$1; line=$2; end=$3; rc=$4; scroll=$5; deadline=$6; cx=$7
+s=$1; line=$2; end=$3; rc=$4; scroll=$5; deadline=$6; cx=$7; still=\${8:-600000}
 tmux send-keys -t "$s" -l -- "$line" || exit 90
 tmux send-keys -t "$s" Enter || exit 91
 printf '__VYRE_SENT__\n' >&2
 nl='
 '
-t0=$(date +%s); st=wait; n=0; settle=0; cap=; rcv=
+t0=$(date +%s); st=wait; n=0; settle=0; cap=; rcv=; prev=; moved=$t0
 while :; do
   n=$((n + 1))
   out=$(tmux capture-pane -p -J -t "$s" -S "-$scroll" \\; display-message -p -t "$s" "__VYRE_X__#{$rc}|#{$cx}")
@@ -323,6 +329,8 @@ while :; do
   if [ $n -gt 25 ]; then
     now=$(date +%s)
     if [ $(( (now - t0) * 1000 )) -ge "$deadline" ]; then st=timeout; break; fi
+    if [ "$cap" != "$prev" ]; then prev=$cap; moved=$now
+    elif [ $(( (now - moved) * 1000 )) -ge "$still" ]; then st=still; break; fi
     if [ $n -gt 45 ]; then sleep 0.2; else sleep 0.05; fi
   else sleep 0.02; fi
 done
@@ -353,6 +361,7 @@ export function createTmuxHost(o: TmuxOptions): TmuxHost {
   const sleep = o.sleep ?? realSleep;
   const pollMs = o.pollMs ?? 50;
   const maxOutput = o.maxOutput ?? 100_000;
+  const stillMs = o.stillMs ?? STILL_MS;
   const scrollback = o.scrollback ?? 5000;
   const prefix = o.prefix ?? "vyre-";
   const nameOf = (terminalId: string): string => `${prefix}${terminalId}`;
@@ -673,6 +682,7 @@ export function createTmuxHost(o: TmuxOptions): TmuxHost {
           String(Math.max(1, scrollback)),
           String(Math.max(1000, timeoutMs)),
           cancel,
+          String(stillMs),
         ]);
       } catch {
         // the exec was cut: the line may be typed, and typing it again could run it twice. It is read, never typed again.
@@ -707,6 +717,12 @@ export function createTmuxHost(o: TmuxOptions): TmuxHost {
             const c = cut(screen.split("\n"), 130);
             return { ...c, output: `${c.output}\n${STOPPED_LINE}`.trim() };
           }
+          if (parsed.status === "still") {
+            await stopIn(session);
+            await forget();
+            const c = cut(screen.split("\n"), 124);
+            return { ...c, output: `${c.output}\n${STILL_LINE}`.trim() };
+          }
           if (parsed.status === "timeout") {
             await tmux(["send-keys", "-t", session, "C-c"]).catch(() => undefined);
             throw Object.assign(new Error("the command did not finish in time"), { code: "timeout" });
@@ -718,6 +734,8 @@ export function createTmuxHost(o: TmuxOptions): TmuxHost {
       await tmux(["send-keys", "-t", session, "-l", "--", line]);
       await tmux(["send-keys", "-t", session, "Enter"]);
     }
+    let last = "";
+    let movedAt = now();
     for (;;) {
       // the screen and the stored exit code in one tmux call
       const both = tidy(
@@ -766,6 +784,15 @@ export function createTmuxHost(o: TmuxOptions): TmuxHost {
         await forget();
         const r = cut(screen.split("\n"), 130);
         return { ...r, output: `${r.output}\n${STOPPED_LINE}`.trim() };
+      }
+      if (screen !== last) {
+        last = screen;
+        movedAt = now();
+      } else if (now() - movedAt >= stillMs) {
+        await stopIn(session);
+        await forget();
+        const r = cut(screen.split("\n"), 124);
+        return { ...r, output: `${r.output}\n${STILL_LINE}`.trim() };
       }
       if (now() - t0 >= timeoutMs) {
         await tmux(["send-keys", "-t", session, "C-c"]).catch(() => undefined);

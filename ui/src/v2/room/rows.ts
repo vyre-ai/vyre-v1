@@ -150,20 +150,39 @@ export const saying = (lead: WorkRow): string => isDoing(lead.name, lead.state =
 /** The one line under the last message: what the agent really does, and for how long. */
 const FACES = 5;
 
-/** Everyone whose work is over, as one line: their small faces and how many. */
+/** Who it was: a command by what it was for, a helper by its job, an agent by name. "" when all there is to go by is its kind. */
+const whoIs = (r: WorkRow): string => {
+  const name = (r.kind === "command" ? r.title : r.name).trim();
+  return name === "Helper" || name === "A command" ? "" : name;
+};
+
+/** "Nova", "Nova and Read the offers", "Nova, Read the offers and 2 more". */
+function names(rows: readonly WorkRow[]): string {
+  const all = rows.map(whoIs);
+  if (all.length < 3) return all.join(" and ");
+  return all.length === 3 ? `${all[0]}, ${all[1]} and ${all[2]}` : `${all[0]}, ${all[1]} and ${all.length - 2} more`;
+}
+
+/** Everyone whose work is over, as one line: their small faces and who they are. */
 export function finishedLine(done: readonly WorkRow[], face: (r: WorkRow) => VNode, act: string, data: Record<string, string>, open?: boolean): VNode {
-  const who = done.every((r) => r.kind === "helper") ? { one: " helper", many: " helpers" } : { one: "", many: "" };
-  const count = (state: WorkRow["state"]): number => done.filter((r) => r.state === state).length;
-  const failed = count("failed");
-  const stopped = count("stopped");
-  // a helper that failed or was stopped did not finish: it is counted under its own word only
-  const said: [number, string][] = [[done.length - failed - stopped, "finished"], [failed, "failed"], [stopped, "stopped"]];
-  const line = said.filter(([n]) => n > 0).map(([n, word], i) => `${n}${i ? "" : n === 1 ? who.one : who.many} ${word}`).join(", ");
+  // a helper that failed or was stopped did not finish: it is named under its own word only
+  const said: [WorkRow[], string][] = [
+    [done.filter((r) => r.state !== "failed" && r.state !== "stopped"), "finished"],
+    [done.filter((r) => r.state === "failed"), "failed"],
+    [done.filter((r) => r.state === "stopped"), "stopped"],
+  ];
+  const named = done.every((r) => whoIs(r) !== "");
+  // where one has no name of its own they are counted, and said for what they are
+  const kind = done.every((r) => r.kind === "helper") ? ["helper", "helpers"] : done.every((r) => r.kind === "command") ? ["command", "commands"] : ["job", "jobs"];
+  const line = said
+    .filter(([rows]) => rows.length > 0)
+    .map(([rows, word], i) => (named ? `${names(rows)} ${word}` : `${rows.length}${i ? "" : " " + kind[rows.length === 1 ? 0 : 1]} ${word}`))
+    .join(", ");
   return h(
     "button",
     { cls: "wr-fin", act, data, attrs: { type: "button", ...(open === undefined ? {} : { "aria-expanded": String(open) }) } },
     h("span", { cls: "wr-faces", attrs: { "aria-hidden": "true" } }, done.filter((r) => r.kind !== "command").slice(0, FACES).map((r) => face(r))),
-    h("span", null, line),
+    h("span", { cls: "wr-who" }, line),
   );
 }
 

@@ -393,8 +393,8 @@ export function plan(ctx: NotifCtx, e: Ev): Promise<SendIn | SendIn[] | undefine
   if (TASK_EVENTS.has(e.name)) return planTask(ctx, e);
   if (e.name === "forum.posted") return planPost(ctx, String(p.postId ?? ""));
   if (e.name === "machine.alert") {
-    // one line for each admin; it collapses while the same alert lasts, and the machine page is where it opens
-    return adminsOf(ctx).then((to) =>
+    // a person's computer is theirs alone; anything else gets one line for each admin. It collapses while the same alert lasts, and the machine page is where it opens
+    return (typeof p.personId === "string" ? Promise.resolve([p.personId]) : adminsOf(ctx)).then((to) =>
       to.map((id) => ({
         to: id,
         kind: "machine.alert",

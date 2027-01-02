@@ -111,3 +111,14 @@ test("a server that is offline is not called always on", async () => {
   const { el } = await page(personal([ME, { ...HOME, online: false }]));
   assert.ok(words(el).includes("home-server is offline"), words(el));
 });
+
+test("making another computer the main one shows the line to type, and presses nothing", async () => {
+  const { el, k } = await page({ "settings.computers": { servers: [MAIN, BOX] } });
+  press(el, "Make this the main computer");
+  const t = words(el);
+  assert.ok(t.includes("vyre-server move root@its-address"), t);
+  assert.ok(t.includes("nothing on it is deleted"), t);
+  assert.equal(k.acts.filter((a) => a.a !== "settings.computers").length, 0, JSON.stringify(k.acts));
+  press(el, "sv-movex");
+  assert.ok(!words(el).includes("vyre-server move"), words(el));
+});

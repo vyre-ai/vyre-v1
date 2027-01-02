@@ -10,6 +10,7 @@ import type { Registry } from "../../../../ui/src/v2/registry.ts";
 import { createLiveProvider } from "../../../../ui/src/v2/provider/live.ts";
 import type { DataProvider, LiveClient } from "../../../../ui/src/v2/provider/types.ts";
 import type { SurfaceAction, SurfaceCtx, SurfaceTarget } from "../../../../ui/src/v2/surface.ts";
+import { pageTheme } from "./page-theme.ts";
 import { sayFailure } from "./say-failure.ts";
 import { refusedBySpace } from "../shell/session/kept.ts";
 import { useOptionalShellRuntime } from "../shell/providers/runtime.tsx";
@@ -52,15 +53,6 @@ export interface V2SurfaceProps {
   provider?: (clock: Clock) => DataProvider;
   /** Only tests pass a clock; the app uses the runtime's. */
   clock?: Clock;
-}
-
-/** The theme the page is in: the page's own attribute first, then the system's. */
-export function pageTheme(): "light" | "dark" {
-  const d = (globalThis as { document?: { documentElement?: { getAttribute(n: string): string | null } } }).document;
-  const a = d?.documentElement?.getAttribute("data-theme");
-  if (a === "dark" || a === "light") return a;
-  const mm = (globalThis as { matchMedia?: (q: string) => { matches: boolean } }).matchMedia;
-  return mm?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
 /** pageTheme(), and again whenever the page's own mark changes: an open screen repaints the moment the person picks light or dark, or the computer changes. */

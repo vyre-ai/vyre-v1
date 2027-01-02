@@ -1,38 +1,64 @@
 // "What's new in Vyre": one sheet, once per version, on the first open after an update; and again whenever the person asks for it in Settings, About Vyre. The lines are the release's own
-// (whats-new.json, written for people at release time), each with the spark in front, and one Continue.
-import { useEffect, useState } from "react";
+// (whats-new.json, written for people at release time), and one Continue. Drawn in the 2.0 look (whats-new.css).
+import { useEffect, useRef, useState } from "react";
 import type { ReactElement } from "react";
-import { StyleSheet, Text, View } from "react-native";
-import { Dialog } from "../../../../../ui/src/Dialog/index.tsx";
+import { returnFocus } from "../../../../../ui/src/Dialog/sheet-keys.ts";
+import { Overlay } from "../../../../../ui/src/Overlay/index.tsx";
+import { useEscapeLayer } from "../../../../../ui/src/Overlay/escape.ts";
+import { pageTheme } from "../../v2/page-theme.ts";
 import { markSeen, whatsNewToShow } from "./model.ts";
 import type { Store, WhatsNew } from "./model.ts";
 import { loadWhatsNew, localStore } from "./store.ts";
 
 export function WhatsNewSheet({ notes, onClose }: { notes: WhatsNew; onClose(): void }): ReactElement {
-  // a few plain lines of copy, not rows: nothing on them is pressed or picked
-  const lines: ReactElement[] = [];
-  notes.lines.forEach((line, i) =>
-    lines.push(
-      <View key={i} style={s.row}>
-        <View style={s.spark} />
-        <Text style={s.line}>{line}</Text>
-      </View>,
-    ),
-  );
+  const [styled, setStyled] = useState(false);
+  const button = useRef<HTMLButtonElement | null>(null);
+  useEscapeLayer(true, onClose);
+  // the sheet opens before any 2.0 surface, so it brings the shared colours itself; a sheet that does not load still shows the words
+  useEffect(() => {
+    const done = (): void => setStyled(true);
+    Promise.all([
+      import("../../../../../ui/src/v2/tokens.css"),
+      import("./whats-new.css"),
+    ]).then(done, done);
+  }, []);
+  useEffect(() => {
+    const doc = (globalThis as { document?: Parameters<typeof returnFocus>[0] }).document;
+    return doc ? returnFocus(doc) : undefined;
+  }, []);
+  useEffect(() => {
+    if (styled) button.current?.focus?.();
+  }, [styled]);
   return (
-    <Dialog
-      title="What's new in Vyre"
-      testID="whats-new"
-      titleTestID="whats-new-title"
-      width={420}
-      onClose={onClose}
-      actions={[{ label: "Continue", primary: true, onPress: onClose, testID: "whats-new-continue" }]}
-    >
-      <Text testID="whats-new-version" style={s.version}>{`Version ${notes.version}`}</Text>
-      <View testID="whats-new-lines" style={s.lines}>
-        {lines}
-      </View>
-    </Dialog>
+    <Overlay>
+      <div
+        className="v2 v2-whatsnew"
+        data-theme={pageTheme()}
+        style={styled ? undefined : { visibility: "hidden" }}
+        onClick={(e) => {
+          if (e && e.target === e.currentTarget) onClose();
+        }}
+        // one thing to press, so Tab has nowhere else to go
+        onKeyDown={(e) => {
+          if (e.key === "Tab") e.preventDefault();
+        }}
+      >
+        <div className="wn-card" role="dialog" aria-modal="true" aria-labelledby="whats-new-title" data-testid="whats-new">
+          <h2 id="whats-new-title" data-testid="whats-new-title">
+            What's new in Vyre
+          </h2>
+          <p className="wn-version" data-testid="whats-new-version">{`Version ${notes.version}`}</p>
+          <ul data-testid="whats-new-lines">
+            {notes.lines.map((line, i) => (
+              <li key={i}>{line}</li>
+            ))}
+          </ul>
+          <button ref={button} type="button" data-testid="whats-new-continue" onClick={onClose}>
+            Continue
+          </button>
+        </div>
+      </div>
+    </Overlay>
   );
 }
 
@@ -64,11 +90,3 @@ export function WhatsNewOnce(props: {
     />
   );
 }
-
-const s = StyleSheet.create({
-  version: { marginTop: -6, fontSize: 12.5, lineHeight: 17, color: "var(--ink-3)" as string },
-  lines: { gap: 12, marginTop: 4 },
-  row: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
-  spark: { width: 7, height: 7, borderRadius: 4, marginTop: 7, backgroundColor: "var(--beacon)" as string },
-  line: { flex: 1, fontSize: 14, lineHeight: 21, color: "var(--ink)" as string },
-});

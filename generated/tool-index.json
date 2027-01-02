@@ -3932,6 +3932,12 @@
     },
     {
       "deferred": false,
+      "name": "gate_hold_time_set",
+      "summary": "Set how many seconds a person holds the card for one action: 3 or more, no longest; no seconds goes back to the default",
+      "toolset": "meta"
+    },
+    {
+      "deferred": false,
       "name": "gate_holds_get",
       "summary": "Read one hold",
       "toolset": "meta"
@@ -4791,7 +4797,7 @@
     {
       "deferred": false,
       "name": "handoff",
-      "summary": "Open a linked thread for another agent, or for yourself by naming none. Hop limit applies",
+      "summary": "Give another agent, or yourself, a linked thread; its result wakes the caller. Hop limit",
       "toolset": "chats"
     },
     {
@@ -5589,7 +5595,7 @@
     {
       "deferred": false,
       "name": "machines_list",
-      "summary": "Every computer you may see, by given name: load, what Vyre runs and can run, room left; agent computers under their host. Admins see all, members their own; on a member's computer an admin sees only name, online, capacity and Vyre's work",
+      "summary": "Every computer you may see, by given name: load, what Vyre runs and can run, room left; agent computers under their host. A person's computer is listed for that person only; servers for admins",
       "toolset": "computer"
     },
     {
@@ -5601,7 +5607,7 @@
     {
       "deferred": false,
       "name": "machines_moves",
-      "summary": "Recent moves, Space-wide: each turn Automatic sent to another machine because the first in the order had no room, newest first. A member sees their own",
+      "summary": "Recent moves: each of your turns Automatic sent to another machine because the first in the order had no room, newest first. Only your own, admins included",
       "toolset": "engineer"
     },
     {
@@ -10209,7 +10215,7 @@
     {
       "deferred": false,
       "name": "tasks_snooze",
-      "summary": "Snooze or set aside a task; until null ends it",
+      "summary": "Snooze or set aside a task; until null ends it. aside true also drops your own waiting card, only when the person just told you to (no yes, no no)",
       "toolset": "tasks"
     },
     {

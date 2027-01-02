@@ -1,4 +1,4 @@
-// Which screens an address opens: 2.0 is the front, and an old address opens the same thing there or stays on its old page.
+// Which screens an address opens: 2.0 is the front, and an old address opens the same thing there or opens that place there.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { frontAddress, leaveOld, PLACES, toFrontForSure } from "./front.ts";
@@ -70,13 +70,18 @@ test("a place with a 2.0 home opens there", () => {
   assert.equal(go("/agents"), "/v2/w/team");
 });
 
-test("what 2.0 has no place for stays on its old page", () => {
-  for (const at of [
-    "/console",
-    "/chat#screen=chats.notes&noteId=n1",
-    "/open/note/n1",
-  ])
-    assert.equal(go(at), null, at);
+test("only the Console stays on its old page", () => {
+  assert.equal(go("/console"), null);
+  leaveOld();
+});
+
+test("an old link 2.0 has no screen for opens 2.0 at that place, never an old page", () => {
+  assert.equal(go("/chat#screen=chats.notes&noteId=n1"), "/v2");
+  assert.equal(go("/settings#screen=settings.devices"), "/v2/w/settings");
+  assert.equal(go("/files?theme=dark#folder=f1"), "/v2/w/files?theme=dark");
+  assert.equal(go("/records#subject=invoice:inv_1"), "/v2/w/data");
+  assert.equal(go("/open/note/n1"), "/v2");
+  assert.equal(go("/open/site/sit_abc"), "/v2/w/file/sit_abc", "a website by its id is a page the file window shows");
 });
 
 test("?old keeps any address on the old screens", () => {
@@ -115,7 +120,8 @@ test("an old page stays old through its own reloads and moves, until the plain a
     assert.equal(go("/open/thread/thr_1"), "/v2/c/thr_1", "a link is a fresh start");
     assert.equal(go("/"), "/v2");
     assert.equal(go("/chat"), "/v2", "the plain address ended the stay");
-    assert.equal(go("/chat#screen=chats.notes&noteId=n1"), null);
+    assert.equal(go("/chat#screen=chats.notes&noteId=n1"), "/v2");
+    assert.equal(go("/console"), null);
     assert.equal(go("/v2/w/files"), null);
     assert.equal(go("/files"), "/v2/w/files", "going to 2.0 ended the stay");
   } finally {
