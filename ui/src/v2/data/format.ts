@@ -57,8 +57,8 @@ export const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep
 export const WD = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 export const dnum = (iso: string): number => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / 864e5;
 export const addDays = (iso: string, n: number): string => new Date((dnum(iso) + n) * 864e5).toISOString().slice(0, 10);
-/** `today` is the Space's day: a date in its year is written without the year. */
-export const fdate = (iso: string, today: string): string =>
+/** `today` is the Space's day: a date in its year is written without the year. With no day given the year is written. */
+export const fdate = (iso: string, today = ""): string =>
   `${+iso.slice(8, 10)} ${MON[+iso.slice(5, 7) - 1]}${iso.slice(0, 4) === today.slice(0, 4) ? "" : " " + iso.slice(0, 4)}`;
 export const dow = (iso: string): number => new Date(dnum(iso) * 864e5).getUTCDay();
 export const fday = (iso: string): string => `${WD[dow(iso)]} ${+iso.slice(8, 10)} ${MON[+iso.slice(5, 7) - 1]} ${iso.slice(0, 4)}`;
