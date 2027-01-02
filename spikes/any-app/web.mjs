@@ -3,13 +3,14 @@ import { spawn, execSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 const [, , lib, out, electron, chat] = process.argv; mkdirSync(out, { recursive: true });
 const { CuaDriver } = await import(lib); const mac = process.platform === "darwin"; const LOG = `${chat}/arrived.jsonl`;
-const sh = (c) => { try { return execSync(c, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim(); } catch (e) { return "ERR " + String(e.stderr || e.message).slice(0, 200); } };
+const sh = (c) => { try { return execSync(c, { encoding: "utf8", timeout: 20000, stdio: ["ignore", "pipe", "pipe"] }).trim(); } catch (e) { return "ERR " + String(e.stderr || e.message).slice(0, 200); } };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const d = CuaDriver.create(undefined); const rows = []; const row = (r) => { rows.push(r); console.log(JSON.stringify(r)); };
-const call = async (n, a) => { const t = Date.now(); try { const r = await d.callTool(n, JSON.stringify(a)); return { ms: Date.now() - t, err: r.isError, text: r.text ?? "", s: r.structuredJson ? JSON.parse(r.structuredJson) : {} }; } catch (e) { return { ms: Date.now() - t, err: true, text: String(e.message ?? e) + " " + JSON.stringify(e.inner ?? ""), s: {} }; } };
+const d = CuaDriver.create({ embedded: true }); const rows = []; const row = (r) => { rows.push(r); console.log(JSON.stringify(r)); };
+const call = async (n, a) => { const t = Date.now(); try { const r = await Promise.race([d.callTool(n, JSON.stringify(a)), wait(20000).then(() => { throw new Error(`no answer to ${n} in 20 seconds`); })]); return { ms: Date.now() - t, err: r.isError, text: r.text ?? "", s: r.structuredJson ? JSON.parse(r.structuredJson) : {} }; } catch (e) { return { ms: Date.now() - t, err: true, text: String(e.message ?? e) + " " + JSON.stringify(e.inner ?? ""), s: {} }; } };
 const arrived = () => existsSync(LOG) ? readFileSync(LOG, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
-const windows = async () => (await call("list_windows", {})).s.windows ?? [];
-const win = async (re, title) => (await windows()).filter((x) => re.test(x.app_name ?? "") && (!title || title.test(x.title ?? "")) && (x.width ?? x.bounds?.width) > 80 && (x.height ?? x.bounds?.height) > 80)[0];
+// A Mac gives the size inside `bounds`, Linux beside the name.
+const windows = async () => ((await call("list_windows", {})).s.windows ?? []).map((w) => ({ ...w, ...w.bounds }));
+const win = async (re, title) => (await windows()).filter((x) => re.test(x.app_name ?? "") && (!title || title.test(x.title ?? "")) && x.width > 80 && x.height > 80)[0];
 const look = async (w, tag) => { const r = await call("get_window_state", { pid: w.pid, window_id: w.window_id }); const tree = r.s.tree_markdown ?? r.text; writeFileSync(`${out}/${tag}.txt`, tree); return { tree, snap: r.s.snapshot_id, ms: r.ms, n: r.s.element_count, err: r.err ? r.text.slice(0, 300) : undefined }; };
 const token = (v, re) => { const m = v.tree.split("\n").find((l) => /\[\d+\]/.test(l) && re.test(l)); return m ? `${v.snap}:${/\[(\d+)\]/.exec(m)[1]}` : undefined; };
 const front = () => mac ? sh("lsappinfo info -only name $(lsappinfo front)") : sh("xdotool getactivewindow getwindowname");
@@ -19,7 +20,7 @@ let n = 0;
 async function act(w, what, find, tool, extra) {
   const tag = `${String(++n).padStart(2, "0")}-${what.replace(/\W+/g, "-")}`; const v = await look(w, `${tag}-before`); const t = token(v, find);
   if (!t) { row({ what, result: "NOT FOUND", look: v.ms, n: v.n, err: v.err }); return null; }
-  const p = pointer(), f = front(); const r = await call(tool, { pid: w.pid, window_id: w.window_id, element_token: t, delivery_mode: "background", ...extra }); await wait(500);
+  const p = pointer(), f = front(); const r = await call(tool, { pid: w.pid, window_id: w.window_id, element_token: t, ...(tool === "set_value" ? {} : { delivery_mode: "background" }), ...extra }); await wait(500);
   const after = await look(w, `${tag}-after`);
   return { what, tool, err: r.err, ms: r.ms, look: v.ms, n: v.n, said: String(r.s.effect ?? r.s.outcome ?? ""), route: String(r.s.route ?? r.s.path ?? r.s.method ?? ""), pointer: p === pointer() ? "still" : "MOVED", front: f === front() ? "same" : "CHANGED", text: r.text.replace(/\s+/g, " ").slice(0, r.err ? 400 : 160), after };
 }
@@ -68,7 +69,7 @@ else {
     if (await type(w, "type while put away", E)) await send(w, "send while put away", E, "button");
   }
 }
-console.log("everything that arrived:", JSON.stringify(arrived()));
+console.log("everything that arrived:", JSON.stringify(arrived())); writeFileSync(`${out}/rows.json`, JSON.stringify(rows, null, 1));
 if (mac && existsSync("/Applications/Slack.app")) {
   sh("open -g -a Slack"); await wait(12000); await cover(); const s = await win(/^Slack/i);
   if (!s) row({ what: "Slack", result: "NO WINDOW" }); else { await look(s, "slack-1"); await wait(1500); const v = await look(s, "slack-2"); row({ what: "read Slack's sign-in window", result: /button|link/i.test(v.tree) && v.n > 8 ? "WORKED" : "NO EFFECT", n: v.n, look: v.ms, err: v.err, some: v.tree.split("\n").filter((l) => /button|link|text/i.test(l)).slice(0, 12) }); }

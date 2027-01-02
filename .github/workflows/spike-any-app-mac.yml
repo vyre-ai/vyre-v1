@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-14, macos-26]
+        os: [macos-15, macos-26]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -23,7 +23,7 @@ jobs:
       - name: Get the driver, Electron and the two watchers
         run: |
           mkdir -p "$RUNNER_TEMP/drv" "$RUNNER_TEMP/el" "$RUNNER_TEMP/out"
-          cd "$RUNNER_TEMP/drv" && npm init -y >/dev/null && npm install --ignore-scripts @trycua/cua-driver@0.91.0
+          cd "$RUNNER_TEMP/drv" && npm init -y >/dev/null && npm install --ignore-scripts @trycua/cua-driver@0.92.2
           cd "$RUNNER_TEMP/el" && npm init -y >/dev/null && npm install --ignore-scripts electron@45.8.3 && node node_modules/electron/install.js
           cp -R "$GITHUB_WORKSPACE/spikes/any-app/chat" "$RUNNER_TEMP/chat"
           printf 'import CoreGraphics\nlet p = CGEvent(source: nil)!.location\nprint(Int(p.x), Int(p.y))\n' > "$RUNNER_TEMP/pointer.swift"
@@ -34,10 +34,24 @@ jobs:
         timeout-minutes: 4
         run: brew install --cask slack
       - name: Type and send from behind
+        timeout-minutes: 5
+        env: { CUA_DRIVER_EMBEDDED: "1", DO_NOT_TRACK: "1", CUA_DRIVER_RS_TELEMETRY_ENABLED: "false", CUA_TELEMETRY_ENABLED: "false", CUA_DRIVER_RS_UPDATE_CHECK: "false" }
         run: |
           "$RUNNER_TEMP/watch" > "$RUNNER_TEMP/out/watch.txt" & W=$!
+          # every packet with the program it belongs to; a copy of node under its own name makes one known call first, so an empty list means something
+          sudo tcpdump -i pktap,all -k NP -n -l 'tcp or udp' > "$RUNNER_TEMP/out/net.txt" 2> "$RUNNER_TEMP/out/net-err.txt" &
+          sleep 3; cp "$(command -v node)" "$RUNNER_TEMP/knowncall"; "$RUNNER_TEMP/knowncall" -e 'fetch("https://example.com").then((r)=>console.log("known call", r.status))'
           node spikes/any-app/web.mjs "$RUNNER_TEMP/drv/node_modules/@trycua/cua-driver/dist/index.js" "$RUNNER_TEMP/out" "$RUNNER_TEMP/el/node_modules/electron/dist/Electron.app" "$RUNNER_TEMP/chat"
           kill $W
+      - name: What went out
+        if: always()
+        run: |
+          sleep 2; sudo pkill tcpdump || true; sleep 1
+          tail -3 "$RUNNER_TEMP/out/net-err.txt"; wc -l < "$RUNNER_TEMP/out/net.txt"
+          echo "known call seen: $(grep -c 'knowncall' "$RUNNER_TEMP/out/net.txt" || true)"
+          echo "by the driver's process (node): $(grep -cE 'proc node:' "$RUNNER_TEMP/out/net.txt" || true)"
+          grep -E 'proc node:|[Cc]ua' "$RUNNER_TEMP/out/net.txt" | head -20 || true
+          grep -oE 'proc [^:,)]+' "$RUNNER_TEMP/out/net.txt" | sort | uniq -c | sort -rn | head -20
       - name: Picture of the screen
         if: always()
         run: screencapture -x "$RUNNER_TEMP/out/screen.png" || true
