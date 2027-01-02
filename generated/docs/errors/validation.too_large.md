@@ -8,6 +8,7 @@ HTTP 422. Retryable: no.
 
 - automations.http_read
 - automations.http_send
+- computers.chrome.upload
 - dropbox.files.download
 - dropbox.files.upload
 - files.create

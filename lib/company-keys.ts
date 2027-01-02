@@ -3,7 +3,8 @@
 export const GOOGLE_KEY_HANDLE = "#Google_DWD";
 export const MICROSOFT_KEY_HANDLE = "#Microsoft_App";
 
-const COMPANY_KEY = /^#?(google_dwd|microsoft_app|sso_(google|microsoft|okta)[a-z0-9_]*)(\.[a-z0-9_]+)?$/i;
+// internet_address is the login of the proxy agent computers go out through (731): like a company key, only the server reads it, never a model
+const COMPANY_KEY = /^#?(google_dwd|microsoft_app|internet_address(_\d+)?|sso_(google|microsoft|okta)[a-z0-9_]*)(\.[a-z0-9_]+)?$/i;
 
 export const isCompanyKey = (handle: string): boolean => COMPANY_KEY.test(handle);
 

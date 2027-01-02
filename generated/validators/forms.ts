@@ -386,6 +386,7 @@ lf(a1[i1], p + "/hostIds" + '/' + i1, e, L_7a2209e13f);
 }
 if ("lengthMinutes" in o0) lf(o0["lengthMinutes"], p + "/lengthMinutes", e, L_9b2b16f703);
 if ("bufferMinutes" in o0) lf(o0["bufferMinutes"], p + "/bufferMinutes", e, L_ded8065fe9);
+if ("timeZone" in o0) lf(o0["timeZone"], p + "/timeZone", e, L_446a505861);
 if ("recordType" in o0) lf(o0["recordType"], p + "/recordType", e, L_4f1ce56340);
 if ("idempotencyKey" in o0) lf(o0["idempotencyKey"], p + "/idempotencyKey", e, L_f1ecce1def);
 }

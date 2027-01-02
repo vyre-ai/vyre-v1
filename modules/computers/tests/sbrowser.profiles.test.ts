@@ -589,6 +589,75 @@ test("only the holder's WebSocket views count as their open view; an MJPEG view 
   }
 });
 
+// Owner, 2 Jan: the page is a strip with space above and below in a tall panel, also while only watching.
+test("one that only watches gives the page its panel's shape, only while nobody has the controls, and the page goes wide when they leave", async () => {
+  const { startViewServer } = await import("../../../images/space-browser/browserd/view.ts");
+  const port = await freePort();
+  const set: ({ width: number; height: number; scale?: number } | null)[] = [];
+  let taken = false;
+  const hub = {
+    watch: () => () => undefined,
+    viewers: () => 0,
+    lastFrameAt: () => null,
+    latest: () => null,
+    setScreen: async (s: { width: number; height: number; scale?: number } | null) => void set.push(s),
+    scale: () => 1,
+    tellPage: async () => undefined,
+  };
+  const views = startViewServer({
+    port,
+    address: () => "127.0.0.1",
+    viewOf: () => ({
+      hub: hub as never,
+      tab: async () => undefined,
+      input: { call: async () => ({ x: 0, y: 0 }) },
+      takenOver: () => taken,
+      onInput: () => undefined,
+    }),
+  });
+  const wait = () => new Promise((r) => setTimeout(r, 60));
+  const join = async () => {
+    const ws = new WebSocket(views.url(views.mint("agt_dex", "usr_dana"), "ws"));
+    await new Promise<void>((r) => ws.addEventListener("open", () => r()));
+    await wait();
+    return ws;
+  };
+  const shape = JSON.stringify({ t: "shape", width: 900, height: 1300, desk: true });
+  try {
+    await wait();
+    const watcher = await join();
+    set.length = 0;
+    watcher.send(shape);
+    await wait();
+    assert.equal(set.length, 1);
+    const [given] = set;
+    assert.ok(given && given.height > given.width, "the page takes the tall shape");
+    assert.ok((given.scale ?? 1) === 1, "and no sharper pictures");
+    watcher.close();
+    await wait();
+    assert.equal(set.at(-1), null, "wide again when they leave");
+
+    const early = await join();
+    early.send(shape);
+    await wait();
+    taken = true;
+    set.length = 0;
+    early.send(shape);
+    await wait();
+    assert.deepEqual(set, [], "ignored while somebody has the controls");
+    const holder = await join();
+    holder.send(JSON.stringify({ t: "screen", width: 390, height: 600 }));
+    await wait();
+    set.length = 0;
+    holder.close();
+    await wait();
+    assert.deepEqual(set, [null], "the phone that had the controls leaves: wide, though a watcher is still there");
+    early.close();
+  } finally {
+    views.close();
+  }
+});
+
 // Third look (12 Nov): give back released with no time, so a takeover by another person that reached browserd first was cleared by it.
 test("a release carries the time it was decided: browserd never undoes a takeover that began after it", async () => {
   const r = rig();

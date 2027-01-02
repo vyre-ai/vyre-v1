@@ -155,7 +155,7 @@ const aggOf = (id: string, s: TState, rows: DRow[], c: Col) => {
   const out = fn === 'average' ? (c.money ? nf(Math.round(n)) : nf(Math.round(n * 10) / 10)) : nf(n);
   return (c.money ? '$' : '') + out;
 };
-const NOUN1 = (c: Pick<TableDef, 'one' | 'noun'>, n: number): string => (n === 1 ? c.one || c.noun.replace(/s$/, '') : c.noun);
+const NOUN1 = (c: Pick<TableDef, 'one' | 'noun'>, n: number): string => E(n === 1 ? c.one || c.noun.replace(/s$/, '') : c.noun);
 const word = (s: TState, m: string, i: number, label: string, cls?: string) => `<span class="dt-w"><button class="dt-wd${cls ? ' ' + cls : ''}" data-a="m" data-m="${m}" data-i="${i}" aria-haspopup="menu" aria-expanded="${!!(s.menu && s.menu.m === m && s.menu.i === i)}">${label}</button>${s.menu && s.menu.m === m && s.menu.i === i ? menuHtml(s) : ''}</span>`;
 function menuItems(id: string, s: TState, sp: Sp, mm: MenuState): Array<[string, string, boolean]> {
   const cols = colsOf(id, sp);
@@ -284,7 +284,7 @@ const EXAMPLE: Record<string, string> = { seats: '12', amount: '5000', price: '2
 const kindOf = (c: Col) => (c.ty === 'enum' ? (c.drawn && c.k === 'owner' ? 'person' : 'choice') : c.date ? 'date' : c.num ? 'number' : 'text');
 const choicesOf = (s: TState, c: Col) => (c.drawn && c.k === 'owner' ? [`${CastName("jordan")}`, `${CastName("priya")}`, 'Sam'] : c.people ? (c.choices ?? []).map((x) => x.title) : [...new Set([...(c.choices ?? []).map((x) => x.title), ...distinct(s, c).map((v) => labelOf(c, v))])]);
 const lockMsg = (id: string, c: Col) => { const t = TB(id); if (t.readonly) return t.readonly; if (t.locked && t.locked[c.k]) return t.locked[c.k]; if (c.val) return `${c.t} is worked out from other columns. Change those instead.`; return ''; };
-const UNIT = (c: Col) => (c.money ? ['pre', '$'] : !c.drawn ? null : c.k === 'amount' || c.k === 'price' ? ['pre', '$'] : c.k === 'seats' ? ['suf', 'seats'] : c.k === 'rating' ? ['suf', 'of 5'] : c.k === 'customers' ? ['suf', 'customers'] : null);
+const UNIT = (c: Col) => (c.money ? ['pre', c.unit && (c.cur || c.unit) !== 'USD' ? c.cur || c.unit : '$'] : !c.drawn ? null : c.k === 'amount' || c.k === 'price' ? ['pre', '$'] : c.k === 'seats' ? ['suf', 'seats'] : c.k === 'rating' ? ['suf', 'of 5'] : c.k === 'customers' ? ['suf', 'customers'] : null);
 const curText = (c: Col, r: DRow) => { const v = cval(c, r); if (v == null) return ''; if (c.date) return fdate(String(v), V.TODAY); return labelOf(c, v); };
 const saveText = (id: string, s: TState) => { const c = TB(id); if (s.moved || c.own || !c.drawn) return 'Saved.'; if (id === 'customers') return 'Saved to Google Sheets: Customers 2026.'; if (id === 'deals') return c.down ? 'Kept in Vyre. HubSpot is not answering, so it goes there when it does.' : 'Saved to HubSpot.'; return 'Saved.'; };
 const srcLabel = (id: string) => (!TB(id).drawn ? 'the start' : id === 'customers' ? 'the sheet' : id === 'deals' ? 'HubSpot' : id === 'invoices' ? 'the database' : 'the start');

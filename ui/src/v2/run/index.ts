@@ -1,5 +1,7 @@
 // Automations: the board of what runs, waits and why; a group's column; one automation's own page. Ported from prototypes/next-run (round 7 to 19, 73, 90, 102).
 // State lives inside mount(). Every effect goes through ctx.data.act; every value from data is escaped by E() before it enters markup.
+import { makeStarts, picksNeeded, readPicks } from './starts.ts';
+import type { Trigger } from './starts.ts';
 import { makeActions } from './actions.ts';
 import { makeClick } from './click.ts';
 import { makeDrag } from './drag.ts';
@@ -7,6 +9,8 @@ import type { Host } from './host.ts';
 import { makeOneRun } from './one-run.ts';
 import { makeSay } from './say.ts';
 import { makeStepEdit } from './step-edit.ts';
+import { makeVersions } from './versions.ts';
+import { makeAlerts } from './alerts.ts';
 import type { Surface, SurfaceCtx } from '../surface.ts';
 import { DATA_TOKENS, applyTokens, emptyState } from './tokens.ts';
 import { when } from '../files/view.ts';
@@ -136,17 +140,36 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       R();
     });
   };
+  /* the names of what a start points at, and the address a web request goes to */
+  const startsNames = async (id: string, triggers: Trigger[]): Promise<void> => {
+    const got = async (): Promise<boolean> => {
+      let more = false;
+      for (const from of picksNeeded(triggers)) {
+        const picks = await readPicks(h, from);
+        if (picks && S.starts?.id === id) S.starts.picks = { ...S.starts.picks, [from]: picks };
+        more ||= !!picks;
+      }
+      /* the address is not everyone's to see: without it the line is left out */
+      const url = triggers.some((t) => t.key === 'webhook') ? await ctx.data.get('run.webhook', { id }).then((r) => (r as { url: string }).url, () => undefined) : undefined;
+      if (url && S.starts?.id === id) S.starts.address = url;
+      return more || !!url;
+    };
+    if ((await got()) && alive) R();
+  };
   const detailOf = async (): Promise<void> => {
     const l = onOne() ? loopById(S, ctx.id ?? '') : undefined;
     if (!l?.kept) return;
     /* pressing on to another page while this is read must not put this one's rights or waiting change there */
     const asked = ctx.id;
     try {
-      const [s, r] = (await Promise.all([ctx.data.get('run.steps', { id: l.id }), ctx.data.get('run.runs', { id: l.id })])) as [{ steps: Step[]; canEdit: boolean; rev?: number; stale?: boolean }, { runs: PastRun[] }];
+      const [s, r] = (await Promise.all([ctx.data.get('run.steps', { id: l.id }), ctx.data.get('run.runs', { id: l.id })])) as [{ steps: Step[]; canEdit: boolean; rev?: number; stale?: boolean; triggers?: Trigger[] }, { runs: PastRun[] }];
       if (!alive) return;
       const here = ctx.id === asked;
       if (here) {
         S.canChange = s.canEdit;
+        if (s.triggers) S.starts = { id: l.id, triggers: s.triggers, picks: S.starts?.id === l.id ? S.starts.picks : {} };
+        else delete S.starts;
+        if (s.triggers) void startsNames(l.id, s.triggers);
         if (s.rev === undefined) delete S.draft;
         else S.draft = s.stale ? { rev: s.rev, stale: true } : { ...(S.draft ?? {}), rev: s.rev, stale: false };
       }
@@ -164,6 +187,8 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   const one = makeOneRun(h, () => ctx.id ?? '', detailOf);
 
   const edit = makeStepEdit(h, () => ctx.id ?? '', detailOf);
+  const starts = makeStarts(h, () => ctx.id ?? '', detailOf);
+  const versions = makeVersions(h, () => ctx.id ?? '', detailOf);
 
   const load = async (): Promise<void> => {
     try {
@@ -197,10 +222,12 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   };
 
   const opts = { signal: ac.signal };
-  el.addEventListener('click', makeClick(h, a, one, edit), opts);
+  const alerts = makeAlerts(h, () => ctx.id ?? '');
+  el.addEventListener('click', makeClick(h, a, one, edit, starts, versions, alerts), opts);
   const typed = (e: Event): void => {
     const t = e.target as HTMLInputElement | null;
     if (t?.dataset && 'se' in t.dataset) edit.type(t.dataset['k'] ?? '', t.value);
+    else if (t?.dataset && 'sf' in t.dataset) starts.type(t.dataset['k'] ?? '', t.value);
   };
   el.addEventListener('input', typed, opts);
   el.addEventListener('change', typed, opts);
@@ -222,6 +249,11 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
         one.stop();
         delete S.one;
         delete S.edit;
+        delete S.start;
+        delete S.starts;
+        delete S.versions;
+        alerts.close();
+        delete S.alerts;
         delete S.draft;
         S.canChange = false;
       }

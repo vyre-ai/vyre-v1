@@ -118,6 +118,11 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
   // Whether the reader is at the end, so that new words follow them there. Only their own scrolling up ends it, and only their own scrolling down starts it again.
   let follow = true;
   let lastTop = 0;
+  // a card under the list can grow after the chat was drawn (its email arrives): the newest message moves up with it
+  const grew = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => {
+    const sc = root.querySelector<HTMLElement>("#rm-scroll");
+    if (sc && follow) lastTop = sc.scrollTop = sc.scrollHeight;
+  });
   const look = (sc: HTMLElement): void => {
     const left = sc.scrollHeight - sc.scrollTop - sc.clientHeight;
     if (left < 2) follow = true;
@@ -312,6 +317,8 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
         if (sc.scrollTop !== stay) sc.scrollTop = stay;
       }
       lastTop = sc.scrollTop;
+      grew?.disconnect();
+      grew?.observe(sc);
       // a menu that would run under the writing box opens upwards
       const menu = sc.querySelector<HTMLElement>(".rm-mmenu");
       if (menu && menu.getBoundingClientRect().bottom > sc.getBoundingClientRect().bottom) menu.classList.add("up");
@@ -586,6 +593,7 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     },
     unmount() {
       ro?.disconnect();
+      grew?.disconnect();
       gate.stop();
       hold.stop();
       unedit();

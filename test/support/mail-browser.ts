@@ -231,7 +231,7 @@ async function openOnce(seatOf: Seat, s: Screens, route: string): Promise<void> 
   try {
     await seatOf.page
       .getByTestId("shell")
-      .or(seatOf.page.getByTestId("mobile-shell"))
+      .or(seatOf.page.locator(".v2-phone [data-a], .v2-welcome"))
       .first()
       .waitFor({ timeout: 30_000 });
   } catch (e) {
@@ -386,12 +386,11 @@ export async function phonePass(
   seatOf: Seat,
   s: Screens,
   dir: string,
-  steps: { name: string; route: string; /** the phone tab to open (Home is the You tab) */ tab?: string }[],
+  steps: { name: string; route: string }[],
 ): Promise<void> {
   await seatOf.page.setViewportSize(SIZES.phone);
   for (const st of steps) {
     await open(seatOf, s, st.route);
-    if (st.tab) await seatOf.page.getByText(st.tab, { exact: true }).last().click();
     await seatOf.page.waitForTimeout(800);
     await shoot(seatOf.page, dir, `phone-${st.name}`).then((files) =>
       files.forEach((f) => fs.renameSync(f, f.replace("-desktop.png", "-phone.png"))),

@@ -161,11 +161,13 @@ export function createLiveView(deps: LiveDeps): LiveHandle {
   const sizeNow = () => phoneSize(el) ?? deskSize(el);
   let toldHeight = 0;
   const tellSize = (): void => {
-    const size = control && ready ? sizeNow() : null;
+    const size = ready ? (control ? sizeNow() : deskSize(el)) : null;
     if (!size) return;
     told = size.width;
     toldHeight = size.height;
-    send({ t: "screen", ...size });
+    if (control) return send({ t: "screen", ...size });
+    // one that only watches on a computer gives the panel's shape, so the page fills it; never the sharpness, which would grow the agent's own pictures
+    handle?.send({ t: "shape", width: size.width, height: size.height, desk: true });
   };
 
   /** Screen dots for one dot of the page. */
@@ -235,7 +237,8 @@ export function createLiveView(deps: LiveDeps): LiveHandle {
         ready = st === "open";
         if (ready) mine.opened();
         // after what waited: those presses were made on the wide picture
-        if (ready && control) flush(), tellSize();
+        if (ready && control) flush();
+        if (ready) tellSize();
         else if (failed || st === "reconnecting") drop(); // typed into a line that broke: never sent later, when the page may be another
         say(STATE_LINE[st] ?? null);
       },
@@ -396,8 +399,9 @@ export function createLiveView(deps: LiveDeps): LiveHandle {
     pressed = 0;
     el.style.cursor = "";
     drop();
-    // the picture stays on its line: nothing is sent without control, the Space refuses it too, and the next take-over sends its own pass
+    // the picture stays on its line: no input is sent without control, the Space refuses it too, and the next take-over sends its own pass
     if (!ready) open();
+    else tellSize();
   };
   /** A press on a view that could not be reached tries again, and the move goes with it. */
   const move = (m: Record<string, unknown>): void => {

@@ -563,7 +563,7 @@ test("a workspace waiting for room says only what is true: the host it waits on,
       async claim() {
         return {
           state: "waiting",
-          line: "Waiting for room on Maya's server. Add a compute server in Console > Computers to run more.",
+          line: "Waiting for room on Maya's server. Add a compute server in Settings, Computers to run more.",
         };
       },
       async release() {
@@ -812,7 +812,7 @@ test("after a restart a workspace waiting in the host's queue keeps its place, a
     },
     async waiting(id: string) {
       return queue.has(id)
-        ? "Waiting for room on the Space server. Add a compute server in Console > Computers to run more."
+        ? "Waiting for room on the Space server. Add a compute server in Settings, Computers to run more."
         : null;
     },
   };

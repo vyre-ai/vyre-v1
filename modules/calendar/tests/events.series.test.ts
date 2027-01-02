@@ -153,3 +153,13 @@ test("how a series repeats, from the starts of its instances", () => {
   assert.equal(repeatsOf([d(0), d(3), d(11)]), "other");
   assert.equal(repeatsOf([d(0)]), "other");
 });
+
+test("a whole series changes when the version read is of one instance only", async () => {
+  const { h, id } = await world();
+  // one instance was changed alone, so its version is ahead of the others
+  await updateEvent(h.ctx, { eventId: id("sync_2"), title: "Moved room" }, { push: false });
+  const read = (await getEvent(h.ctx, { eventId: id("sync_2") })).event;
+  await updateEvent(h.ctx, { eventId: read.id, title: "Team sync", scope: "all", expectedVersion: read.version! }, { push: false });
+  const titles = ["sync_0", "sync_1", "sync_2", "sync_3"].map((p) => h.rows(`SELECT * FROM calendar_event WHERE "providerId" = ?`, p)[0]!.title);
+  assert.deepEqual(titles, ["Weekly sync", "Team sync", "Team sync", "Team sync"]);
+});

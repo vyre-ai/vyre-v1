@@ -60,6 +60,7 @@ export function fakeDocker(o: FakeDockerOptions = {}) {
   const networks = new Set<string>();
   const netLabels = new Map<string, Record<string, string>>();
   const netOptions = new Map<string, Record<string, string>>();
+  const netInternal = new Set<string>();
   const log: Array<{ op: string; name?: string; detail?: unknown }> = [];
   const execs = new Map<string, ExecResult>();
   let image = o.image !== false;
@@ -238,6 +239,7 @@ export function fakeDocker(o: FakeDockerOptions = {}) {
             Name: n,
             Labels: netLabels.get(n) ?? {},
             Options: netOptions.get(n) ?? {},
+            Internal: netInternal.has(n),
             IPAM: { Config: [{ Subnet: `172.31.${i}.0/24` }] },
           });
     }
@@ -248,6 +250,8 @@ export function fakeDocker(o: FakeDockerOptions = {}) {
       networks.add(n);
       netLabels.set(n, (req.json as { Labels?: Record<string, string> }).Labels ?? {});
       netOptions.set(n, (req.json as { Options?: Record<string, string> }).Options ?? {});
+      if ((req.json as { Internal?: boolean }).Internal === true) netInternal.add(n);
+      else netInternal.delete(n);
       note("network", n, req.json);
       return json(201, { Id: "net" });
     }

@@ -88,9 +88,9 @@ export interface Edge {
   events: string[];
 }
 
-const OLD_SCREENS = '<script>try{sessionStorage.setItem("vyre.old","1")}catch{}</script>';
+const OLD_SCREENS = '<script>try{if(innerWidth>=720)sessionStorage.setItem("vyre.old","1")}catch{}</script>';
 
-/** edge() for a kept walk of an old screen. Goes when the last such walk goes. */
+/** edge() for a kept walk of an old screen. Only computers have them, so a phone-sized page is not marked. Goes when the last such walk goes. */
 export const edgeOld = (dist: string, daemonUrl: string | (() => string), tls?: { key: string; cert: string }, port = 0): Promise<Edge> => edge(dist, daemonUrl, tls, port, { old: true });
 
 /** The app's export on one origin, as a customer gets it: the plain address is Vyre 2.0. With the gateway (/v1, /sync, /healthz, the Space's blobs) and the live socket (/live) passed through to the daemon. */
@@ -227,6 +227,7 @@ interface Loc {
 }
 interface Pg {
   getByTestId(id: string): Loc;
+  locator(css: string): Loc;
 }
 
 /**
@@ -234,7 +235,8 @@ interface Pg {
  * Finish later, then the shell is back. Returns whether onboarding opened, so the one test about it can assert that it did.
  */
 export async function dismissOnboarding(page: Pg, o: { wait?: number } = {}): Promise<boolean> {
-  await page.getByTestId("shell").or(page.getByTestId("mobile-shell")).first().waitFor({ timeout: 30_000 });
+  // the shell on a computer, the new phone screens on a phone
+  await page.locator("[data-testid=shell], .v2-phone").first().waitFor({ timeout: 30_000 });
   const screen = page.getByTestId("onboarding");
   try {
     await screen.waitFor({ timeout: o.wait ?? 8_000 });

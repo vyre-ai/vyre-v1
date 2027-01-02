@@ -9,6 +9,8 @@ export const SEARCH_WORDS: Readonly<Record<string, string>> = {
   tasks_my_work: "todo plate today",
   tasks_snooze: "set aside dismiss drop leave card request waiting approval later put off not now",
   gate_hold_time_set: "how long hold press card button seconds approve approval",
+  // "keep this" after a job
+  job_steps: "keep save remember skill automation automate repeat again every time week routine reuse just did done",
   projects_create: "new start project spin space everything one place create teammates members",
   projects_overview: "how going progress status",
   projects_members_set: "add person project team",
@@ -106,6 +108,7 @@ export const SEARCH_WORDS: Readonly<Record<string, string>> = {
   chrome_type: "browser enter text field input write fill form page typing",
   chrome_eval: "browser script javascript evaluate eval expression execute run js code page",
   chrome_size: "browser window size resize zoom viewport phone mobile width height dimensions page",
+  chrome_upload: "browser upload attach file document resume pdf image input form choose page website",
   // what came back empty when asked in a person's words (agent/tests/tools.search-plain.test.ts)
   threads_restore: "get back bring recover deleted chat conversation",
   notes_restore: "get back bring recover deleted note",

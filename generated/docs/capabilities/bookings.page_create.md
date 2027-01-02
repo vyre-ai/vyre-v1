@@ -1,6 +1,6 @@
 # bookings.page_create
 
-Create a booking page with host or round-robin pool, length, buffer and questions
+Create a booking page: hosts, length, buffer
 
 | | |
 |---|---|
@@ -29,6 +29,7 @@ type In = {
   hostIds: Array<string>;
   lengthMinutes: number;
   bufferMinutes?: number;
+  timeZone?: string;
   recordType: string;
   idempotencyKey: string;
 };
@@ -72,7 +73,8 @@ type Out = {
     "idempotencyKey": "idem_1",
     "lengthMinutes": 5,
     "name": "example",
-    "recordType": "contact"
+    "recordType": "contact",
+    "timeZone": "example"
   },
   "output": {
     "form": {

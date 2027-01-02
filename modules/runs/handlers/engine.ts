@@ -202,6 +202,15 @@ export async function start(ctx: RunsCtx, input: In): Promise<unknown> {
         trig.mailId ?? null,
         trig.check ?? null,
       );
+    else if (trig?.event !== undefined)
+      ctx.db.run(
+        "INSERT OR REPLACE INTO runs_news (run_id, event, thing_type, thing_id, record_type) VALUES (?, ?, ?, ?, ?)",
+        run.id,
+        trig.event,
+        trig.thingType ?? "",
+        trig.thingId ?? "",
+        trig.recordType ?? null,
+      );
     else if (trig)
       ctx.db.run(
         "INSERT OR REPLACE INTO runs_trigger (run_id, message_id, thread_id, channel_id) VALUES (?, ?, ?, ?)",

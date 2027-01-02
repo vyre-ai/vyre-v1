@@ -154,22 +154,6 @@ if ("checkedAt" in o0) lf(o0["checkedAt"], p + "/checkedAt", e, L_ded8065fe9);
 }
 }
 
-function d_s_039f66d9a6(v: unknown, p: string, e: string[]): void {
-{
-const x0 = v;
-const g0 = typeOf(x0);
-const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
-if (g0 === "object") {
-if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
-if (!("messages" in o0)) e.push(p + "/messages" + ': required');
-if ("messages" in o0) d_s_a8c18ff560(o0["messages"], p + "/messages", e);
-if ("next" in o0) lf(o0["next"], p + "/next", e, L_446a505861);
-if ("total" in o0) lf(o0["total"], p + "/total", e, L_5585f7c65b);
-}
-}
-}
-}
-
 function d_s_052939436a(v: unknown, p: string, e: string[]): void {
 {
 const x0 = v;
@@ -257,6 +241,23 @@ if ("subject" in o2) lf(o2["subject"], p + "/earlier" + "/subject", e, L_446a505
 }
 }
 }
+}
+}
+}
+}
+
+function d_s_2ed503b1b2(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("messages" in o0)) e.push(p + "/messages" + ': required');
+if ("messages" in o0) d_s_a8c18ff560(o0["messages"], p + "/messages", e);
+if ("next" in o0) lf(o0["next"], p + "/next", e, L_446a505861);
+if ("total" in o0) lf(o0["total"], p + "/total", e, L_5585f7c65b);
+if ("note" in o0) lf(o0["note"], p + "/note", e, L_446a505861);
 }
 }
 }
@@ -3277,8 +3278,8 @@ export const validators: Record<string, { in: Check; out: Check }> = {
   "mail.member_pause@1": { in: c_mail$member_pause_v1_in, out: c_mail$member_pause_v1_out },
   "mail.message.erase@1": { in: c_mail$message$erase_v1_in, out: c_mail$message$erase_v1_out },
   "mail.message.get@1": { in: c_mail$message$get_v1_in, out: c_mail$message$get_v1_out },
-  "mail.message.list@1": { in: c_mail$message$list_v1_in, out: d_s_039f66d9a6 },
-  "mail.message.search@1": { in: c_mail$message$search_v1_in, out: d_s_039f66d9a6 },
+  "mail.message.list@1": { in: c_mail$message$list_v1_in, out: d_s_2ed503b1b2 },
+  "mail.message.search@1": { in: c_mail$message$search_v1_in, out: d_s_2ed503b1b2 },
   "mail.message.set_private@1": { in: c_mail$message$set_private_v1_in, out: c_mail$message$set_private_v1_out },
   "mail.route.list@1": { in: d_s_b287b8d8cb, out: c_mail$route$list_v1_out },
   "mail.route.remove@1": { in: d_s_d75675a98a, out: c_mail$route$remove_v1_out },

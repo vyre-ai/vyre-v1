@@ -23,12 +23,13 @@
 .v2-computers .cm-pc b{max-width:100%;margin-top:10px;font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .v2-computers .cm-pc small{font-size:12.5px;color:var(--ink3)}
 .v2-computers .cm-pc small.low{color:var(--amber);font-weight:600}
-.v2-computers .cm-row{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px 16px;margin-top:28px;padding-bottom:12px;border-bottom:1px solid var(--line)}
-.v2-computers .cm-tabs,.v2-computers .cm-bar{display:flex;gap:4px;flex-wrap:wrap}
+.v2-computers .cm-row{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px 16px;margin-top:28px;border-bottom:1px solid var(--line)}
+.v2-computers .cm-tabs,.v2-computers .cm-bar{display:flex;gap:20px;flex-wrap:wrap}
 .v2-computers .cm-bar{margin-left:auto}
-.v2-computers .cm-row button{padding:7px 12px;border-radius:10px;font-size:14px;font-weight:500;color:var(--ink3);white-space:nowrap}
+/* underlined words, as the other pages choose a view; the line sits on the row's own rule */
+.v2-computers .cm-row button{padding:8px 0 10px;margin-bottom:-1px;border-bottom:2px solid transparent;font-size:14px;font-weight:500;color:var(--ink3);white-space:nowrap}
 .v2-computers .cm-row button:hover{color:var(--ink)}
-.v2-computers .cm-row button[aria-pressed=true]{background:var(--sel);color:var(--ink)}
+.v2-computers .cm-row button[aria-pressed=true]{border-bottom-color:var(--ink);color:var(--ink)}
 .v2-computers .cm-store{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:16px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
 .v2-computers .cm-meters{display:flex;flex-direction:column;gap:7px;min-width:0}
 @container (max-width:560px){.v2-computers .cm-store{grid-template-columns:minmax(0,1fr);gap:8px}.v2-computers button.cm-pc{width:108px;padding-inline:4px}.v2-computers .cm-pcs{gap:12px}.v2-computers .cm-pic,.v2-computers .cm-pc.server .cm-pic{width:92px}}
@@ -76,6 +77,11 @@
 .v2-computers .cm-page b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .v2-computers .cm-add{align-self:center;display:grid;place-items:center;padding:0;width:56px;height:56px;border:1px dashed var(--line);border-radius:50%;background:none;color:var(--ink3);font:inherit;font-size:28px;line-height:1;cursor:pointer}
 .v2-computers .cm-add:hover{color:var(--ink);border-color:var(--ink3)}
+.v2-computers .cm-net:not(:empty),.v2-computers .cm-end:not(:empty){margin-top:34px}
+.v2-computers .cm-net h2{margin:0 0 6px;font-size:15px}
+.v2-computers .cm-net .cm-note,.v2-computers .cm-net .cm-refused{margin:0 0 12px;max-width:62ch}
+.v2-computers .cm-net .cm-set,.v2-computers .cm-net .cm-form{margin-bottom:12px}
+.v2-computers .cm-net .cm-form input{width:min(420px,100%)}
 .v2-computers .cm-off{margin-top:18px;color:var(--ink3);font-size:14px}
 
 .v2-computers .cm-chart{display:grid;grid-template-columns:48px minmax(0,1fr) minmax(0,140px);grid-template-rows:236px 24px;column-gap:8px}

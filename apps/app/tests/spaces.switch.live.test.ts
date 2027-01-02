@@ -305,15 +305,7 @@ test("Production Space switcher uses two real saved sessions with isolated runti
       fs.mkdirSync(shots, { recursive: true });
       await page.screenshot({ path: path.join(shots, "team-restored-tabs.png") });
     }
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByTestId("tab-you").click();
-    await page.getByTestId("row-you-switch-" + personal.space).click();
-    await page.getByText("Personal exclusive content", { exact: true }).waitFor();
-    await page.getByTestId("tab-you").click();
-    await page.getByTestId("row-you-switch-" + team.space).click();
-    await page.getByText("Team exclusive content", { exact: true }).waitFor();
-    if (shots) await page.screenshot({ path: path.join(shots, "phone-team-restored.png") });
-    await page.setViewportSize({ width: 1280, height: 900 });
+    // no phone-width part: the desktop app's window is never narrower than 720, and a phone's browser is served by its own server
     await select("Personal");
     await page.getByText("Personal exclusive content", { exact: true }).waitFor();
     const revoked = await page.request.post(team.url + "/v1/identity/sign_out", {

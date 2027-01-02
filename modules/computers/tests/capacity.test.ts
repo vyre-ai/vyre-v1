@@ -23,7 +23,7 @@ import { codeOf, harness, MIN } from "../fixtures/harness.ts";
 import type { Harness } from "../fixtures/harness.ts";
 
 const MB = 1024 * 1024;
-const LINE = "Waiting for room on the Space server. Add a compute server in Console > Computers to run more.";
+const LINE = "Waiting for room on the Space server. Add a compute server in Settings, Computers to run more.";
 
 /** The Space server as the machines module reports it. */
 function report(
@@ -272,7 +272,7 @@ test("a full disk refuses to make another computer, in words and with the way ou
     (e) =>
       codeOf(e) === "provider.unavailable" &&
       /900 MB of disk/.test(String((e as { message?: string }).message)) &&
-      /Console > Computers/.test(String((e as { message?: string }).message)),
+      /Settings, Computers/.test(String((e as { message?: string }).message)),
   );
   assert.equal(h.rows("SELECT * FROM computers_computers").length, 0);
 });
@@ -283,7 +283,7 @@ test("with nothing reported the old behaviour stands: every wake starts", async 
     b = await made(h, "agt_b");
   assert.equal((await wake(h.ctx, { computerId: a })).computer.state, "working");
   assert.equal((await wake(h.ctx, { computerId: b })).computer.state, "working");
-  assert.equal(waitingLine("x"), "Waiting for room on x. Add a compute server in Console > Computers to run more.");
+  assert.equal(waitingLine("x"), "Waiting for room on x. Add a compute server in Settings, Computers to run more.");
 });
 
 test("a Space server whose limit the caller cannot see gets the machines default: half the cores, at least one", async () => {
@@ -356,7 +356,7 @@ test("the waiting line says only what is true for the kind: a desktop may get a 
   );
   assert.equal(
     waitingLine("the Space server", "desktop"),
-    "Waiting for room on the Space server. Add a compute server in Console > Computers to run more.",
+    "Waiting for room on the Space server. Add a compute server in Settings, Computers to run more.",
   );
   const h = harness();
   h.fake.host.capacity = async () => ({ totalMb: 1550, freeMb: 10, cpus: 2, os: "linux" });

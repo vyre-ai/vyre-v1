@@ -7,6 +7,9 @@ export interface FieldDef {
   type: string;
   title: string;
   options?: Record<string, unknown>;
+  required?: boolean;
+  label?: string;
+  writeOnlyBy?: string[];
 }
 type Choice = NonNullable<ColDef["choices"]>[number];
 
@@ -19,7 +22,33 @@ const YESNO = /^(checkbox|bool)/i;
 // the server fills these in by itself
 const FILLED = /^(lookup|rollup|formula|autonumber|created_|modified_)/i;
 // the server keeps these as more than one plain value, so typed text would be the wrong kind
-const SHAPED = /^(multichoice|money|relation|duration|address|files|signature|sealed|button)$/i;
+const SHAPED = /^(multichoice|relation|duration|address|files|signature|sealed|button)$/i;
+
+// the kinds that need nothing more than a name: choices, money and links to other tables have settings of their own
+export const CURRENCIES = ["USD", "EUR", "GBP", "THB", "AUD", "CAD", "SGD", "AED", "INR", "JPY"] as const;
+export const KINDS: ReadonlyArray<readonly [string, string]> = [["text", "Words"], ["longtext", "Long text"], ["number", "Number"], ["datetime", "Date"], ["checkbox", "Yes or no"], ["person", "Person"], ["email", "Email"], ["phone", "Phone"], ["url", "Web address"]];
+/** The kinds the add-column box offers: those, money, which asks for its currency, and a choice, which asks for its choices. */
+export const NEW_KINDS: ReadonlyArray<readonly [string, string]> = [...KINDS.slice(0, 3), ["money", "Money"], ...KINDS.slice(3, 5), ["choice", "Choice"], ...KINDS.slice(5)];
+/** "Small, Large" as the choices the server keeps: blanks and repeats dropped, each with its own key. */
+export function choicesFrom(typed: string): Choice[] {
+  const out: Choice[] = [];
+  for (const title of typed.split(",").map((x) => x.trim()).filter(Boolean)) {
+    if (out.some((c) => c.title.toLowerCase() === title.toLowerCase())) continue;
+    const base = title.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "choice";
+    let key = base;
+    for (let n = 2; out.some((c) => c.key === key); n++) key = `${base}_${n}`;
+    out.push({ key, title });
+  }
+  return out;
+}
+// the server never reads these into an email (same list as the schema module)
+const NOT_IN_EMAILS = /^(sealed|files|signature|button|relation|person|created_by|modified_by|formula|rollup|lookup)$/;
+
+/** What a column's menu needs to know. mail is null where the value can never go in an email. */
+function setOf(f: FieldDef): NonNullable<ColDef["set"]> {
+  const never = NOT_IN_EMAILS.test(f.type) || !["public", "internal"].includes(f.label ?? "internal") || (f.writeOnlyBy?.length ?? 0) > 0;
+  return { kind: f.type, req: f.required === true, mail: never ? null : f.options?.["mergeable"] === true };
+}
 
 /** The choices the server lists, each once. Two with the same title also show their key, so a press never saves the wrong one. */
 function choicesIn(options: Record<string, unknown> | undefined): Choice[] {
@@ -34,11 +63,17 @@ function choicesIn(options: Record<string, unknown> | undefined): Choice[] {
 }
 
 export function colOf(f: FieldDef, first: boolean): ColDef {
-  const c: ColDef = { k: f.key, t: f.title, w: first ? "minmax(150px,1.7fr)" : "96px" };
+  const c: ColDef = { k: f.key, t: f.title, w: first ? "minmax(150px,1.7fr)" : "96px", set: setOf(f) };
   if (NUM.test(f.type)) {
     c.num = 1;
     c.ty = "num";
-    if (/money|currency/i.test(f.type)) c.money = 1;
+    if (/money|currency/i.test(f.type)) {
+      const cur = f.options?.["currency"];
+      c.money = 1;
+      c.cur = ""; // each row says its own; without this the page draws its sample dollars
+      // what an amount typed into an empty cell is counted in
+      c.unit = typeof cur === "string" && /^[A-Z]{3}$/.test(cur) ? cur : "USD";
+    }
   } else if (DATE.test(f.type) || STAMP[f.type]) {
     const stamp = STAMP[f.type];
     c.date = "abs";
@@ -53,6 +88,7 @@ export function colOf(f: FieldDef, first: boolean): ColDef {
     c.yesno = 1;
     c.choices = [{ key: "true", title: "Yes" }, { key: "false", title: "No" }];
   } else if (CHOICE.test(f.type)) c.ty = "enum";
+  else if (f.type === "relation" && typeof f.options?.["target"] === "string") c.to = f.options["target"];
   const choices = c.choices ? [] : choicesIn(f.options);
   if (choices.length) c.choices = choices;
   return c;

@@ -101,7 +101,7 @@ export const waitingLine = (name: string, kind: Workload = "desktop"): string =>
     ? `Waiting for room on ${name}. The workspace starts by itself when there is room.`
     : kind === "browser"
       ? `Waiting for room on ${name}. The agent's browser starts by itself when there is room.`
-      : `Waiting for room on ${name}. Add a compute server in Console > Computers to run more.`;
+      : `Waiting for room on ${name}. Add a compute server in Settings, Computers to run more.`;
 
 /** Pure: does one more `kind` fit beside what is held? */
 export function verdictOf(f: HostFacts, held: Held, kind: Workload): Verdict {

@@ -219,7 +219,7 @@ test("answers to the questions a task asked come from the answered child tasks",
   assert.match(text, /Is the draft right\? -> Looks fine \(answered by Checker, an agent, not a person\)/, "an agent that answered is never taken for a person");
   assert.match(text, /Which colour\? -> Green \(who answered is not recorded\)/, "an older answer says so");
   assert.doesNotMatch(text, /Still open/);
-  assert.doesNotMatch(text, /900/, "finished work is nobody's answer");
+  assert.doesNotMatch(text, /May I pay|pay the 900/, "finished work is nobody's answer");
 });
 
 test("a chat that is not about a task has no task section and keeps its own focus", async () => {

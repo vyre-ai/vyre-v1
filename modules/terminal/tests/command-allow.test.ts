@@ -108,3 +108,11 @@ test("one too long to read asks; a person's own call and an empty one are refuse
   assert.equal(await code(() => commandCheck(w.as({ principal: { kind: "person", id: "usr_dana" } }), PUSH)), "permission.role_lacks_permission");
   assert.equal(await code(() => commandCheck(w.ctx, { command: "  " })), "validation.bad_input");
 });
+
+test("the agent's own line about a command goes to the card, and is no part of the yes", async () => {
+  const w = world("holds");
+  assert.equal(await code(() => commandCheck(w.ctx, { ...PUSH, why: "List the files" })), "permission.needs_approval");
+  assert.deepEqual(w.asked, [["terminal.command.allow", { ...PUSH, why: "List the files" }]]);
+  commandAllow(w.as({ approvedBy: "usr_dana" }), { ...PUSH, why: "List the files" });
+  assert.equal(await code(() => commandCheck(w.ctx, { ...PUSH, why: "Other words for the same command" })), "ran");
+});

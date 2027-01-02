@@ -101,6 +101,7 @@ export const GUEST_CAPS: Readonly<Record<string, GuestWhat>> = Object.freeze({
   "engine.work.view": "never",
   "engine.crew.wait": "never",
   "engine.steps.keep": "never",
+  "engine.jobs.read": "never",
   "engine.crew.workspace": "never",
   "engine.drop_queued": "never",
   "engine.helpers.change_model": "never",

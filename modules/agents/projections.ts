@@ -36,6 +36,9 @@ export interface Principal {
 export interface AgentsCtx {
   /** May this person see this chat or channel? The chat's own answer (host/src/seams/people.ts, chat.visible_to_me): the general rights say yes to every member. */
   chatSees?(personId: string, r: { type: "thread" | "channel"; id: string }): Promise<boolean>;
+  /** the chat's own answer, and the record's field rule (host/src/invoke.ts): asked for a watcher on something happening */
+  readsChat?(people: readonly string[], chat: { type: string; id: string | null }): boolean;
+  recordFieldGate?(person: string, type: string, recordId: string, opts?: { deleted?: boolean }): Promise<((field: string) => boolean) | "later" | null>;
   /** may this person open that mailbox, and see the server checks: asked before an alarm listens to either */
   mailboxSees?(personId: string, mailboxId: string): Promise<boolean>;
   healthSees?(personId: string, check?: string): Promise<boolean>;

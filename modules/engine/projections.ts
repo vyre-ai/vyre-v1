@@ -20,6 +20,7 @@ import type { NewItem, QueueStore } from "../../agent/src/turn-engine/queue.ts";
 import type { MessageStore, WaitRow, WaitStore } from "../../agent/src/turn-engine/stores.ts";
 import { UNTOLD_LIKE } from "../../agent/src/turn-engine/journal.ts";
 import type { JournalEntry, JournalStore } from "../../agent/src/turn-engine/journal.ts";
+import { JOB_KEPT_MS, JOB_LIKE } from "../../agent/src/turn-engine/jobs.ts";
 import type {
   Author,
   EngineSession,
@@ -748,7 +749,7 @@ const HARMLESS = /^(mcp__vyre__)?(memory|plan|todo|ask|tool_search|update_plan)(
 /** The journal of a turn's tool calls in SQL (agent/src/turn-engine/journal.ts). A call is written twice, at its start and at its end, under one key; a week-old row is swept as one is written. */
 export function sqlJournal(db: Db, now: () => number): JournalStore {
   ensure(db);
-  const KEEP = 86_400_000; // a call is kept until its turn ends, and a turn a dead host left for 24 hours at most, then it goes
+  const KEEP = 86_400_000; // a call is kept until its turn ends; one a dead host left goes with the first tool call 24 hours on, so later on a quiet server
   return {
     put(e) {
       // written before the call is made, and kept after the turn's list is dropped
@@ -773,10 +774,12 @@ export function sqlJournal(db: Db, now: () => number): JournalStore {
       // What an agent did is kept a day, and as long as work in its chat waits for a full account. Asked by the chat and not by the turn: a new try copies the list before the queue names it.
       if (e.state === "started")
         db.run(
-          `DELETE FROM engine_turn_journal WHERE at < ? AND turn_id NOT LIKE ? AND NOT EXISTS (
+          `DELETE FROM engine_turn_journal WHERE at < ? AND turn_id NOT LIKE ? AND (turn_id NOT LIKE ? OR at < ?) AND NOT EXISTS (
              SELECT 1 FROM engine_thread_queue q WHERE q.thread_id = engine_turn_journal.thread_id AND q.held_until IS NOT NULL AND q.state IN ('queued', 'running'))`,
           now() - KEEP,
           UNTOLD_LIKE,
+          JOB_LIKE,
+          now() - JOB_KEPT_MS,
         );
     },
     list(turnId) {

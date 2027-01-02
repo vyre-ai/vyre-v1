@@ -4,6 +4,7 @@
 import { cellButton, drawFrame, drawHead, drawPop, drawSum, drawWindow } from "./draw.ts";
 import { createEditor } from "./edit.ts";
 import { createExtras } from "./extras.ts";
+import { fitWidths, holdWidth } from "./fit.ts";
 import { createMenu } from "./hmenu.ts";
 import { attachEvents } from "./events.ts";
 import type { Host } from "./host.ts";
@@ -74,6 +75,8 @@ export function mountTable(host: HTMLElement, opts: TableOptions): TableHandle {
     if (dead) return;
     measure();
     derive(m);
+    m.fit = m.opts.fit ? fitWidths(m, root) : undefined;
+    holdWidth(m, [f.head, f.body, f.sum]);
     drawHead(f.head, m);
     status();
     paint(true);
@@ -225,6 +228,8 @@ export function mountTable(host: HTMLElement, opts: TableOptions): TableHandle {
   ro.observe(root);
 
   render();
+  // Widths are measured in the page font: measure again when it has arrived.
+  if (m.opts.fit) void document.fonts?.ready.then(render);
   return {
     update(next) {
       if (dead) return;

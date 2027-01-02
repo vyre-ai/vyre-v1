@@ -188,3 +188,16 @@ test("a free time is found for the guests, and pressing one sets the event", asy
   assert.equal(await s.count(".cl-slots"), 0);
   await s.close();
 });
+
+test("a repeating event changes alone, or as a whole series when chosen", async () => {
+  const s = await open();
+  await s.click('.cl-e:has-text("Plan the week")');
+  await s.click("[data-act=edit]");
+  assert.equal(await s.count(".cl-pop [name=which][value=one]:checked"), 1);
+  await s.click('.cl-pop [name=which][value=all]');
+  await s.click(".cl-pop [type=submit]");
+  await s.page.waitForFunction(() => !document.querySelector(".cl-pop"));
+  const [sent] = await acts(s, "calendar.change");
+  assert.match(JSON.stringify(sent), /"whole":true/);
+  await s.close();
+});

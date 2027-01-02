@@ -20,7 +20,7 @@ export const ENTRY = {
   accentInk: "var(--win)",
   accentWash: "var(--hover)",
   accentLine: "var(--line-2)",
-  spark: "var(--beacon)",
+  spark: "var(--vyre-tip)", // the mark's lilac tip; the frame's own rules give it its colour (kit.tsx)
   ok: "var(--ok)",
   warn: "var(--warn)",
   danger: "var(--danger)",

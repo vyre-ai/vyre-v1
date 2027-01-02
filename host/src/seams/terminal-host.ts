@@ -92,6 +92,10 @@ export interface WorkspacesConfig {
   socketPath?: string;
   /** A Team server: the container runner's socket and its token, read again on each call. */
   runner?: { socket: string; token(): string };
+  /** The Space's "Internet address" (host/src/daemon/internet-host.ts): the proxy address a workspace is told, and the container vyred runs in, which joins its network as the one way out. */
+  door?: () => string | null;
+  ingress?: string;
+  alias?: string;
   /** A Vyre server: the socket of the key helper beside it (compose.server.yml), which holds a saved key while a command uses it. */
   keyHelper?: string;
   /** The workspace image of this release (VYRE_WORKSPACE_IMAGE, from images.lock). Default vyre/agent-workspace:1. */

@@ -429,7 +429,7 @@ const capabilities = [
         resourceState: t.opt(t.str()),
         resourceId: t.opt(t.str()),
       },
-      out: { accepted: t.bool() },
+      out: { accepted: t.bool(), pulled: t.opt(t.bool()) },
       emits: ["google.push_received"],
       idem: "natural",
       offline: "online",

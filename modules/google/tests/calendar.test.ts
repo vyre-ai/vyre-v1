@@ -179,7 +179,7 @@ test("a Calendar failure never fails the setup or the mailbox pass", async () =>
   const first = h.scheduled.length;
   h.on("GET", "https://gmail.googleapis.com/gmail/v1/users/me/history", { body: { history: [], historyId: "1001" } });
   assert.deepEqual(await receivePush(h.ctx, { kind: "gmail", messageId: "p3", mailbox: MAYA, historyId: "1" }), {
-    accepted: true,
+    accepted: true, pulled: true,
   });
   assert.equal(h.scheduled.length, first + 1);
 });

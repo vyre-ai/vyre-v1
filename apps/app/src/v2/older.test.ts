@@ -4,6 +4,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { backAddress, createOlder, goBack, olderAddress } from "./older.ts";
 
+import { setDialDoor } from "./dial-door.ts";
+
 const owner = { kind: "team", permissions: new Set(["console.access", "comms.numbers"]) } as const;
 const member = { kind: "team", permissions: new Set<string>(), plain: true } as const;
 const mine = { kind: "personal", permissions: undefined } as const;
@@ -58,6 +60,15 @@ test("on a phone a Console page is not offered as a button, and a person\x27s ow
   assert.equal(createOlder({ ...member, narrow: () => true }, () => {})("numbers"), null, "no right to it: no line at all, on a phone too");
 });
 
+test("calling a number opens its card right here: no old page is left for", () => {
+  const went: string[] = [];
+  let opened = 0;
+  setDialDoor(() => void opened++);
+  (createOlder({ ...member, narrow: () => true }, (a) => went.push(a))("dial") as () => void)();
+  setDialDoor(null);
+  assert.deepEqual([opened, went], [1, []]);
+});
+
 test("one automation or one run opens on the page that shows it", () => {
   const who = { kind: "team" as const };
   assert.equal(olderAddress("automation:auto_1", who), "/automations?old#subject=automation%3Aauto_1");
@@ -66,7 +77,7 @@ test("one automation or one run opens on the page that shows it", () => {
 
 test("an old page is still the old page when it loads: the front does not send it back to 2.0", () => {
   const who = { kind: "team" as const };
-  for (const id of ["automation:auto_1", "run:run_2", "dial"] as const) {
+  for (const id of ["automation:auto_1", "run:run_2", "forms"] as const) {
     const to = new URL(olderAddress(id, who)!, "https://space.test");
     assert.equal(frontAddress({ pathname: to.pathname, search: to.search, hash: to.hash }), null, id);
   }
@@ -86,7 +97,7 @@ test("on a phone the way back names the screen the person was on, when it has no
   g.history = { state: { vyrePhone: { screen: { surface: "phone", view: "mail", id: "" }, depth: 1 } } };
   g.sessionStorage = { getItem: (k: string) => kept[k] ?? null, setItem: (k: string, v: string) => { kept[k] = v; }, removeItem: (k: string) => { delete kept[k]; } };
   try {
-    (createOlder(owner)("dial") as () => void)();
+    (createOlder(owner)("forms") as () => void)();
     assert.equal(kept["vyre.v2.back"], "/v2?phone=phone%7Email%7E");
   } finally {
     delete g.location;

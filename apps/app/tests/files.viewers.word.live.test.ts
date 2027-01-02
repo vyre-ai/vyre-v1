@@ -4,7 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { session } from "./viewers-harness.test.ts";
-import { makeDocx, unzip } from "./viewer-fixtures.ts";
+import { makeDocx, unzip } from "../../../ui/src/v2/view/office-fixtures.ts";
 
 const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 

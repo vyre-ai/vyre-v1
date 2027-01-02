@@ -278,6 +278,9 @@ add("kits", "Ready-made", {
   live: () => import("./kits/live.ts"),
 });
 add("forms", "Forms", { load: () => import("./forms/index.ts"), css: () => import("./forms/forms.css"), sample: () => import("./forms/sample.ts"), live: () => import("./forms/live.ts") });
+add("sites", "Websites", { load: () => import("./sites/index.ts"), css: () => import("./sites/sites.css"), sample: () => import("./sites/sample.ts"), live: () => import("./sites/live.ts") });
+
+add("templates", "Templates", { load: () => import("./templates/index.ts"), css: () => import("./templates/templates.css"), sample: () => import("./templates/sample.ts"), live: () => import("./templates/live.ts") });
 
 add("tasks", "Tasks", {
   load: () => import("./tasks/index.ts"),

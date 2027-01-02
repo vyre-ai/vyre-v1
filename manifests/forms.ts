@@ -306,7 +306,7 @@ export default defineManifest({
     }),
     create(
       "bookings.page_create",
-      "Create a booking page with host or round-robin pool, length, buffer and questions",
+      "Create a booking page: hosts, length, buffer",
       {
         gate: { act: "authority", scope: "public", when: "gate.by_actor(input)" },
         in: {
@@ -314,6 +314,7 @@ export default defineManifest({
           hostIds: t.arr(id.user),
           lengthMinutes: t.int({ minimum: 5 }),
           bufferMinutes: t.opt(t.int({ minimum: 0 })),
+          timeZone: t.opt(t.str()),
           recordType: id.recordType,
         },
         out: { form: formRow },

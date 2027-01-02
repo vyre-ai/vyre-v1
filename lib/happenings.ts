@@ -11,11 +11,17 @@ export interface Happening {
   space?: true;
   /** only news with these values: anything else is as if it did not happen */
   only?: Readonly<Record<string, string>>;
+  /** a private calendar's news is its owner's alone, whoever else may open the calendar: the event says `private` and `ownerId`, and one that does not say is private */
+  ownersOnly?: true;
+  /** what a part must be when the routine does not say */
+  defaults?: Readonly<Record<string, number>>;
+  /** the only values a part has */
+  values?: Readonly<Record<string, readonly number[]>>;
   /** the parts of the event a routine is given and may filter on. The rest never leaves the event log */
   carries: readonly string[];
 }
 
-const on = (group: Happening["group"], words: string, type: string, at: string, carries: readonly string[], more: Pick<Happening, "space" | "only"> = {}): Happening => ({
+const on = (group: Happening["group"], words: string, type: string, at: string, carries: readonly string[], more: Pick<Happening, "space" | "only" | "ownersOnly" | "defaults" | "values"> = {}): Happening => ({
   words,
   group,
   thing: { type, at },
@@ -28,6 +34,11 @@ const paid = (words: string): Happening =>
   on("Money", words, "record", "recordId", ["amount", "currency", "customerId", "objectId", "recordId", "siteId"], { space: true });
 const subscribed = (words: string): Happening =>
   on("Money", words, "record", "recordId", ["customerId", "recordId", "siteId", "subscriptionId"], { space: true });
+
+/** How long before a meeting starts it is told, in minutes (modules/calendar/handlers/soon.ts). */
+export const SOON_MINUTES: readonly number[] = [60, 15, 5];
+const meeting = (words: string, carries: readonly string[], more: Pick<Happening, "defaults" | "values"> = {}): Happening =>
+  on("Calls and meetings", words, "calendar_event", "eventId", ["eventId", "calendarId", "startsAt", "private", "ownerId", ...carries], { ownersOnly: true, ...more });
 
 export const HAPPENINGS: Readonly<Record<string, Happening>> = {
   "agent.created": on("Agents", "An agent is made", "agent", "agentId", ["agentId", "name", "ownerId"]),
@@ -70,6 +81,8 @@ export const HAPPENINGS: Readonly<Record<string, Happening>> = {
   "call.ended": on("Calls and meetings", "A call ends", "record", "contactId", ["callId", "contactId", "direction", "durationSec"], { space: true }),
   "call.transcript_ready": on("Calls and meetings", "A call transcript is ready", "record", "contactId", ["callId", "contactId"], { space: true }),
   "meeting.ended": on("Calls and meetings", "A meeting ends", "record", "meetingId", ["meetingId", "provider"]),
+  "calendar_event.created": meeting("A meeting is put in a calendar", ["attendeeCount", "source"]),
+  "calendar_event.starting_soon": meeting("A meeting starts soon", ["attendeeCount", "minutes", "bookedByAgentId"], { defaults: { minutes: 15 }, values: { minutes: SOON_MINUTES } }),
   "project.created": on("Projects and tasks", "A project is made", "project", "projectId", ["projectId", "recordId", "type", "channelId", "folderId"]),
   "project.task_rescheduled": on("Projects and tasks", "A task in a project moves to another day", "project", "projectId", ["projectId", "taskId", "start", "due"]),
   "task.created": on("Projects and tasks", "A task is made", "task", "taskId", ["taskId", "title", "recordId"], { only: { kind: "work" } }),
@@ -103,7 +116,6 @@ export const NEVER_STARTS: Readonly<Record<string, string>> = {
   "task.assigned": NO_KIND,
   "task.due": NO_KIND,
   "task.withdrawn": NO_KIND,
-  "calendar_event.created": "a calendar can be private to one person, and the event does not say so",
   "doc.updated": "comes with every few keys somebody types",
   "health.changed": NO_THING,
   "import.completed": NO_THING,
@@ -151,9 +163,34 @@ export function happeningOf(filter: unknown): { event: string; is: Happening } |
   const event = (filter as { event?: unknown } | null | undefined)?.event;
   return typeof event === "string" && Object.hasOwn(HAPPENINGS, event) ? { event, is: HAPPENINGS[event]! } : undefined;
 }
+/** Who asks what somebody may open: the part of the host Ctx a check of news reads. */
+export interface NewsSeat {
+  mayAll?(people: readonly string[], action: { perm: string | null; level: "view" }, resource: { type: string; id: string | null }): boolean;
+  readsChat?(people: readonly string[], chat: { type: string; id: string | null }): boolean;
+}
+/** May this person open what the news is about, now? Asked every time news arrives, also when an old start is shown or run again. No answer is a no. */
+export function maySeeNews(ctx: NewsSeat, person: string, event: string, payload: Readonly<Record<string, unknown>>): boolean {
+  const thing = thingOf(event, payload);
+  if (!thing || !ctx.mayAll) return false;
+  if (HAPPENINGS[event]!.ownersOnly && payload["private"] !== false && payload["ownerId"] !== person) return false;
+  const see = { perm: null, level: "view" } as const;
+  try {
+    if (HAPPENINGS[event]!.space && !ctx.mayAll([person], see, { type: "space", id: null })) return false;
+    if (!ctx.mayAll([person], see, thing)) return false;
+    return (thing.type !== "thread" && thing.type !== "channel") || ctx.readsChat?.([person], thing) === true;
+  } catch {
+    return false;
+  }
+}
 /** What a piece of news is about; undefined when the event does not say. */
 export function thingOf(event: string, payload: Readonly<Record<string, unknown>>): { type: string; id: string } | undefined {
   const h = Object.hasOwn(HAPPENINGS, event) ? HAPPENINGS[event]! : undefined;
   const id = h && payload[h.thing.at];
   return h && typeof id === "string" && id !== "" ? { type: h.thing.type, id } : undefined;
+}
+/** What is wrong with a value asked for, when a part has only a few. */
+export function valueProblem(event: string, where: Readonly<Record<string, unknown>>): string | undefined {
+  const values = Object.hasOwn(HAPPENINGS, event) ? HAPPENINGS[event]!.values : undefined;
+  const bad = Object.keys(values ?? {}).find((k) => where[k] !== undefined && !values![k]!.includes(where[k] as number));
+  return bad === undefined ? undefined : `"${HAPPENINGS[event]!.words}" is told when ${bad} is ${values![bad]!.join(", ")}. Give one of those as a number, or leave ${bad} out for ${HAPPENINGS[event]!.defaults?.[bad]}.`;
 }

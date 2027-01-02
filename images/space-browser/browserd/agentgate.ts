@@ -214,7 +214,7 @@ export function gateClientMessage(msg: Obj): ClientResult {
   // Vyre collects this browser's downloads itself; a client asks for its own folder as it connects.
   if (method === "Browser.setDownloadBehavior" || method === "Page.setDownloadBehavior") return { forward: false, answer: {}, ...withId };
   if (method === "Browser.close") return refuse("Closing the browser is not allowed here.");
-  if (method === "DOM.setFileInputFiles") return refuse("Reading local files through the browser is not allowed.");
+  if (method === "DOM.setFileInputFiles") return refuse("Reading local files through the browser is not allowed. To put a file into a page's upload box, save it in Files and call the chrome_upload tool with its file id.");
   if (!ALLOWED.has(method)) return refuse(`${method || "That command"} is not allowed on this line.`);
   if (method === "Input.dispatchDragEvent") {
     const data = isObj(params["data"]) ? params["data"] : {};

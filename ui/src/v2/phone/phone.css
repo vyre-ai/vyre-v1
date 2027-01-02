@@ -490,3 +490,8 @@ button.ak-cnt:is(.v2-phone *){border:0;background:none;padding:0 14px;min-height
 .acg:is(.v2-phone *){display:flex;gap:4px} .acb:is(.v2-phone *){width:44px;height:44px;border-radius:50%;display:grid;place-items:center;color:var(--ink2)}
 .acb.on:is(.v2-phone *){background:var(--hover);color:var(--ink)}
 .acbar:is(.v2-phone *) .cx-gap{flex:1}
+/* A thread fades out before the message box, so no words show behind or below it. The top fade is .pg's own. */
+.v2-phone .at.pg.thr{-webkit-mask-image:linear-gradient(to bottom,transparent 0,transparent 46px,black 76px,black calc(100% - 124px),transparent calc(100% - 88px));mask-image:linear-gradient(to bottom,transparent 0,transparent 46px,black 76px,black calc(100% - 124px),transparent calc(100% - 88px))}
+/* A wide table in an answer scrolls sideways and no column is squeezed to fit, so a row is no taller than its words need. Only a long cell wraps. */
+.v2-phone .md table{width:max-content;min-width:100%}
+.v2-phone .md td .long{width:max-content;max-width:300px}

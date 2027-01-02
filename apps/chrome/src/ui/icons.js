@@ -3,6 +3,7 @@
 // static markup in this file, parsed once as SVG; names and avatars from the app go in as text or as an image address, never as markup.
 
 import { h } from "./dom.js";
+import { MARK_DOTS } from "./mark-dots.js";
 import { FACE_EMOJI, FACE_SVGS, FACE_TINTS } from "./faces.js";
 
 const SVG = "http://www.w3.org/2000/svg";
@@ -97,22 +98,14 @@ export function mark(z, col) {
   s.setAttribute("viewBox", "0 0 24 24");
   s.setAttribute("aria-hidden", "true");
   s.style.display = "block";
-  const p = document.createElementNS(SVG, "path");
-  for (const [k, v] of Object.entries({
-    d: "M5.2 6.4l6.3 11.2 4.9-8.6",
-    fill: "none",
-    stroke: col || "currentColor",
-    "stroke-width": "3.1",
-    "stroke-linecap": "round",
-    "stroke-linejoin": "round",
-  }))
-    p.setAttribute(k, v);
-  const c = document.createElementNS(SVG, "circle");
-  c.setAttribute("cx", "18.6");
-  c.setAttribute("cy", "5.6");
-  c.setAttribute("r", "2.7");
-  c.style.fill = "var(--beacon)";
-  s.append(p, c);
+  for (const [x, y, r, tip] of MARK_DOTS) {
+    const c = document.createElementNS(SVG, "circle");
+    c.setAttribute("cx", String(x));
+    c.setAttribute("cy", String(y));
+    c.setAttribute("r", String(r));
+    c.style.fill = tip ? (dark() ? "#B8A4FF" : "#A690F7") : col || "currentColor";
+    s.append(c);
+  }
   return s;
 }
 

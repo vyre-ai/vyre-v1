@@ -1,0 +1,24 @@
+/* Templates: one quiet column, as Forms has it. */
+.v2-templates{font:15px/1.45 var(--ui);color:var(--ink);background:var(--main);height:100%;overflow-y:auto;-webkit-font-smoothing:antialiased}
+.v2-templates *{box-sizing:border-box}
+:where(.v2-templates) button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit}
+.v2-templates button:focus-visible,.v2-templates .tp-in:focus-visible{outline:2px solid var(--act);outline-offset:2px}
+.v2-templates .tp{max-width:640px;margin:0 auto;padding:32px 24px 64px}
+.v2-templates h1{margin:0;min-width:0;font-size:22px;line-height:1.25;font-weight:600;letter-spacing:-.02em;overflow-wrap:anywhere}
+.v2-templates .tp-q{color:var(--ink3);font-size:14px;margin:0 0 14px}
+.v2-templates .tp-note{color:var(--ink2);font-size:14px;margin:0 0 14px}
+.v2-templates .tp-err{color:var(--red);font-size:14px;margin:0 0 14px}
+.v2-templates .tp-w{color:var(--ink2);text-decoration:underline;text-underline-offset:2px}
+.v2-templates .tp-list{list-style:none;margin:8px 0 0;padding:0;border-top:1px solid var(--line)}
+.v2-templates .tp-list li{content-visibility:auto;contain-intrinsic-size:auto 66px}
+.v2-templates .tp-btn{flex:none;min-height:34px;padding:0 16px;border-radius:10px;background:var(--ink);color:var(--main);font-weight:600;font-size:14px;text-align:center}
+.v2-templates .tp-btn.quiet{background:var(--field);color:var(--ink)}
+.v2-templates .tp-btn[aria-disabled="true"]{opacity:.4;cursor:default}
+@media (max-width:520px){.v2-templates .tp{padding:22px 16px 48px}}
+.v2-templates h1{margin:0 0 16px}
+.v2-templates .tp-row{display:flex;flex-direction:column;gap:2px;width:100%;padding:12px 8px;border-radius:10px;overflow-wrap:anywhere}
+.v2-templates .tp-row:hover{background:var(--hover)}
+.v2-templates .tp-row b{font-weight:600}
+.v2-templates .tp-row span{color:var(--ink3);font-size:13.5px}
+.v2-templates .tp-d{padding:0 8px 14px}
+.v2-templates .tp-add{margin:0 0 8px;font-size:14px;color:var(--ink2);overflow-wrap:anywhere}

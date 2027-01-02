@@ -772,7 +772,7 @@ export const consumers = keptWhileStopping({
               {
                 type: "turn_status",
                 v: 1,
-                data: { state: "note", text: `${approved ? "Approved" : "Declined"} by ${by}` },
+                data: { state: "note", text: `${approved ? "Approved" : "Declined"} by ${by}`, request: p.taskId, by },
               },
             ],
           }),

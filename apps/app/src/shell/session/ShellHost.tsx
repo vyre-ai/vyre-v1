@@ -62,7 +62,7 @@ import { kept as keeper } from "./kept.ts";
 import type { StoredSession } from "./stored.ts";
 import { VaultUnlockHost } from "./VaultUnlockHost.tsx";
 import { BackToNew } from "../../v2/BackToNew.tsx";
-import { keepsOld, leaveOld, toFrontForSure } from "../../v2/front.ts";
+import { keepsOld, leaveOld, toFrontForSure, toPhoneForSure } from "../../v2/front.ts";
 import { SignHost } from "./SignHost.tsx";
 import { teamActions } from "./team-actions.ts";
 import { openSpace } from "./open-space.ts";
@@ -76,7 +76,6 @@ import { anyUnread } from "../../places/chats/sidebar/model.ts";
 import type { RecentOut } from "../../places/chats/sidebar/model.ts";
 import { V2Look } from "../../v2/V2Look.tsx";
 
-const PhoneHost = lazyPart(() => import("./PhoneHost.tsx").then((m) => ({ default: m.PhoneHost })));
 // /v2: the Vyre 2.0 surfaces over this Space (apps/app/src/v2), loaded only at that address
 const V2Host = lazyPart(() => import("../../v2/V2Host.tsx").then((m) => ({ default: m.V2Host })));
 
@@ -138,16 +137,12 @@ export function ShellHost({
   signedOutRef.current = onSignedOut;
   const unreachableRef = useRef(onUnreachable);
   unreachableRef.current = onUnreachable;
-  const phoneGo = useRef<((p: PlaceId, hash: string) => void) | null>(null);
   // 2.0 draws its own lists: what only the old screens show (their rail, tabs, dots and search) is not asked for there
   const v2 = isV2Path(currentPathname());
   const underKeyGate = useContext(UnderKeyGate);
   const shellOs = useMemo(() => osShell(), []);
   const width = useWindowDimensions().width;
   const narrow = width > 0 && width < PHONE_BELOW;
-  const registerGo = useCallback((go: ((p: PlaceId, hash: string) => void) | null) => {
-    phoneGo.current = go;
-  }, []);
   useEffect(() => openSpace.enter(stored.baseUrl), [stored.baseUrl]);
   const [openedSession, setSession] = useState<RealSession | null>(null);
   const session =
@@ -313,7 +308,6 @@ export function ShellHost({
         const behind = background === true || how === "behind";
         if (into !== undefined) navRef.current?.fill(p, hash, undefined, into);
         else navRef.current?.go(p, hash, behind, false, how === "tab");
-        if (phoneGo.current && !behind) phoneGo.current(p, hash);
       },
       shell: (screen, args) => {
         const h = navRef.current;
@@ -862,12 +856,15 @@ export function ShellHost({
   // console.<address> is the Console's own door: whatever a saved session last had open, this address opens the Console
   const consoleDoor = onConsoleHost() && stored.def.kind !== "personal";
   useEffect(() => {
-    if (consoleDoor && location.place !== "console") hub.go("console");
-  }, [consoleDoor, location.place, hub]);
+    if (consoleDoor && !narrow && location.place !== "console") hub.go("console");
+  }, [consoleDoor, narrow, location.place, hub]);
   // Nor is there one for a guest: its address opens what was shared with them, on 2.0. Not at the door above, which would open the Console again,
   // and not on 2.0 itself: the tab still remembers the Console there, and would load the front without end
   const guestConsole = !consoleDoor && !isV2Path(currentPathname()) && location.place === "console" && session?.runtime.me.guest === true;
   useEffect(() => (guestConsole ? toFrontForSure() : undefined), [guestConsole]);
+  // A phone has the new screens only: an old link, a saved address or ?old there opens the same thing in them
+  const oldOnPhone = narrow && !v2;
+  useEffect(() => (oldOnPhone ? toPhoneForSure() : undefined), [oldOnPhone]);
   const renderPlace = (ctx: PlaceContext): ReactElement =>
     failed !== null && session === null ? (
       <States
@@ -1113,7 +1110,7 @@ export function ShellHost({
   if (session && isV2Path(currentPathname()))
     return (
       <Suspense fallback={<View style={{ flex: 1, backgroundColor: "var(--win)" as string }} />}>
-        <V2Host runtime={session.runtime} onSignOut={signOut} {...(onAddSpace ? { onAddSpace } : {})} {...(onSwitchSpace ? { onSwitchSpace: selectSpace } : {})} />
+        <V2Host runtime={session.runtime} onSignOut={signOut} {...(phone ? { callDevice: phone.device } : {})} {...(onAddSpace ? { onAddSpace } : {})} {...(onSwitchSpace ? { onSwitchSpace: selectSpace } : {})} />
         {/* 2.0 asks for the vault password and for a signature the same way the old screens did */}
         <VaultUnlockHost />
         <SignHost rt={session.runtime} />
@@ -1121,9 +1118,10 @@ export function ShellHost({
         <ReportHost call={session.call} place="Vyre" />
       </Suspense>
     );
+  if (oldOnPhone) return <View testID="phone-to-front" style={{ flex: 1, backgroundColor: "var(--win)" as string }} />;
   if (deadConsole || guestConsole)
     return <View testID="console-redirect" style={{ flex: 1, backgroundColor: "var(--win)" as string }} />;
-  // on a computer the Console is a place in the shell; at its own address nothing surrounds it. In the app on a phone it is not there (owner ruling, 3 Nov): PhoneHost draws the Chat-about-it line
+  // on a computer the Console is a place in the shell; at its own address nothing surrounds it. A phone does not have it (owner ruling, 3 Nov)
   if (consoleDoor && location.place !== "console")
     return <View testID="console-redirect" style={{ flex: 1, backgroundColor: "var(--win)" as string }} />;
   if (location.place === "console" && consoleDoor)
@@ -1131,20 +1129,6 @@ export function ShellHost({
       <ConsoleAlone value>
         <HubProvider hub={hub}>{renderPlace({ place: "console", hash: location.hash } as PlaceContext)}</HubProvider>
       </ConsoleAlone>,
-    );
-  if (narrow)
-    return wrap(
-      <Suspense fallback={<View style={{ flex: 1, backgroundColor: "var(--win)" as string }} />}>
-        <PhoneHost
-          session={session}
-          location={{ place: location.place, hash: location.hash }}
-          needsYou={needsYou}
-          registerGo={registerGo}
-          onSignOut={signOut}
-          {...(onSwitchSpace ? { onSwitchSpace: selectSpace } : {})}
-          {...(onAddSpace ? { onAddSpace } : {})}
-        />
-      </Suspense>,
     );
   return wrap(
     <>

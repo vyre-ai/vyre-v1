@@ -4,7 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { session } from "./viewers-harness.test.ts";
-import { makePptx, unzip } from "./viewer-fixtures.ts";
+import { makePptx, unzip } from "../../../ui/src/v2/view/office-fixtures.ts";
 
 const PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
 

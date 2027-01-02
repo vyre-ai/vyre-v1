@@ -49,6 +49,7 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "computers.chrome.stop": Handler<"computers.chrome.stop", X>;
   "computers.chrome.tabs": Handler<"computers.chrome.tabs", X>;
   "computers.chrome.type": Handler<"computers.chrome.type", X>;
+  "computers.chrome.upload": Handler<"computers.chrome.upload", X>;
   "computers.chrome.wait": Handler<"computers.chrome.wait", X>;
   "computers.configure": Handler<"computers.configure", X>;
   "computers.files.delete": Handler<"computers.files.delete", X>;
@@ -60,6 +61,10 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "computers.give_back": Handler<"computers.give_back", X>;
   "computers.health": Handler<"computers.health", X>;
   "computers.hosts": Handler<"computers.hosts", X>;
+  "computers.internet.get": Handler<"computers.internet.get", X>;
+  "computers.internet.off": Handler<"computers.internet.off", X>;
+  "computers.internet.set": Handler<"computers.internet.set", X>;
+  "computers.internet.test": Handler<"computers.internet.test", X>;
   "computers.list": Handler<"computers.list", X>;
   "computers.provision": Handler<"computers.provision", X>;
   "computers.record_start": Handler<"computers.record_start", X>;

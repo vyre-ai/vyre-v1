@@ -1137,7 +1137,7 @@ export default defineManifest({
     // ---- sharing
     write(
       "files.share",
-      "Share a file with a person, group, role or agent at View, Use, Edit or Manage (folders use access.share)",
+      "Share a file (folders: access.share). Agents use access_share, type file. No outside link",
       {
         gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
         in: { fileId: id.file, subject: subjectRef, level },

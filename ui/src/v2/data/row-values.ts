@@ -33,8 +33,20 @@ function plain(v: unknown): Cell {
 
 const stamped = (v: unknown): Cell => (typeof v === "number" ? new Date(v).toISOString() : plain(v));
 
+/** The records a link names: the server keeps each as its id or as a vyre://space/type/id address. */
+function linked(v: unknown): string[] {
+  const all: unknown[] = Array.isArray(v) ? v : v === null || v === undefined ? [] : [v];
+  return all.map((x) => (typeof x === "string" ? x : String((x as Obj | null)?.["urn"] ?? "").split("/").pop() ?? "")).filter(Boolean);
+}
+
+/** The name of each record of a table, by id: its first column is its title. */
+export function recordNames(def: TableDef, rows: readonly Row[]): Map<string, string> {
+  const title = def.cols[0]?.k ?? "";
+  return new Map(rows.map((r) => [String(r["id"]), String(plain(r[title]) ?? "")]));
+}
+
 /** The table and its rows, ready for the page. */
-export function plainTable(def: TableDef, rows: readonly Row[], people: unknown, agents: unknown): { def: TableDef; rows: Row[] } {
+export function plainTable(def: TableDef, rows: readonly Row[], people: unknown, agents: unknown, tables: ReadonlyMap<string, ReadonlyMap<string, string>> = new Map()): { def: TableDef; rows: Row[] } {
   const names = peopleChoices(people, agents);
   const cols = def.cols.map((c): ColDef => (c.people ? { ...c, choices: names } : { ...c }));
   const out = rows.map((r) => {
@@ -47,7 +59,8 @@ export function plainTable(def: TableDef, rows: readonly Row[], people: unknown,
         if (typeof m.amount !== "number") continue;
         row[c.k] = m.amount;
         row[curKey(c)] = typeof m.currency === "string" ? m.currency : "";
-      } else if (c.date) row[c.k] = stamped(v ?? (c.stamp === "made" ? made : c.stamp === "changed" ? changed : v));
+      } else if (c.to) row[c.k] = linked(v).map((id) => tables.get(c.to!)?.get(id) || "Another record").join(", ") || null;
+      else if (c.date) row[c.k] = stamped(v ?? (c.stamp === "made" ? made : c.stamp === "changed" ? changed : v));
     }
     return row;
   });

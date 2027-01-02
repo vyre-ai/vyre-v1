@@ -16,6 +16,9 @@ test("somebody who manages the rules changes each of the three", async () => {
   assert.ok(m.html().includes("Email goes out through Resend. [Use Mailgun:msg-provider-mailgun]"), m.html());
   m.press("provider-mailgun"); await new Promise((r) => setImmediate(r));
   m.press("consent-off"); await new Promise((r) => setImmediate(r));
+  assert.equal(acts.length, 1);
+  assert.ok(m.html().includes("msg-consent-offyes"), m.html());
+  m.press("consent-offyes"); await new Promise((r) => setImmediate(r));
   m.press("record-ask"); await new Promise((r) => setImmediate(r));
   assert.deepEqual(acts, [
     { key: "mail.provider", value: "mailgun" },

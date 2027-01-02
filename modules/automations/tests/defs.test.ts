@@ -6,6 +6,7 @@ import type { Harness } from "../fixtures/db.ts";
 import { alice, bob, create, goodDefinition, node } from "../fixtures/seed.ts";
 import { loadRunPlan } from "../impl.ts";
 import { findRunLink } from "../projections.ts";
+import { readFileSync } from "node:fs";
 
 const validate = async (
   h: Harness,
@@ -27,6 +28,25 @@ const makeLive = async (h: Harness, over: Record<string, unknown> = {}): Promise
 };
 
 // ---- graph validation ----
+
+test("an agent that wrote the event in the wrong place is shown the shape and the events; a person is not", async () => {
+  const h = harness();
+  const def = { triggers: [{ key: "happening", config: { what: "file.created" } }], nodes: [node("a", "create_task", { title: "t", assigned: { kind: "person", id: alice.id } })] };
+  const asAgent = (await h.call("automations.validate", { definition: def }, { ...alice, kind: "agent", id: "agt_helper" })) as { issues: { message: string }[] };
+  assert.match(asAgent.issues.map((i) => i.message).join("\n"), /Choose what has to happen\. Write the event inside "filter": \{"key":"happening","filter":\{"event":"file\.created"\}\}\. The events are: .*file\.created/);
+  assert.ok((await validate(h, def)).issues.some((i) => i.message === "Choose what has to happen."));
+  // saving it says the same
+  await assert.rejects(h.call("automations.create", create({ status: "on", definition: def }), { ...alice, kind: "agent", id: "agt_helper" }), /The events are: /);
+});
+
+test("the worked example in the automation skills passes as written", async () => {
+  for (const skill of ["focus-automations", "automate-with-apps"]) {
+    const text = readFileSync(new URL(`../../../agent/skills/${skill}/SKILL.md`, import.meta.url), "utf8");
+    const example = /```json\n([\s\S]*?)\n```/.exec(text);
+    assert.ok(example, `${skill} has a worked example`);
+    assert.deepEqual(await validate(harness(), JSON.parse(example[1]!)), { ok: true, issues: [] }, skill);
+  }
+});
 
 test("a complete definition passes with nothing to say", async () => {
   const h = harness();
@@ -130,13 +150,10 @@ test("steps and triggers that are not in the catalogue are errors", async () => 
   const h = harness();
   const r = await validate(h, { triggers: [{ key: "teleport" }], nodes: [node("a", "do_magic", {})] });
   assert.equal(r.ok, false);
-  assert.deepEqual(
-    r.issues
-      .filter((i) => i.severity === "error")
-      .map((i) => i.message)
-      .sort(),
-    ["There is no step called do_magic. The step names are in automations_steps_list.", "There is no trigger called teleport."],
-  );
+  const said = r.issues.filter((i) => i.severity === "error").map((i) => i.message).sort();
+  assert.equal(said.length, 2);
+  assert.match(said[0]!, /^There is no step called do_magic\. The step names are: .*post_message.*records\.create/);
+  assert.match(said[1]!, /^There is no trigger called teleport\. The triggers are: .*happening/);
 });
 
 test("references to steps that do not exist, and two steps with one id, are errors", async () => {

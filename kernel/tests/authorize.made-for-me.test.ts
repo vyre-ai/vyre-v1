@@ -62,15 +62,15 @@ test("an agent keeps the person's own level on what it made for them, and nobody
       }).effect;
     for (const level of ["view", "use", "edit"] as const)
       assert.equal(as("site_made", "site", level), "allow", `seed ${seed}: the maker may ${level} what it made for p1`);
-    // Manage only for removing and renaming its own work, by capability name; sharing, publishing and links stay with the person, and a check with no capability name holds Edit
-    for (const cap of ["sites.delete", "forms.delete", "channels.archive", "projects.archive"])
+    // Manage only for removing, renaming and publishing its own form, by capability name; sharing, sites and links stay with the person, and a check with no capability name holds Edit
+    // (forms.publish is on it since 2 Jan 2027: the Gate holds the call for the person's press, test/agent-publish.live.test.ts)
+    for (const cap of ["sites.delete", "forms.delete", "forms.publish", "channels.archive", "projects.archive"])
       assert.equal(as("site_made", "site", "manage", "p1", cap), "allow", `seed ${seed}: ${cap}`);
     for (const cap of [
       "files.share",
       "portal.file_link",
       "files.agent_access.set",
       "sites.publish",
-      "forms.publish",
       "projects.members.set",
       "chat.share",
     ])

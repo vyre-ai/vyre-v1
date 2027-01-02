@@ -3,7 +3,7 @@ import { E, fieldWords } from './words.ts';
 import { said } from './one-run.ts';
 import type { Host } from './host.ts';
 import { addStep, canRemove, lastStep, moveStep, removeStep } from './step-graph.ts';
-import type { Definition, StepBuild, StepForm } from './queries.ts';
+import type { Definition, SeatAgent, StepBuild, StepForm } from './queries.ts';
 
 export interface EditField {
   name: string;
@@ -18,6 +18,7 @@ export interface StepEdit {
   step: string;
   form: StepForm | null;
   failed?: boolean;
+  agents?: SeatAgent[];
   /** What is in each box now, by field name; `title` is the step's name. */
   values: Record<string, string>;
   busy?: boolean;
@@ -83,8 +84,27 @@ export function withChanges(definition: Definition, step: string, fields: readon
     } else input[f.name] = v;
   }
   node.input = input;
+  const who = values['who'];
+  if (who !== undefined && who !== 'keep') {
+    // the same two fields the old page wrote: the seat, and the agent it is run by
+    const ai = { ...(node.ai as Record<string, unknown> | undefined) };
+    delete ai['assigned'];
+    delete ai['agentId'];
+    node.ai = (who ? { ...ai, assigned: { kind: 'agent', id: who }, agentId: who } : ai) as NonNullable<typeof node.ai>;
+  }
   return next;
 }
+
+/** Nobody's Assistant, and no agent from somebody's own computer, may be given a shared automation's work; in your own, yours may. The server decides the same. */
+const seatPick = (o: StepEdit): string => {
+  const seat = o.form?.seat;
+  if (!seat || !o.agents) return '';
+  const may = o.agents.filter((a) => (a.kind !== 'assistant' && a.runtime !== 'outside') || (seat.kind === 'personal' && a.ownerId === seat.ownerId));
+  const now = o.values['who'] ?? seat.value ?? 'keep';
+  const rows: Array<[string, string]> = [...(seat.value === null ? [['keep', 'A person or a group, as now'] as [string, string]] : []), ['', 'Not chosen'], ...may.map((a): [string, string] => [a.id, a.name])];
+  if (now && now !== 'keep' && !may.some((a) => a.id === now)) rows.push([now, o.agents.find((a) => a.id === now)?.name ?? 'An agent that is no longer here']);
+  return `<label class="rn-sef"><span>Who does this</span><select class="rn-inp" data-se="1" data-k="who">${rows.map(([v, t]) => `<option value="${E(v)}"${v === now ? ' selected' : ''}>${E(t)}</option>`).join('')}</select></label>`;
+};
 
 const label = (name: string): string => {
   const said = fieldWords(name);
@@ -114,7 +134,7 @@ export function stepEditHtml(o: StepEdit): string {
       ? `<span class="rn-ln1">This step is taken out of the automation.</span><button class="rn-btn pri" data-a="rmstep"${o.busy ? ' disabled' : ''}>Remove it</button><button class="rn-btn plain" data-a="keepstep">Keep it</button>`
       : '<button class="rn-btn plain" data-a="rmstep">Remove step</button>';
   const shape = `<div class="rn-acts">${mv(-1, 'Move up')}${mv(1, 'Move down')}<button class="rn-btn plain" data-a="addstep" data-k="${E(o.step)}">Add a step below</button>${remove}</div>`;
-  return `<div class="rn-se">${name}${fields}<div class="rn-acts"><button class="rn-btn pri" data-a="savestep"${o.busy ? ' disabled' : ''}>Save</button><button class="rn-btn plain" data-a="editstep" data-k="${E(o.step)}">Cancel</button></div>${shape}${o.note ? `<p class="rn-ln1" role="status">${E(o.note)}</p>` : ''}</div>`;
+  return `<div class="rn-se">${name}${seatPick(o)}${fields}<div class="rn-acts"><button class="rn-btn pri" data-a="savestep"${o.busy ? ' disabled' : ''}>Save</button><button class="rn-btn plain" data-a="editstep" data-k="${E(o.step)}">Cancel</button></div>${shape}${o.note ? `<p class="rn-ln1" role="status">${E(o.note)}</p>` : ''}</div>`;
 }
 
 /** The kinds of step that can be added, opened where "Add a step" was pressed. */
@@ -147,6 +167,9 @@ export function makeStepEdit(h: Host, automationId: () => string, after: () => P
     h.R();
     try {
       o.form = (await h.ctx().data.get('run.stepForm', { id: o.automationId, step })) as StepForm;
+      // without the list the rest of the step can still be changed
+      const seats = o.form.seat ? ((await h.ctx().data.get('run.seats', {}).catch(() => null)) as { agents: SeatAgent[] } | null) : null;
+      if (seats) o.agents = seats.agents;
     } catch {
       o.failed = true;
     }

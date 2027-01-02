@@ -55,6 +55,13 @@ const TOKEN = /^[0-9a-f]{48}$/;
 
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
+/** The look of the pages a website visitor can meet before the site itself: the same ground, sheet and button as the sign-in pages (modules/mcp/allow-page.ts), light and dark. */
+const LOOK = `:root{color-scheme:light dark;--win:#FBFAFD;--rail:#E8E5EF;--field:#EEEBF3;--ink:#17141F;--ink-3:#6A6578;--accent:#5A3FF0;--accent-ink:#FFF;--danger:#CC2A4A;--pop:0 1px 2px rgba(23,20,31,.05),0 24px 60px -24px rgba(23,20,31,.25)}
+@media (prefers-color-scheme:dark){:root{--win:#121118;--rail:#07070A;--field:#201E29;--ink:#F2F0F7;--ink-3:#928DA2;--accent:#A092FF;--accent-ink:#120E24;--danger:#FF6F85;--pop:0 0 0 1px rgba(242,240,247,.04),0 30px 70px -30px rgba(0,0,0,.9)}}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:var(--rail);color:var(--ink);font:14px/20px -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,"Segoe UI",sans-serif}
+main{width:100%;max-width:420px;background:var(--win);border-radius:20px;box-shadow:var(--pop);padding:36px 32px;text-align:center}h1{margin:0;font-size:22px;line-height:28px;font-weight:600;letter-spacing:-.02em;overflow-wrap:anywhere}p{margin:6px 0 0;color:var(--ink-3)}a{color:var(--accent)}
+input{width:100%;height:44px;margin-top:22px;font:inherit;font-size:15px;padding:0 12px;border:0;border-radius:10px;background:var(--field);color:var(--ink)}button{width:100%;height:44px;margin-top:12px;font:inherit;font-size:15px;font-weight:600;border:0;border-radius:10px;background:var(--accent);color:var(--accent-ink);cursor:pointer}input:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.e{color:var(--danger)}[hidden]{display:none}`;
+
 function page(
   res: http.ServerResponse,
   status: number,
@@ -62,7 +69,7 @@ function page(
   body: string,
   extra: Record<string, string> = {},
 ): void {
-  const html = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)}</title><style>html{color-scheme:light dark}body{margin:0;min-height:100vh;display:grid;place-items:center;font:15px/1.5 -apple-system,system-ui,sans-serif;background:Canvas;color:CanvasText}main{width:min(22rem,90vw);padding:2rem 0}h1{font-size:1.15rem;font-weight:600;margin:0 0 .5rem}p{margin:.25rem 0 1rem;opacity:.75}input{width:100%;box-sizing:border-box;font:inherit;padding:.6rem .7rem;border-radius:8px;border:1px solid color-mix(in srgb,CanvasText 22%,transparent);background:Canvas;color:CanvasText}button{margin-top:.75rem;width:100%;font:inherit;font-weight:600;padding:.6rem;border:0;border-radius:8px;background:#2f6feb;color:#fff;cursor:pointer}.e{color:#c62828;opacity:1}</style><body><main>${body}</main></body></html>`;
+  const html = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)}</title><style>${LOOK}</style><body><main>${body}</main></body></html>`;
   res.writeHead(status, {
     "content-type": "text/html; charset=utf-8",
     "cache-control": "no-store",
@@ -425,7 +432,7 @@ fetch("/v1/sites/signin_link",{method:"POST",headers:{"content-type":"applicatio
     handle(req: http.IncomingMessage, res: http.ServerResponse): boolean {
       const url = safeUrl(req.url, "http://vyred");
       if (url.pathname !== "/sites/signin" || (req.method ?? "GET").toUpperCase() !== "GET") return false;
-      const html = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Opening the site</title><style>html{color-scheme:light dark}body{margin:0;min-height:100vh;display:grid;place-items:center;font:15px/1.5 -apple-system,system-ui,sans-serif}main{width:min(22rem,90vw);text-align:center}a{color:#2f6feb}</style><body><main><p id="m">Opening the site</p><p id="a" hidden><a href="/">Open Vyre</a></p></main><script>${script}</script></body></html>`;
+      const html = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Opening the site</title><style>${LOOK}</style><body><main><h1>Opening the site</h1><p id="m">One moment.</p><p id="a" hidden><a href="/">Open Vyre</a></p></main><script>${script}</script></body></html>`;
       res.writeHead(200, {
         "content-type": "text/html; charset=utf-8",
         "cache-control": "no-store",

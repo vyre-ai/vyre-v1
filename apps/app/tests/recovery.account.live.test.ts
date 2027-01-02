@@ -27,7 +27,7 @@ test("saved-code recovery: same keys, private Vault data kept, old password and 
   const space = await bootFreshSpace(undefined, true),
     web = await edgeOld(dist, space.url);
   const browser = await chromium.launch({ executablePath: exe, args: ["--no-sandbox"] });
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 } }),
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } }),
     page = await context.newPage();
   const shots = process.env["VYRE_RECOVERY_SHOTS"] ?? "/tmp/vyre-recovery-shots";
   fs.mkdirSync(shots, { recursive: true });
@@ -49,7 +49,7 @@ test("saved-code recovery: same keys, private Vault data kept, old password and 
   const noOverflow = async () =>
     assert.ok(
       await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
-      "recovery fits the phone width",
+      "recovery fits the window",
     );
   const storedSession = () =>
     page.evaluate(
@@ -121,8 +121,8 @@ test("saved-code recovery: same keys, private Vault data kept, old password and 
       assert.ok(secondToken);
     });
     await t.test("sign out returns to sign-in and the stored session is gone", async () => {
-      await page.getByTestId("tab-you").click();
-      await page.getByTestId("row-you-sign-out").click();
+      await page.getByTestId("space-tile").click();
+      await page.getByRole("menuitem", { name: "Sign Out", exact: true }).click();
       await page.getByTestId("si-user").waitFor({ timeout: 20000 });
       assert.equal(await storedSession(), undefined, "sign-out removes the stored session");
       // the screen goes back to sign-in at once; the server revokes the bearer a moment later, so wait for that and then insist on 401
@@ -255,8 +255,8 @@ test("saved-code recovery: same keys, private Vault data kept, old password and 
       await page.evaluate(() => {
         document.documentElement.scrollTop = 0;
       });
-      await page.getByTestId("tab-you").click();
-      await page.getByTestId("row-you-sign-out").click();
+      await page.getByTestId("space-tile").click();
+      await page.getByRole("menuitem", { name: "Sign Out", exact: true }).click();
       await page.getByTestId("si-user").waitFor({ timeout: 20000 });
       await page.getByTestId("signin-help").click();
       for (let i = 0; i < 12; i++)

@@ -231,3 +231,42 @@ test("a viewer who leaves and comes back a moment later hears about the tabs lik
     await pass(4000);
   }
 });
+
+test("a flood of new sizes reconnects to the page once in a while, never in a queue, and the newest one is put on", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const settle = async (): Promise<void> => {
+    for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+  };
+  const pass = async (ms: number): Promise<void> => {
+    t.mock.timers.tick(ms);
+    await settle();
+  };
+  let attached = 0;
+  const widths: number[] = [];
+  const page = {
+    send: async (method: string, params?: { width?: number }) => {
+      if (method === "Emulation.setDeviceMetricsOverride") widths.push(params!.width!);
+      return { data: "" };
+    },
+    on: () => undefined,
+    close: () => undefined,
+  } as unknown as Cdp;
+  const tabs = async (): Promise<HubTab[]> => [{ id: "one", url: "https://a.example/", title: "" }];
+  const hub = createScreencastHub({ chrome: () => ({ tabs, attach: async () => (attached++, page) }), wake: async () => undefined, lingerMs: 0 });
+  const leave = hub.watch(() => undefined);
+  await settle();
+  const before = attached;
+  for (let i = 0; i < 500; i++) {
+    void hub.setScreen({ width: i % 2 ? 800 : 1600, height: 900, scale: 1, desk: true });
+    if (i % 50 === 0) await pass(1);
+  }
+  await pass(100);
+  assert.equal(attached - before, 1, "the first goes on at once, the rest wait");
+  await pass(1500);
+  assert.equal(attached - before, 2, "then one more, not a queue");
+  assert.equal(widths.at(-1), 800, "the newest size");
+  await pass(5000);
+  assert.equal(attached - before, 2, "and nothing is left over");
+  leave();
+  await pass(1);
+});

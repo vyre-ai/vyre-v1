@@ -31,6 +31,7 @@ import { endOtherViews } from "../live-views.ts";
 import type { CompCtx, ComputerHost, ComputerRow, Probe, SessionInfo } from "../projections.ts";
 import { finishRecording } from "./record.ts";
 import { spaceBrowser } from "../sbrowser/port.ts";
+import { internetPort, internetRow } from "../internet.ts";
 import { afterStop, isStopping, sameAsNow, tellDesktop, whileStopping } from "./same-hold.ts";
 import { openComputer, seesAgent } from "../access.ts";
 import { holdWhileMoving, migrateComputers, moveOf } from "../migrate.ts";
@@ -378,7 +379,7 @@ export async function provision(
     raise(
       ctx,
       "provider.unavailable",
-      `${room.verdict.detail}. Free some space on it, or add a compute server in Console > Computers.`,
+      `${room.verdict.detail}. Free some space on it, or add a compute server in Settings, Computers.`,
       { reason: room.verdict.detail },
     );
   const computerId = mintId("cmt", ctx.now());
@@ -693,6 +694,38 @@ export async function sleepForInternetLimit(ctx: CompCtx): Promise<number> {
           () => ctx.log.warn("computer: an agent browser would not stop"),
         );
   return stopped;
+}
+
+let notYetCovered = 0;
+/** How many running things the last pass could not put behind the address or stop. */
+export const stillOutside = (): number => notYetCovered;
+
+/** 731: with an address set, every computer, the agent browser and every terminal still running outside it is stopped. Run on save and every half minute, so a failed stop is tried again. */
+export async function holdInternet(ctx: CompCtx): Promise<void> {
+  ensure(ctx.db);
+  if (!internetPort() || !internetRow(ctx.db)) {
+    notYetCovered = 0;
+    return;
+  }
+  let open = 0;
+  for (const c of rowsOf(ctx.db, "SELECT * FROM computers_computers").map(computerOf)) {
+    const host = hostFor(ctx, c.computerId);
+    if (!host?.outside) continue;
+    const still = (): Promise<boolean> => host.outside!(c.computerId).catch(() => true);
+    if (!(await still())) continue;
+    if (c.state === "working" || c.state === "takeover" || c.state === "error") {
+      if (c.recordingId) await finishRecording(ctx, c).catch(() => dropRecording(ctx, c));
+      await putToSleep(ctx, c, sameAsNow(ctx, needComputer(ctx, c.computerId)), "requested").catch(() => false);
+      if (!(await still())) continue;
+    }
+    // one that is still waking, or that would not go to sleep: its container is stopped as it is
+    await host.cut?.(c.computerId).catch(() => null);
+    if (await still()) open++;
+  }
+  open += await (spaceBrowser()?.fitDoor?.().then(() => 0, () => 1) ?? 0);
+  open += await (internetPort()?.enforce?.().catch(() => 1) ?? 0);
+  if (open > 0) ctx.log.warn("computer: still running outside the internet address", { count: open });
+  notYetCovered = open;
 }
 
 export async function sleepIdle(ctx: CompCtx): Promise<number> {

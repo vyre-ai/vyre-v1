@@ -17,6 +17,9 @@ export interface Fns {
   askLine(s: TState): string;
   columnMenu(id: string, s: TState, what: string, key: string): Promise<void>;
   columnPress(o: Opts, id: string, s: TState, a: string): void;
+  readGone(o: Opts, id: string, s: TState): void;
+  bringBack(o: Opts, id: string, s: TState, key: string): void;
+  goneHtml(s: TState): string;
   jobPress(o: Opts, id: string, s: TState, a: string): void;
   // part A: filters, columns, table pieces
   chgLine(i: number): string;

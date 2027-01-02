@@ -71,6 +71,9 @@ test("a provider event lands once, and the same notice again changes nothing", a
     startsAt: at(1, 10),
     attendeeCount: 1,
     source: "google",
+    private: true,
+    ownerId: "usr_maya01",
+    quiet: true,
   });
   const row = byProvider(h, "g1");
   assert.deepEqual([row.organizer, row.location, row.status], ["omar@vyre.test", "Room 2", "confirmed"]);

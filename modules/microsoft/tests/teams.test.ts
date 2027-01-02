@@ -206,6 +206,6 @@ test("a notice for a member also looks at their Teams meetings, and a Teams fail
     changeType: "created",
     clientStateOk: true,
   });
-  assert.deepEqual(r, { accepted: true });
+  assert.deepEqual(r, { accepted: true, pulled: true });
   assert.equal(h.calls("meetings.attach_recording").length, 1);
 });

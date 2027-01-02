@@ -113,6 +113,8 @@ export interface EditRecord {
 }
 
 export interface TableOptions {
+  /** Size each column to what it holds, share the room left over, and scroll sideways past that. The first column and the headings are never cut. */
+  fit?: boolean;
   /** Names the table for screen readers, for example "Leads". */
   label: string;
   columns: readonly TableColumn[];

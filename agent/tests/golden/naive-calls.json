@@ -1173,6 +1173,10 @@
   "chrome_type": {
     "text": "Here is the summary you asked for."
   },
+  "chrome_upload": {
+    "fileId": "fil_a1b2c3",
+    "site": "jobs.acme.com"
+  },
   "chrome_wait": {
     "until": "load"
   },
@@ -3025,6 +3029,7 @@
   "install_remove": {
     "installId": "ins_a1b2c3"
   },
+  "job_steps": {},
   "journeys_adopt": {
     "journeyId": "jrn_a1b2c3"
   },

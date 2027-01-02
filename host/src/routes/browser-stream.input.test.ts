@@ -3,6 +3,16 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ask, open, sleep, world } from "../../tests/helpers/browser-stream-world.ts";
 
+test("a watcher may give its panel's shape and nothing else of the page", async (t) => {
+  const w = await world();
+  t.after(w.close);
+  const watch = await open(w.port, `/browsers/agt_dex/ws?ticket=${w.issue("watch", false)}`);
+  watch.ws.send(JSON.stringify({ t: "shape", width: 700, height: 900, desk: true }));
+  assert.equal((await ask(watch, { t: "screen", width: 390, height: 600 })).t, "refused");
+  assert.deepEqual(w.upstreamInput.map((x) => (JSON.parse(x) as { t: string }).t), ["shape"]);
+  watch.ws.close();
+});
+
 // 25 Dec 2026, a colleague far from the server: every letter asked the service by itself whether the person still has the controls, so typing came seconds late, and a quick answer overtook a slow one.
 test("what a person types while the service is asked about the controls arrives whole and in order, after one question", async (t) => {
   const w = await world();

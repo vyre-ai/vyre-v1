@@ -35,3 +35,6 @@
 .v2-shell .ideas:not(.all) .id-t{display:inline}
 .v2-shell .ideas:not(.all):has(.id-top) :is(.id-start,.id-m,.id-why,.id-f){display:none}
 .v2-shell .ideas.all{margin-left:0;margin-right:0}
+/* on the wall the card starts where the headline and the Getting started line start */
+.v2-shell .x7-wall .ideas{margin-left:0;margin-right:0}
+@media (max-width:620px){.v2-shell .x7-wall .ideas{padding:0 20px}}

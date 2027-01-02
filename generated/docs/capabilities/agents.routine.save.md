@@ -1,6 +1,6 @@
 # agents.routine.save
 
-Create or change a routine or alarm: at a time (at, cron) or on an event (kind watch); its messages name who set it
+Create or change a routine or alarm: at a time (at, cron), or when something happens (kind watch). Its messages name who set it
 
 | | |
 |---|---|
@@ -36,10 +36,12 @@ type In = {
   enabled?: boolean;
   kind?: "schedule" | "watch";
   watch?: {
-    on: "message" | "mail" | "health";
+    on: "message" | "mail" | "health" | "happening";
     channelId?: string;
     mailboxId?: string;
     check?: string;
+    event?: string;
+    where?: Record<string, unknown>;
   };
   idempotencyKey: string;
 };
@@ -65,10 +67,12 @@ type Out = {
     nextRunAt?: number;
     kind?: "schedule" | "watch";
     watch?: {
-      on: "message" | "mail" | "health";
+      on: "message" | "mail" | "health" | "happening";
       channelId?: string;
       mailboxId?: string;
       check?: string;
+      event?: string;
+      where?: Record<string, unknown>;
     };
     setBy?: {
       kind: "person" | "agent" | "actor" | "service";
@@ -111,8 +115,10 @@ type Out = {
     "watch": {
       "channelId": "chn_a1b2c3",
       "check": "example",
+      "event": "file.created",
       "mailboxId": "mbx_a1b2c3",
-      "on": "message"
+      "on": "message",
+      "where": {}
     }
   },
   "output": {
@@ -143,8 +149,10 @@ type Out = {
       "watch": {
         "channelId": "chn_a1b2c3",
         "check": "example",
+        "event": "file.created",
         "mailboxId": "mbx_a1b2c3",
-        "on": "message"
+        "on": "message",
+        "where": {}
       }
     }
   }

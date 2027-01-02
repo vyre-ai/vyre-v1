@@ -18,6 +18,8 @@
 /* the sentence and the question: one line each, as drawn; the whole question opens on a press */
 .v2-shell .x7-panel.x7-c2.x7-tile .x7-pline,.v2-shell .x7-panel.x7-c2.x7-tile .x7-pask:not(.on){display:block;height:20px;margin-top:5px;margin-bottom:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:var(--fs-14);line-height:20px;font-weight:400;color:var(--ink2)}
 .v2-shell .x7-panel.x7-c2.x7-tile .x7-pask:not(.on){font-size:14.5px;font-weight:600;color:var(--amber)}
+/* the sentence may take a second line, so a date and time at its end are never cut */
+.v2-shell .x7-panel.x7-c2.x7-tile .x7-pline{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;height:auto;max-height:40px;white-space:normal;overflow-wrap:anywhere}
 .v2-shell .x7-panel.x7-c2.x7-tile .x7-pask.on{margin-top:8px;margin-bottom:20px}
 /* the picture */
 /* margin:0: the older card rules give every child 20 at the sides, which squeezed the picture off the words' edge */

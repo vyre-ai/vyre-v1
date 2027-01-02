@@ -94,7 +94,30 @@ test("someone who does not manage access reads a role and has no way to change o
   const o = await open([]);
   press(o.el, "rl-open", 1);
   assert.match(words(o.el), /AI: /);
-  for (const a of ["rl-flip", "rl-copy", "rl-del", "rl-look"]) assert.ok(!o.can(a), a);
+  for (const a of ["rl-flip", "rl-copy", "rl-del", "rl-look", "rl-rename", "rl-clear", "rl-bots"]) assert.ok(!o.can(a), a);
+});
+
+test("a role your company made is renamed, widened only after a yes, and closed to agents; a hostile name stays text", async () => {
+  const o = await open();
+  press(o.el, "rl-open", 1);
+  press(o.el, "Rename this role");
+  type(o.el, "rlname", " Money ");
+  press(o.el, "Save the name");
+  await o.settle();
+  press(o.el, "Restricted");
+  assert.equal(o.sent().length, 1);
+  press(o.el, "rl-clearyes");
+  await o.settle();
+  press(o.el, "rl-bots");
+  await o.settle();
+  assert.deepEqual(o.sent(), [
+    ["settings.role-update", { roleId: "rol_fin", name: "Money" }],
+    ["settings.role-update", { roleId: "rol_fin", clearance: "restricted" }],
+    ["settings.role-update", { roleId: "rol_fin", assignableToAgents: false }],
+  ]);
+  const el = await page({ roles: [role("rol_x", `<img src=x>`, false, [], 0)] }, PEOPLE);
+  press(el, "rl-open", 0);
+  assert.ok(!el.innerHTML.includes("<img"), el.innerHTML);
 });
 
 test("the role calls are the server's own", () => {

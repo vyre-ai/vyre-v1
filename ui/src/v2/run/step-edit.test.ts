@@ -8,7 +8,7 @@ import { maps } from "./live.ts";
 import { withChanges, fieldsOf } from "./step-edit.ts";
 import { createLiveProvider } from "../provider/live.ts";
 import { createTestClock } from "../clock.ts";
-import { fakeCtx, fakeEl, flush, press, type, words } from "../settings/test-dom.ts";
+import { fakeCtx, fakeEl, fire, flush, press, type, words } from "../settings/test-dom.ts";
 
 const AUTOMATION = { id: "auto_1", name: "Send the weekly report", triggers: ["schedule"], status: "on", kind: "space", ownerId: "usr_o" };
 const DEF = { triggers: [{ key: "schedule" }], nodes: [{ id: "send", key: "send_email", title: "Mail the report", input: { to: "a@example.com", subject: "Numbers", cc: ["b@example.com"], mailboxId: "mb_1" } }] };
@@ -258,4 +258,43 @@ test("a run that did not finish carries on from where it stopped, and does not s
   await settle();
   assert.deepEqual(calls.filter(([c]) => c === "runs.retry").map(([, i]) => i), [{ runId: "run_bad" }]);
   assert.equal(calls.filter(([c]) => c === "automations.run" || c === "automations.replay").length, 0);
+});
+
+const AI = { triggers: [], nodes: [{ id: "write", key: "ai", title: "Write it", ai: { mode: "task", assigned: { kind: "agent", id: "ag_1" }, agentId: "ag_1" }, input: { prompt: "Write" } }] };
+
+test("a step that hands work to an agent lets the agent be chosen by name, and never an Assistant", async () => {
+  const el = Object.assign(fakeEl(), { removeAttribute: () => undefined, setAttribute: () => undefined });
+  const k = fakeCtx({}, { view: "loop", id: AUTOMATION.id, now: () => Date.UTC(2026, 11, 17, 7, 20) });
+  const saved: unknown[] = [];
+  k.ctx.data = createLiveProvider(
+    {
+      call: async (cap, input) => {
+        if (cap === "automations.list") return { automations: [AUTOMATION] };
+        if (cap === "automations.get") return { automation: { ...AUTOMATION, version: 3, definition: AI }, reads: [], canEdit: true };
+        if (cap === "automations.steps.list") return { steps: [{ key: "ai", title: "AI", input: { type: "object", properties: { prompt: { type: "string" } } } }] };
+        if (cap === "agents.list") return { agents: [{ agentId: "ag_1", name: "Mira", kind: "agent" }, { agentId: "ag_2", name: "Rigu", kind: "agent" }, { agentId: "ag_3", name: "Vee", kind: "assistant" }] };
+        if (cap === "runs.list") return { runs: [] };
+        if (cap === "automations.draft.save") {
+          saved.push((input as { definition: unknown }).definition);
+          return {};
+        }
+        throw new Error("not mapped");
+      },
+    },
+    maps,
+    createTestClock(),
+  );
+  mount(el as unknown as HTMLElement, k.ctx);
+  const settle = async () => { for (let i = 0; i < 6; i++) await flush(); };
+  await settle();
+  press(el, "editstep");
+  await settle();
+  assert.match(words(el), /Who does this .*Mira .*Rigu/);
+  assert.doesNotMatch(words(el), /Vee/);
+  fire(el, "input", { target: { dataset: { se: "1", k: "who" }, value: "ag_2", closest: () => null } });
+  press(el, "savestep");
+  await settle();
+  const want = structuredClone(AI);
+  want.nodes[0]!.ai = { mode: "task", assigned: { kind: "agent", id: "ag_2" }, agentId: "ag_2" };
+  assert.deepEqual(saved, [want]);
 });

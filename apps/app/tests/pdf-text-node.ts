@@ -1,5 +1,5 @@
 // A real text extractor for a PDF in node: pdf.js itself, from the app's vendored files, reading every page's text items. The redacted copy is checked with this, not with a pattern in its bytes.
-import { makePdf } from "./viewer-fixtures.ts";
+import { makePdf } from "../../../ui/src/v2/view/office-fixtures.ts";
 
 type Lib = {
   getDocument(o: { data: Uint8Array; isEvalSupported?: boolean; verbosity?: number }): {

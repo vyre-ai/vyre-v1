@@ -1,7 +1,13 @@
 // The three views of Automations as markup: the board, a group's column, and one automation's own page. Pure functions of the state; every value from data goes through E().
+import { startsHtml } from './starts.ts';
+import type { Picks, StartEdit, Trigger } from './starts.ts';
 import { CastName, castName } from '../cast.ts';
 import { faceSvg, normState } from '../faces/draw.ts';
 import type { Board, Fail, HistRow, Loop, Project, RestItem, Step } from './types.ts';
+import { versionsHtml } from './versions.ts';
+import type { Versions } from './versions.ts';
+import { alertsHtml } from './alerts.ts';
+import type { AlertState } from './alerts.ts';
 import { E, I, P, PRESET, wtLine, agName, assistantOf, knownAgent, plainOf, stepsSentence, wordsOf, WORD } from './words.ts';
 import { oneRunHtml } from './one-run.ts';
 import type { OneRun } from './one-run.ts';
@@ -21,6 +27,11 @@ export interface State {
   one?: OneRun;
   /** The step that is open for changing. */
   edit?: StepEdit;
+  start?: StartEdit;
+  /** What starts the open automation, as saved or as waiting to go live. */
+  versions?: Versions;
+  alerts?: AlertState;
+  starts?: { id: string; triggers: Trigger[]; picks: Picks; address?: string; hook?: string };
   /** May this person change the steps of the automation on this page? */
   canChange?: boolean;
   /** A saved change that is not live yet. */
@@ -293,14 +304,18 @@ export const viewLoop = (S: State, id: string): string => {
       ${l.ev ? '' : `<p class="rn-ls2">${sentence(S, S.page.sleep[l.id] ?? SLEEP0, l.id + ':z')}</p>`}
       ${l.failed ? `<p class="rn-ln1"><span class="am">Stopped last time:</span> ${E(l.failed)}.</p>` : ''}
       ${keptBy(l)}${numbers(l) ? `<p class="rn-ln1">${E(numbers(l))}</p>` : ''}${spendLine(S, l)}${pacedLine(S)}${S.board.fail === 'slept' && l.missed ? '<p class="rn-ln1 rn-miss">3 runs missed while this Mac slept; ran once at 08:12.</p>' : ''}${S.board.fail === 'cause' && l.cause ? `<p class="rn-ln1 rn-miss">Stopped at 02:10 because Instantly renamed a field. ${CastName("rook")} fixed it at 02:31 and this ran again.</p>` : ''}${will}${notice}${S.board.note ? `<p class="rn-ln1" role="status">${E(S.board.note)}${connectButton(S)}</p>` : ''}${now}</div>
-    <div class="rn-tabs" role="tablist"><button class="rn-tab${tab === 'steps' ? ' on' : ''}" role="tab" aria-selected="${tab === 'steps'}" data-a="ptab" data-id="${E(l.id)}" data-v="steps">Steps</button><button class="rn-tab${tab === 'runs' ? ' on' : ''}" role="tab" aria-selected="${tab === 'runs'}" data-a="ptab" data-id="${E(l.id)}" data-v="runs">Runs</button>
-      <span class="rn-sa">${tab === 'steps' ? (ts ? ib('testx', I.xi, 'Close', l.id) : ib('test', I.play, 'Test', l.id)) : ib('ledger', I.list, 'Activity')}${l.kept ? '' : ib('who', I.people, 'Shared with', l.id)}${ib('pause', pz ? I.run : I.pause, pz ? 'Resume' : 'Pause', l.id)}</span></div>
+    <div class="rn-tabs" role="tablist"><button class="rn-tab${tab === 'steps' ? ' on' : ''}" role="tab" aria-selected="${tab === 'steps'}" data-a="ptab" data-id="${E(l.id)}" data-v="steps">Steps</button><button class="rn-tab${tab === 'runs' ? ' on' : ''}" role="tab" aria-selected="${tab === 'runs'}" data-a="ptab" data-id="${E(l.id)}" data-v="runs">Runs</button>${l.kept ? `<button class="rn-tab${tab === 'versions' ? ' on' : ''}" role="tab" aria-selected="${tab === 'versions'}" data-a="ptab" data-id="${E(l.id)}" data-v="versions">Versions</button>` : ''}${l.kept ? `<button class="rn-tab${tab === 'settings' ? ' on' : ''}" role="tab" aria-selected="${tab === 'settings'}" data-a="ptab" data-id="${E(l.id)}" data-v="settings">Settings</button>` : ''}
+      <span class="rn-sa">${tab === 'versions' || tab === 'settings' ? '' : tab === 'steps' ? (ts ? ib('testx', I.xi, 'Close', l.id) : ib('test', I.play, 'Test', l.id)) : ib('ledger', I.list, 'Activity')}${l.kept ? '' : ib('who', I.people, 'Shared with', l.id)}${ib('pause', pz ? I.run : I.pause, pz ? 'Resume' : 'Pause', l.id)}</span></div>
     ${S.page.whoOpen[l.id] ? `<p class="rn-who2">${sentence(S, who, l.id + ':w')}</p>` : ''}
     ${
-      tab === 'steps'
+      tab === 'settings'
+        ? `<div class="rn-lsec">${alertsHtml(S.alerts?.id === l.id ? S.alerts : undefined, !!S.canChange)}</div>`
+        : tab === 'versions'
+        ? `<div class="rn-lsec">${versionsHtml(S.versions?.id === l.id ? S.versions : undefined, !!S.canChange)}</div>`
+        : tab === 'steps'
         ? `<div class="rn-lsec"><p class="rn-ss1">${E(stepsSentence(st))}</p>
       ${ts ? `<div class="rn-tn"><span>${testSaid(S, l)}</span>${ib('test', I.run, 'Test again', l.id)}</div>` : ''}
-      ${l.kept && S.draft ? draftLine(!!S.draft.busy, S.draft.note ?? '', S.draft.stale) : ''}<div class="rn-lsteps" data-steps>${stepRows}</div>${un}${change}</div>`
+      ${l.kept && S.draft ? draftLine(!!S.draft.busy, S.draft.note ?? '', S.draft.stale) : ''}${l.kept && S.starts?.id === l.id ? startsHtml({ triggers: S.starts.triggers, picks: S.starts.picks, canChange: !!S.canChange, ...(S.start?.automationId === l.id ? { edit: S.start } : {}), ...(S.starts.address ? { address: S.starts.address } : {}), ...(S.starts.hook ? { hook: S.starts.hook } : {}) }) : ''}<div class="rn-lsteps" data-steps>${stepRows}</div>${un}${change}</div>`
         : `<div class="rn-lsec"><div class="rn-lruns">${runRows}</div>${addrBlock}</div>`
     }
     <div class="rn-padb"></div></div>`;

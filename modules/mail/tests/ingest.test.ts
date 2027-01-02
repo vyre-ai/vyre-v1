@@ -634,10 +634,10 @@ test("Google and Microsoft mailboxes are pulled by their connectors, which sync_
   const two = await syncNow(h.ctx, { mailboxId: ms });
   assert.deepEqual(h.calls("google.receive_push")[0]!.input, {
     kind: "gmail",
-    messageId: `sync_${one.runId}`,
+    messageId: `sync_${one.runId}_${h.ctx.now()}`,
     mailbox: "maya@vyre.test",
   });
-  assert.equal(h.calls("ms.receive_notification")[0]!.input.notificationId, `sync_${two.runId}`);
+  assert.equal(h.calls("ms.receive_notification")[0]!.input.notificationId, `sync_${two.runId}_${h.ctx.now()}`);
   assert.equal(h.named("mailbox.sync_failed").length, 0);
 });
 

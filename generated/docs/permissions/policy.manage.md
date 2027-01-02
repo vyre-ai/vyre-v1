@@ -20,6 +20,9 @@ Area: space. Risk: high. Applies to: space.
 - access.policies.set
 - channels.erase
 - chat.transcript.purge
+- computers.internet.off
+- computers.internet.set
+- computers.internet.test
 - engine.use_policy.export
 - files.versions_purge
 - gate.keys.list

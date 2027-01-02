@@ -6,7 +6,7 @@ import type { Cal, Event1, Opened, Written } from "./queries.ts";
 
 /** Pixels of one hour (calendar.css draws the same). */
 export const HOUR_PX = 48;
-export interface Form extends Written { id: string; calendarId: string; version: number; people: string; guests: Event1["guests"]; series: boolean; key: string }
+export interface Form extends Written { id: string; calendarId: string; version: number; people: string; guests: Event1["guests"]; series: boolean; /** of an event that repeats: change the whole series */ whole?: boolean; key: string }
 
 const px = (min: number): number => Math.round((min / 60) * HOUR_PX);
 /** A calendar's own colour, as its owner chose it; anything else than a plain colour is left out. */
@@ -88,7 +88,7 @@ export function formHtml(f: Form, cals: readonly Cal[], busy: boolean, said: str
 <label class="cl-ck"><input type="checkbox" name="allDay"${f.allDay ? " checked" : ""}><span>All day</span></label>
 <label><span>Where</span><input name="where" value="${esc(f.where)}" maxlength="500" autocomplete="off"></label>
 <label><span>Guests</span><input name="people" value="${esc(f.people)}" placeholder="Email addresses" autocomplete="off" inputmode="email"></label>${f.allDay ? "" : foundHtml(found, now)}${pick}
-${f.series ? '<p class="cl-sure">This event repeats. Only this one changes.</p>' : ""}${said ? `<p class="cl-err" role="alert">${esc(said)}</p>` : ""}
+${f.series ? '<fieldset class="cl-rep"><legend>This event repeats. Change</legend>' + [["one", "Only this one"], ["all", "The whole series"]].map(([v, w]) => `<label class="cl-ck"><input type="radio" name="which" value="${v}"${(v === "all") === !!f.whole ? " checked" : ""}><span>${w}</span></label>`).join("") + '</fieldset>' : ""}${said ? `<p class="cl-err" role="alert">${esc(said)}</p>` : ""}
 <div class="cl-f"><button class="cl-b on" type="submit"${busy ? ' aria-disabled="true"' : ""}>${f.id ? "Save" : "Add"}</button><button class="cl-b" type="button" data-act="shut">Cancel</button></div></form>`;
 }
 

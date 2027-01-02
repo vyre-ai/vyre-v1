@@ -54,7 +54,7 @@ export function makeInviteStart(c: { ask(q: string): Promise<Dyn>; redraw(): voi
       let h = L(`Everyone starts in the first channel. ${pw(open ? "Close the list" : n ? `And in ${n} more. Change` : "Choose where else they start", "tm-start", "", "q")}`);
       if (!open) return h;
       if (!choices) return h + L("Reading the choices.", "g");
-      const rows = KINDS.filter(([k]) => choices![k].length).map(([kind, title]) => L(title, "g") + choices![kind].map((x) => L(pw(`${picked.has(x.id) ? "✓ " : ""}${x.name}`, "tm-start", `data-id="${E(`${kind} ${x.id}`)}" aria-pressed="${picked.has(x.id)}"`, picked.has(x.id) ? "on" : "q"))).join("")).join("");
+      const rows = KINDS.filter(([k]) => choices![k].length).map(([kind, title]) => L(title, "g") + choices![kind].map((x) => L(pw(`${picked.has(x.id) ? "✓ " : ""}${E(x.name)}`, "tm-start", `data-id="${E(`${kind} ${x.id}`)}" aria-pressed="${picked.has(x.id)}"`, picked.has(x.id) ? "on" : "q"))).join("")).join("");
       return h + `<div class="vs-d" style="max-height:240px;overflow:auto">${rows || L("There is nothing else to add them to yet.", "g")}</div>`;
     },
   };

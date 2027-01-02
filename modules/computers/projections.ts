@@ -110,6 +110,9 @@ export interface ComputerHost {
   /** Remove the container and its profile disk. */
   remove(computerId: string): Promise<void>;
   probe(computerId: string): Promise<Probe>;
+  /** 731: is it running with a road to the internet around the Space's address? And stop it hard. A host without these runs no such computer. */
+  outside?(computerId: string): Promise<boolean>;
+  cut?(computerId: string): Promise<void>;
   /** tabLimit, and the Vault channel (fillUrl and fillToken, held in agentd's memory only): agentd asks the host for one #Handle.field at a time over it. */
   configure(a: { computerId: string; tabLimit?: number; fillUrl?: string; fillToken?: string }): Promise<void>;
   /** The person's input replaces the agent's: agentd pauses the agent's tools and accepts the person's connection. */

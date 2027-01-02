@@ -41,6 +41,7 @@ const L_5585f7c65b: Leaf = { "t":["integer"] };
 const L_57734cdb64: Leaf = { "t":["string"],"en":["\"private\"","\"personal\"","\"shared\"","\"space\""] };
 const L_57900db7ed: Leaf = { "t":["string"],"en":["\"mention\"","\"task\"","\"answer\""] };
 const L_58d4fd78bf: Leaf = { "t":["string"],"en":["\"open\"","\"accepted\"","\"dismissed\""] };
+const L_5d657d1e8f: Leaf = { "t":["string"],"en":["\"message\"","\"mail\"","\"health\"","\"happening\""] };
 const L_5d8764b8f2: Leaf = { "t":["string"],"en":["\"all\"","\"one\""] };
 const L_6142a229ee: Leaf = { "t":["string"], re: new RegExp("^tsk_[a-z0-9]+$") };
 const L_62a0cec337: Leaf = { "t":["string"],"en":["\"admins\"","\"managers\""] };
@@ -78,7 +79,6 @@ const L_b430f83eca: Leaf = { "t":["string"], re: new RegExp("^ojb_[a-z0-9]+$") }
 const L_b9698a9f0d: Leaf = { "t":["string"],"en":["\"useful\"","\"knew\"","\"wrong\"","\"no\""] };
 const L_bbababc633: Leaf = { "t":["string"],"xl":240 };
 const L_c141153fcc: Leaf = { "t":["string"],"c":"\".vyre/guide.md\"" };
-const L_c404f51752: Leaf = { "t":["string"],"en":["\"message\"","\"mail\"","\"health\""] };
 const L_cc9df9d019: Leaf = { "t":["string"], re: new RegExp("^run_[a-z0-9]+$") };
 const L_ccc553ae21: Leaf = { "t":["string"],"en":["\"me\"","\"agent\"","\"space\""] };
 const L_cd6d91dd67: Leaf = { "t":["string"],"en":["\"oauth\""] };
@@ -117,7 +117,7 @@ if ("skill" in o0) d_s_4c1bb39a66(o0["skill"], p + "/skill", e);
 }
 }
 
-function d_s_0b052b8a94(v: unknown, p: string, e: string[]): void {
+function d_s_12292090d4(v: unknown, p: string, e: string[]): void {
 {
 const x0 = v;
 const g0 = typeOf(x0);
@@ -125,10 +125,24 @@ const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b
 if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("on" in o0)) e.push(p + "/on" + ': required');
-if ("on" in o0) lf(o0["on"], p + "/on", e, L_c404f51752);
+if ("on" in o0) lf(o0["on"], p + "/on", e, L_5d657d1e8f);
 if ("channelId" in o0) lf(o0["channelId"], p + "/channelId", e, L_68746ede6b);
 if ("mailboxId" in o0) lf(o0["mailboxId"], p + "/mailboxId", e, L_0e1536b115);
 if ("check" in o0) lf(o0["check"], p + "/check", e, L_446a505861);
+if ("event" in o0) lf(o0["event"], p + "/event", e, L_446a505861);
+if ("where" in o0) {
+{
+const x1 = o0["where"];
+const g1 = typeOf(x1);
+const b1: string[] = []; lf(x1, p + "/where", b1, L_941f74a340); if (b1.length) e.push(...b1);
+if (g1 === "object") {
+if (g1 === 'object') { const o1 = x1 as Record<string, unknown>;
+for (const k of Object.keys(o1)) { if (([] as string[]).includes(k)) continue;
+}
+}
+}
+}
+}
 }
 }
 }
@@ -704,56 +718,6 @@ if ("by" in o0) lf(o0["by"], p + "/by", e, L_446a505861);
 }
 }
 
-function d_s_605adf2f0f(v: unknown, p: string, e: string[]): void {
-{
-const x0 = v;
-const g0 = typeOf(x0);
-const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
-if (g0 === "object") {
-if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
-if (!("routineId" in o0)) e.push(p + "/routineId" + ': required');
-if (!("agentId" in o0)) e.push(p + "/agentId" + ': required');
-if (!("title" in o0)) e.push(p + "/title" + ': required');
-if (!("prompt" in o0)) e.push(p + "/prompt" + ': required');
-if (!("enabled" in o0)) e.push(p + "/enabled" + ': required');
-if (!("ownerId" in o0)) e.push(p + "/ownerId" + ': required');
-if ("routineId" in o0) lf(o0["routineId"], p + "/routineId", e, L_42d0c0cd9f);
-if ("agentId" in o0) lf(o0["agentId"], p + "/agentId", e, L_af6a3acc3a);
-if ("title" in o0) lf(o0["title"], p + "/title", e, L_446a505861);
-if ("cron" in o0) lf(o0["cron"], p + "/cron", e, L_446a505861);
-if ("tz" in o0) lf(o0["tz"], p + "/tz", e, L_446a505861);
-if ("at" in o0) lf(o0["at"], p + "/at", e, L_ded8065fe9);
-if ("prompt" in o0) lf(o0["prompt"], p + "/prompt", e, L_446a505861);
-if ("channelId" in o0) lf(o0["channelId"], p + "/channelId", e, L_68746ede6b);
-if ("answersIn" in o0) lf(o0["answersIn"], p + "/answersIn", e, L_f25dbcf559);
-if ("enabled" in o0) lf(o0["enabled"], p + "/enabled", e, L_d2db619344);
-if ("ownerId" in o0) lf(o0["ownerId"], p + "/ownerId", e, L_7a2209e13f);
-if ("lastRunAt" in o0) lf(o0["lastRunAt"], p + "/lastRunAt", e, L_ded8065fe9);
-if ("nextRunAt" in o0) lf(o0["nextRunAt"], p + "/nextRunAt", e, L_ded8065fe9);
-if ("kind" in o0) lf(o0["kind"], p + "/kind", e, L_4abfe25fea);
-if ("watch" in o0) d_s_0b052b8a94(o0["watch"], p + "/watch", e);
-if ("setBy" in o0) d_s_6c1eb10d98(o0["setBy"], p + "/setBy", e);
-if ("lastRun" in o0) {
-{
-const x1 = o0["lastRun"];
-const g1 = typeOf(x1);
-const b1: string[] = []; lf(x1, p + "/lastRun", b1, L_941f74a340); if (b1.length) e.push(...b1);
-if (g1 === "object") {
-if (g1 === 'object') { const o1 = x1 as Record<string, unknown>;
-if (!("runId" in o1)) e.push(p + "/lastRun" + "/runId" + ': required');
-if (!("status" in o1)) e.push(p + "/lastRun" + "/status" + ': required');
-if ("runId" in o1) lf(o1["runId"], p + "/lastRun" + "/runId", e, L_cc9df9d019);
-if ("status" in o1) lf(o1["status"], p + "/lastRun" + "/status", e, L_3db7183c51);
-}
-}
-}
-}
-if ("pausedReason" in o0) lf(o0["pausedReason"], p + "/pausedReason", e, L_446a505861);
-}
-}
-}
-}
-
 function d_s_64dcd43aaa(v: unknown, p: string, e: string[]): void {
 {
 const x0 = v;
@@ -1052,6 +1016,56 @@ if (!("by" in o0)) e.push(p + "/by" + ': required');
 if ("agentId" in o0) lf(o0["agentId"], p + "/agentId", e, L_af6a3acc3a);
 if ("name" in o0) lf(o0["name"], p + "/name", e, L_446a505861);
 if ("by" in o0) lf(o0["by"], p + "/by", e, L_446a505861);
+}
+}
+}
+}
+
+function d_s_86ce9151cf(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("routineId" in o0)) e.push(p + "/routineId" + ': required');
+if (!("agentId" in o0)) e.push(p + "/agentId" + ': required');
+if (!("title" in o0)) e.push(p + "/title" + ': required');
+if (!("prompt" in o0)) e.push(p + "/prompt" + ': required');
+if (!("enabled" in o0)) e.push(p + "/enabled" + ': required');
+if (!("ownerId" in o0)) e.push(p + "/ownerId" + ': required');
+if ("routineId" in o0) lf(o0["routineId"], p + "/routineId", e, L_42d0c0cd9f);
+if ("agentId" in o0) lf(o0["agentId"], p + "/agentId", e, L_af6a3acc3a);
+if ("title" in o0) lf(o0["title"], p + "/title", e, L_446a505861);
+if ("cron" in o0) lf(o0["cron"], p + "/cron", e, L_446a505861);
+if ("tz" in o0) lf(o0["tz"], p + "/tz", e, L_446a505861);
+if ("at" in o0) lf(o0["at"], p + "/at", e, L_ded8065fe9);
+if ("prompt" in o0) lf(o0["prompt"], p + "/prompt", e, L_446a505861);
+if ("channelId" in o0) lf(o0["channelId"], p + "/channelId", e, L_68746ede6b);
+if ("answersIn" in o0) lf(o0["answersIn"], p + "/answersIn", e, L_f25dbcf559);
+if ("enabled" in o0) lf(o0["enabled"], p + "/enabled", e, L_d2db619344);
+if ("ownerId" in o0) lf(o0["ownerId"], p + "/ownerId", e, L_7a2209e13f);
+if ("lastRunAt" in o0) lf(o0["lastRunAt"], p + "/lastRunAt", e, L_ded8065fe9);
+if ("nextRunAt" in o0) lf(o0["nextRunAt"], p + "/nextRunAt", e, L_ded8065fe9);
+if ("kind" in o0) lf(o0["kind"], p + "/kind", e, L_4abfe25fea);
+if ("watch" in o0) d_s_12292090d4(o0["watch"], p + "/watch", e);
+if ("setBy" in o0) d_s_6c1eb10d98(o0["setBy"], p + "/setBy", e);
+if ("lastRun" in o0) {
+{
+const x1 = o0["lastRun"];
+const g1 = typeOf(x1);
+const b1: string[] = []; lf(x1, p + "/lastRun", b1, L_941f74a340); if (b1.length) e.push(...b1);
+if (g1 === "object") {
+if (g1 === 'object') { const o1 = x1 as Record<string, unknown>;
+if (!("runId" in o1)) e.push(p + "/lastRun" + "/runId" + ': required');
+if (!("status" in o1)) e.push(p + "/lastRun" + "/status" + ': required');
+if ("runId" in o1) lf(o1["runId"], p + "/lastRun" + "/runId", e, L_cc9df9d019);
+if ("status" in o1) lf(o1["status"], p + "/lastRun" + "/status", e, L_3db7183c51);
+}
+}
+}
+}
+if ("pausedReason" in o0) lf(o0["pausedReason"], p + "/pausedReason", e, L_446a505861);
 }
 }
 }
@@ -3824,7 +3838,7 @@ if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("routine" in o0)) e.push(p + "/routine" + ': required');
 if (!("previousOwnerId" in o0)) e.push(p + "/previousOwnerId" + ': required');
-if ("routine" in o0) d_s_605adf2f0f(o0["routine"], p + "/routine", e);
+if ("routine" in o0) d_s_86ce9151cf(o0["routine"], p + "/routine", e);
 if ("previousOwnerId" in o0) lf(o0["previousOwnerId"], p + "/previousOwnerId", e, L_7a2209e13f);
 }
 }
@@ -3920,7 +3934,7 @@ if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("routine" in o0)) e.push(p + "/routine" + ': required');
 if (!("runId" in o0)) e.push(p + "/runId" + ': required');
-if ("routine" in o0) d_s_605adf2f0f(o0["routine"], p + "/routine", e);
+if ("routine" in o0) d_s_86ce9151cf(o0["routine"], p + "/routine", e);
 if ("runId" in o0) lf(o0["runId"], p + "/runId", e, L_cc9df9d019);
 }
 }
@@ -3948,7 +3962,7 @@ if ("prompt" in o0) lf(o0["prompt"], p + "/prompt", e, L_446a505861);
 if ("channelId" in o0) lf(o0["channelId"], p + "/channelId", e, L_68746ede6b);
 if ("enabled" in o0) lf(o0["enabled"], p + "/enabled", e, L_d2db619344);
 if ("kind" in o0) lf(o0["kind"], p + "/kind", e, L_4abfe25fea);
-if ("watch" in o0) d_s_0b052b8a94(o0["watch"], p + "/watch", e);
+if ("watch" in o0) d_s_12292090d4(o0["watch"], p + "/watch", e);
 if ("idempotencyKey" in o0) lf(o0["idempotencyKey"], p + "/idempotencyKey", e, L_f1ecce1def);
 }
 }
@@ -3963,7 +3977,7 @@ const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b
 if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("routine" in o0)) e.push(p + "/routine" + ': required');
-if ("routine" in o0) d_s_605adf2f0f(o0["routine"], p + "/routine", e);
+if ("routine" in o0) d_s_86ce9151cf(o0["routine"], p + "/routine", e);
 }
 }
 }
@@ -3999,7 +4013,7 @@ const b1: string[] = []; lf(x1, p + "/routines", b1, L_ede80168e0); if (b1.lengt
 if (g1 === "array") {
 if (g1 === 'array') { const a1 = x1 as unknown[];
 for (let i1 = 0; i1 < a1.length; i1++) {
-d_s_605adf2f0f(a1[i1], p + "/routines" + '/' + i1, e);
+d_s_86ce9151cf(a1[i1], p + "/routines" + '/' + i1, e);
 }
 }
 }

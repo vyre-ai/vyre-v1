@@ -90,7 +90,7 @@ test("journey 1, Personal first hour: guided setup, connect, mail appears, reply
     assert.equal(mails.filter((x) => x === "Lunch on Friday").length, 1, "no mail doubled");
     await phonePass(again, s, dir, [
       { name: "inbox", route: "/mail" },
-      { name: "home", route: "/home", tab: "You" },
+      { name: "home", route: "/home" },
       { name: "settings", route: "/settings" },
     ]);
     assert.deepEqual(me.errors.concat(again.errors), [], "no page errors");

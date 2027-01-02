@@ -8,6 +8,12 @@ import { totalmem } from "node:os";
 
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
 
+/** The proxy variables a box is given while the Space has an "Internet address" (lib/internet-door.ts doorEnv): the way out is Vyre's door by its alias, nothing else. */
+export const isDoorEnv = (e: string): boolean =>
+  /^(HTTP_PROXY|HTTPS_PROXY|http_proxy|https_proxy)=http:\/\/[a-z0-9-]{1,63}:\d{1,5}$/.test(e) ||
+  /^(NO_PROXY|no_proxy)=vyre-host,localhost,127\.0\.0\.1$/.test(e) ||
+  e === "NODE_USE_ENV_PROXY=1";
+
 /** cmt_<uuid with dashes>, as modules/computers mints it. */
 export const COMPUTER_ID = /^cmt_[a-z0-9-]{8,64}$/;
 const hexOf = (id: string): string => id.replace(/^cmt_/, "");
@@ -113,7 +119,7 @@ export function computerBody(name: string, body: unknown): { body: Record<string
     return { why: "a computer's hostname is the word computer (or, from an older server, its container name)" };
   const env = Array.isArray(body["Env"]) ? (body["Env"] as unknown[]) : [];
   for (const e of env)
-    if (typeof e !== "string" || !/^(VYRE_COMPUTER_ID|VYRE_AGENT_ID|VYRE_TAB_LIMIT)=[A-Za-z0-9_.:-]{0,100}$/.test(e))
+    if (typeof e !== "string" || !(/^(VYRE_COMPUTER_ID|VYRE_AGENT_ID|VYRE_TAB_LIMIT)=[A-Za-z0-9_.:-]{0,100}$/.test(e) || isDoorEnv(e)))
       return { why: "a computer's environment is its id, its agent and its tab limit" };
   const h = isObj(body["HostConfig"]) ? body["HostConfig"] : null;
   if (!h) return { why: "a computer container needs its limits" };
@@ -356,7 +362,7 @@ export function sbrowserBody(
   for (const e of env)
     if (
       typeof e !== "string" ||
-      !/^VYRE_BROWSER_(MAX_RUNNING|IDLE_MINUTES|SWEEP_SECONDS|ORPHAN_MINUTES)=[0-9.]{1,8}$/.test(e)
+      !(/^VYRE_BROWSER_(MAX_RUNNING|IDLE_MINUTES|SWEEP_SECONDS|ORPHAN_MINUTES)=[0-9.]{1,8}$/.test(e) || isDoorEnv(e))
     )
       return { why: "the Space browser's environment is its limits and idle time" };
   const h = isObj(body["HostConfig"]) ? body["HostConfig"] : null;

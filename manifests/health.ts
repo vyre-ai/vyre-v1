@@ -163,7 +163,7 @@ export default defineManifest({
       "scheduler.tick",
       "Scheduler running",
       "health.scheduler",
-      "Restart the scheduler service in Console, Infrastructure, Services.",
+      "Restart the scheduler service in Settings, Computers, under Server health.",
       { pauses: ["automations"] },
     ),
     health(
@@ -172,7 +172,7 @@ export default defineManifest({
       "health.docker",
       "Start Docker or Colima; sites and agent computers need it.",
     ),
-    health("host.caddy", "Caddy running", "health.caddy", "Restart Caddy in Console, Infrastructure, Services.", {
+    health("host.caddy", "Caddy running", "health.caddy", "Restart Caddy in Settings, Computers, under Server health.", {
       dependsOn: ["host.docker"],
     }),
     health("host.disk_space", "Disk space", "health.disk_space", "Free disk space or extend the volume.", {

@@ -129,8 +129,8 @@ export async function runAccessPages(t: TestContext, parts: readonly AccessPart[
         const view = await context.newPage();
         await view.setViewportSize({ width: w, height: h });
         await view.goto(`${web.origin}/console?skin=${skin}`, { waitUntil: "load" });
-        // the Console opens on a computer: a phone shows that line and a way to chat about it (mobile-map.ts desktopLine), so a phone has no Console page to navigate
-        if (w < 720) await view.getByText(/The Console opens on a computer/).waitFor({ timeout: 30_000 });
+        // the Console opens on a computer: a phone lands on the new phone screens, so a phone has no Console page to navigate
+        if (w < 720) await view.locator(".v2-phone").first().waitFor({ timeout: 30_000 });
         else {
           await view.getByTestId("console").waitFor({ timeout: 30_000 });
           await navigate(view);

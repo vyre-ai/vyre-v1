@@ -24,6 +24,8 @@ export const maps: LiveMaps = {
   },
   act: {
     "forms.create": { cap: "forms.create", input: asGiven },
+    "forms.booking_create": { cap: "bookings.page_create", input: asGiven },
+    "forms.design_set": { cap: "forms.design_set", input: asGiven },
     "forms.update": { cap: "forms.update", input: asGiven },
     "forms.fields_set": { cap: "forms.fields_set", input: asGiven },
     "forms.publish": { cap: "forms.publish", input: asGiven },

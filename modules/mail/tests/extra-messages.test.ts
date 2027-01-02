@@ -10,7 +10,7 @@ import {
   messageSearch,
   messageSetPrivate,
 } from "../handlers/extra/messages.ts";
-import { ingest } from "../handlers/ingest.ts";
+import { ingest, syncNow } from "../handlers/ingest.ts";
 import { hostError, script, seedDomain, seedSent } from "../handlers/extra/kit.ts";
 import { codeOf, contractErrors, harness, letter, NOW, seedMailbox } from "../fixtures/harness.ts";
 import type { Harness } from "../fixtures/harness.ts";
@@ -528,4 +528,48 @@ test("search by sender takes a name or an address, needs no words, and gives the
 test("a search with nothing to search for says how to see the newest mail", async () => {
   const h = harness();
   await assert.rejects(async () => messageSearch(h.ctx, {}), (e) => /use mail_message_list/.test(e instanceof Error ? e.message : JSON.stringify(e)));
+});
+
+// 2 Jan: an empty first pull left the mailbox "pending", mail that came later was not seen, and the agent said it was not connected.
+const AGENT = { kind: "agent", id: "agt_juno01" } as const;
+
+test("an agent's search pulls a mailbox that is behind first, and a pull that ran to its end counts as a sync", async () => {
+  const h = setup({ principal: AGENT, answers: { "mail.sync_now": async () => syncNow(h.ctx, { mailboxId: "mbx_maya" }), "google.receive_push": () => ({ accepted: true, pulled: true }) } });
+  const empty = await messageSearch(h.ctx, { q: "wifi" });
+  assert.equal(h.calls("mail.sync_now").length, 1);
+  assert.equal(empty.note, undefined, "synced just now, so nothing found is no mail");
+  assert.deepEqual(h.rows(`SELECT state, "lastSyncAt" FROM mail_mailbox WHERE id = ?`, "mbx_maya").map((r) => ({ ...r })), [{ state: "syncing", lastSyncAt: h.ctx.now() }]);
+  await messageSearch(h.ctx, { q: "wifi" });
+  assert.equal(h.calls("mail.sync_now").length, 1, "not asked again within a minute");
+  h.advance(5 * 60_000);
+  await messageList(h.ctx, {});
+  assert.equal(h.calls("mail.sync_now").length, 2);
+});
+
+test("an empty answer from a mailbox that could not be pulled says so, and names the next step", async () => {
+  const h = setup({ principal: AGENT, answers: { "mail.sync_now": () => { throw new Error("no"); } } });
+  const never = await messageSearch(h.ctx, { q: "wifi" });
+  assert.deepEqual(contractErrors("mail.message.search", "out", never), []);
+  assert.match(never.note!, /do not say there is no mail\. maya@vyre\.test has not synced yet: call mail_sync_now with mailboxId mbx_maya/);
+  h.ctx.db.run(`UPDATE mail_mailbox SET state = ?, "lastSyncAt" = ? WHERE id = ?`, "syncing", h.ctx.now(), "mbx_maya");
+  h.advance(5 * 60_000);
+  const old = await messageList(h.ctx, {});
+  assert.match(old.note!, /has not synced since \d{4}-\d\d-\d\d \d\d:\d\d UTC/);
+  assert.doesNotMatch(old.note!, /sign/i);
+});
+
+test("a person's own search starts no sync and carries no note", async () => {
+  const h = setup();
+  const out = await messageSearch(h.ctx, { q: "wifi" });
+  assert.equal(out.note, undefined);
+  assert.equal(h.calls("mail.sync_now").length, 0);
+});
+
+test("the note names, and a search pulls, only mailboxes the agent may view", async () => {
+  const h = setup({ principal: AGENT, denied: new Set(["mbx_omar"]), answers: { "mail.sync_now": () => { throw new Error("no"); } } });
+  seedMailbox(h, "mbx_omar", "omar@vyre.test", { kind: "personal", provider: "google", ownerId: "usr_omar01", privacy: "private" });
+  const out = await messageSearch(h.ctx, { q: "wifi" });
+  assert.match(out.note!, /maya@vyre\.test/);
+  assert.doesNotMatch(out.note!, /omar@vyre\.test|mbx_omar/);
+  assert.deepEqual(h.calls("mail.sync_now").map((c) => c.input["mailboxId"]), ["mbx_maya"]);
 });

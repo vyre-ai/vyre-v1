@@ -1,10 +1,13 @@
 // Forms: the list, one form (name, questions, publish, link), and a new one. All state is inside mount().
+import { wirePick } from "../pick.ts";
+import { designer } from "./design.ts";
 import { linkOrigin } from "../sign/draft.ts";
 import type { Surface, SurfaceCtx } from "../surface.ts";
 import { askedFields, fieldsToSend, heldTask, sameAsks, wholeLink } from "./model.ts";
 import type { Asked, Form, FormList, FormOne, Published, Question, RecordType } from "./queries.ts";
 import { formHtml, listHtml, newHtml, rowsHtml } from "./views.ts";
-import type { Note } from "./views.ts";
+import type { NewKind, Note } from "./views.ts";
+import { bookingInput, saveForm } from "./writes.ts";
 import { copyLink, NO_LINK, refusal, WAITING } from "./share.ts";
 import type { Links } from "./share.ts";
 
@@ -27,21 +30,24 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   let asked = new Set<string>();
   let name = "";
   let type = "";
-  let kind: "public" | "survey" = "public";
+  let kind: NewKind = "public";
+  let length = 30;
+  let buffer = 0;
+  const design = designer();
   let link: Links | null = null;
   let notes: Note[] = [];
   let busy = false;
   let key = "";
   let made = 0;
   const ac = new AbortController();
-
   el.classList.add("v2", "v2-forms");
 
-  const dirty = (): boolean => !!form && (name.trim() !== form.name || !sameAsks(before, asked));
+  const dirty = (): boolean => !!form && (name.trim() !== form.name || !sameAsks(before, asked) || design.dirty());
+  const ruleFields = (): Question[] => (questions ?? []).filter((q) => asked.has(q.key));
 
   const body = (): string => {
-    if (screen === "new") return newHtml({ types, typesFailed, name, type, kind, questions, asked, busy, notes });
-    if (screen === "form") return formHtml({ form, failed: formFailed, types, name, questions, before, asked, dirty: dirty(), busy, notes, link });
+    if (screen === "new") return newHtml({ types, typesFailed, name, type, kind, length, buffer, questions, asked, busy, notes });
+    if (screen === "form") return formHtml({ form, failed: formFailed, types, name, questions, before, asked, dirty: dirty(), busy, notes, link, design: design.html(form?.kind === "booking" ? [] : ruleFields()) });
     return listHtml({ list, failed: listFailed, types, find, notes });
   };
 
@@ -110,6 +116,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       if (!keep) {
         name = got.form.name;
         asked = askedFields(got.fields);
+        design.load(got);
       }
       formFailed = false;
       draw();
@@ -135,6 +142,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     type = "";
     kind = "public";
     link = null;
+    design.clear();
     notes = [];
     busy = false;
     key = "";
@@ -179,15 +187,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     const changed = !sameAsks(before, asked);
     const fields = fieldsToSend(before, asked);
     void write(async (mine) => {
-      const said: Note[] = [];
-      if (renamed) {
-        const task = heldTask(await ctx.data.act("forms.update", { formId: id, name: newName }));
-        if (task) said.push({ text: `The new name ${WAITING}`, task });
-      }
-      if (changed) {
-        const task = heldTask(await ctx.data.act("forms.fields_set", { formId: id, fields }));
-        if (task) said.push({ text: `The change to the questions ${WAITING}`, task });
-      }
+      const said = await saveForm(ctx, id, { name: renamed ? newName : null, fields: changed ? fields : null, design });
       if (mine !== at) return;
       notes = said.length ? said : [{ text: "Saved." }];
       await readForm(said.length > 0);
@@ -245,13 +245,16 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     // the same words asked again carry the same key, so a second try never makes a second form
     key ||= `form-${ctx.now()}-${++made}`;
     void write(async (mine) => {
-      const out = await ctx.data.act("forms.create", { name: title, recordType: type, kind, idempotencyKey: key });
+      const out =
+        kind === "booking"
+          ? await ctx.data.act("forms.booking_create", await bookingInput(ctx, { name: title, recordType: type, lengthMinutes: length, bufferMinutes: buffer, idempotencyKey: key }))
+          : await ctx.data.act("forms.create", { name: title, recordType: type, kind, idempotencyKey: key });
       if (mine !== at) return;
       const task = heldTask(out);
       if (task) return void (notes = [{ text: `Making the form ${WAITING}`, task }]);
       const { formId } = (out as { form: Form }).form;
       let said: Note[] = [{ text: "The form is made. Publish it when you are ready." }];
-      if (fields.length) {
+      if (fields.length && kind !== "booking") {
         try {
           const wait = heldTask(await ctx.data.act("forms.fields_set", { formId, fields }));
           if (wait) said = [{ text: `The form is made. Its questions are waiting for a yes before they are added.`, task: wait }];
@@ -291,8 +294,16 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       draw();
     },
     kind: (id) => {
-      kind = id === "survey" ? "survey" : "public";
+      kind = id === "survey" || id === "booking" ? id : "public";
       key = "";
+      draw();
+    },
+    addrule: () => {
+      design.addRule(ruleFields());
+      draw();
+    },
+    droprule: (id) => {
+      design.dropRule(Number(id));
       draw();
     },
     save,
@@ -314,6 +325,11 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     { signal: ac.signal },
   );
 
+  const buttons = (): void => {
+    find1("save")?.setAttribute("aria-disabled", String(busy || !dirty()));
+    find1("publish")?.setAttribute("aria-disabled", String(busy || dirty()));
+  };
+
   const typed = (e: Event): void => {
     const box = e.target as HTMLInputElement;
     const which = box.dataset["in"];
@@ -322,14 +338,18 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       const rows = el.querySelector<HTMLElement>("[data-list]");
       if (rows) rows.innerHTML = rowsHtml(list?.forms ?? [], types, find); // standard-ok: every value from data goes through esc() in views.ts
       else draw();
+    } else if (which === "length" || which === "buffer") {
+      if (which === "length") length = Number(box.value);
+      else buffer = Number(box.value);
+      key = "";
+    } else if (which?.startsWith("d:")) {
+      if (design.input(which.slice(2), box.value, box)) draw();
+      else buttons();
     } else if (which === "name" && box.value !== name) {
       name = box.value;
       key = "";
       // the box is left alone while it is typed in; only the buttons that depend on it change
-      if (screen === "form") {
-        find1("save")?.setAttribute("aria-disabled", String(busy || !dirty()));
-        find1("publish")?.setAttribute("aria-disabled", String(busy || dirty()));
-      }
+      if (screen === "form") buttons();
     } else if (which === "type" && box.value !== type) {
       type = box.value;
       key = "";
@@ -339,6 +359,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       if (type) void readQuestions(type);
     }
   };
+  wirePick(el, ac.signal);
   el.addEventListener("input", typed, { signal: ac.signal });
   el.addEventListener("change", typed, { signal: ac.signal });
 
@@ -358,12 +379,10 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     listFailed = false;
     if (screen === "list") draw();
   });
-
   draw();
   void readList();
   void readTypes();
   if (ctx.id) go("form", ctx.id);
-
   return {
     update(next: SurfaceCtx): void {
       const moved = next.id !== ctx.id;

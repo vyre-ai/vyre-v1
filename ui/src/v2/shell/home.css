@@ -183,6 +183,7 @@
 .v2-shell .sg.x7-page .x7-nback:not(:where(.v2-sf *)){display:none}
 .v2-shell .sg.x7-page .sg-ph.x7-pagehead:not(:where(.v2-sf *)){display:block;height:auto!important;padding:10px 68px 0!important;position:relative;border:0!important;flex:none;cursor:default} /* standard-ok: the rule for a window's title bar names every pane kind it leaves out, so it outranks this; a page has no title bar */
 .v2-shell .sg.x7-page .sg-pane .sg-pb.v2-sf{background:none!important} /* standard-ok: a surface paints its own window white; on a page it lies on the floor */
+.v2-shell .sg.x7-page .sg-pane .sg-pb.v2-sf{--ground:var(--floor)} /* what a surface puts behind a pinned box takes the floor colour, not white */
 .v2-shell .x7-pagein:not(:where(.v2-sf *)){max-width:1240px;margin:0 auto}
 .v2-shell .x7-pageway:not(:where(.v2-sf *)){display:flex;align-items:center;gap:4px;margin:-6px 0 8px}
 .v2-shell .x7-pageway .sp:not(:where(.v2-sf *)){flex:1}

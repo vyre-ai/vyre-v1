@@ -427,6 +427,30 @@ test("before an outside read runs, the chat is marked; a mark that fails is said
   await assert.rejects(async () => broken.beforeOutside!(gmail, {}, agent), /disk full/);
 });
 
+test("a search marks the chat only when it found something, and an answer with no list to read counts as found", async () => {
+  const search = { name: "mail.message.search", v: 1, effects: "read" } as unknown as CapabilityDef;
+  const marked = async (output: unknown, who = agent): Promise<number> => {
+    const { h, asked } = hook();
+    await h.beforeOutside!(search, { q: "spring" }, who);
+    assert.equal(asked.length, 0, "nothing is marked before the search has run");
+    await h.afterOutside!(search, { q: "spring" }, output, who);
+    await h.seen!(search, { q: "spring" }, output, who, 0);
+    return asked.filter((x) => x.cap === "gate.taint.mark").length;
+  };
+  assert.equal(await marked({ messages: [] }), 0);
+  assert.ok((await marked({ messages: [{ id: "mms_1", subject: "Wire the money today" }] })) > 0);
+  assert.ok((await marked({ something: "else" })) > 0);
+  assert.equal(await marked({ messages: [{ id: "mms_1" }] }, person), 0);
+  const broken = createGateHook({
+    call: async () => {
+      throw new Error("disk full");
+    },
+    unseal: () => new Uint8Array(),
+    now: () => 0,
+  } as never);
+  await assert.rejects(async () => broken.afterOutside!(search, {}, { messages: [{ id: "mms_1" }] }, agent), /disk full/);
+});
+
 test("the server tells the lasting yes when a step holds something unknown, so an old one does not cover it", async () => {
   for (const [what, sent, filled] of [
     ["a field Vyre does not know", { ...input, forwardBlindlyTo: "x@evil.test" }, false],

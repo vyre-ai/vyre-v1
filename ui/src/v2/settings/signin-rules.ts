@@ -1,5 +1,6 @@
 // Who may sign in to the Space, on the Security page: the ways in, the two Space-wide safety rules, and who changed a rule.
 // The GitHub app and single sign-on are signin-providers.ts, drawn and pressed through here. Shown only to a person with policy.manage in a Team Space; anyone else gets "".
+import { holdsRole } from "./holds-role.ts";
 import { esc as E } from "./esc.ts";
 import { refused } from "./refused.ts";
 import type { Maps, Own, OwnDef, Part } from "./own-parts.ts";
@@ -62,7 +63,7 @@ function make(c: Part): Own {
   async function load(): Promise<void> {
     const [who, space] = await Promise.all([ask("settings.whoami"), ask("session.space")]);
     shown = (who?.permissions ?? []).includes("policy.manage") && space?.kind !== "personal";
-    owner = (who?.roles ?? []).includes("rol_owner");
+    owner = holdsRole(who?.roles, "owner");
     draft = null; confirm = null; logs = {};
     if (shown) {
       const [, people] = await Promise.all([readRules(), ask("settings.people"), providers.load()]);

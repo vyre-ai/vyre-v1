@@ -91,6 +91,7 @@ export interface EngineHostSeam {
   projectOver?(of: { taskId?: string; folderId?: string }): string | undefined;
   /** Somebody in this chat who may use this agent that sits in it (agent-beside.ts). */
   agentPersonIn?(threadId: string, agentId: string): string | undefined;
+  outsideAddress?(): boolean;
   mayAll?(
     people: readonly string[],
     action: { perm: string | null; level: "view" | "use" | "edit" | "manage" },
@@ -201,6 +202,7 @@ export interface EngineHostDeps {
   chatLabel?: EngineHostSeam["chatLabel"];
   /** Who in a chat may use an agent that sits in it (agent-beside.ts), for a turn somebody else there asks for. */
   agentPersonIn?: EngineHostSeam["agentPersonIn"];
+  outsideAddress?: EngineHostSeam["outsideAddress"];
   /** Which project a chat's task or folder is in, for what an agent is told there. */
   projectOver?: EngineHostSeam["projectOver"];
   /** The daemon's invoke pipeline. */
@@ -377,6 +379,7 @@ export function createEngineHost(d: EngineHostDeps): EngineHostSeam {
     ...(d.everyone ? { everyone: d.everyone } : {}),
     ...(d.chatLabel ? { chatLabel: d.chatLabel } : {}),
     ...(d.agentPersonIn ? { agentPersonIn: d.agentPersonIn } : {}),
+    ...(d.outsideAddress ? { outsideAddress: d.outsideAddress } : {}),
     ...(d.projectOver ? { projectOver: d.projectOver } : {}),
     typing,
     holder: `host:${d.space}`,

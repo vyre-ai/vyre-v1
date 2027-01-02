@@ -65,6 +65,7 @@ function defOf(raw: unknown, input: unknown): TableDef | null {
     own: d.syncedFrom ? 0 : 1,
     cols: [lead, ...cols.filter((c) => c !== lead)],
     locked: lockedOf(d.fields),
+    order: d.fields.map((f) => f.key),
     sort: [lead.k, 1],
     tot: ["count", (cols.find((c) => c.num) ?? lead).k],
     noun: d.plural.toLowerCase(),
@@ -166,6 +167,15 @@ export const maps: LiveMaps = {
             st: "",
           })),
     },
+    "data.column-trash": {
+      cap: "schema.trash.list",
+      input: () => ({}),
+      // every table's removed columns come back; the page keeps those of the table it is on
+      out: (raw) =>
+        (raw as { items: { type: string; field?: string; title?: string; rows: number }[] }).items
+          .filter((x) => x.field)
+          .map((x) => ({ id: x.type, k: x.field!, t: x.title ?? x.field!, rows: x.rows })),
+    },
     "data.table.def": { cap: "schema.describe", input: (i) => ({ type: (i as { id: string }).id }), out: defOf },
     "data.table.rows": {
       cap: "records.query",
@@ -261,6 +271,46 @@ export const maps: LiveMaps = {
       },
       out: () => ({ ok: true }),
     },
+    "data.column-required": {
+      cap: "schema.apply",
+      input: (i) => {
+        const a = i as { id: string; key: string; required: boolean };
+        return { ops: [{ op: "field.update", type: a.id, field: a.key, def: { required: a.required } }] };
+      },
+      out: () => ({ ok: true }),
+    },
+    "data.column-mail": {
+      cap: "schema.apply",
+      input: (i) => {
+        const a = i as { id: string; key: string; on: boolean };
+        return { ops: [{ op: "field.mergeable", type: a.id, field: a.key, def: { mergeable: a.on } }] };
+      },
+      out: () => ({ ok: true }),
+    },
+    "data.column-move": {
+      cap: "schema.apply",
+      input: (i) => ({ ops: [{ op: "field.reorder", type: (i as { id: string }).id, order: (i as { order: string[] }).order }] }),
+      out: () => ({ ok: true }),
+    },
+    "data.column-kind-check": {
+      cap: "schema.diff",
+      input: (i) => {
+        const a = i as { id: string; key: string; kind: string };
+        return { ops: [{ op: "field.retype", type: a.id, field: a.key, toType: a.kind }] };
+      },
+      out: (raw) => {
+        const d = raw as { previewToken: string; items: Array<{ itemKey: string; destructive: boolean; lost?: number }>; problems: Array<{ message: string }> };
+        return { previewToken: d.previewToken, confirm: d.items.filter((x) => x.destructive).map((x) => x.itemKey), lost: d.items.reduce((n, x) => n + (x.lost ?? 0), 0), why: d.problems[0]?.message ?? "" };
+      },
+    },
+    "data.column-retype": {
+      cap: "schema.apply",
+      input: (i) => {
+        const a = i as { id: string; key: string; kind: string; previewToken: string; confirm: string[] };
+        return { ops: [{ op: "field.retype", type: a.id, field: a.key, toType: a.kind }], previewToken: a.previewToken, confirm: a.confirm };
+      },
+      out: () => ({ ok: true }),
+    },
     "data.column-restore": {
       cap: "schema.restore_field",
       input: (i) => ({ type: (i as { id: string }).id, field: (i as { key: string }).key }),
@@ -269,9 +319,10 @@ export const maps: LiveMaps = {
     "data.add-column": {
       cap: "schema.apply",
       input: (i) => {
-        const a = i as { id: string; key: string; name?: string };
+        const a = i as { id: string; key: string; name?: string; kind?: string; choices?: unknown[]; currency?: string };
+        const options = a.choices ? { choices: a.choices } : a.currency ? { currency: a.currency } : undefined;
         // a column worked out from a sentence has no name, and the server refuses it: there is no capability for it yet (GAPS.md, 6)
-        return { ops: [{ op: "field.add", type: a.id, field: a.key, def: { type: "text", title: a.name } }] };
+        return { ops: [{ op: "field.add", type: a.id, field: a.key, def: { type: a.kind ?? "text", title: a.name, ...(options ? { options } : {}) } }] };
       },
       out: () => ({ ok: true }),
     },

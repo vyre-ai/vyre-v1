@@ -5,6 +5,7 @@
 // namespace. The one other container is the project-folder helper (a new volume's root belongs to root; the helper, with the one capability CHOWN, no network and a fixed command, gives it to 10001).
 // Exec is allowed on a workspace, and archive inside its Files folder (the mirror with Files); wait is not. Mirrors modules/terminal/workspace.ts (reviewWorkspaceConfig, projectInitBody), which a test holds together with this file.
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
+import { isDoorEnv } from "./computers-policy.ts";
 
 export const WS_AGENT = /^[A-Za-z0-9_-]{1,64}$/;
 export const WS_NAME = /^vyre-ws-[A-Za-z0-9_-]{1,64}$/;
@@ -121,6 +122,7 @@ export function workspaceBody(
     if (
       k !== "vyre.workspace" &&
       k !== "vyre.mounts" &&
+      !(k === "vyre.door" && labels[k] === "1") &&
       !(k === "vyre.space" && /^spc_[A-Za-z0-9_-]{1,64}$/.test(String(labels[k])))
     )
       return { why: `a workspace container may not carry the label ${k}` };
@@ -146,7 +148,8 @@ export function workspaceBody(
         e === `VYRE_WORKSPACE_AGENT=${agent}` ||
         e === "HOME=/home/agent" ||
         e === "TERM=xterm-256color" ||
-        e === "LANG=en_US.UTF-8"
+        e === "LANG=en_US.UTF-8" ||
+        isDoorEnv(e)
       )
     )
       return { why: "a workspace's environment is its agent, home, terminal type and language" };
@@ -326,7 +329,7 @@ export function workspaceNetworkBody(body: unknown): { body: Record<string, unkn
     };
   }
   for (const k of Object.keys(body))
-    if (!["Name", "Driver", "Labels", "CheckDuplicate"].includes(k))
+    if (!["Name", "Driver", "Labels", "CheckDuplicate", "Internal"].includes(k))
       return { why: `a workspace network may not set ${k}` };
   const labels = isObj(body["Labels"]) ? body["Labels"] : {};
   const agent = String(labels["vyre.workspace"] ?? "");
@@ -335,7 +338,16 @@ export function workspaceNetworkBody(body: unknown): { body: Record<string, unkn
   if (typeof body["Name"] !== "string" || !WS_NET.test(body["Name"]))
     return { why: "a workspace network is named vyre-wsnet-<hash>" };
   if (body["Driver"] !== undefined && body["Driver"] !== "bridge") return { why: "a workspace network is a bridge" };
-  return { body: { Name: body["Name"], Driver: "bridge", CheckDuplicate: true, Labels: { "vyre.workspace": agent } } };
+  return {
+    body: {
+      Name: body["Name"],
+      Driver: "bridge",
+      CheckDuplicate: true,
+      Labels: { "vyre.workspace": agent },
+      // no road out: the network of a workspace behind the Space's internet door
+      ...(body["Internal"] === true ? { Internal: true } : {}),
+    },
+  };
 }
 
 /** A project's shared volume: a plain local volume with its label. */

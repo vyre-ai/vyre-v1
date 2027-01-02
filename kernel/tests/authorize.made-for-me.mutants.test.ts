@@ -82,9 +82,11 @@ test("the removal caps follow the person's permission, not the agent role's; eve
     "allow",
     "channels.update",
   );
-  // publishing stays as it was: Edit level with a role permission; having made the site adds nothing (lead 14 Nov)
+  // publishing a site stays as it was: Edit level with a role permission; having made it adds nothing (lead 14 Nov)
   assert.equal(may(snap, "site", "sit_1", "edit", "sites.publish", "sites.publish").effect, "deny", "sites.publish");
-  assert.equal(may(snap, "form", "frm_1", "edit", "forms.publish", "forms.publish").effect, "deny", "forms.publish");
+  // its own form it may ask to publish (2 Jan 2027: the Gate holds the call for the person's press), and only for the person it made it for
+  assert.equal(may(snap, "form", "frm_1", "manage", "forms.publish", "forms.publish").effect, "allow", "forms.publish");
+  assert.equal(may(snap, "form", "frm_1", "manage", "forms.publish", "forms.publish", "usr_eve").effect, "deny", "forms.publish for somebody else");
   // a permission outside the list is the role's too, at any level
   assert.equal(may(snap, "record", "rec_1", "edit", "records.import", "records.import").effect, "deny");
 });
@@ -95,6 +97,7 @@ test("Manage is only for the named list; a capability off the list holds Edit at
   for (const cap of [
     "sites.delete",
     "forms.delete",
+    "forms.publish",
     "automations.delete",
     "channels.archive",
     "channels.update",

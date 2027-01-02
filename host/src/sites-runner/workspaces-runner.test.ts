@@ -115,6 +115,12 @@ async function world() {
         );
         return;
       }
+      const one = /\/networks\/([^/?]+)$/.exec(q.url ?? "");
+      if (q.method === "GET" && one) {
+        s.writeHead(200);
+        s.end(JSON.stringify({ Name: one[1], Internal: one[1] === net(B), Containers: {} }));
+        return;
+      }
       if (/\/exec$/.test(q.url ?? "")) {
         s.writeHead(201);
         s.end(JSON.stringify({ Id: "e".repeat(64) }));
@@ -624,4 +630,28 @@ test("the shared folders under /shared are the ones a workspace mounts and mirro
   assert.equal(ok("/shared/projects"), false, "the list of projects is not a folder to mirror");
   assert.equal(ok("/shared/chats/thr_a"), false);
   assert.equal(ok("/shared/projects/../x"), false);
+});
+
+test("the internet door (731): a workspace's network may have no road out, and only then may the ingress join it; the proxy variables name Vyre's door and nothing else", async (t) => {
+  const w = await world();
+  t.after(() => w.close());
+  const made = await w.call("POST", "/v1.47/networks/create", { Name: net(B), Driver: "bridge", Internal: true, Labels: { "vyre.workspace": B } });
+  assert.equal(made.status, 201);
+  assert.equal(JSON.parse(w.seen.at(-1)!.body).Internal, true);
+  assert.equal((await w.call("POST", `/v1.47/networks/${net(B)}/connect`, { Container: "vyred" })).status, 200);
+  // not the other workspace's container, not a site's, and never the ingress on a network that has a road out
+  for (const who of [name(A), "site1", "other"])
+    assert.equal((await w.call("POST", `/v1.47/networks/${net(B)}/connect`, { Container: who })).status, 403, who);
+  assert.equal((await w.call("POST", `/v1.47/networks/${net(A)}/connect`, { Container: "vyred" })).status, 403);
+  assert.equal((await w.call("POST", "/v1.47/networks/vyre-workspaces/connect", { Container: "vyred" })).status, 403);
+
+  // and it leaves again, so that the network can go
+  assert.equal((await w.call("POST", `/v1.47/networks/${net(B)}/disconnect`, { Container: "vyred", Force: true })).status, 200);
+  assert.equal((await w.call("POST", `/v1.47/networks/${net(B)}/disconnect`, { Container: name(B) })).status, 403);
+  const env = (...extra: string[]) => [...good().Env, ...extra];
+  const door = ["HTTP_PROXY=http://vyre-host:3181", "https_proxy=http://vyre-host:3181", "NO_PROXY=vyre-host,localhost,127.0.0.1", "NODE_USE_ENV_PROXY=1"];
+  const labels = { "vyre.workspace": A, "vyre.mounts": "0123456789abcdef", "vyre.door": "1" };
+  assert.equal((await w.call("POST", `/v1.47/containers/create?name=${name(A)}`, good(A, { Env: env(...door), Labels: labels }))).status, 201);
+  for (const bad of ["HTTP_PROXY=http://10.0.0.1/x", "HTTP_PROXY=http://user:pw@gate.example.com:80", "NO_PROXY=*", "ALL_PROXY=socks5://x:1"])
+    assert.equal((await w.call("POST", `/v1.47/containers/create?name=${name(A)}`, good(A, { Env: env(bad) }))).status, 403, bad);
 });

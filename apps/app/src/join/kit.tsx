@@ -1,4 +1,4 @@
-// The one frame of every way into Vyre: the rail ground, one soft sheet, the Vyre mark with its coral spark, one heading, one primary action, one field, one error line, one progress line. Install, the
+// The one frame of every way into Vyre: the rail ground, one soft sheet, the Vyre mark with its lilac tip, one heading, one primary action, one field, one error line, one progress line. Install, the
 // lock screen, sign-in, register, recovery, join, create a Space and the setup waits are all drawn from these blocks, so they cannot drift apart. Tokens only (palette.ts): a skin or a dark window repaints
 // with nothing to re-render, and the first frame can never be the wrong theme. The one motion is a soft fade between steps while the sheet eases to its new height; nothing slides.
 import {
@@ -22,6 +22,7 @@ import { injectCss } from "../../../../ui/src/theme/css.ts";
 import { ENTRY, FONT, MONO } from "./palette.ts";
 import type { EntryPalette } from "./palette.ts";
 import { PHONE_BELOW } from "../../../../ui/src/SidePane/layout.ts";
+import { MARK_DOTS, MARK_TIP } from "../../../../lib/vyre-mark.ts";
 
 interface Theme {
   p: EntryPalette;
@@ -76,14 +77,15 @@ function ensureMotion(): void {
       "@keyframes vyre-entry-breathe{0%,100%{opacity:1}50%{opacity:.35}}" +
       "@keyframes vyre-entry-bloom{0%,100%{opacity:0;transform:scale(1)}50%{opacity:.8;transform:scale(3.4)}}" +
       "[data-entry-step]{animation:vyre-entry-fade 140ms ease both}" +
+      `:root{--vyre-tip:${MARK_TIP}}` +
       "[data-entry-halo]{opacity:0;transform-box:fill-box;transform-origin:center;animation:vyre-entry-bloom 2800ms ease-in-out 2}" +
       `[data-entry-first]{transition:opacity ${FIRST_LEAVE_MS}ms ease}[data-entry-ground]{transition:opacity ${FIRST_LEAVE_MS}ms cubic-bezier(.6,0,.9,.4)}[data-entry-glide]{transition:transform ${FIRST_LEAVE_MS}ms cubic-bezier(.2,.8,.2,1)}` +
       `[data-entry-landing] [data-entry-ground]{opacity:0}[data-entry-fading]{opacity:0}[data-entry-landed] [data-testid="auth-form-mark"] [data-icon="vyre-mark"]{visibility:hidden}` +
       "[data-entry-after]{animation:vyre-entry-fade 140ms ease 300ms both}" +
       "[data-entry-run]{animation:vyre-entry-run 1600ms ease-in-out infinite}" +
-      "[data-entry-wait] circle{animation:vyre-entry-breathe 1600ms ease-in-out infinite}" +
+      "[data-entry-wait] [data-entry-tip]{animation:vyre-entry-breathe 1600ms ease-in-out infinite}" +
       "[data-entry-height]{transition:height 140ms ease}" +
-      "@media (prefers-reduced-motion: reduce){[data-entry-step],[data-entry-after],[data-entry-run],[data-entry-halo],[data-entry-wait] circle{animation:none!important}[data-entry-height],[data-entry-first],[data-entry-ground],[data-entry-glide]{transition:none!important}}",
+      "@media (prefers-reduced-motion: reduce){[data-entry-step],[data-entry-after],[data-entry-run],[data-entry-halo],[data-entry-wait] [data-entry-tip]{animation:none!important}[data-entry-height],[data-entry-first],[data-entry-ground],[data-entry-glide]{transition:none!important}}",
   );
 }
 
@@ -151,7 +153,7 @@ export function JoinFrame({ children }: { children: ReactNode }): ReactElement {
   );
 }
 
-/** The Vyre mark: the V in the ink, the spark in the beacon. While `wait` the spark breathes; with `bloom` a soft halo opens behind it twice, slowly, and rests, for the launch; the V and the Spark stay still and solid. `ink` is for a mark drawn on a filled control, where the whole mark takes it so the spark stays legible. */
+/** The Vyre mark: the dotted V in the ink, its tip in lilac. While `wait` the tip breathes; with `bloom` a soft halo opens behind it twice, slowly, and rests, for the launch; the V and its tip stay still and solid. `ink` is for a mark drawn on a filled control, where the whole mark takes it so the tip stays legible. */
 export function Mark({
   size = 40,
   wait,
@@ -188,17 +190,18 @@ export function Mark({
         )
       : null,
     bloom
-      ? createElement("circle", { cx: 18.6, cy: 5.6, r: 2.7, fill: "url(#vyre-entry-bloom)", "data-entry-halo": "" })
+      ? createElement("circle", { cx: 20.75, cy: 4.5, r: 3, fill: "url(#vyre-entry-bloom)", "data-entry-halo": "" })
       : null,
-    createElement("path", {
-      d: "M5.2 6.4l6.3 11.2 4.9-8.6",
-      fill: "none",
-      stroke: ink,
-      strokeWidth: 3.1,
-      strokeLinecap: "round",
-      strokeLinejoin: "round",
-    }),
-    createElement("circle", { cx: 18.6, cy: 5.6, r: 2.7, fill: ink === ENTRY.ink ? ENTRY.spark : ink }),
+    MARK_DOTS.map(([x, y, r, tip], i) =>
+      createElement("circle", {
+        key: i,
+        cx: x,
+        cy: y,
+        r,
+        fill: tip && ink === ENTRY.ink ? ENTRY.spark : ink,
+        ...(tip ? { "data-entry-tip": "" } : {}),
+      }),
+    ),
   );
 }
 

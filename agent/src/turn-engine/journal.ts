@@ -47,7 +47,7 @@ export function createMemoryJournal(): JournalStore {
   };
 }
 
-/** Where the steps of the tries before a yes (or a cut) are kept for didOf (jobs.ts): the turn that finishes the work is not the one that did the first steps. Nothing else reads this list. */
+/** Where the steps of the tries before a yes (or a cut) are kept for didOf and the kept job (jobs.ts): the turn that finishes the work is not the one that did the first steps. Nothing else reads this list. */
 export const didKey = (turnId: string): string => `did:${turnId}`;
 
 export interface ResumePlan {

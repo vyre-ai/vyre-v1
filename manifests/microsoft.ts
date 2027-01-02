@@ -438,7 +438,7 @@ const capabilities = [
         clientStateOk: t.bool(),
         tenantId: t.opt(t.str()),
       },
-      out: { accepted: t.bool() },
+      out: { accepted: t.bool(), pulled: t.opt(t.bool()) },
       emits: ["microsoft.notification_received"],
       idem: "natural",
       offline: "online",

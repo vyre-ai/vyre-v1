@@ -172,6 +172,8 @@ test("an event is created on a calendar with its guests, links and a created eve
     startsAt: at(1, 10),
     attendeeCount: 2,
     source: "vyre",
+    private: false,
+    ownerId: "usr_maya01",
   });
   assert.equal(made[0]!.subject, `entity/${e.id}`);
 });

@@ -1,7 +1,7 @@
 // The shared half of the editor scroll walks. The owner's fault F96 (16 Nov 2026): "scroll doesnt work in edit mode". Every editor mode of the Files viewer scrolls with the wheel on a desktop and on a phone: a Markdown file, a Word file, a workbook and a deck.
 import assert from "node:assert/strict";
 import { session } from "./viewers-harness.test.ts";
-import { makeDocx, makePptx, unzip, zip } from "./viewer-fixtures.ts";
+import { makeDocx, makePptx, unzip, zip } from "../../../ui/src/v2/view/office-fixtures.ts";
 
 const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";

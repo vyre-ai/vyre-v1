@@ -10,7 +10,7 @@ import { AG, E, parse, plainOf, setWord } from './words.ts';
 import type { Host } from './host.ts';
 import type { Actions } from './host.ts';
 
-export function makeClick(h: Host, a: Actions, one: { press(what: string, key: string): void }, edit: { press(what: string, key: string): void }): (e: MouseEvent) => void {
+export function makeClick(h: Host, a: Actions, one: { press(what: string, key: string): void }, edit: { press(what: string, key: string): void }, starts: { press(what: string, key: string, value: string): void }, versions: { load(): Promise<void>; press(what: string, key: string): void }, alerts: { load(): Promise<void>; press(what: string, key: string): void }): (e: MouseEvent) => void {
   const { el, emit, open, act, R, lost } = h;
   const S = h.S;
   const c = (): SurfaceCtx => h.ctx();
@@ -158,6 +158,25 @@ export function makeClick(h: Host, a: Actions, one: { press(what: string, key: s
       case 'resume':
         one.press(b.dataset['a'] ?? '', k);
         break;
+      case 'startedit':
+      case 'startadd':
+      case 'startkind':
+      case 'startsave':
+      case 'startcancel':
+      case 'startrm':
+      case 'startevery':
+      case 'startday':
+      case 'startset':
+      case 'hooknew':
+      case 'hooksure':
+      case 'hookkeep':
+        starts.press(b.dataset['a'] ?? '', k, b.dataset['v'] ?? '');
+        break;
+      case 'verask':
+      case 'vergo':
+      case 'verkeep':
+        versions.press(b.dataset['a'] ?? '', k);
+        break;
       case 'addstep':
       case 'newstep':
       case 'movestep':
@@ -184,6 +203,21 @@ export function makeClick(h: Host, a: Actions, one: { press(what: string, key: s
         S.page.tab[id] = b.dataset['v'] ?? 'steps';
         S.menu = null;
         R();
+        if (S.page.tab[id] === 'versions') void versions.load();
+        if (S.page.tab[id] === 'settings') void alerts.load();
+        break;
+      case 'aladd':
+      case 'alwho':
+      case 'alperson':
+      case 'alwhen':
+      case 'alwhere':
+      case 'alchan':
+      case 'alstep':
+      case 'alhours':
+      case 'alto':
+      case 'alshare':
+      case 'alundo':
+        alerts.press(b.dataset['a'] ?? '', k);
         break;
       case 'who':
         S.page.whoOpen[id] = !S.page.whoOpen[id];

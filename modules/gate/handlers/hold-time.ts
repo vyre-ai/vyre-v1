@@ -1,17 +1,16 @@
-// How long a person holds an ask before it counts as a yes (team/v1/think/asks.md, "How long to hold"): a default by what the act is, and their own seconds for one action.
+// How long a person holds an ask before it counts as a yes (team/v1/think/asks.md, "How long to hold"): 5 seconds, or their own seconds for one action: never under 3, and no longest.
 import { clean, raise } from "../projections.ts";
 import type { GateCtx } from "../projections.ts";
 
 type In = { cap: string; seconds?: number };
 
 export const HOLD_MIN_SECONDS = 3;
-/** Money, and what cannot be taken back once it is done. */
-const SLOW_ACTS: ReadonlySet<string> = new Set(["pay", "spend_raise", "delete", "agent_erase", "send", "post", "signature_send", "transfer", "secret_export"]);
+const HOLD_DEFAULT_SECONDS = 5;
 const me = (ctx: GateCtx): string => ctx.actingFor ?? ctx.principal.id;
 
-export function holdSeconds(ctx: GateCtx, person: string, capName: string, act: string): number {
+export function holdSeconds(ctx: GateCtx, person: string, capName: string): number {
   const [own] = ctx.db.all("SELECT seconds FROM gate_hold_times WHERE person = ? AND cap = ?", person, capName) as unknown as { seconds: number }[];
-  return own?.seconds ?? (SLOW_ACTS.has(act) ? 7 : 5);
+  return own?.seconds ?? HOLD_DEFAULT_SECONDS;
 }
 
 /** The seconds as this person set them; with no number the action goes back to its default. */

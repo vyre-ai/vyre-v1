@@ -252,15 +252,13 @@ test("Connectors and connections: real draft publication, version restore, Files
       await openConnection("fixture_incoming", connectionId);
       await page.getByTestId("object-status").getByText("pending", { exact: true }).waitFor();
     });
-    await check("Objects fit dark desktop and phone before reviewed deletion", async () => {
-      for (const mode of ["desktop-dark", "phone-light"] as const) {
-        captureSkin = mode === "desktop-dark" ? "graphite" : "paper";
-        await page.setViewportSize(
-          mode === "desktop-dark" ? { width: 1280, height: 1000 } : { width: 390, height: 844 },
-        );
-        await page.emulateMedia({ colorScheme: mode === "desktop-dark" ? "dark" : "light" });
+    await check("Objects fit dark desktop before reviewed deletion", async () => {
+      for (const mode of ["desktop-dark"] as const) {
+        captureSkin = "graphite";
+        await page.setViewportSize({ width: 1280, height: 1000 });
+        await page.emulateMedia({ colorScheme: "dark" });
         for (const entry of ["connector", "connection"] as const) {
-          if (mode === "desktop-dark") {
+          {
             await page.goto(web.origin + "/console?skin=" + captureSkin, { waitUntil: "load" });
             await page.getByTestId("console").waitFor({ timeout: 20000 });
             await page.waitForFunction(
@@ -270,10 +268,6 @@ test("Connectors and connections: real draft publication, version restore, Files
             );
             if (entry === "connector") await openConnector("fixture_incoming");
             else await openConnection("fixture_incoming", connectionId);
-          } else {
-            await page.goto(web.origin + "/console?skin=" + captureSkin);
-            await page.getByText(/The Console opens on a computer/).waitFor({ timeout: 20000 });
-            assert.equal(await page.locator("html").getAttribute("data-skin"), captureSkin);
           }
           const dims = await page.evaluate(() => ({
             width: document.documentElement.clientWidth,

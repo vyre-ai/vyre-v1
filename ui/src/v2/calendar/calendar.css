@@ -83,11 +83,13 @@
 .v2-calendar .cl-ans>span{flex:1 0 100%;color:var(--ink2)}
 .v2-calendar .cl-pop .cl-sure{margin-top:12px;color:var(--ink)}
 .v2-calendar .cl-pop .cl-err{margin-top:10px;color:var(--red)}
+.v2-calendar .cl-rep{margin:12px 0 0;padding:0;border:0}
+.v2-calendar .cl-rep legend{padding:0;color:var(--ink)}
 .v2-calendar .cl-f{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
 .v2-calendar .cl-pop form{display:flex;flex-direction:column;gap:10px;font-size:14px}
 .v2-calendar form :is(label,.cl-two){display:flex;align-items:center;gap:8px}
 .v2-calendar form :is(label,.cl-two)>span{flex:none;width:66px;color:var(--ink2)}
-.v2-calendar form :is(input:not([type="checkbox"]),select){flex:1;min-width:0;min-height:38px;padding:0 10px;border:1px solid var(--line2);border-radius:10px;background:var(--main);color:var(--ink);font:inherit}
+.v2-calendar form :is(input:not([type="checkbox"]):not([type="radio"]),select){flex:1;min-width:0;min-height:38px;padding:0 10px;border:1px solid var(--line2);border-radius:10px;background:var(--main);color:var(--ink);font:inherit}
 .v2-calendar form .cl-name{flex:none;font-size:15px}
 .v2-calendar form input[type="time"]{flex:0 0 100px}
 .v2-calendar form input[type="time"]::-webkit-calendar-picker-indicator{display:none}
@@ -110,5 +112,5 @@
 .v2-calendar.narrow .cl-day{padding:16px 16px 48px}
 .v2-calendar.narrow .cl-back{background:var(--scrim)}
 .v2-calendar.narrow .cl-pop{left:0;right:0;bottom:0;width:auto;max-width:none;max-height:88%;padding:20px 16px calc(20px + env(safe-area-inset-bottom));border-radius:18px 18px 0 0}
-.v2-calendar.narrow form :is(input:not([type="checkbox"]),select){min-height:44px;font-size:16px}
+.v2-calendar.narrow form :is(input:not([type="checkbox"]):not([type="radio"]),select){min-height:44px;font-size:16px}
 .v2-calendar.narrow form input[type="time"]{flex-basis:112px}

@@ -12,7 +12,7 @@ import { runsOn } from "../../../lib/runs-on.ts";
 import { redact } from "../../../lib/secret-scrub.ts";
 import { fail } from "../routes/errors.ts";
 import type { GateHook } from "../invoke.ts";
-import { approvesAHold, asksEveryTime, createGateHook, isCodeScope, type GateHookDeps } from "./gate-hook.ts";
+import { agentPublishes, approvesAHold, asksEveryTime, createGateHook, isCodeScope, type GateHookDeps } from "./gate-hook.ts";
 
 export interface CheckDeps {
   /** gate.check. Anything but go or stop keeps the card. */
@@ -145,7 +145,7 @@ export function createCheckedGateHook(d: GateHookDeps, looker: Looker): GateHook
     const held = await card(cap, input, seed);
     const person = seed.actingFor;
     if (!cap.gate || seed.principal.kind !== "agent" || !person?.startsWith("usr_") || !seed.thread || seed.step || seed.approval !== undefined) return held;
-    if ((held && KEEPS_CARD.has(held.act)) || approvesAHold(cap) || isCodeScope(cap) || asksEveryTime(cap)) return held;
+    if ((held && KEEPS_CARD.has(held.act)) || approvesAHold(cap) || isCodeScope(cap) || asksEveryTime(cap) || agentPublishes(cap, seed)) return held;
     const ids = threads(seed.thread);
     const command = (input as { command?: unknown } | null)?.command;
     let passes: boolean;

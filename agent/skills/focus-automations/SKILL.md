@@ -10,6 +10,14 @@ An Automation is a flow that runs by itself: one or more triggers, then steps, p
 A Journey is a stage flow on a subject record. A Run is one execution, with a durable step log. Everything starts Personal and runs with only the owner's access.
 
 ## The definition
+A worked example, when a file is added, tell the person. Copy its shape; the post_message step is how a person is told in a chat (use this chat's id):
+
+```json
+{"triggers":[{"key":"happening","filter":{"event":"file.created"}}],
+ "nodes":[{"id":"step_1","key":"files.get","title":"Read the new file","input":{"fileId":"{{trigger.thing.id}}"},"next":["step_2"]},
+          {"id":"step_2","key":"post_message","title":"Tell me in our chat","input":{"threadId":"thr_the_chat","text":"New file: {{steps.step_1.out.file.name}}"}}]}
+```
+
 - `definition` is `{ triggers: [{ key, config?, filter? }], nodes: [{ id, key, title?, input, next?, branches?, onError?, ai? }], start?, allowSelfTrigger? }`.
   A node `key` is a step kind such as `records.update`. `next` names the node ids that follow; `branches` route by a label and a `when`.
 - A `{{ }}` reads `trigger.<key>`, `steps.<id>.out.<key>`, `vars`, `item`, `index`, `run.id` or `now()`. Every key must exist: `automations_validate` and the save refuse an unknown one and name the nearest. A trigger that points at a record (record change, form, button, Journey stage) gives `{{trigger.record.<field>}}`, with sealed fields left out. A trigger filter takes only keys its event carries (a record change: `type`, `op`, `fields`, `where`; a form: `formId`, `type`; a stage: `journeyId`, `stage`).

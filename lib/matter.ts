@@ -26,6 +26,7 @@ export const NOT_HELD: Readonly<Record<string, string>> = {
   "computers.chrome.send": "a press in a browser: the person it reaches can not be read from the call",
   "computers.chrome.send_pay": "as computers.chrome.send",
   "computers.chrome.send_delete": "as computers.chrome.send",
+  "computers.chrome.upload": "a file put into a web page: who it reaches can not be read from the call",
   "engine.mcp.call": "as connectors.run",
   "esign.send": "a signing request about one document, sent once by the module that owns it",
   "email_builder.send_test": "a test copy to the person making the email",

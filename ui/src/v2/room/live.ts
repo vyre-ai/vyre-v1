@@ -175,7 +175,7 @@ export function messagesOf(r: Row): Message[] {
     if (v.kind === "approval") out.push({ k: "ask", ...base, id: "ask:" + v.taskId, by: r.author.id, question: "Waiting for your OK", what: "", yes: "Allow", no: "Don't allow", task: v.taskId });
     // the question that turns an agent's tools on: a yes is the only answer, and leaving it is the no
     else if (v.kind === "turnon") out.push({ k: "ask", ...base, id: "ask:" + v.taskId, by: r.author.id, question: "Turn on tools?", what: "", yes: "Turn on", no: "", task: v.taskId, turnOn: true });
-    else if (v.kind === "note") out.push({ k: "line", ...base, text: v.text });
+    else if (v.kind === "note") out.push({ k: "line", ...base, text: v.text, ...whoAnswered(obj(b.data)) });
     // a line that waits keeps its one way out (status.ts "wait"): run it on the server, Continue, Try now, Undo, Unlock
     else if (v.kind === "wait") out.push({ k: "line", ...base, text: v.text, wait: v.action, ...fullOf(obj(b.data), v.action, r.author.id) });
     else {
@@ -205,6 +205,9 @@ export function messagesOf(r: Row): Message[] {
   }
   return out;
 }
+
+/** The engine's note of who answered a held call (modules/engine/impl.ts): the request it is about and the name. */
+const whoAnswered = (d: Record<string, unknown>): { answeredBy?: { request: string; by: string } } => (str(d["request"]) && str(d["by"]) ? { answeredBy: { request: str(d["request"]), by: str(d["by"]) } } : {});
 
 /** A wait for a full AI account says when and whose, for the card above the box (full.ts). */
 function fullOf(d: Record<string, unknown>, way: { key: string; label: string }, by: string): { full?: { turn: string; until: string; name: string; account: string; by: string } } {

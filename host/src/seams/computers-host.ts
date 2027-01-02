@@ -6,6 +6,8 @@ import path from "node:path";
 import { releaseImage } from "./release-images.ts";
 
 export interface ComputersHostSeam {
+  /** See ComputersHostDeps.door. */
+  door?: () => string | null;
   /** The Docker Engine socket. Default /var/run/docker.sock. */
   socketPath?: string;
   /** A Team server: the container runner's socket and its token (read again on each call), and the container vyred runs in. When set, vyred holds no Docker socket and uses this. */
@@ -60,6 +62,8 @@ export interface ComputersHostDeps {
   }) => Promise<boolean | void>;
   /** May AI reach the public internet here (engine.egress)? */
   internetOpen?: () => boolean;
+  /** The proxy address a computer is told while the Space has an internet address set (internet-host.ts). */
+  door?: () => string | null;
   /** How often a pass runs while a computer is awake. Default 3 s. */
   homeIntervalMs?: number;
   log?: (level: "info" | "warn", msg: string, attrs?: Record<string, unknown>) => void;
@@ -83,6 +87,7 @@ export function createComputersHost(d: ComputersHostDeps): ComputersHostSeam {
     startTimeoutMs: d.startTimeoutMs ?? 120_000,
     ...(d.capacity ? { capacity: d.capacity } : {}),
     ...(d.internetOpen ? { internetOpen: d.internetOpen } : {}),
+    ...(d.door ? { door: d.door } : {}),
     ...(d.callAs && d.putBytes
       ? {
           home: {

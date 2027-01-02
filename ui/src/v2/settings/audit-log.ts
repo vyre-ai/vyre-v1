@@ -20,10 +20,17 @@ const obj = (x: unknown): Record<string, unknown> => (x && typeof x === "object"
 const names = (call: LiveCall | undefined, rows: readonly Raw[]): Promise<Map<string, string>> =>
   principalNames(call, rows.flatMap((r) => [r.actor.id, r.onBehalfOf?.id ?? "", r.resource?.type === "agent" ? r.resource.id : ""]));
 
+/** Who an entry is by, when no name is on the list: Vyre itself (the server own services), or somebody who had not signed in yet, which is how the Space is claimed. */
+function unnamed(r: Raw): string {
+  if (r.actor.kind === "service") return "Vyre";
+  if (!r.actor.id.startsWith("act_anon_")) return "Someone";
+  return r.action === "identity.claim_owner" && obj(r.after)["outcome"] === "allow" ? "The first owner" : "Someone not signed in";
+}
+
 function line(r: Raw, name: Map<string, string>): Line {
   const what = r.resource ? name.get(r.resource.id) : undefined;
   const title = auditSentence({
-    actor: name.get(r.actor.id) ?? "Someone",
+    actor: name.get(r.actor.id) ?? unnamed(r),
     action: r.action,
     ...(what ? { resource: what } : {}),
     ...(r.onBehalfOf ? { onBehalfOf: name.get(r.onBehalfOf.id) ?? "Someone" } : {}),
@@ -138,7 +145,7 @@ function make(c: Part): Own {
     if (!rows) return h + L("Reading the log.", "g");
     if (!rows.length) return h + L("Nothing matches.", "g");
     if (total !== undefined) h += L(`${total.toLocaleString("en-GB")} ${total === 1 ? "entry" : "entries"}.`, "g");
-    h += rows.map((r) => L(`${pw(r.title, "aud-open", `data-id="${E(r.id)}" aria-expanded="${f.open === r.id}"`, "q")} ${E(fmtAt(r.at))}`, "g") + (f.open === r.id ? detail() : "")).join("");
+    h += rows.map((r) => L(`${pw(E(r.title), "aud-open", `data-id="${E(r.id)}" aria-expanded="${f.open === r.id}"`, "q")} ${E(fmtAt(r.at))}`, "g") + (f.open === r.id ? detail() : "")).join("");
     if (next) h += L(pw("Show older entries", "aud-more"));
     return h;
   }

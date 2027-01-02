@@ -43,6 +43,18 @@ async function open(answers?: Record<string, unknown>, onAct?: (a: string, i: un
 }
 const tick = async () => { for (let i = 0; i < 4; i++) await flush(); };
 
+test("a change to the phone address is said in words, not as the data it was asked with", async () => {
+  const commands = [
+    { kind: "phone_claim", target: JSON.stringify({ name: "", nickname: "" }), state: "applied", at: 1 },
+    { kind: "phone_release", target: "quiet-owl", state: "applied", at: 1 },
+    { kind: "reconnect", target: "srv_1", state: "pending", at: 1 },
+  ];
+  const m = await open({ ...ALL, "settings.net-status": { ...STATUS, commands } });
+  const t = m.say();
+  for (const x of ["Make an address for your iPhone: done.", "Give up the iPhone address quiet-owl: done.", "Reconnect a server: waiting."]) assert.ok(t.includes(x), `${x} :: ${t}`);
+  assert.ok(!/phone_claim|nickname|srv_1/.test(t), t);
+});
+
 test("says it is reading, then shows the address, the certificate, changes, ways to connect, public addresses and services", async () => {
   const m = mount();
   assert.match(m.say(), /Reading the network\./);

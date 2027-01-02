@@ -48,7 +48,7 @@ test("chrome tools in a Space with no browser say so plainly, and name what woul
         const s = say(e);
         assert.match(s, /no browser for agents/i);
         assert.match(s, /Docker/);
-        assert.match(s, /Console > Computers/);
+        assert.match(s, /Settings, Computers/);
         assert.match(s, /own Chrome only if they ask/i, "the person's own Chrome is used only on request");
         assert.doesNotMatch(s, /Give it one|has no computer/i);
         return true;
@@ -94,6 +94,28 @@ test("file tools of the old desktop point an agent with none at Files and its te
         return true;
       },
     );
+  } finally {
+    off();
+  }
+});
+
+test("each desktop file tool names the Files tool that does its work", async () => {
+  try {
+    for (const [cap, input, use] of [
+      ["computers.files.list", {}, /Use files_list instead/],
+      ["computers.files.read", { path: "a.txt" }, /Use files_read instead/],
+      ["computers.files.write", { path: "a.txt", content: "x" }, /Use files_write .*files_create/],
+      ["computers.files.move", { from: "a.txt", to: "b.txt" }, /Use files_move, or files_rename/],
+      ["computers.files.delete", { path: "a.txt" }, /Use files_delete instead/],
+    ] as const) {
+      await assert.rejects(
+        () => tool[cap]!(agentCtx("agt_dex"), input),
+        (e) => {
+          assert.match(say(e), use);
+          return true;
+        },
+      );
+    }
   } finally {
     off();
   }

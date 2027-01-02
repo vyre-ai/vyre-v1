@@ -16,6 +16,7 @@ async function both(
     url(): string;
     goto(u: string, o: { waitUntil: "load" }): Promise<unknown>;
     getByTestId(id: string): { or(o: unknown): { first(): { waitFor(o: { timeout: number }): Promise<unknown> } } };
+    locator(s: string): { first(): { waitFor(o: { timeout: number }): Promise<unknown> } };
     screenshot(o: { path: string }): Promise<unknown>;
     waitForTimeout(ms: number): Promise<void>;
   },
@@ -28,14 +29,14 @@ async function both(
   const u = new URL(here);
   u.searchParams.set("skin", "graphite");
   await p.goto(u.toString(), { waitUntil: "load" });
-  await p.getByTestId("shell").or(p.getByTestId("mobile-shell")).first().waitFor({ timeout: 30_000 });
+  await p.locator("[data-testid=shell], .v2-phone").first().waitFor({ timeout: 30_000 });
   await p.waitForTimeout(1200);
   if (redo) await redo();
   await p.screenshot({ path: path.join(dir, `${name}-graphite.png`) });
   const back = new URL(here);
   back.searchParams.delete("skin");
   await p.goto(back.toString(), { waitUntil: "load" });
-  await p.getByTestId("shell").or(p.getByTestId("mobile-shell")).first().waitFor({ timeout: 30_000 });
+  await p.locator("[data-testid=shell], .v2-phone").first().waitFor({ timeout: 30_000 });
   await p.waitForTimeout(1200);
   if (redo) await redo();
 }
@@ -140,7 +141,7 @@ export async function projectsShellWalk(
       const ok = (where: string): Promise<void> => guard.check(`${who} ${size} ${where}`);
       await p.goto(`${web.origin}/chat`, { waitUntil: "load" });
       if (size === "phone") {
-        await p.getByTestId("mobile-shell").waitFor({ timeout: 30_000 });
+        await p.locator(".v2-phone").first().waitFor({ timeout: 30_000 });
       } else {
         await p.getByTestId("shell").waitFor({ timeout: 30_000 });
       }

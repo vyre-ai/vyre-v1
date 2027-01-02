@@ -37,7 +37,7 @@ const ago = (ms: number): string => {
 
 /** Where this computer gets a new version from. A server added for extra room has no updater of its own (scripts/install, compute role). */
 function updates(m: Machine): string {
-  if (m.kind === "space") return "The main computer normally updates itself once a day. It backs up first, and goes back if the new version fails. An owner or admin can also check and update in the Console, under Updates.";
+  if (m.kind === "space") return "The main computer normally updates itself once a day. It backs up first, and goes back if the new version fails. An owner or admin can also check and update below, under Updates.";
   if (m.kind === "server") return "This server does not update itself. To update it, run the install line on it again. It needs no new code.";
   return m.mine ? "Update it on that computer: open Settings, This computer, and choose Check for updates. It installs only when you say so."
     : "The person who uses this computer updates it, in their own Settings.";

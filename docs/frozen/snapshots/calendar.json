@@ -18,17 +18,18 @@
     "calendar.move_to_calendar@1": "f0f580e13df85676a7d77af8786bbca4f113f50e49d6cbe2d558bc58691bc17e",
     "calendar.respond@1": "fb30cea79ef687c26db31c75c87798f912f64c8b99f3a94e5163275242b95e77",
     "calendar.restore_event@1": "28147502b61ececfebf45e11b1f6e5382ffbe0609bc03ba3caf3a1eb4f55afe7",
-    "calendar.sync_now@1": "ddb5b94c7b8e8e81bb4b024d4931ed050e0bf00353a0d8920129e389146fd989",
+    "calendar.sync_now@1": "4fab16c829fff75490bbaf53a29fc1c500482fa59f86635332010672d527adc7",
     "calendar.update_calendar@1": "8f74492482344787d74ea452edf2cf46b8d751b7b02835f8c4451260398d7fca",
     "calendar.update_event@1": "071fb585a5e5291d82cb417ad05b9f93e0601f65232e45ac4fa66b12850bf07b"
   },
   "events": {
     "calendar.created": "87828b54915acd9ae0c580807880b54bdd1cec994dfddffe9c8be9f6a1eaf1e3",
     "calendar.synced": "22bed12f81c21f039a491eb285dcf55988f9c87e62e1e3588966aad0ca66b498",
-    "calendar_event.created": "1137efc0c179ee65973aca31fe1729f08e1cc786efaf9c6d81113291676fa3d1",
+    "calendar_event.created": "4c427ca39acf90f1ef61e7222a2ac19da0be6d133e0defc515463c826f1f3602",
     "calendar_event.deleted": "e4b254dec6b8e873ba058ec602d60999cfd4dcd9c5b9163db38363cf28ac66d0",
     "calendar_event.response_changed": "308310be53508eb1124ff50ed0b34996d0786a2a7e75179093b58a743b25c6d0",
     "calendar_event.restored": "cc387c69e391c103c8c49ae083886377c7aeb3c5e971a3ead676695293b79c3c",
+    "calendar_event.starting_soon": "cd0888c1176b7de5dcf547794ddd9eb83ae7ecf1b5f2d26572f3ada187990b63",
     "calendar_event.updated": "b9d99af5d7dc180f97eb696e8d5e11a12ce2fdc11a2de97485f4cb5d33dbe543"
   }
 }

@@ -10,6 +10,7 @@ const L_09c9a9ebd0: Leaf = { "t":["string"],"xl":10 };
 const L_0bf8075544: Leaf = { "t":["integer"],"mn":100,"mx":120000 };
 const L_0d12abe0f1: Leaf = { "t":["string"],"en":["\"healthy\"","\"degraded\"","\"down\""] };
 const L_0ed06057b6: Leaf = { "t":["string"], re: new RegExp("^cmt_[a-z0-9]+$") };
+const L_11fcebbcb9: Leaf = { "t":["string"],"xl":2000 };
 const L_14ef43f40d: Leaf = { "t":["string"], re: new RegExp("^rcd_[a-z0-9]+$") };
 const L_204f60bac6: Leaf = { "t":["string"],"xl":253 };
 const L_20fc92d1c2: Leaf = { "t":["string"],"en":["\"GET\"","\"POST\"","\"PUT\"","\"PATCH\"","\"DELETE\""] };
@@ -437,6 +438,26 @@ if ("note" in o0) lf(o0["note"], p + "/note", e, L_446a505861);
 if ("sent" in o0) lf(o0["sent"], p + "/sent", e, L_d2db619344);
 if ("taskId" in o0) lf(o0["taskId"], p + "/taskId", e, L_6142a229ee);
 if ("downloads" in o0) d_s_3c5f69d50f(o0["downloads"], p + "/downloads", e);
+}
+}
+}
+}
+
+function d_s_c07a35916e(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("on" in o0)) e.push(p + "/on" + ': required');
+if (!("canChange" in o0)) e.push(p + "/canChange" + ': required');
+if (!("hasLogin" in o0)) e.push(p + "/hasLogin" + ': required');
+if ("on" in o0) lf(o0["on"], p + "/on", e, L_d2db619344);
+if ("canChange" in o0) lf(o0["canChange"], p + "/canChange", e, L_d2db619344);
+if ("hasLogin" in o0) lf(o0["hasLogin"], p + "/hasLogin", e, L_d2db619344);
+if ("address" in o0) lf(o0["address"], p + "/address", e, L_446a505861);
+if ("problem" in o0) lf(o0["problem"], p + "/problem", e, L_446a505861);
 }
 }
 }
@@ -2183,6 +2204,48 @@ if ("step" in o0) lf(o0["step"], p + "/step", e, L_c7c8058ba6);
 }
 }
 
+function c_computers$chrome$upload_v1_in(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("fileId" in o0)) e.push(p + "/fileId" + ': required');
+if (!("site" in o0)) e.push(p + "/site" + ': required');
+if (!("idempotencyKey" in o0)) e.push(p + "/idempotencyKey" + ': required');
+if ("computerId" in o0) lf(o0["computerId"], p + "/computerId", e, L_0ed06057b6);
+if ("tabId" in o0) lf(o0["tabId"], p + "/tabId", e, L_446a505861);
+if ("fileId" in o0) lf(o0["fileId"], p + "/fileId", e, L_ad86febf23);
+if ("site" in o0) lf(o0["site"], p + "/site", e, L_204f60bac6);
+if ("ref" in o0) lf(o0["ref"], p + "/ref", e, L_446a505861);
+if ("idempotencyKey" in o0) lf(o0["idempotencyKey"], p + "/idempotencyKey", e, L_f1ecce1def);
+}
+}
+}
+}
+
+function c_computers$chrome$upload_v1_out(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("ok" in o0)) e.push(p + "/ok" + ': required');
+if (!("name" in o0)) e.push(p + "/name" + ': required');
+if (!("size" in o0)) e.push(p + "/size" + ': required');
+if ("reopened" in o0) lf(o0["reopened"], p + "/reopened", e, L_d2db619344);
+if ("note" in o0) lf(o0["note"], p + "/note", e, L_446a505861);
+if ("ok" in o0) lf(o0["ok"], p + "/ok", e, L_d2db619344);
+if ("name" in o0) lf(o0["name"], p + "/name", e, L_446a505861);
+if ("size" in o0) lf(o0["size"], p + "/size", e, L_5585f7c65b);
+if ("field" in o0) lf(o0["field"], p + "/field", e, L_446a505861);
+}
+}
+}
+}
+
 function c_computers$chrome$wait_v1_in(v: unknown, p: string, e: string[]): void {
 {
 const x0 = v;
@@ -2552,6 +2615,73 @@ if ("totalMb" in o3) lf(o3["totalMb"], p + "/hosts" + '/' + i1 + "/room" + "/tot
 }
 }
 }
+}
+}
+}
+}
+
+function c_computers$internet$get_v1_in(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+}
+}
+}
+
+function c_computers$internet$off_v1_in(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("idempotencyKey" in o0)) e.push(p + "/idempotencyKey" + ': required');
+if ("idempotencyKey" in o0) lf(o0["idempotencyKey"], p + "/idempotencyKey", e, L_f1ecce1def);
+}
+}
+}
+}
+
+function c_computers$internet$set_v1_in(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("address" in o0)) e.push(p + "/address" + ': required');
+if (!("idempotencyKey" in o0)) e.push(p + "/idempotencyKey" + ': required');
+if ("address" in o0) lf(o0["address"], p + "/address", e, L_11fcebbcb9);
+if ("idempotencyKey" in o0) lf(o0["idempotencyKey"], p + "/idempotencyKey", e, L_f1ecce1def);
+}
+}
+}
+}
+
+function c_computers$internet$test_v1_in(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+}
+}
+}
+
+function c_computers$internet$test_v1_out(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("ok" in o0)) e.push(p + "/ok" + ': required');
+if (!("line" in o0)) e.push(p + "/line" + ': required');
+if ("ok" in o0) lf(o0["ok"], p + "/ok", e, L_d2db619344);
+if ("outside" in o0) lf(o0["outside"], p + "/outside", e, L_446a505861);
+if ("line" in o0) lf(o0["line"], p + "/line", e, L_446a505861);
 }
 }
 }
@@ -3560,6 +3690,7 @@ export const validators: Record<string, { in: Check; out: Check }> = {
   "computers.chrome.stop@1": { in: c_computers$chrome$stop_v1_in, out: c_computers$chrome$stop_v1_out },
   "computers.chrome.tabs@1": { in: c_computers$chrome$tabs_v1_in, out: c_computers$chrome$tabs_v1_out },
   "computers.chrome.type@1": { in: c_computers$chrome$type_v1_in, out: d_s_325aee1b01 },
+  "computers.chrome.upload@1": { in: c_computers$chrome$upload_v1_in, out: c_computers$chrome$upload_v1_out },
   "computers.chrome.wait@1": { in: c_computers$chrome$wait_v1_in, out: c_computers$chrome$wait_v1_out },
   "computers.configure@1": { in: c_computers$configure_v1_in, out: d_s_c7fad3238a },
   "computers.files.delete@1": { in: c_computers$files$delete_v1_in, out: c_computers$files$delete_v1_out },
@@ -3571,6 +3702,10 @@ export const validators: Record<string, { in: Check; out: Check }> = {
   "computers.give_back@1": { in: c_computers$give_back_v1_in, out: d_s_c7fad3238a },
   "computers.health@1": { in: c_computers$health_v1_in, out: c_computers$health_v1_out },
   "computers.hosts@1": { in: c_computers$hosts_v1_in, out: c_computers$hosts_v1_out },
+  "computers.internet.get@1": { in: c_computers$internet$get_v1_in, out: d_s_c07a35916e },
+  "computers.internet.off@1": { in: c_computers$internet$off_v1_in, out: d_s_c07a35916e },
+  "computers.internet.set@1": { in: c_computers$internet$set_v1_in, out: d_s_c07a35916e },
+  "computers.internet.test@1": { in: c_computers$internet$test_v1_in, out: c_computers$internet$test_v1_out },
   "computers.list@1": { in: c_computers$list_v1_in, out: c_computers$list_v1_out },
   "computers.provision@1": { in: c_computers$provision_v1_in, out: d_s_c7fad3238a },
   "computers.record_start@1": { in: c_computers$record_start_v1_in, out: c_computers$record_start_v1_out },

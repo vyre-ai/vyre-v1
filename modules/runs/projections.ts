@@ -311,6 +311,16 @@ export interface RunTrigger {
   mailboxId?: string;
   mailId?: string;
   check?: string;
+  /** news a watcher waited for, and the thing it is about */
+  event?: string;
+  thingType?: string;
+  thingId?: string;
+  recordType?: string;
+}
+function readNews(db: Db, runId: string): RunTrigger | undefined {
+  const r = (db.all("SELECT * FROM runs_news WHERE run_id = ?", runId) as Raw[])[0];
+  if (!r) return undefined;
+  return clean({ event: String(r.event), thingType: String(r.thing_type), thingId: String(r.thing_id), recordType: r.record_type === null || r.record_type === undefined ? undefined : String(r.record_type) }) as RunTrigger;
 }
 function readAlarm(db: Db, runId: string): RunTrigger | undefined {
   const r = (db.all("SELECT * FROM runs_alarm WHERE run_id = ?", runId) as Raw[])[0];
@@ -320,7 +330,7 @@ function readAlarm(db: Db, runId: string): RunTrigger | undefined {
 }
 export function readTrigger(db: Db, runId: string): RunTrigger | undefined {
   const r = (db.all("SELECT * FROM runs_trigger WHERE run_id = ?", runId) as Raw[])[0];
-  if (!r) return readAlarm(db, runId);
+  if (!r) return readAlarm(db, runId) ?? readNews(db, runId);
   return clean({
     messageId: String(r.message_id),
     threadId: String(r.thread_id),

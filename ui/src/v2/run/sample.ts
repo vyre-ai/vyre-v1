@@ -1,5 +1,6 @@
 // The sample provider: Friday 12 December, 13:45. Every query and action of queries.ts is answered here, so the surface renders fully from this alone.
 // The data is the prototype's (next-run/run.js, the story in the round 7 brief). Standing trouble (limit, slept, cause, broke) is chosen by the start tokens the surface passes in `state`.
+import { sample as share } from '../share/sample.ts';
 import type { SampleSet } from '../provider/types.ts';
 import type { Agent, Board, HistRow, Loop, Project, RestItem, Step, Steps, Tick } from './types.ts';
 
@@ -251,6 +252,7 @@ export function sampleBoard(state: string[] = []): Board {
   if (state.includes('broke')) applyBroke(b);
   if (state.includes('resting')) b.rest = REST0();
   if (state.includes('paced')) b.paced = true;
+  if (state.includes('kept')) for (const l of b.loops) l.kept = true;
   return b;
 }
 
@@ -259,6 +261,7 @@ let store: Board | null = null;
 const find = (id: unknown): Loop | undefined => store?.loops.find((l) => l.id === String(id));
 
 export const sample: SampleSet = {
+  ...share,
   'run.board': (input) => {
     const st = (input as { state?: string[] } | undefined)?.state;
     if (st || !store) store = sampleBoard(st ?? []);

@@ -48,7 +48,7 @@ const requestOf = (m: Message): string | undefined => (m.k === "line" ? m.reques
 /** The chat's messages, where each request that is over says its answer, once. */
 export async function withAnswers(call: LiveCall, client: LiveClient | undefined, messages: Message[]): Promise<Message[]> {
   const ids = [...new Set(messages.flatMap((m) => requestOf(m) ?? []))];
-  if (!ids.length) return messages;
+  if (!ids.length) return messages; // a note whose request is not in this chat stays as it is
   const kept = (client && known.get(client)) ?? new Map<string, string>();
   if (client) known.set(client, kept);
   const read = async (id: string): Promise<void> => {
@@ -57,11 +57,19 @@ export async function withAnswers(call: LiveCall, client: LiveClient | undefined
   };
   await Promise.all(ids.filter((id) => !kept.has(id)).map(read));
   const lined = new Set(messages.flatMap((m) => (m.k === "line" && m.request ? [m.request] : [])));
+  // who answered, from the engine's own note: said on the request's line, so one yes is one line, where it was asked
+  const noted = new Map(messages.flatMap((m) => (m.k === "line" && m.answeredBy ? [[m.answeredBy.request, visibleWords(m.answeredBy.by)] as const] : [])));
+  const asks = new Set(messages.flatMap((m) => requestOf(m) ?? []));
+  const named = (id: string, text: string): string => {
+    const by = noted.get(id);
+    return by && !text.startsWith("Closed") ? clip(text.replace(":", ` by ${by}:`)) : text;
+  };
   return messages.flatMap((m): Message[] => {
+    if (m.k === "line" && m.answeredBy && asks.has(m.answeredBy.request) && kept.has(m.answeredBy.request)) return [];
     const id = requestOf(m);
     const text = id ? kept.get(id) : undefined;
     if (!id || !text) return [m];
-    if (m.k === "line") return [{ ...m, text }];
-    return lined.has(id) ? [] : [{ k: "line", id: m.id, day: m.day, at: m.at, ...(m.ts !== undefined ? { ts: m.ts } : {}), text, request: id }];
+    if (m.k === "line") return [{ ...m, text: named(id, text) }];
+    return lined.has(id) ? [] : [{ k: "line", id: m.id, day: m.day, at: m.at, ...(m.ts !== undefined ? { ts: m.ts } : {}), text: named(id, text), request: id }];
   });
 }

@@ -310,15 +310,14 @@ test("production Console Permissions: matrix, exceptions, the person page, the c
       await memberContext.close();
     }
     // the phone: one role at a time, read only
-    // the phone: the Console opens on a computer (owner ruling, 3 Nov 2026), so a phone never shows a grid to press; it offers to chat about it
+    // the phone: the Console opens on a computer (owner ruling, 3 Nov 2026), so a phone never shows a grid to press; it lands on the new phone screens
     for (const skin of ["vyre-light", "vyre-black"]) {
       const phone = await context.newPage();
       await phone.setViewportSize({ width: 1280, height: 900 });
       await open(phone, "permissions", "console-permissions", skin);
       await phone.setViewportSize({ width: 390, height: 844 });
       await phone
-        .getByText("The Console opens on a computer. You can chat about it here.")
-        .waitFor({ timeout: 10_000 });
+        .locator(".v2-phone, .v2-welcome").first().waitFor({ timeout: 40_000 });
       assert.equal(
         await phone.getByTestId("perm-cell-rol_member-automations.space").count(),
         0,

@@ -66,7 +66,7 @@ Requires: mounts.
 - [files.review](../capabilities/files.review.md): Mark a file reviewed for AI (Done): agents may read its redacted version, and every agent that asked is woken
 - [files.revoke_external](../capabilities/files.revoke_external.md): Revoke an outside link
 - [files.save](../capabilities/files.save.md): Save a guidance file (VYRE.md, AGENT.md, agent.toml, routine prompts): snapshot first, lint, then commit as a version
-- [files.share](../capabilities/files.share.md): Share a file with a person, group, role or agent at View, Use, Edit or Manage (folders use access.share)
+- [files.share](../capabilities/files.share.md): Share a file (folders: access.share). Agents use access_share, type file. No outside link
 - [files.shared_with_me](../capabilities/files.shared_with_me.md): Files and folders other people shared with the caller, newest share first (the Shared with me section of the tree)
 - [files.star](../capabilities/files.star.md): Star a file or take the star off; a star is mine alone
 - [files.trash.empty](../capabilities/files.trash.empty.md): Delete everything in Trash that the caller may delete

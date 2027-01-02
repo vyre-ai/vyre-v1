@@ -37,7 +37,7 @@ import { markArchived, projectArchive } from "./project-archive.ts";
 import { chatLines, namedChats, type OldChat } from "./chat-list.ts";
 import { openReportProblem } from "../../States/report-event.ts";
 
-const PLACES: Array<[string, string, string]> = [["mail", "Mail", "envelope"], ["files", "Files", "folder"], ["library", "Library", "lib"], ["settings", "Settings", "gear"]];
+const PLACES: Array<[string, string, string]> = [["mail", "Mail", "envelope"], ["files", "Files", "folder"], ["settings", "Settings", "gear"]];
 /** Screens a person looks for by name. The product's search reads what people made, never its own screens, so these are offered beside its answer. */
 const screensNamed = (typed: string, shared: boolean): Hit[] =>
   typed.length < 2

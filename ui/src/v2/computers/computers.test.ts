@@ -90,7 +90,7 @@ test("a Stop the server refuses says why", async () => {
 test("computers not seen for a week are one closed line that opens", async () => {
   const s = await open();
   await s.waitFor(".cm-job");
-  assert.match(await s.text(".cm-off"), /1 not connected/);
+  assert.match(await s.text(".cm-off"), /Show the computer that is not connected/);
   assert.equal(await s.count('.cm-pc[data-pc="device:dev_old"]'), 0);
   await s.click(".cm-off");
   assert.equal(await s.count('.cm-pc[data-pc="device:dev_old"]'), 1);
@@ -217,11 +217,12 @@ test("a computer that is not connected has no card until the line is opened, and
   const s = await open();
   await s.waitFor(".cm-off");
   assert.equal(await s.count(".cm-pc"), 3);
-  assert.match(await s.text(".cm-fold"), /1 not connected/);
+  assert.match(await s.text(".cm-fold"), /Show the computer that is not connected/);
   await s.click(".cm-off");
   await s.click('.cm-pc[data-pc="device:dev_old"]');
+  assert.equal(await s.page.evaluate(() => document.querySelector(".cm")!.lastElementChild!.querySelector('[data-k="remove"]') !== null), true);
   await s.click('[data-k="remove"]');
-  assert.match(await s.text(".cm-panel"), /Old tablet will be signed out/);
+  assert.match(await s.text(".cm-end"), /Old tablet will be signed out/);
   assert.equal((await s.calls()).filter((c) => c.name === "compute.remove").length, 0);
   await s.click(".cm-yes");
   await s.page.waitForFunction(() => (window as unknown as { __v2: { provider: { calls(): { name: string }[] } } }).__v2.provider.calls().some((c) => c.name === "compute.remove"));
@@ -262,6 +263,18 @@ test("the chosen computer can be told to take no new work, and how many answers 
   await s.close();
 });
 
+test("a computer that is not connected has no button that would do nothing, and is not counted again under itself", async () => {
+  const s = await open();
+  await s.waitFor(".cm-off");
+  await s.click(".cm-off");
+  await s.click('.cm-pc[data-pc="device:dev_old"]');
+  await s.waitFor('[data-k="rename"]');
+  assert.equal(await s.count('[data-k="drain"]'), 0);
+  assert.equal(await s.count(".cm-off"), 0);
+  assert.deepEqual(s.errors(), []);
+  await s.close();
+});
+
 test("the People tab says whose computers there are and which are connected", async () => {
   const s = await open();
   await s.waitFor(".cm-job");
@@ -279,6 +292,32 @@ test("a period is also said in words, the hardest worked first, and can be downl
   assert.match(await s.text(".cm-used"), /Usually \d+%.*Busiest \d+% at .*(Never over|Over) 80%/s);
   assert.match(await s.text('.cm-use [data-k="csv"]'), /Download/);
   assert.match(await s.text(".cm-use"), /Used by Leads agent, .*Books agent, /);
+  assert.deepEqual(s.errors(), []);
+  await s.close();
+});
+
+test("the internet address is set in a hidden box, is read back without its login, can be tested and turned off", async () => {
+  const s = await open();
+  await s.waitFor('[data-pc="space"]');
+  const hidden = () => s.page.evaluate(() => document.querySelector<HTMLElement>(".cm-net")!.hidden);
+  // it is the Space's server's setting: not on the page of all computers, not under a person's computer
+  assert.equal(await hidden(), true);
+  await s.click('[data-pc="device:dev_mac"]');
+  assert.equal(await hidden(), true);
+  await s.click('[data-pc="space"]');
+  assert.equal(await hidden(), false);
+  await s.waitFor('[data-k="net-edit"]');
+  await s.click('[data-k="net-edit"]');
+  assert.equal(await s.page.evaluate(() => document.querySelector<HTMLInputElement>(".cm-net input")?.type), "password");
+  await s.page.fill(".cm-net input", "http://mika:hunter2@proxy.example.com:8000");
+  await s.click(".cm-net-save");
+  await s.waitFor('[data-k="net-test"]');
+  assert.match(await s.text(".cm-net"), /through http:\/\/proxy\.example\.com:8000\. Its login is saved/);
+  assert.doesNotMatch(await s.page.evaluate(() => document.documentElement.outerHTML), /hunter2/);
+  await s.click('[data-k="net-test"]');
+  await s.page.waitForFunction(() => /Websites see/.test(document.querySelector(".cm-net")!.textContent ?? ""));
+  await s.click('[data-k="net-off"]');
+  await s.waitFor('[data-k="net-edit"]');
   assert.deepEqual(s.errors(), []);
   await s.close();
 });

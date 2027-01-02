@@ -88,5 +88,6 @@ test("a test the person asked for may be filled with made-up details in the brow
   assert.equal(testAsked("chrome_send", "send my details to the clinic"), false);
   assert.equal(testAsked("mail_send", "test the form"), false);
   assert.equal(testAsked("steps_test", "draft a reply to every booking"), true, "the dry run takes sample data");
+  assert.equal(testAsked("automations_test", ""), true, "so does an automation test run");
   assert.match(PROBE_RULE, /make the details up yourself/);
 });

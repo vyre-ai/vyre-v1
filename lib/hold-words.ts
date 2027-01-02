@@ -378,6 +378,8 @@ export function wantsFromInput(cap: string, input: Obj | undefined, tables?: Tab
       ? "read an address that is not a web address"
       : `read a web page on ${host}: ${visibleAddress(url)}`;
   }
+  // the file is named beside this line (stands); here, where it goes
+  if (cap === "computers.chrome.upload") return `upload a file to ${visibleText(str(obj(input)["site"]), 120) || "a website"}`;
   // "Ada wants to change the Space time zone to Pacific Time": the zone is named in the person's words, not as an id
   if (cap === "spaces.timezone.set") {
     const zone = str(obj(input)["timezone"]);

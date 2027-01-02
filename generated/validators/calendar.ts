@@ -984,6 +984,9 @@ if ("calendarId" in o0) lf(o0["calendarId"], p + "/calendarId", e, L_cd3ea58db3)
 if ("startsAt" in o0) lf(o0["startsAt"], p + "/startsAt", e, L_ded8065fe9);
 if ("attendeeCount" in o0) lf(o0["attendeeCount"], p + "/attendeeCount", e, L_5585f7c65b);
 if ("source" in o0) lf(o0["source"], p + "/source", e, L_dd9b52d3bb);
+if ("private" in o0) lf(o0["private"], p + "/private", e, L_d2db619344);
+if ("ownerId" in o0) lf(o0["ownerId"], p + "/ownerId", e, L_7a2209e13f);
+if ("quiet" in o0) lf(o0["quiet"], p + "/quiet", e, L_d2db619344);
 }
 }
 }
@@ -1002,6 +1005,32 @@ if (!("response" in o0)) e.push(p + "/response" + ': required');
 if ("eventId" in o0) lf(o0["eventId"], p + "/eventId", e, L_a2fad08461);
 if ("email" in o0) lf(o0["email"], p + "/email", e, L_41f2e8677f);
 if ("response" in o0) lf(o0["response"], p + "/response", e, L_aa72fda983);
+}
+}
+}
+}
+
+function e_calendar_event$starting_soon_payload(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("eventId" in o0)) e.push(p + "/eventId" + ': required');
+if (!("calendarId" in o0)) e.push(p + "/calendarId" + ': required');
+if (!("startsAt" in o0)) e.push(p + "/startsAt" + ': required');
+if (!("minutes" in o0)) e.push(p + "/minutes" + ': required');
+if (!("attendeeCount" in o0)) e.push(p + "/attendeeCount" + ': required');
+if (!("private" in o0)) e.push(p + "/private" + ': required');
+if ("eventId" in o0) lf(o0["eventId"], p + "/eventId", e, L_a2fad08461);
+if ("calendarId" in o0) lf(o0["calendarId"], p + "/calendarId", e, L_cd3ea58db3);
+if ("startsAt" in o0) lf(o0["startsAt"], p + "/startsAt", e, L_ded8065fe9);
+if ("minutes" in o0) lf(o0["minutes"], p + "/minutes", e, L_5585f7c65b);
+if ("attendeeCount" in o0) lf(o0["attendeeCount"], p + "/attendeeCount", e, L_5585f7c65b);
+if ("private" in o0) lf(o0["private"], p + "/private", e, L_d2db619344);
+if ("ownerId" in o0) lf(o0["ownerId"], p + "/ownerId", e, L_7a2209e13f);
+if ("bookedByAgentId" in o0) lf(o0["bookedByAgentId"], p + "/bookedByAgentId", e, L_446a505861);
 }
 }
 }
@@ -1068,6 +1097,7 @@ export const eventValidators: Record<string, Check> = {
   "calendar_event.deleted": d_s_3a79e91fdd,
   "calendar_event.response_changed": e_calendar_event$response_changed_payload,
   "calendar_event.restored": d_s_3a79e91fdd,
+  "calendar_event.starting_soon": e_calendar_event$starting_soon_payload,
   "calendar_event.updated": e_calendar_event$updated_payload,
 };
 

@@ -12,7 +12,7 @@ const BY_MODULE: Record<string, string> = {
   changesets: "approve comments.add edit request_changes revert_change",
   chat: "approve_plan aside beside chapters_write folder.trust helper.restart hook_line hook_resolve note_offer.make plan.propose plan.reject question.ask react remember rule_line title_make to_assistant transcript.append waiting_line",
   ci: "job.intake",
-  computers: "act.apply browser.ask_signin browser.sign_out chrome.act chrome.api chrome.batch chrome.click chrome.eval chrome.eval_net chrome.fill chrome.open chrome.plan chrome.stop chrome.tabs chrome.type chrome.wait files.delete files.move files.write screen.click screen.drag screen.key screen.type session.sign_out skill_from_step",
+  computers: "internet.set act.apply browser.ask_signin browser.sign_out chrome.act chrome.api chrome.batch chrome.click chrome.eval chrome.eval_net chrome.fill chrome.open chrome.plan chrome.stop chrome.tabs chrome.type chrome.upload chrome.wait files.delete files.move files.write screen.click screen.drag screen.key screen.type session.sign_out skill_from_step",
   conflicts: "log_binary propose resolve",
   connections: "approve_hosts complete_auth create set_secret update",
   connectors: "build check_key define init publish read remove rollback run sync_now",

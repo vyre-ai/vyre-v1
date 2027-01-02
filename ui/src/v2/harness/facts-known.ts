@@ -21,6 +21,10 @@ export const LIMITS: Record<string, string[]> = {
   "settings/people.ts": ["1 day", "7 days", "30 days"],
   // Google's own rule, not ours: an app left in Testing signs its people out after this long
   "settings/signin.ts": ["7 days"],
+  // the server keeps both: DELETE_DELAY_MS and EXPORT_FRESH_MS in modules/spaces/handlers/extra/core.ts
+  "settings/space-end.ts": ["14 days", "24 hours"],
+  // the server keeps a hook between 1 and 60 seconds: clean() in modules/hooks/handlers/index.ts
+  "settings/hooks.ts": ["60 seconds"],
 };
 
 /** What stood in the code on 25 Dec 2026: sample companies, drawings, and some words nobody has checked yet. Take a line out when you repair it. Never add one. */

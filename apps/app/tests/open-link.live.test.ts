@@ -30,8 +30,7 @@ test("/open/<kind>/<id>: signed out, sign in, land on the item; without access, 
   fs.mkdirSync(shots, { recursive: true });
   const SIZES = [
     ["wide", 1280, 800],
-    ["phone", 390, 844],
-  ] as const;
+  ] as const; // the sign-in and peek pages walked here are the computer's: a phone has the new screens
   try {
     const owner = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const page = await owner.newPage();

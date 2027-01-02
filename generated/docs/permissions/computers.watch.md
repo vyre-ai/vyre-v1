@@ -28,6 +28,7 @@ Area: agents. Risk: low. Applies to: computer.
 - computers.browser.timeline
 - computers.browser.warm
 - computers.get
+- computers.internet.get
 - computers.list
 - computers.recording.get
 - computers.recordings.list

@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { bootFreshSpace, claimOnEdge, edgeOld, dismissOnboarding } from "./real-app-harness.test.ts";
+import { bootFreshSpace, claimOnEdge, edgeOld, dismissOnboarding, ownAgent } from "./real-app-harness.test.ts";
 import { createCapCaller } from "../../../client/src/gateway/index.ts";
 import { totpAt } from "../../../modules/identity/projections.ts";
 import { routes } from "../../../generated/routes.ts";
@@ -267,24 +267,32 @@ test("auth entry: real signup, password retry, lock/reload/unlock, AddSpace and 
       );
     });
     await t.test("phoneYouAddSpaceandSignOutusethesameentryboundaries", async () => {
+      // somebody with no agent of their own is shown the first-start welcome on the new screens
+      const mine = await page.evaluate(() => JSON.parse(localStorage.getItem("vyre.session.v1")!).sessions[location.origin].token as string);
+      await ownAgent(createCapCaller({ baseUrl: web.origin, token: () => mine, routes: async () => routes }));
       await page.setViewportSize({ width: 390, height: 844 });
-      await page.getByTestId("mobile-shell").waitFor();
-      await page.getByTestId("tab-you").click();
-      await page.getByTestId("row-you-add-space").click();
+      await page.locator(".v2-phone").first().waitFor();
+      await page.locator(".v2-phone [data-a=me]").first().click();
+      await page.locator(".v2-phone [data-a=newspace]").click();
       await page.getByTestId("space-entry-join").waitFor();
       await noOverflow();
       await capture("space-choice-phone");
       await page.getByTestId("back").click();
-      await page.getByTestId("mobile-shell").waitFor();
-      await page.getByTestId("tab-you").click();
-      assert.equal(await page.getByTestId("row-you-lock").count(), 0, "there is no Lock Vyre row");
-      await page.getByTestId("row-you-sign-out").click();
-      await page.getByTestId("si-user").waitFor();
+      await page.locator(".v2-phone").first().waitFor();
+      // Back may return to the You sheet already open
+      const out = page.locator(".v2-phone [data-a=signout]");
+      await out.waitFor({ timeout: 5_000 }).catch(() => page.locator(".v2-phone [data-a=me]").first().click());
+      await out.click();
+      // signed out, a phone shows the new front door
+      await page.locator(".v2-start").first().waitFor();
       await capture("member-signout-phone");
+      // the sign-in form walked here is the computer's
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await page.goto(web.origin + "/chat");
       await page.getByTestId("si-user").fill("newmember");
       await page.getByTestId("si-password").fill("fixture member password123");
       await page.getByTestId("next").click();
-      await page.getByTestId("mobile-shell").waitFor();
+      await page.getByTestId("shell").waitFor({ timeout: 30_000 });
     });
     await t.test("invalidinvitekeepsauthframewithretryandbacktotheexistingSpace", async () => {
       await page.goto(`${web.origin}/join/ZZZZ-ZZZZ#fp=0123456789abcdef`);
@@ -299,7 +307,7 @@ test("auth entry: real signup, password retry, lock/reload/unlock, AddSpace and 
       await page.getByTestId("back").click();
       await page.getByTestId("space-entry-join").waitFor();
       await page.getByTestId("back").click();
-      await page.getByTestId("mobile-shell").waitFor();
+      await page.getByTestId("shell").waitFor();
     });
     await t.test("Recipient administrator reset completes with fresh keys and a usable new password", async () => {
       const member = await page.evaluate(
@@ -312,6 +320,8 @@ test("auth entry: real signup, password retry, lock/reload/unlock, AddSpace and 
         idempotencyKey: "auth-reset-proof",
       })) as { resetCode: string };
       await page.evaluate(() => localStorage.removeItem("vyre.session.v1"));
+      // the reset pages walked here are the computer's: a phone has the new screens
+      await page.setViewportSize({ width: 1280, height: 900 });
       await page.goto(web.origin + "/chat");
       await page.getByTestId("signin-help").waitFor();
       await matrix("signin");

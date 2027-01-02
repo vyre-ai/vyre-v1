@@ -22,6 +22,7 @@ import {
   t,
   write,
 } from "../packages/contracts/src/index.ts";
+import { internetCapabilities } from "./_computers-internet.ts";
 import type { CapOpts } from "../packages/contracts/src/index.ts";
 import { id, pageIn, pageOut } from "./_common.ts";
 
@@ -804,6 +805,8 @@ export default defineManifest({
       },
     }),
 
+    ...internetCapabilities,
+
     // ---- Chrome tools (Vyre for Chrome signed in as the agent)
     read(
       "computers.chrome.snapshot",
@@ -1063,6 +1066,28 @@ export default defineManifest({
         out: { ...reopenOut, status: t.opt(t.int()), headers: t.opt(t.rec(t.str())), body: t.opt(t.json()), heldId: t.opt(t.str()), act: t.opt(t.str()) },
         gate: { act: "post", when: "input.method != 'GET'" },
         ...local({ emits: ["computer.started"], mcpName: "chrome_api", agent: { planMode: "blocked" } }),
+      },
+    ),
+    // sending a file of the Space to a website is outward, like a call with the browser's session (chrome.api): it asks first. The file is named by id only, never a path on any computer.
+    outward(
+      "computers.chrome.upload",
+      "Put a file from Files into a web page's upload box, by file id (never a path). The person approves first. Then press the page's button to send",
+      {
+        in: {
+          ...optComp,
+          tabId,
+          fileId: id.file,
+          site: t.str({ maxLength: 253, description: "Host of the page with the box", examples: ["jobs.acme.com"] }),
+          ref: t.opt(t.str({ description: "The upload box, from chrome_snapshot; omit if there is one" })),
+        },
+        out: { ...reopenOut, ok: t.bool(), name: t.str(), size: t.int(), field: t.opt(t.str()) },
+        gate: "send",
+        ...local({
+          emits: ["computer.started"],
+          mcpName: "chrome_upload",
+          agent: { planMode: "blocked" },
+          errors: ["provider.unavailable", "timeout.deadline", "validation.bad_input", "validation.not_found", "validation.too_large", "permission.no_grant"],
+        }),
       },
     ),
     // ---- the four capabilities that do an act on a page or a screen (modules/computers/handlers/tools/guard.ts). Not tools: the acting tools above call them, after the browser side has said what the act is.

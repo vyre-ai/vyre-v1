@@ -79,7 +79,7 @@ export interface WorkspaceFleet extends WorkspaceManager {
 
 /** True on either kind of Space (12 Nov, in the voice of the browser's line, lane f-desktop): the computer this Space runs on is the person's own in a Personal Space and the Space's server in a Team one. */
 export const NO_PLACE =
-  "No computer is set up for agents yet. An admin of this Space can add one in Console > Computers.";
+  "No computer is set up for agents yet. An admin of this Space can add one in Settings, Computers.";
 
 export function createWorkspaceFleet(o: FleetOptions): WorkspaceFleet {
   const homes = new Map<string, WorkspaceManager>();
@@ -161,6 +161,10 @@ export function createWorkspaceFleet(o: FleetOptions): WorkspaceFleet {
     },
     async available(agentId) {
       return o.space !== null || (homes.has(agentId) ? true : (await o.place(agentId).catch(() => null)) !== null);
+    },
+    // the Space runtime only: a server that joined is not behind the internet address, and the setting says so
+    async closeOutside() {
+      return (await o.space?.closeOutside?.()) ?? 0;
     },
     async ensure(agentId) {
       return (await managerFor(agentId)).ensure(agentId);

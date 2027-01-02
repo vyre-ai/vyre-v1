@@ -165,6 +165,7 @@ test("a column with several choices shows their titles and takes no typed text",
 
 test("a table wider than the page scrolls sideways to its last column, and the rows reach as far as the columns", async () => {
   const h = await live();
+  await h.page.setViewportSize({ width: 900, height: 800 }); // narrow enough that these columns do not fit
   const last = box(h, "added_paid");
   await h.page.evaluate("document.querySelector('.v2-data').style.overflow = ''"); // the test page's own frame forbids it, a window in the product does not
   await box(h, "company").hover();

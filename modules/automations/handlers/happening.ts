@@ -1,23 +1,10 @@
 // The trigger "Something happens" (key happening): which news starts a routine, what the routine is told, and what never starts it again. The list of news is lib/happenings.ts.
-import { HAPPENINGS, happeningOf, thingOf } from "../../../lib/happenings.ts";
+import { HAPPENINGS, happeningOf, maySeeNews, thingOf } from "../../../lib/happenings.ts";
+export { maySeeNews };
 import type { AutoCtx, Automation, TriggerRef } from "../projections.ts";
 import type { DropReason, LoggedEvent, MatchCheck, MatchResult } from "./triggers.ts";
 
 const KEEP_MS = 30 * 86_400_000;
-
-/** May this person open what the news is about, now? Asked every time news arrives, also when an old start is shown or run again. No answer is a no. */
-export function maySeeNews(ctx: AutoCtx, person: string, event: string, payload: Readonly<Record<string, unknown>>): boolean {
-  const thing = thingOf(event, payload);
-  if (!thing || !ctx.mayAll) return false;
-  const see = { perm: null, level: "view" } as const;
-  try {
-    if (HAPPENINGS[event]!.space && !ctx.mayAll([person], see, { type: "space", id: null })) return false;
-    if (!ctx.mayAll([person], see, thing)) return false;
-    return (thing.type !== "thread" && thing.type !== "channel") || ctx.readsChat?.([person], thing) === true;
-  } catch {
-    return false;
-  }
-}
 
 /** What the Run is told: which news, what it is about, and the parts of the event that are listed for it. Never the event itself. */
 export function newsPayload(ev: Pick<LoggedEvent, "type" | "payload">): Record<string, unknown> {
@@ -40,8 +27,9 @@ export function isItsNews(ref: TriggerRef, ev: Pick<LoggedEvent, "type" | "paylo
 /** Does the news match, and what was looked at: the event it names, then each value it asks for. */
 export function explainNews(ref: TriggerRef, ev: Pick<LoggedEvent, "type" | "payload">): MatchResult {
   if (!isItsNews(ref, ev)) return { listens: false, ok: false, checks: [] };
-  const where = (ref.filter as { where?: unknown }).where ?? {};
-  if (typeof where !== "object" || Array.isArray(where)) return { listens: true, ok: false, error: true, checks: [] };
+  const asked = (ref.filter as { where?: unknown }).where ?? {};
+  if (typeof asked !== "object" || Array.isArray(asked)) return { listens: true, ok: false, error: true, checks: [] };
+  const where = { ...happeningOf(ref.filter)!.is.defaults, ...asked };
   const told = newsPayload(ev);
   const checks: MatchCheck[] = [];
   for (const [field, want] of Object.entries(where as Record<string, unknown>)) {

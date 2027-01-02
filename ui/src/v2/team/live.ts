@@ -1,4 +1,5 @@
 // The live map of the Team screen, profiles and New agent: each name in queries.ts to one capability.
+import { holdsRole } from "../settings/holds-role.ts";
 import type { CapMap } from "../../../../generated/types.ts";
 import { sentenceOf, waiter } from "../shell/live.ts";
 import { projectMaps } from "./projects.ts";
@@ -8,7 +9,6 @@ import type { Chat, Did, Draft, Jobs, Line, Member, Model, NewAgent, Presence, P
 
 type Agent = CapMap["agents.get"]["out"]["agent"];
 const MAX_NAME = 60;
-const OWNER_ROLE = "rol_owner";
 
 const member = (a: Agent): Member => ({
   id: a.agentId,
@@ -136,7 +136,7 @@ const whom = (i: unknown): { personId: string } => ({ personId: (i as { id: stri
 const done = (): { ok: true } => ({ ok: true });
 
 const standing = (a: unknown): { people: Standing[] } => ({
-  people: (a as CapMap["members.list"]["out"]).people.map((p) => ({ id: p.id, name: p.name, owner: p.roles.includes(OWNER_ROLE) })),
+  people: (a as CapMap["members.list"]["out"]).people.map((p) => ({ id: p.id, name: p.name, owner: holdsRole(p.roles, "owner") })),
 });
 
 export const maps: LiveMaps = {

@@ -26,7 +26,8 @@ import {
   upgradeStarterAgentMd,
 } from "./handlers/crud.ts";
 import { onMessageReceived, removeRoutine } from "./handlers/routines.ts";
-import { onAlarm } from "./handlers/alarms.ts";
+import { onAlarm, onNews } from "./handlers/alarms.ts";
+import { NEWS_EVENTS } from "../../lib/routine-news.ts";
 import { makeItems, onAskPressed, passedOn, setRunning, stopEveryLost, want, wordOf } from "./routine-handed.ts";
 import { followLeft, onLeftPressed } from "./left-behind.ts";
 import { settleWorking } from "./working-count.ts";
@@ -285,6 +286,11 @@ export const consumers = {
   "agents.alarms": {
     on: ["mail.received", "health.changed"],
     run: (ctx: AgentsCtx, event: Parameters<typeof onAlarm>[1]): Promise<string[]> => onAlarm(ctx, event),
+  },
+  /** Something happened that a watcher waits for (a file, a record, a task): it starts a run under its owner. */
+  "agents.news": {
+    on: NEWS_EVENTS,
+    run: (ctx: AgentsCtx, event: Parameters<typeof onNews>[1]): Promise<string[]> => onNews(ctx, event),
   },
   "agents.turn_started": {
     on: ["turn.started"],

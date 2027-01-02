@@ -473,7 +473,7 @@ const push = (messageId: string) => ({ kind: "gmail" as const, messageId, mailbo
 test("a Gmail push is taken once, announced, pulled, and one future poll is queued at the active interval", async () => {
   const h = mapped();
   const first = await receivePush(h.ctx, push("pub-1"));
-  assert.deepEqual(first, { accepted: true });
+  assert.deepEqual(first, { accepted: true, pulled: true });
   check("google.receive_push", first);
   assert.deepEqual(
     h.named("google.push_received").map((e) => e.payload),

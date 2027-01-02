@@ -4,7 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { session } from "./viewers-harness.test.ts";
-import { makePdf, reportPages } from "./viewer-fixtures.ts";
+import { makePdf, reportPages } from "../../../ui/src/v2/view/office-fixtures.ts";
 import { drawn } from "./files-viewers-kit.ts";
 
 test("a 500 page PDF opens on its first page quickly and a far page draws on demand", async (t) => {

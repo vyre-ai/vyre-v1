@@ -106,7 +106,7 @@ test("the assistant is the Vyre mark on the accent wash, whether asked for by ki
   assert.match(html, /data-avatar="assistant"/);
   assert.match(html, /class="vmark"/);
   assert.match(html, /background-color:var\(--accent-wash\)/);
-  assert.match(html, /var\(--beacon, #8B7CF6\)/);
+  assert.match(html, /var\(--vyre-tip, #A690F7\)/);
 });
 
 test("an automation and a group draw a glyph on the neutral tile", () => {

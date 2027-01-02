@@ -2,7 +2,7 @@
 
 Lane L6. Kind module. Version 0.1.0.
 
-Requires: agents, chat, connectors, contacts-link, documents, esign, files, forms, git, github, goals, inbox, journeys, mail, meetings, mounts, projects, records, runbooks, runs, sites, stripe, tasks, telephony.
+Requires: agents, calendar, chat, connectors, contacts-link, documents, esign, files, forms, git, github, goals, inbox, journeys, mail, meetings, mounts, projects, records, runbooks, runs, sites, stripe, tasks, telephony.
 
 ## Capabilities (88)
 

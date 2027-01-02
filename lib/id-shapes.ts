@@ -160,6 +160,7 @@ export const ID_PREFIXES: readonly string[] = [
   "out",
   "svc",
   "wdr",
+  "upl",
 ].filter((p, i, all) => all.indexOf(p) === i);
 
 const HEX = "(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{18})";

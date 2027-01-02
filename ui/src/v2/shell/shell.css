@@ -812,9 +812,10 @@
 .v2-shell .x7-firsth button{padding:4px 0;color:var(--ink2);text-decoration:underline;text-decoration-color:var(--ink4);text-underline-offset:3px;margin:0}
 .v2-shell .x7-firsth button.x7-next{color:var(--ink);font-weight:500}
 .v2-shell .x7-first{margin:0 4px 20px}
-.v2-shell .x7-newp{margin-top:10px;align-items:center}
+.v2-shell .x7-newp{margin:10px 0 12px;align-items:center}
 .v2-shell .x7-newname{flex:0 1 280px;min-width:0;padding:5px 0;border:0;border-bottom:1px solid var(--ink4);background:none;color:var(--ink);font:inherit}
 .v2-shell .x7-newname:focus{border-bottom-color:var(--ink)}
+.v2-shell .x7-newname:focus-visible{outline:none;box-shadow:0 1px 0 var(--ink)}
 .v2-shell .x7-first ul{margin:8px 0 0;padding:0;list-style:none}
 .v2-shell .x7-first li,.v2-shell .x7-first li>button{display:flex;align-items:center;gap:10px}
 .v2-shell .x7-first li>button{width:100%;padding:5px 0;text-align:left;color:var(--ink2)}
@@ -1076,10 +1077,6 @@
 .v2-shell .sg-pane.x7-chatside .tw-pillpath>.x7-cap~.x7-arrow{right:auto;left:100%}
 /* one way to the browser: the icon while it shows, else the line in the three dots */
 .v2-shell .sg-pane:has(.sg-ph [data-act="work"]) .rm-chat .cm-web{display:none}
-.v2-shell .x7-acct .x7-icons:not(:where(.v2-sf *)){display:flex;align-items:center;gap:2px;padding:0 4px}
-.v2-shell .x7-acct .x7-icons>button:not(:where(.v2-sf *)){width:34px;height:34px;padding:0;border-radius:9px;display:grid;place-items:center;color:var(--ink2)}
-.v2-shell .x7-acct .x7-icons>button:hover:not(:where(.v2-sf *)),.v2-shell .x7-acct .x7-icons>button:focus-visible:not(:where(.v2-sf *)){background:var(--hover);color:var(--ink);outline:0}
-.v2-shell .x7-acct .x7-icons>button.on:not(:where(.v2-sf *)){background:var(--hover);color:var(--ink)}
 .v2-shell .x7-acct .x7-grow:not(:where(.v2-sf *)){flex:1}
 
 /* The Customize bar: it stands where the one box stands, on the screen you are on. */
@@ -1103,6 +1100,7 @@
 .v2-shell .sg.x7-page .x7-nback:not(:where(.v2-sf *)){display:none}
 .v2-shell .sg.x7-page .sg-ph.x7-pagehead:not(:where(.v2-sf *)){display:block;height:auto!important;padding:10px 68px 0!important;position:relative;border:0!important;flex:none;cursor:default} /* standard-ok: the rule for a window's title bar names every pane kind it leaves out, so it outranks this; a page has no title bar */
 .v2-shell .sg.x7-page .sg-pane .sg-pb.v2-sf{background:none!important} /* standard-ok: a surface paints its own window white; on a page it lies on the floor */
+.v2-shell .sg.x7-page .sg-pane .sg-pb.v2-sf{--ground:var(--floor)} /* what a surface puts behind a pinned box takes the floor colour, not white */
 .v2-shell .x7-pagein:not(:where(.v2-sf *)){max-width:1240px;margin:0 auto}
 .v2-shell .x7-pageway:not(:where(.v2-sf *)){display:flex;align-items:center;gap:4px;margin:-6px 0 8px}
 .v2-shell .x7-pageway .sp:not(:where(.v2-sf *)){flex:1}

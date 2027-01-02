@@ -1,0 +1,29 @@
+/* The call card: lower corner on a computer, a sheet from the bottom on a phone. */
+.v2-dialer{position:fixed;right:var(--sp-4);bottom:var(--sp-4);z-index:90;width:300px;box-sizing:border-box;max-height:calc(100dvh - 2 * var(--sp-4));overflow:auto;padding:var(--sp-4) 20px 20px;border:1px solid var(--line2);border-radius:var(--r-12);background:var(--raised);box-shadow:var(--pop);font:var(--fs-13)/var(--lh) var(--font);color:var(--ink)}
+.v2-dialer[hidden]{display:none}
+.v2-dialer p{margin:var(--sp-2) 0}
+.v2-dialer .v2-dial-h{display:flex;align-items:center;justify-content:space-between;min-height:28px}
+.v2-dialer .v2-dial-x{width:28px;height:28px;border:0;border-radius:var(--r-8);background:none;color:var(--ink2);font-size:18px;cursor:pointer;text-align:center}
+.v2-dialer .v2-dial-x:hover{background:var(--hover);color:var(--ink)}
+.v2-dialer .v2-dial-who{font-size:20px;font-weight:600;overflow-wrap:anywhere}
+.v2-dialer .v2-dial-t{color:var(--ink2);font-variant-numeric:tabular-nums}
+.v2-dialer .v2-dial-n{color:var(--ink2)}
+.v2-dialer .v2-dial-f{display:flex;align-items:center;gap:var(--sp-2);margin:var(--sp-2) 0;color:var(--ink2)}
+.v2-dialer .v2-dial-f select{flex:1;min-width:0;border:0;border-radius:var(--r-8);background:var(--field);color:var(--ink);font:inherit;padding:var(--sp-2)}
+.v2-dialer .v2-dial-in{display:block;width:100%;box-sizing:border-box;margin:var(--sp-2) 0;border:0;border-radius:var(--r-8);background:var(--field);color:var(--ink);font:inherit;font-size:18px;padding:var(--sp-3)}
+.v2-dialer .v2-dial-k{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--sp-2);margin:var(--sp-2) 0}
+.v2-dialer .v2-dial-k button,.v2-dialer .v2-dial-c button,.v2-dialer .v2-dial-b button{min-height:40px;border:1px solid var(--line2);border-radius:var(--r-8);background:none;color:var(--ink);font:600 var(--fs-13)/1 var(--font);cursor:pointer;text-align:center}
+.v2-dialer .v2-dial-k button{font-size:16px}
+.v2-dialer .v2-dial-k button:hover,.v2-dialer .v2-dial-c button:hover,.v2-dialer .v2-dial-b button:hover{background:var(--hover)}
+.v2-dialer .v2-dial-c{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--sp-2);margin:var(--sp-3) 0}
+.v2-dialer .v2-dial-c button[aria-pressed=true]{background:var(--sel)}
+.v2-dialer .v2-dial-b{display:flex;gap:var(--sp-2);margin-top:var(--sp-3)}
+.v2-dialer .v2-dial-b button{flex:1}
+.v2-dialer .v2-dial-b button.go,.v2-dialer .v2-dial-b button.go:hover{background:var(--act);color:var(--act-ink);border-color:var(--act)}
+.v2-dialer .v2-dial-b button.end{color:var(--red)}
+@media (max-width:700px){
+.v2-dialer{left:0;right:0;bottom:0;width:auto;border-width:1px 0 0;border-radius:20px 20px 0 0;max-height:90dvh;padding:var(--sp-4) 20px calc(20px + env(safe-area-inset-bottom,0px));font-size:15px}
+.v2-dialer .v2-dial-x{width:44px;height:44px}
+.v2-dialer .v2-dial-k button,.v2-dialer .v2-dial-c button,.v2-dialer .v2-dial-b button{min-height:48px;border-radius:14px;font-size:16px}
+.v2-dialer .v2-dial-k button{font-size:20px}
+}

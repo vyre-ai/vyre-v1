@@ -10,7 +10,7 @@ import { HELLO } from "../../agent/src/turn-engine/hello.ts";
 import fs from "node:fs";
 import { sayLicense } from "./license-line.ts";
 import { OWNER_LEFT } from "../../lib/agent-home.ts";
-import { withToolLimits } from "./tool-limits.ts";
+import { underOutsideAddress, withToolLimits } from "./tool-limits.ts";
 import { sqlReplyOutbox } from "./reply-outbox.ts";
 import { checkpointTurn, pointWanted } from "./checkpoints.ts";
 import { turnMayStart } from "./rewind-gate.ts";
@@ -184,6 +184,8 @@ export interface EngineHostSeam {
   projectOver?(of: { taskId?: string; folderId?: string }): string | undefined;
   /** the names of the keys an agent was given and may use for this person (host/src/daemon/agent-keys.ts) */
   keysOf?(agentId: string, asker: string): readonly string[];
+  /** The Space goes out through its own internet address (731). */
+  outsideAddress?(): boolean;
   /** Somebody in this chat who may use this agent that sits in it (host/src/seams/agent-beside.ts); undefined when there is nobody left. */
   agentPersonIn?(threadId: string, agentId: string): string | undefined;
   /** The real session opener. A daemon passes the host's `session` ports instead and the module builds it; a test passes a scripted one here. */
@@ -1191,7 +1193,7 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
   // a chat with a folder of its own works in it (chat-folder.ts). Around the server's opener only: a turn on a person's computer is opened there
   // a turn's Rewind point waits here until the chat's folder is copied in: taken earlier it holds none of the files, and going back would empty the folder
   const points = new Map<string, () => Promise<void>>();
-  const serverOpen = folderDeps
+  const folderOpen = folderDeps
     ? withChatFolder(
         baseOpen,
         folderDeps,
@@ -1203,6 +1205,7 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
         },
       )
     : baseOpen;
+  const serverOpen = underOutsideAddress(folderOpen, h.outsideAddress);
   const bareOpen =
     host.session && h.nodes && !host.openSession
       ? routed(serverOpen, {

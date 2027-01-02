@@ -143,7 +143,8 @@ export const CONTENT: Readonly<Record<string, Entry>> = {
     message: (db, id) =>
       void run(
         db,
-        "DELETE FROM engine_turn_journal WHERE turn_id IN (SELECT turn_id FROM engine_turn_info WHERE reply_message_id = ?)",
+        "DELETE FROM engine_turn_journal WHERE turn_id IN (SELECT turn_id FROM engine_turn_info WHERE reply_message_id = ?) OR (turn_id LIKE 'job:%' AND substr(call_id, 1, instr(call_id, '|') - 1) IN (SELECT turn_id FROM engine_turn_info WHERE reply_message_id = ?))",
+        id,
         id,
       ),
     chat: (db, threadId) => void run(db, "DELETE FROM engine_turn_journal WHERE thread_id = ?", threadId),

@@ -192,13 +192,14 @@ test("a held publish shows no link", async () => {
   assert.doesNotMatch(h.text(), /Copy link/);
 });
 
-test("kinds that need their own links are not given a link here", async () => {
+test("a form with its own link for each record is not given a link here; a live booking page is", async () => {
   for (const kind of ["one_use", "booking"]) {
     const h = open({ rows: [row(1, { kind, state: "published" })] });
     await tick();
     press(h.el, "open");
     await tick();
-    assert.doesNotMatch(h.text(), /Copy link/, kind);
+    if (kind === "booking") assert.match(h.text(), /Copy link/);
+    else assert.doesNotMatch(h.text(), /Copy link/);
     assert.doesNotMatch(h.text(), /one_use/);
   }
 });
@@ -249,4 +250,40 @@ test("Escape goes back to the list", async () => {
   await tick();
   for (const f of h.el._l["keydown"] ?? []) f({ key: "Escape", preventDefault() {}, target: { closest: () => null } });
   assert.match(h.el.innerHTML, /data-a="new"/);
+});
+
+test("the look, the sending words and a rule are saved together, and nothing untouched is sent", async () => {
+  const h = open({ id: "frm_1", fields: [{ field: "name", mode: "ask" }, { field: "email", mode: "ask" }] });
+  await tick();
+  type(h.el, "d:accent", "#112233");
+  type(h.el, "d:thanks", "Got it.");
+  press(h.el, "addrule");
+  press(h.el, "save");
+  await tick();
+  assert.deepEqual(h.acts.map(([a]) => a), ["forms.design_set"]);
+  assert.deepEqual(h.acts[0]![1], {
+    formId: "frm_1",
+    theme: { accent: "#112233" },
+    logic: { rules: [{ when: { field: "name", op: "eq", value: "" }, show: ["email"] }] },
+    thankYou: { text: "Got it." },
+  });
+});
+
+test("a booking page is made with its host, length and time zone, and asks for no questions", async () => {
+  const h = open({ answer: { "forms.booking_create": { form: row(1, { kind: "booking" }) } } });
+  await tick();
+  press(h.el, "New form");
+  await tick();
+  press(h.el, "Booking page");
+  type(h.el, "name", "Intro call");
+  pick(h.el, "client");
+  await tick();
+  assert.doesNotMatch(h.text(), /Questions to ask/);
+  press(h.el, "Create booking page");
+  await tick();
+  const [name, input] = h.acts[0]!;
+  assert.equal(name, "forms.booking_create");
+  assert.deepEqual([input["name"], input["recordType"], input["lengthMinutes"], input["bufferMinutes"]], ["Intro call", "client", 30, 0]);
+  assert.equal(typeof input["timeZone"], "string");
+  assert.equal(h.acts.length, 1);
 });

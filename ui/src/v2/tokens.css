@@ -37,6 +37,7 @@
  */
 .v2 {
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
+  --ui: var(--font);
   --mono: ui-monospace, "SF Mono", Menlo, monospace;
 
   --floor: #f7f7f8;

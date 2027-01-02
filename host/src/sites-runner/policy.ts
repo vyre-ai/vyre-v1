@@ -391,7 +391,12 @@ export function judge(
   const net = /^\/networks\/([A-Za-z0-9_-]{1,100})(?:\/(connect|disconnect))?$/.exec(p);
   // the ingress leaves a site's old network (made before 12 Nov from Docker's pools) so it can be made again in the site range, only while none of the site's containers is on it
   if (net && net[2] === "disconnect")
-    return m === "POST" && NET_NAME.test(net[1] as string)
+    // the same for an agent computer's, a workspace's and the Space browser's own network, which go and are made again when the internet setting changes (731)
+    return m === "POST" &&
+      (NET_NAME.test(net[1] as string) ||
+        COMPUTER_NET.test(net[1] as string) ||
+        WS_NET.test(net[1] as string) ||
+        isSbrowserNet(net[1] as string))
       ? { ok: true, kind: "network-disconnect", network: net[1] as string }
       : no("only the ingress leaves a site's network");
   // the shared workspaces' network may be read (its subnet and options, for the daemon's guard and the module's check), never removed or joined here

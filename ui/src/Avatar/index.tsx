@@ -46,6 +46,7 @@ export {
   setFaceImageLoader,
   subscribeFaceImages,
 } from "./faceimages.ts";
+import { MARK_BOX, markSvg } from "../../../lib/vyre-mark.ts";
 export { cachedFace, cachedFaceCount, clearFaceCache, currentSkin, faceKey, requestFace, wrapSvg } from "./cache.ts";
 
 export const AVATAR_DEFAULT_SIZE = 18;
@@ -151,8 +152,7 @@ export function kindOf(name: string, kind?: AvatarKind, seedId?: string): Avatar
   return kind ?? "person";
 }
 
-const VYRE_MARK =
-  '<path d="M5.2 6.4l6.3 11.2 4.9-8.6" fill="none" stroke="currentColor" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"/><circle cx="18.6" cy="5.6" r="2.7" fill="var(--beacon, #8B7CF6)"/>';
+const VYRE_MARK = markSvg();
 const AGENT_PLACEHOLDER = '<circle cx="8" cy="5.6" r="2.7"/><path d="M3.6 14c.5-3 2-4.5 4.4-4.5s3.9 1.5 4.4 4.5"/>';
 const BOLT = '<path d="M9 1.8L4 9h3.5L7 14.2 12 7H8.5z"/>';
 const PEOPLE =
@@ -477,7 +477,7 @@ export const Avatar = memo(function Avatar({
   } else if (kind === "assistant") {
     const s = Math.round(size * 0.78);
     face = web ? (
-      svg(VYRE_MARK, s, "0 0 24 24", { className: "vmark" })
+      svg(VYRE_MARK, s, MARK_BOX, { className: "vmark" })
     ) : (
       <Text style={{ color: "var(--ink)" as string, fontWeight: "700", fontSize: Math.round(size * 0.5) }}>V</Text>
     );

@@ -1,6 +1,6 @@
 // Made-up computers for the harness only; a real screen shows the computers that report, or says there are none.
 import type { SampleSet } from "../provider/types.ts";
-import type { Alert, Machine, One, Point, Work } from "./queries.ts";
+import type { Alert, Machine, One, Point, Work, InternetSetting } from "./queries.ts";
 
 const END = Date.parse("2026-12-17T09:00:00Z");
 const GB = 2 ** 30;
@@ -25,7 +25,7 @@ const MACHINES: Machine[] = [
   { machineId: "space", kind: "space", name: "Office server", renamable: true, online: true, restricted: false, limits: { maxTurns: 4 }, os: "linux", ...specs(8, 16, 160), load: load(62, 9, 94) },
   { machineId: "device:dev_mac", kind: "computer", name: "Studio MacBook", renamable: true, online: true, restricted: false, os: "darwin 25", ...specs(10, 32, 460), load: load(18, 23, 9) },
   { machineId: "device:dev_mika", kind: "computer", name: "Mika's laptop", ownerId: "per_mika", online: true, restricted: true, cores: 8, memBytes: 16 * GB },
-  { machineId: "device:dev_old", kind: "computer", name: "Old tablet", online: false, restricted: false, removable: true, lastSeenAt: END - 40 * DAY },
+  { machineId: "device:dev_old", kind: "computer", name: "Old tablet", renamable: true, online: false, restricted: false, removable: true, lastSeenAt: END - 40 * DAY },
 ];
 
 const used = (a: number, b: number): NonNullable<One["used"]> => {
@@ -58,7 +58,13 @@ const many = (): Machine[] =>
 const shown = (): Machine[] =>
   view() === "none" ? [] : view() === "many" ? many() : view() === "away" ? MACHINES.map((m) => (m.restricted ? { ...m, online: false, lastSeenAt: END - DAY } : m)) : MACHINES;
 
+let internet: InternetSetting = { on: false, canChange: true, hasLogin: false };
+
 export const sample: SampleSet = {
+  "compute.internet": () => internet,
+  "compute.internet.set": () => (internet = { on: true, canChange: true, hasLogin: true, address: "http://proxy.example.com:8000" }),
+  "compute.internet.off": () => (internet = { on: false, canChange: true, hasLogin: false }),
+  "compute.internet.test": () => ({ ok: true, outside: "203.0.113.24", line: "It works. Websites see 203.0.113.24." }),
   "session.principals": () => [
     { id: "agent_leads", name: "Leads agent", kind: "agent" },
     { id: "agent_books", name: "Books agent", kind: "agent" },

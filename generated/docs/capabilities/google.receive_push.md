@@ -40,6 +40,7 @@ type In = {
 ```ts
 type Out = {
   accepted: boolean;
+  pulled?: boolean;
 };
 ```
 
@@ -65,7 +66,8 @@ type Out = {
     "resourceState": "example"
   },
   "output": {
-    "accepted": true
+    "accepted": true,
+    "pulled": true
   }
 }
 ```

@@ -6,7 +6,6 @@ import { START, fromHash, step } from "./route.ts";
 import { threadDoor } from "./route.ts";
 import { closesSide, followLabel, followMenu, modeOf } from "./thread-side.ts";
 import { mergeThreadPages, moveSelection, threadView, threadsNote, typing } from "./threads-model.ts";
-import { entryFor, placeOf } from "../../../shell/session/mobile-map.ts";
 
 test("a reply thread opens beside its chat, which stays put; another chat closes it, and Escape does too", () => {
   const open = step(START, { t: "chat", threadId: "thr_intake", focus: "msg_a", side: "thr_reply" });
@@ -121,18 +120,6 @@ test("pages join the live first page without twins; J and K move and stop at the
   assert.equal(typing({ tagName: "TEXTAREA" }), true);
   assert.equal(typing({ tagName: "DIV", isContentEditable: true }), true);
   assert.equal(typing({ tagName: "DIV" }), false);
-});
-
-test("on the phone Replies sit on the Chats tab's history and draw as themselves; an old Threads address lands there too", () => {
-  const e = entryFor("inbox", "screen=inbox.replies");
-  assert.deepEqual(e, { tab: "chats", screen: "replies:list", title: "Replies" });
-  assert.deepEqual(placeOf(e!), { place: "inbox", hash: "screen=inbox.replies" });
-  assert.deepEqual(
-    placeOf({ tab: "chats", screen: "threads:list" }),
-    { place: "inbox", hash: "screen=inbox.replies" },
-    "a saved history entry from before",
-  );
-  assert.deepEqual(entryFor("chats", "screen=chats.threads"), e, "the old address redirects");
 });
 
 test("the message a thread goes back to is marked with room around it: the wash and the ring sit outside its text and face", async () => {

@@ -311,25 +311,18 @@ test("Comms Console: real inbox routes/privacy/access, number routing/hours and 
       assert.equal(out.registration.sampleMessages.length, 2);
       await capture("comms-texting-review");
     });
-    await check("Comms objects fit phone and dark desktop without horizontal overflow", async () => {
-      for (const mode of ["desktop-dark", "phone-light"] as const) {
-        captureSkin = mode === "desktop-dark" ? "graphite" : "paper";
-        await page.setViewportSize(
-          mode === "desktop-dark" ? { width: 1280, height: 900 } : { width: 390, height: 844 },
-        );
-        await page.emulateMedia({ colorScheme: mode === "desktop-dark" ? "dark" : "light" });
+    await check("Comms objects fit dark desktop without horizontal overflow", async () => {
+      for (const mode of ["desktop-dark"] as const) {
+        captureSkin = "graphite";
+        await page.setViewportSize({ width: 1280, height: 900 });
+        await page.emulateMedia({ colorScheme: "dark" });
         for (const entry of [
           { screen: "mail.domains", marker: "domain-object", args: "&domainId=dom_commfixture", name: "domain" },
           { screen: "mail.shared-inboxes", marker: "inbox-object", args: "&mailboxId=" + mailboxId, name: "inbox" },
           { screen: "telephony.numbers", marker: "number-object", args: "&numberId=num_commfixture", name: "number" },
           { screen: "telephony.registration", marker: "console-texting", args: "", name: "texting" },
         ]) {
-          if (mode === "desktop-dark") {
-            await open(entry.screen, entry.marker, entry.args);
-          } else {
-            await page.goto(web.origin + "/console?skin=" + captureSkin + "#screen=" + entry.screen + entry.args);
-            await page.getByText(/The Console opens on a computer/).waitFor({ timeout: 20000 });
-          }
+          await open(entry.screen, entry.marker, entry.args);
           assert.equal(await page.locator("html").getAttribute("data-skin"), captureSkin);
           const dimensions = await page.evaluate(() => ({
             width: document.documentElement.clientWidth,

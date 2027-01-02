@@ -27,6 +27,7 @@ Let an agent's own command line run one command that asks first (terminal.comman
 type In = {
   command: string;
   folder?: string;
+  why?: string;
 };
 ```
 
@@ -54,7 +55,8 @@ type Out = {
   "name": "example",
   "input": {
     "command": "example",
-    "folder": "example"
+    "folder": "example",
+    "why": "example"
   },
   "output": {
     "next": "example"

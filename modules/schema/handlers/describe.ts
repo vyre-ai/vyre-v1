@@ -101,7 +101,7 @@ export interface DescribeHandlers {
   "schema.trash.list"(
     ctx: SchemaCtx,
     input: Record<string, never>,
-  ): Promise<{ items: { type: string; field?: string; droppedAt: number; expiresAt: number; rows: number }[] }>;
+  ): Promise<{ items: { type: string; field?: string; title?: string; droppedAt: number; expiresAt: number; rows: number }[] }>;
   "views.list"(ctx: SchemaCtx, input: { type: string; kind?: string }): Promise<{ views: ViewRow[] }>;
   "views.get"(ctx: SchemaCtx, input: { viewId: string }): Promise<{ view: ViewRow }>;
   "schema.layout.get"(ctx: SchemaCtx, input: { type: string }): Promise<{ sections: LayoutSection[] }>;
@@ -425,14 +425,15 @@ export function createDescribeHandlers(deps: SchemaDeps): DescribeHandlers {
 
     "schema.trash.list": async () => {
       ensureTables(tx);
-      const rows = tx.all<{ type: string; field: string | null; dropped_at: number; expires_at: number; rows: number }>(
-        "SELECT type, field, dropped_at, expires_at, rows FROM sc_trash WHERE restored_at IS NULL AND expires_at > ? ORDER BY dropped_at DESC, id DESC",
+      const rows = tx.all<{ type: string; field: string | null; dropped_at: number; expires_at: number; rows: number; title: string | null }>(
+        "SELECT type, field, dropped_at, expires_at, rows, CASE WHEN field IS NOT NULL THEN json_extract(payload, '$.def.title') END AS title FROM sc_trash WHERE restored_at IS NULL AND expires_at > ? ORDER BY dropped_at DESC, id DESC",
         nowOf(deps),
       );
       return {
         items: rows.map((r) => ({
           type: r.type,
           ...(r.field !== null ? { field: r.field } : {}),
+          ...(r.title ? { title: r.title } : {}),
           droppedAt: r.dropped_at,
           expiresAt: r.expires_at,
           rows: r.rows,

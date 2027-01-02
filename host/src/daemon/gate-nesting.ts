@@ -132,6 +132,7 @@ export function withGateNesting(inner: GateHook): GateHook {
       ? { seen: (cap, input, output, seed, startedAt) => inner.seen!(cap, input, output, seed, startedAt) }
       : {}),
     ...(inner.beforeOutside ? { beforeOutside: (cap, input, seed) => inner.beforeOutside!(cap, input, seed) } : {}),
+    ...(inner.afterOutside ? { afterOutside: (cap, input, output, seed) => inner.afterOutside!(cap, input, output, seed) } : {}),
     ...(inner.refuses ? { refuses: (cap, input, seed) => inner.refuses!(cap, input, seed) } : {}),
     ...(inner.mode ? { mode: (thread, person) => inner.mode!(thread, person) } : {}),
     ...(inner.keepYes ? { keepYes: (cap, input, seed) => inner.keepYes!(cap, input, seed) } : {}),

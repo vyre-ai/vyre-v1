@@ -26,7 +26,7 @@ import { COMMAND_CAPS, OUTWARD_ACTS, heldAfterOutside, linksIn, opensIn, plainOn
 import { unknownFields } from "../../../lib/step-fields.ts";
 import { declaredOnly } from "./declared-input.ts";
 import { goalTerms } from "../../../lib/goal-terms.ts";
-import { bringsOutside, onlyOwnFiles } from "../../../lib/outside.ts";
+import { bringsOutside, searchCameUpEmpty, marksWhatItFinds, onlyOwnFiles } from "../../../lib/outside.ts";
 import { isHostOwnService } from "../../../lib/trust.ts";
 import type { Asker, ReadAs } from "./read-as.ts";
 import {
@@ -382,6 +382,9 @@ export const approvesAHold = (cap: { gate?: { when?: string } | undefined }): bo
 /** A yes to one of these is for one call: no rule, mode or earlier grant stands in for it. A saved key in a command, a file move an ask-first terminal rule covers, and removing a person: that hands over all they own, and its handler refuses it without a person's yes. */
 const EVERY_TIME: ReadonlySet<string> = new Set([KEY_CAP, "terminal.file.allow", "members.remove"]);
 export const asksEveryTime = (cap: { name: string }): boolean => EVERY_TIME.has(cap.name);
+/** An agent putting a form on the open web by itself takes a person's press each time: a "send" they typed about something else, or a standing yes for sends, never covers it. An automation's own step keeps the author's yes. */
+export const agentPublishes = (cap: { name: string }, seed: { principal: { kind: string }; step?: unknown }): boolean =>
+  cap.name === "forms.publish" && seed.principal.kind === "agent" && !seed.step;
 
 export const isCodeScope = (cap: { gate?: { scope?: string } | undefined }): boolean => cap.gate?.scope === "code";
 
@@ -425,7 +428,7 @@ export function createGateHook(d: GateHookDeps): GateHook {
     input: unknown,
     scope: string | undefined = cap.gate?.scope,
   ): { person: string; agentId: string; threads: string[]; cap: string; scope?: string; plain: boolean; sender?: string; from?: string; opens?: string[] } | undefined =>
-    seed.actingFor?.startsWith("usr_") && seed.principal.kind === "agent" && !approvesAHold(cap) && !isCodeScope(cap) && !asksEveryTime(cap)
+    seed.actingFor?.startsWith("usr_") && seed.principal.kind === "agent" && !approvesAHold(cap) && !isCodeScope(cap) && !asksEveryTime(cap) && !agentPublishes(cap, seed)
       ? {
           person: seed.actingFor,
           agentId: seed.principal.id,
@@ -533,6 +536,12 @@ export function createGateHook(d: GateHookDeps): GateHook {
     // The mark goes down before the words come in, and a failure stops the read: words that are in a chat with no mark could send or spend.
     async beforeOutside(cap, input, seed) {
       if (!seed.thread || seed.principal.kind !== "agent") return;
+      const source = marksWhatItFinds(cap.name) ? null : marksAs(cap, input);
+      if (source !== null) await d.call("gate.taint.mark", { threads: threads(seed.thread), source });
+    },
+    // the other half for a search: marked when it found something, at any depth. It throws when it cannot, and then the answer is not given
+    async afterOutside(cap, input, output, seed) {
+      if (!seed.thread || seed.principal.kind !== "agent" || !marksWhatItFinds(cap.name) || searchCameUpEmpty(cap.name, output)) return;
       const source = marksAs(cap, input);
       if (source !== null) await d.call("gate.taint.mark", { threads: threads(seed.thread), source });
     },
@@ -568,7 +577,7 @@ export function createGateHook(d: GateHookDeps): GateHook {
         if (mark !== null) await d.call("gate.taint.mark", { threads: made, source: mark });
       }
       const source = marksAs(cap, input);
-      if (source === null) return;
+      if (source === null || searchCameUpEmpty(cap.name, output)) return;
       const text =
         typeof (output as { text?: unknown } | null)?.text === "string" ? (output as { text: string }).text : "";
       const listed = (output as { links?: { url?: unknown }[] } | null)?.links;
@@ -658,7 +667,7 @@ export function createGateHook(d: GateHookDeps): GateHook {
       const letter = held && cap.name === "vault.letter_logins.save" && (input as { login?: unknown } | null)?.login === undefined;
       const form = letter ? (input as { form?: unknown }).form : undefined;
       const targets = letter ? [typeof form === "string" ? LETTER_FORM + form : LETTER_LOGINS] : files ? filingTargets(input, d.tasksOpened?.(input) ?? []) : (said?.targets ?? targetsOf(input));
-      if (asksEveryTime(cap)) return { act };
+      if (asksEveryTime(cap) || agentPublishes(cap, seed)) return { act };
       if (seed.step && OUTWARD_ACTS.has(act)) {
         if (seed.step.ask === true) return { act };
         // a chat step holds no standing yes: it comes here only when it is set to ask (above) or an agent filled it in, and then the agent's own rule decides (chosenGoes)

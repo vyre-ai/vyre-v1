@@ -130,6 +130,19 @@ export function createSitesRunner(o: RunnerOptions): {
   const wsNetOk = (agent: string, net: string): boolean =>
     net === "none" || net === WS_SHARED_NET || (WS_NET.test(net) && net === `vyre-wsnet-${sha256Hex(agent).slice(0, 16)}`);
 
+  /** The ingress joining a workspace's own network that has no road out: the internet door. */
+  async function isDoorJoin(body: unknown, network: string): Promise<boolean> {
+    const who = (body as { Container?: unknown } | null)?.Container;
+    if (typeof who !== "string" || (await labelsOf(who))?.["vyre.ingress"] !== "1") return false;
+    const r = await docker("GET", `/networks/${network}`, null, {}, null);
+    if (r.status !== 200) return false;
+    try {
+      return (JSON.parse(r.body.toString("utf8")) as { Internal?: unknown }).Internal === true;
+    } catch {
+      return false;
+    }
+  }
+
   async function labelsOf(id: string): Promise<Record<string, string> | null> {
     const r = await docker("GET", `/containers/${encodeURIComponent(id)}/json`, null, {}, null);
     if (r.status !== 200) return null;
@@ -460,8 +473,9 @@ export function createSitesRunner(o: RunnerOptions): {
         }
         body = n.body;
       } else {
-        // nothing joins a workspace's network but its own container, at create: no route into a workspace from vyred or Caddy
-        if (WS_NET.test(v.network) || v.network === WS_SHARED_NET) {
+        // nothing joins a workspace's network but its own container, at create: no route into a workspace from vyred or Caddy. The one exception: a workspace's own network with no road out (the Space has an
+        // "Internet address") is joined by the ingress, which is then its only way out
+        if (v.network === WS_SHARED_NET || (WS_NET.test(v.network) && !(await isDoorJoin(parsed, v.network)))) {
           say(`refused joining ${v.network}`);
           refuse(res, 403, "Refused by the sites runner: nothing joins an agent workspace's network.");
           return;

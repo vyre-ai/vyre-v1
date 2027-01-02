@@ -5,6 +5,7 @@ import { pageById } from "../console/shell/nav.ts";
 import { formatHash, placeForSubject } from "../shell/hash/hash.ts";
 import { PHONE_BELOW } from "../shell/session/mobile-map.ts";
 import type { SpaceKind } from "../shell/providers/runtime.tsx";
+import { openDial } from "./dial-door.ts";
 import { leaveOld, moveForSure } from "./front.ts";
 import type { PhoneScreen } from "./phone-nav.ts";
 
@@ -17,15 +18,13 @@ interface Where {
   needs?: readonly string[];
 }
 
-type Page1 = Exclude<OlderId, `${string}:${string}`>;
+type Page1 = Exclude<OlderId, `${string}:${string}` | "dial">;
 
 const WHERE: Record<Page1, Where> = {
-  dial: { page: "/mail" },
   "record-types": { page: "/records#screen=records.types", needs: ["schema.manage"] },
   "automations-all": { page: "/automations" },
   forms: { page: "/sites#screen=apps.forms" },
   sites: { page: "/sites#screen=apps.sites" },
-  templates: { page: "/sites#screen=apps.templates" },
   numbers: { console: "numbers" },
 };
 
@@ -126,6 +125,8 @@ const goOld = (address: string, at?: string): void => {
 export const createOlder =
   (who: Who, go: (address: string, at?: string) => void = goOld): Older =>
   (id) => {
+    // calling a number is done right here, on the card (dialing.ts)
+    if (id === "dial") return () => openDial();
     const address = olderAddress(id, who);
     if (address === null) return who.kind === "personal" ? "absent" : null;
     if (address.startsWith("/console") && (who.narrow ?? phoneWindow)()) return "computer";

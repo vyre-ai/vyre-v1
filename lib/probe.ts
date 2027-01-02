@@ -54,8 +54,8 @@ export function probeIn(v: unknown, key = "", said = "", schema?: unknown): stri
 // A test the person asked for, in the browser: made-up details are what a form test is filled with (owner, 2 Jan 2027). Only the browser and screen tools: cards and messages in chat keep the rule.
 const TEST_ASKED = /\b(?:test(?:ing)?|dummy|fake|made[- ]?up|make (?:some(?:thing)? )?up|placeholder|sample (?:data|details)|any (?:details|values|data))\b/i;
 const FORM_TOOL = /^(?:chrome|screen)_/;
-// steps_test is a dry run (writes and sends are stubbed), so sample data is what it is for: nothing it is given reaches a chat or anyone.
-const DRY_RUN = new Set(["steps_test"]);
+// steps_test and automations_test are dry runs (writes and sends are stubbed), so sample data is what it is for: nothing it is given reaches a chat or anyone.
+const DRY_RUN = new Set(["steps_test", "automations_test"]);
 export const testAsked = (tool: string, said: string): boolean => DRY_RUN.has(tool) || (FORM_TOOL.test(tool) && TEST_ASKED.test(said));
 
 // ---- people's words

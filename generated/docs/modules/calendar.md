@@ -27,7 +27,7 @@ Requires: nothing.
 - [calendar.update_calendar](../capabilities/calendar.update_calendar.md): Rename a calendar or change its colour
 - [calendar.update_event](../capabilities/calendar.update_event.md): Change, move or resize an event
 
-## Events (7)
+## Events (8)
 
 - [calendar.created](../events/calendar.created.md): A calendar came into being: a private local one, or a member's Google or Outlook calendar connected by an admin
 - [calendar.synced](../events/calendar.synced.md): A calendar finished a sync pass
@@ -35,4 +35,5 @@ Requires: nothing.
 - [calendar_event.deleted](../events/calendar_event.deleted.md): An event was deleted (Undo restores it)
 - [calendar_event.response_changed](../events/calendar_event.response_changed.md): An attendee or the caller answered an invitation
 - [calendar_event.restored](../events/calendar_event.restored.md): A deleted event came back
+- [calendar_event.starting_soon](../events/calendar_event.starting_soon.md): A meeting starts in 60, 15 or 5 minutes
 - [calendar_event.updated](../events/calendar_event.updated.md): An event moved or changed

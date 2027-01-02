@@ -1,9 +1,12 @@
 // The words of a text, notes or code file, changed on its own page. Save writes a new version from the one that was opened, so a newer one is never written over, and Undo brings the old one back.
 import { why } from "../why.ts";
 import type { SavingPart } from "./file-types.ts";
+import type { ViewFile } from "./types.ts";
 
 /** What was typed and not saved, by file: going somewhere else and back does not lose it. The words keep the version they began from, so they are never written over a newer one unasked. */
-const drafts = new Map<string, { text: string; from: string; base: number }>();
+const drafts = new Map<string, { text: string; from: string; base: number; /** the words a warning was said about: saving them again accepts it */ warned?: string }>();
+
+const WARNED = "Save again with the warnings accepted.";
 
 export function bindEdit(
   root: HTMLElement,
@@ -12,6 +15,10 @@ export function bindEdit(
 ): void {
   const field = (): HTMLTextAreaElement | null => root.querySelector<HTMLTextAreaElement>("[data-edit]");
   let saving = false;
+  /** Writes the words from version `base`; an agent's instructions go through the save that checks them. */
+  const write = async (file: ViewFile, text: string, base: number, acceptWarnings: boolean): Promise<void> => {
+    await (file.edit?.checked ? o.ctx().data.act("file.save", { file: file.id, text, base, ...(acceptWarnings ? { acceptWarnings } : {}) }) : o.ctx().data.act("file.write", { file: file.id, text, base }));
+  };
   const open = (): void => {
     const s = o.state();
     const file = o.file();
@@ -46,13 +53,16 @@ export function bindEdit(
     if (text === d.from) return close();
     saving = true;
     try {
-      await o.ctx().data.act("file.write", { file: file.id, text, base: d.base });
+      await write(file, text, d.base, d.warned === text);
     } catch (e) {
       // the field stays, with their words
       await o.peek();
       const now = o.file()?.edit;
       if (now && now.base !== d.base) return o.say("Somebody saved this file after you started. Nothing was written. Theirs is below your words.");
-      return o.say(why(e));
+      const words = why(e);
+      if (!words.includes(WARNED)) return o.say(words);
+      d.warned = text;
+      return o.say(words.replace(WARNED, "Press Save again to save it anyway."));
     } finally {
       saving = false;
     }
@@ -61,7 +71,8 @@ export function bindEdit(
     o.say(`Saved ${file.name}.`, async () => {
       try {
         // the old words go back only onto the version this save made: anything saved since refuses it
-        await o.ctx().data.act("file.write", { file: file.id, text: d.from, base: d.base + 1 });
+        // these were the words already kept, so a warning about them is not asked again
+        await write(file, d.from, d.base + 1, true);
       } catch (e) {
         await o.reload();
         const now = o.file()?.edit;

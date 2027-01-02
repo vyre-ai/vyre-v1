@@ -23,5 +23,8 @@ type Payload = {
   startsAt: number;
   attendeeCount: number;
   source: "vyre" | "google" | "microsoft" | "booking";
+  private?: boolean;
+  ownerId?: string;
+  quiet?: boolean;
 };
 ```

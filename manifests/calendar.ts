@@ -189,10 +189,28 @@ const manifest = defineManifest({
         startsAt: t.ts(),
         attendeeCount: t.int(),
         source: t.enm("vyre", "google", "microsoft", "booking"),
+        private: t.opt(t.bool()), // a private calendar's news starts nothing for anyone but its owner
+        ownerId: t.opt(id.user),
+        quiet: t.opt(t.bool()), // it came with a calendar's first sync, or had begun already: it starts nothing
       },
       subject: ["entity", "/eventId"],
       label: "subject",
       trigger: { title: "An event is created", fields: ["/calendarId", "/source"] },
+    }),
+    ev("calendar_event.starting_soon", "A meeting starts in 60, 15 or 5 minutes", {
+      p: {
+        eventId: cevId,
+        calendarId: calId,
+        startsAt: t.ts(),
+        minutes: t.int(),
+        attendeeCount: t.int(),
+        private: t.bool(),
+        ownerId: t.opt(id.user),
+        bookedByAgentId: t.opt(t.str()),
+      },
+      subject: ["entity", "/eventId"],
+      label: "subject",
+      trigger: { title: "A meeting starts soon", fields: ["/calendarId", "/minutes"] },
     }),
     ev("calendar_event.updated", "An event moved or changed", {
       p: { eventId: cevId, calendarId: calId, fields: t.arr(t.str()) },
@@ -371,7 +389,7 @@ const manifest = defineManifest({
       in: { calendarId: calId },
       out: { runId: id.run },
       level: "use",
-      emits: ["calendar.synced", "calendar_event.created", "calendar_event.updated", "calendar_event.deleted"],
+      emits: ["calendar.synced", "calendar_event.created", "calendar_event.updated", "calendar_event.deleted", "calendar_event.starting_soon"], // the last is said by the module's own clock (calendar.starting_soon)
       run: { kind: "calendar_sync", stoppable: true },
       tool: "inbox",
       idem: "natural",

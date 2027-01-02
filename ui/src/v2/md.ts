@@ -96,6 +96,8 @@ function code(lang: string, text: string, o: MdOptions): VNode {
   const pre = h("pre", lang ? { data: { lang } } : null, h("code", null, (o.streaming ? [{ k: "plain", v: text }] : highlight(lang, text)).map((t) => (PLAIN.has(t.k) ? t.v : h("span", { cls: "tk-" + t.k }, t.v)))));
   return o.copy ? h("div", { cls: "cb" }, pre, h("button", { cls: "cb-copy", act: "copy-code", attrs: { type: "button" } }, "Copy")) : pre;
 }
+/** How many characters a run of text shows: the phone gives a long table cell a width to wrap at. */
+const chars = (list: readonly Inline[]): number => list.reduce((n, x) => n + ("c" in x ? chars(x.c) : "v" in x ? x.v.length : 0), 0);
 const align = (a: string | undefined): { cls: string } | null => (a === "right" ? { cls: "r" } : a === "center" ? { cls: "c" } : null);
 
 function block(b: Block, o: MdOptions): VNode {
@@ -112,7 +114,7 @@ function block(b: Block, o: MdOptions): VNode {
     case "table":
       return h("div", { cls: "tw" }, h("table", null,
         h("thead", null, h("tr", null, b.head.map((c, i) => h("th", align(b.align[i]), inline(c, o))))),
-        h("tbody", null, b.rows.map((r) => h("tr", null, r.map((c, i) => h("td", align(b.align[i]), inline(c, o))))))));
+        h("tbody", null, b.rows.map((r) => h("tr", null, r.map((c, i) => h("td", align(b.align[i]), chars(c) > 32 ? h("div", { cls: "long" }, inline(c, o)) : inline(c, o))))))));
     case "quote": return h("blockquote", null, inline(b.inline, o));
     // not "note": the chat has a one-line row of that name, and a box wearing it was squeezed into that row
     case "callout": return h("blockquote", { cls: "callout" }, h("strong", null, stripBidi(b.title)), h("br", null), inline(b.inline, o));

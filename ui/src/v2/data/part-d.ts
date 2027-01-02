@@ -1,10 +1,10 @@
 // The data surface, part D: see index.ts. Its functions share one Scope per mount and reach the other parts through Scope.f.
-import { newRow, notSaved, rowId, sendCells, withRowIds } from "./writes.ts";
+import { newRow, notSaved, rowId, sendCells, asMoney, withRowIds } from "./writes.ts";
 import { CastName, castName } from '../cast.ts';
 import { NO_TABLE, type Scope } from "./scope.ts";
 import type { Fns } from "./fns.ts";
 import type { Col, DataAct, DRow, Opts, Prov, TState, Table } from "./types.ts";
-import { plainTable } from "./row-values.ts";
+import { recordNames, plainTable } from "./row-values.ts";
 import { CANT, NAMES, addDays, fdate, money, nf } from "./format.ts";
 import type { Row, Source, TableDef } from "./queries.ts";
 
@@ -174,7 +174,17 @@ async function askRemove(o: Opts, id: string, s: TState, i: number): Promise<voi
     const { rows, total } = (page as { rows: Row[]; total: number } | null) ?? { rows: [], total: 0 };
     // names are extra: without them a person reads "Someone", and the table still opens
     const names = (q: string): Promise<unknown> => (def.cols.some((c) => c.people) ? V.ctx.data.get(q).catch(() => null) : Promise.resolve(null));
-    const got = def.drawn ? { def, rows } : plainTable(def, rows, ...(await Promise.all([names("data.row.people"), names("data.row.agents")])));
+    // the tables its links point to, read as the same person: a record they may not see stays unnamed
+    const pointed = async (to: string): Promise<[string, Map<string, string>]> => {
+      try {
+        const [d, p] = await Promise.all([V.ctx.data.get("data.table.def", { id: to }), V.ctx.data.get("data.table.rows", { id: to })]);
+        return [to, recordNames(d as TableDef, (p as { rows: Row[] }).rows)];
+      } catch {
+        return [to, new Map()];
+      }
+    };
+    const tables = new Map(await Promise.all([...new Set(def.cols.flatMap((c) => (c.to ? [c.to] : [])))].map(pointed)));
+    const got = def.drawn ? { def, rows } : plainTable(def, rows, ...(await Promise.all([names("data.row.people"), names("data.row.agents")])), tables);
     got.def = { ...got.def, rows: total };
     LOADED[id] = got;
     delete ST.t[id]; // anything that looked before the rows came kept an empty table
@@ -192,7 +202,7 @@ async function askRemove(o: Opts, id: string, s: TState, i: number): Promise<voi
       const send = (input: unknown): Promise<unknown> => V.ctx.data.act(`data.${type}`, input as never);
       const row = type === "add-row" ? table?.rows[a.row ?? -1] : undefined;
       // cells carry their row's id, which a row just added gets only with the server's answer
-      const sent = type === "edit-cells" ? withRowIds(a.cells ?? [], table?.rows ?? []).then((cells) => sendCells(cells, (group) => send({ ...rest, cells: group })))
+      const sent = type === "edit-cells" ? withRowIds(asMoney(a.cells ?? [], table ? colsOf(a.id ?? "", SP(table)) : [], table?.rows ?? []), table?.rows ?? []).then((cells) => sendCells(cells, (group) => send({ ...rest, cells: group })))
         : send(rest);
       if (row) newRow(row, sent);
       sent.catch((e: unknown) => {

@@ -17,7 +17,7 @@ const none = (...lines: string[]) => lines.map((t, i) => L(t, i ? 'g' : '')).joi
 const only = (html: string) => ({ state: '', body: `<div class="vs-sec">${html}</div>` });
 
 function pServers() {
-  if (!SAMPLE) { const own = c.computers.html(); return only((own || none('An owner or admin looks after the computers here.')) + c.mine.html()); }
+  if (!SAMPLE) { const own = c.computers.html(); return only((own || none('An owner or admin looks after the computers here.')) + c.mine.html() + c.own.html('servers')); }
   const sv = svr();
   const lines = sv.map((s: Dyn) => {
     const open = !!S.open[s.id], isMain = s.id === S.mainId, asleep = s.awake === false;
@@ -155,7 +155,7 @@ function keysBlock() {
 
 function pIntegrations() {
   const fx = ['tools', 'github', 'keys'].includes(S.focus), anyOpen = INTEG.some((x: Dyn) => S.open[x.id]), showAll = !fx && (S.intAll || (!anyOpen && !S.integAdd));
-  if (!SAMPLE) { const own = c.services.html(); const svc = own + c.messaging.html(); return only(ordered({ svc, tools: toolsBlock(), github: githubBlock(), keys: keysBlock() }, fx ? ['tools', 'github', 'keys', 'svc'] : ['svc', 'tools', 'github', 'keys'])); }
+  if (!SAMPLE) { const own = c.services.html(); const svc = own + c.messaging.html() + c.numbers.html(); return only(ordered({ svc, tools: toolsBlock(), github: githubBlock(), keys: keysBlock() }, fx ? ['tools', 'github', 'keys', 'svc'] : ['svc', 'tools', 'github', 'keys']) + c.own.html('integrations')); }
   const lines = INTEG.filter((x: Dyn) => showAll || S.open[x.id]).map((x: Dyn) => {
     const open = !!S.open[x.id], off = S.integRem[x.id], who = S.vals['alt-' + x.id] || x.who;
     const word = pw(E(who), 'int', `data-id="${x.id}"`, `${open ? 'on' : ''}${x.warn && !S.renewed ? ' am' : ''}`);
@@ -271,8 +271,7 @@ function licenseBlock() {
   // Over (in its 14 days, or past them): say when it ended. The notice under it says what still works.
   const over = (l.state === 'grace' || l.state === 'lapsed') && l.customer && l.expiresAt;
   if (over) h += L(`The license for ${E(l.customer)} ended on ${E(fmtAt(l.expiresAt))}.`);
-  else if (!upgrading) h += L(`Vyre is ${E(word[l.state] ?? l.state)}${l.customer ? ` for ${E(l.customer)}` : ''}${l.seats ? `, ${E(l.seats)} people` : ''}${l.expiresAt ? `, ends ${E(fmtAt(l.expiresAt))}` : ''}.`);
-  if (l.notice && l.state !== 'active') h += L(E(l.notice));
+  else if (!upgrading && !(l.state === 'none' && l.notice)) h += L(`Vyre is ${E(word[l.state] ?? l.state)}${l.customer ? ` for ${E(l.customer)}` : ''}${l.seats ? `, ${E(l.seats)} people` : ''}${l.expiresAt ? `, ends ${E(fmtAt(l.expiresAt))}` : ''}.`);
   if (l.sends) h += L(E(l.sends), 'g');
   if (l.spaceKey) h += L(`Your Space key, if support asks for it: <code class="vs-code">${E(l.spaceKey)}</code> ${pw('Copy', 'copy', `data-k="spk" data-txt="${E(l.spaceKey)}"`)}`, 'g');
   if (l.lastTry) h += L(`Last try ${E(fmtAt(l.lastTry.at))}: ${E(l.lastTry.text)}`, 'g');
@@ -287,7 +286,7 @@ function pShort(id: Dyn) {
   if (!SAMPLE && id === 'audit') return only((c.own.html('audit') || none('No actions to show here yet.')));
   if (!SAMPLE && id === 'profile') return only(c.own.html('profile') + L(pw('Change how Vyre looks', 'part', 'data-part="appearance"')));
   if (!SAMPLE && id === 'security') return only(c.own.html('security'));
-  if (!SAMPLE && id === 'general') return only((c.personal() ? '' : c.general.html()) + licenseBlock());
+  if (!SAMPLE && id === 'general') return only((c.personal() ? '' : c.general.html()) + c.own.html('general') + licenseBlock());
   if (id === 'audit') {
     const rec = [['13:42', `${CastName("mira")} sent 12 emails for Book 10 demo calls`], ['13:20', `${CastName("sage")} filed 94 emails`], ['11:48', `${CastName("rook")} ran the inbox check, nothing new`], ['09:02', `${CastName("priya")} changed Sam’s role to Member`]];
     return { state: '', body: `<div class="vs-sec">${L('1,284 actions this week.', 'g')}${rec.map(([a, b]: Dyn) => L(`<span class="vs-g vs-t">${a}</span> ${E(b)}`)).join('')}${L(pw('Open the full record', 'ledger'), '')}</div>` };

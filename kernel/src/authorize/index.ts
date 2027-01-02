@@ -159,12 +159,12 @@ function collect(
   }
 }
 /**
- * The only capabilities at Manage an agent may use on what it made for a person: renaming and removing its own work. Anything else at Manage (sharing, publishing, linking outside, members, who may
- * reach it) stays with the person: the made-for-me path holds Edit there at most, and a check made without a capability name (a handler's inner check) gets nothing from this path: it fails closed. Every capability the agent needs on its own work is named at the top-level check (test/reach.made-for-me.*.live.test.ts runs each kind through the real pipeline). Removal still waits for the person's OK (Gate).
+ * The only capabilities at Manage an agent may use on what it made for a person: renaming and removing its own work, and asking to publish its own form (the call's Gate holds forms.publish for the
+ * person's press, so nothing goes out by the agent alone). Anything else at Manage (sharing, linking outside, members, who may reach it) stays with the person: the made-for-me path holds Edit there at most, and a check made without a capability name (a handler's inner check) gets nothing from this path: it fails closed. Every capability the agent needs on its own work is named at the top-level check (test/reach.made-for-me.*.live.test.ts runs each kind through the real pipeline). Removal still waits for the person's OK (Gate).
  */
 const MADE_BY_MANAGE: ReadonlySet<string> = new Set([
   "sites.delete",
-  "forms.delete",
+  "forms.delete", "forms.publish", // publishing is held for the person's press at the Gate
   "automations.delete",
   "channels.archive",
   "channels.update",

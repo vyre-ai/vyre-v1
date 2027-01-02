@@ -93,6 +93,14 @@ const agentRow = t.obj({
   madeBy: t.opt(id.agent), // the agent that made it, when a person did not
   chatOf: t.opt(id.thread), // an agent a chat or channel made for itself: it is not on the Agents page and goes with the chat
 });
+const watchShape = t.obj({
+  on: t.enm("message", "mail", "health", "happening"),
+  channelId: t.opt(id.channel),
+  mailboxId: t.opt(id.mailbox),
+  check: t.opt(t.str()),
+  event: t.opt(t.str({ examples: ["file.created"], description: "on happening: file.created, record.updated, task.completed and so on; a wrong name lists all. Starts at most once in 5 minutes" })),
+  where: t.opt(t.rec(t.json())), // on happening: only with these values, such as folderId, or type and recordId
+});
 const routineRow = t.obj({
   routineId: t.id("rtn"),
   agentId: id.agent,
@@ -109,9 +117,9 @@ const routineRow = t.obj({
   ownerId: id.user,
   lastRunAt: t.opt(t.ts()),
   nextRunAt: t.opt(t.ts()),
-  // kind absent means schedule; a watcher runs when something happens (a message in a channel, mail in a mailbox, a server check going down), not at a time
+  // kind absent means schedule; a watcher runs when something happens (a message in a channel, mail in a mailbox, a server check going down, a file or record or task), not at a time
   kind: t.opt(t.enm("schedule", "watch")),
-  watch: t.opt(t.obj({ on: t.enm("message", "mail", "health"), channelId: t.opt(id.channel), mailboxId: t.opt(id.mailbox), check: t.opt(t.str()) })),
+  watch: t.opt(watchShape),
   // who set it when that was not the owner by hand: the agent that saved it for them. Absent: the owner set it
   setBy: t.opt(principalRef),
   // the last run it started and how it went (running until its agent's turn ends)
@@ -968,7 +976,7 @@ export default defineManifest({
     }),
     create(
       "agents.routine.save",
-      'Create or change a routine or alarm: at a time (at, cron) or on an event (kind watch); its messages name who set it',
+      'Create or change a routine or alarm: at a time (at, cron), or when something happens (kind watch). Its messages name who set it',
       {
         gate: { act: "authority", scope: "agents", when: "agents.edits_other(input)" },
         in: {
@@ -982,7 +990,7 @@ export default defineManifest({
           channelId: t.opt(id.channel),
           enabled: t.opt(t.bool()),
           kind: t.opt(t.enm("schedule", "watch")),
-          watch: t.opt(t.obj({ on: t.enm("message", "mail", "health"), channelId: t.opt(id.channel), mailboxId: t.opt(id.mailbox), check: t.opt(t.str()) })),
+          watch: t.opt(watchShape),
         },
         out: { routine: routineRow },
         make: ["agent", "/agentId"],

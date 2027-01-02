@@ -1,5 +1,6 @@
 // Approvals, on the Permissions page: which kinds of action wait for a yes and who gives it (for everyone, the owner floor, or one agent), and what the person said to always allow.
 // A change is reviewed, applied, then read back. Reading needs no role; changing needs policy.manage, and the owner floor is the owner's alone. Works in a Personal Space too.
+import { holdsRole } from "./holds-role.ts";
 import { esc as E } from "./esc.ts";
 import { refused } from "./refused.ts";
 import type { Maps, Own, OwnDef, Part } from "./own-parts.ts";
@@ -17,13 +18,20 @@ interface Draft { act: string; mode: "hold" | "allow"; approvers: string; agentO
 // What the server will not let a rule change (modules/gate/projections.ts ACTS): these always wait for a person, and the last two only for the person asked.
 const ALWAYS = new Set(["connection_change", "deploy", "signin_change", "access", "agent_erase", "github_approval"]);
 const PERSON_ONLY = new Set(["agent_erase", "github_approval"]);
-const SCOPES: readonly (readonly [Scope, string])[] = [["space", "Everyone"], ["floor", "Owner floor"], ["agent", "One agent"]];
+const SCOPES: readonly (readonly [Scope, string])[] = [["space", "Everyone"], ["floor", "Owner's minimum"], ["agent", "One agent"]];
 const DOES: Record<string, string> = {
   send: "message", post: "post to", pay: "pay", delete: "delete", transfer: "transfer to", enroll_node: "add a computer for", connection_change: "change the connection to",
   push_protected: "push to", secret_export: "export a secret to", site_promote: "publish", deploy: "run code with the keys of", signature_send: "send for signature to",
   spend_raise: "raise the spend limit of", signin_change: "change the sign-in of", admit: "let in", authority: "change what is allowed for", access: "change the access of",
   approve: "approve", github_approval: "use GitHub for", agent_erase: "delete for good", install: "install from",
 };
+
+const GROUPS: readonly (readonly [string, readonly string[]])[] = [
+  ["Sending and money", ["send", "post", "signature_send", "pay", "spend_raise"]],
+  ["Deleting", ["delete", "agent_erase"]],
+  ["People and access", ["admit", "access", "transfer", "authority", "approve", "signin_change", "connection_change", "enroll_node"]],
+  ["Sites and code", ["site_promote", "push_protected", "deploy", "github_approval", "secret_export", "install"]],
+];
 
 export const mapsApprovalRules: Maps = {
   get: {
@@ -109,7 +117,7 @@ function make(c: Part): Own {
   async function load(): Promise<void> {
     const [me, list, people] = await Promise.all([ask("settings.whoami"), ask("gaterules.acts"), ask("settings.people")]);
     may = (me?.permissions ?? []).includes("policy.manage");
-    owner = (me?.roles ?? []).includes("rol_owner");
+    owner = holdsRole(me?.roles, "owner");
     acts = list?.acts ?? null;
     names = new Map((people?.principals ?? []).map((p: { id: string; name: string }) => [p.id, p.name]));
     agents = null; next = undefined; draft = null; preview = null;
@@ -122,10 +130,19 @@ function make(c: Part): Own {
   const mayEdit = (): boolean => may && (scope !== "floor" || owner) && (scope !== "agent" || agentId !== "");
   const stored = (list: Rule[], key: string) => list.find((r) => r.act === key);
 
-  function says(r: Rule): string {
+  const lateOf = (r: Rule): string => (PERSON_ONLY.has(r.act) || r.onTimeout === "drop" ? "dropped" : "passed on");
+  const waitOf = (r: Rule): string => `after ${hours(r.afterHours)} unanswered it is ${lateOf(r)}`;
+
+  /** The wait most lines share, said once at the top; a line says its own only where it differs. */
+  function usual(list: readonly Rule[]): string {
+    const n = new Map<string, number>();
+    for (const r of list) if (r.mode === "hold") n.set(waitOf(r), (n.get(waitOf(r)) ?? 0) + 1);
+    return [...n].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
+  }
+
+  function says(r: Rule, common: string): string {
     if (r.mode === "allow") return "runs without approval";
-    const late = PERSON_ONLY.has(r.act) || r.onTimeout === "drop" ? "dropped" : "passed on";
-    return `waits for ${PERSON_ONLY.has(r.act) ? "the person it is asked of" : who(r.approvers)}; after ${hours(r.afterHours)} unanswered it is ${late}`;
+    return `${PERSON_ONLY.has(r.act) ? "the person it is asked of" : who(r.approvers)}${waitOf(r) === common ? "" : `; ${waitOf(r)}`}`;
   }
 
   function open(key: string): void {
@@ -168,7 +185,7 @@ function make(c: Part): Own {
 
   function confirm(p: Record<string, unknown>): string {
     const key = String(p.act), title = E(titleOf(key));
-    const whose = scope === "agent" ? ` for ${E(names.get(agentId) ?? "this agent")}` : scope === "floor" ? " under the owner floor" : "";
+    const whose = scope === "agent" ? ` for ${E(names.get(agentId) ?? "this agent")}` : scope === "floor" ? " under the owner's minimum" : "";
     if (p.mode !== "hold") return L(`${title}${whose} will run without approval here. Stricter parent rules still win.`);
     const by = PERSON_ONLY.has(key) ? "the person it is asked of" : E(who(String(p.approvers ?? "asker")));
     const late = p.onTimeout === "escalate" ? `is passed to ${p.escalateTo === "role" ? "the approver role" : "a delegate"}` : "is dropped";
@@ -200,7 +217,7 @@ function make(c: Part): Own {
 
   function ruleList(): string {
     let h = L(`Rules for: ${SCOPES.map(([id, name]) => pw(name, "gate-scope", `data-id="${id}" aria-pressed="${scope === id}"`, scope === id ? "on" : "q")).join(", ")}`);
-    if (scope === "floor") h += L(owner ? "The owner floor is the least that is asked for, whatever other rules say." : "Only the Space owner can change the owner floor.", "g");
+    if (scope === "floor") h += L(owner ? "The owner's minimum is the least that is asked for, whatever other rules say." : "Only the Space owner can change the owner's minimum.", "g");
     if (scope === "agent") {
       if (!agents) h += L("The agents could not be loaded.", "g");
       else if (!agents.length) h += L("There are no shared agents yet.", "g");
@@ -209,12 +226,20 @@ function make(c: Part): Own {
       if (!agentId) return h + L("Choose an agent to review its approval overrides.", "g");
     }
     if (!rules) return h + L("The rules could not be loaded.", "g") + L(pw("Try again", "gate-reload"));
-    for (const a of acts!) {
-      const r = stored(rules, a.key);
-      const text = r ? says(r) : scope === "agent" ? "no rule of its own; the stricter parent rule applies" : "uses the stricter parent rule";
-      const change = mayEdit() && draft?.act !== a.key ? ` ${pw("Change", "gate-open", `data-id="${E(a.key)}"`, "q")}` : "";
-      h += L(`${E(a.title)}: ${E(text)}.${change}`);
-      if (draft?.act === a.key) h += form(draft);
+    const common = usual(rules);
+    if (common) h += L(`Each one waits for a yes from the person named; ${common}.`, "g");
+    const grouped = new Set(GROUPS.flatMap(([, keys]) => keys));
+    for (const [head, keys] of [...GROUPS, ["Other", acts!.map((a) => a.key).filter((k) => !grouped.has(k))] as const]) {
+      const inIt = keys.flatMap((k) => acts!.filter((a) => a.key === k));
+      if (!inIt.length) continue;
+      h += L(`<b>${head}</b>`);
+      for (const a of inIt) {
+        const r = stored(rules, a.key);
+        const text = r ? says(r, common) : scope === "agent" ? "no rule of its own; the stricter parent rule applies" : "uses the stricter parent rule";
+        const change = mayEdit() && draft?.act !== a.key ? ` ${pw("Change", "gate-open", `data-id="${E(a.key)}"`, "q")}` : "";
+        h += L(`${E(a.title)}: ${E(text)}.${change}`);
+        if (draft?.act === a.key) h += form(draft);
+      }
     }
     return h;
   }

@@ -2,6 +2,8 @@
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { closeBrowser, openSurface, type Harness } from "../library/test-compat.ts";
+import { maps } from "./live.ts";
+import { colOf, lockedOf } from "./field-cols.ts";
 
 after(closeBrowser);
 
@@ -50,6 +52,18 @@ test("Remove says how much would go, removes after the yes, and Undo brings it b
   await h.close();
 });
 
+test("A column removed earlier is listed where columns are added, and Bring back restores it", async () => {
+  const h = await table();
+  await h.page.locator('[data-a="ncopen"]').click();
+  await h.page.waitForSelector('[data-a="ncback"]');
+  assert.match(await h.page.locator(".dt-ncw").innerText(), /Removed columns\s+Old score · 3 values/);
+  assert.equal(await h.page.locator('[data-a="ncback"]').count(), 1, "a column that is still here is not listed as removed");
+  await h.page.locator('[data-a="ncback"]').click();
+  await said(h, /Brought back the column Old score/);
+  assert.deepEqual((await sent(h, "data.column-restore"))[0], { id: "leads", key: "old_score" });
+  await h.close();
+});
+
 test("Cancel removes nothing, and the name column has no Remove", async () => {
   const h = await table();
   await pickFrom(h, 1, "colgone");
@@ -69,4 +83,88 @@ test("somebody who may not change tables is offered neither", async () => {
   await h.page.locator('.tb-hm[data-c="1"]').click();
   assert.equal(await h.page.locator('.tb-mi[data-k="colname"], .tb-mi[data-k="colgone"]').count(), 0);
   await h.close();
+});
+
+test("a new column is the kind the person chose, not always words", async () => {
+  const h = await table();
+  await h.page.locator('[data-a="ncopen"]').click({ force: true });
+  await h.page.locator('[data-a="ncty"]').selectOption({ label: "Yes or no" });
+  await h.page.locator('[data-a="ncin"]').fill("Signed");
+  await h.page.locator('[data-a="ncin"]').press("Enter");
+  assert.equal((await sent(h, "data.add-column"))[0]!["kind"], "checkbox");
+  assert.ok((await heads(h)).some((x) => x.includes("Signed")));
+  await h.close();
+});
+
+test("the kind is what the server is told to make", () => {
+  const ask = (i: object): string => (maps.act!["data.add-column"]!.input!(i) as { ops: Array<{ def: { type: string } }> }).ops[0]!.def.type;
+  assert.equal(ask({ id: "leads", key: "added_signed", name: "Signed", kind: "number" }), "number");
+  assert.equal(ask({ id: "leads", key: "added_note", name: "Note" }), "text");
+});
+
+test("the plus shows over the table and its box opens right under the column names", async () => {
+  const h = await table();
+  const box = async (sel: string) => (await h.page.locator(sel).first().boundingBox())!;
+  const head = await box(".tb-hm[data-c]");
+  await h.page.mouse.move(head.x + 5, head.y + 5);
+  await h.page.waitForTimeout(250);
+  const plus = await box('[data-a="ncopen"]');
+  assert.ok(Math.abs(plus.y + plus.height / 2 - (head.y + head.height / 2)) < 20, "the plus is level with the column names");
+  assert.equal(await h.page.locator('[data-a="ncopen"]').evaluate((e) => getComputedStyle(e).opacity), "1");
+  await h.page.locator('[data-a="ncopen"]').click();
+  const name = await box('[data-a="ncin"]');
+  assert.ok(name.y - head.y < 80, `the box opens near the column names, not ${Math.round(name.y - head.y)} points below`);
+  await h.close();
+});
+
+test("a choice column takes its choices with commas between, and a cell offers them", async () => {
+  const h = await table();
+  await h.page.locator('[data-a="ncopen"]').click({ force: true });
+  await h.page.locator('[data-a="ncin"]').fill("Size");
+  await h.page.locator('[data-a="ncty"]').selectOption({ label: "Choice" });
+  await h.page.keyboard.press("Enter");
+  assert.deepEqual(await sent(h, "data.add-column"), [], "a choice column with no choices is not added");
+  await h.page.locator('[data-a="ncch"]').fill("Small, Large , small,");
+  await h.page.locator('[data-a="ncch"]').press("Enter");
+  assert.deepEqual((await sent(h, "data.add-column"))[0]!["choices"], [{ key: "small", title: "Small" }, { key: "large", title: "Large" }]);
+  const at = (await h.page.locator(".tb-hm[data-c]").count()) - 1;
+  const cell = h.page.locator(".tb-tr[data-id]").nth(0).locator(`.tb-c[data-c="${at}"]`);
+  await cell.click();
+  await cell.click();
+  await h.page.waitForSelector(".tb-opts");
+  assert.deepEqual(await h.page.locator(".tb-opt").allInnerTexts(), ["Small", "Large"]);
+  await h.close();
+});
+
+test("the server is told the choices of a new choice column", () => {
+  const ask = maps.act!["data.add-column"]!.input!({ id: "leads", key: "added_size", name: "Size", kind: "choice", choices: [{ key: "small", title: "Small" }] }) as { ops: Array<{ def: object }> };
+  assert.deepEqual(ask.ops[0]!.def, { type: "choice", title: "Size", options: { choices: [{ key: "small", title: "Small" }] } });
+});
+
+test("a money column is added with its currency, and an amount typed into it is kept in that currency", async () => {
+  const h = await table();
+  await h.page.locator('[data-a="ncopen"]').click({ force: true });
+  await h.page.locator('[data-a="ncin"]').fill("Fee");
+  await h.page.locator('[data-a="ncty"]').selectOption({ label: "Money" });
+  await h.page.locator('[data-a="nccur"]').selectOption("THB");
+  await h.page.locator('[data-a="ncin"]').press("Enter");
+  assert.equal((await sent(h, "data.add-column"))[0]!["currency"], "THB");
+  const at = (await h.page.locator(".tb-hm[data-c]").count()) - 1;
+  const cell = h.page.locator(".tb-tr[data-id]").nth(0).locator(`.tb-c[data-c="${at}"]`);
+  await cell.click();
+  await cell.click();
+  await h.page.keyboard.type("1200");
+  await h.page.keyboard.press("Enter");
+  await h.page.waitForTimeout(300);
+  const [edit] = await sent(h, "data.edit-cells");
+  assert.deepEqual((edit!["cells"] as Array<{ value: unknown }>)[0]!.value, { amount: 1200, currency: "THB" });
+  assert.match(await cell.innerText(), /THB\s*1,200/);
+  await h.close();
+});
+
+test("the server is told the currency of a new money column, and a money column can be typed into", () => {
+  const ask = maps.act!["data.add-column"]!.input!({ id: "leads", key: "added_fee", name: "Fee", kind: "money", currency: "THB" }) as { ops: Array<{ def: object }> };
+  assert.deepEqual(ask.ops[0]!.def, { type: "money", title: "Fee", options: { currency: "THB" } });
+  assert.deepEqual(lockedOf([{ key: "fee", type: "money", title: "Fee" }]), {});
+  assert.equal(colOf({ key: "fee", type: "money", title: "Fee" }, false).unit, "USD");
 });

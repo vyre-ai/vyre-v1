@@ -231,6 +231,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     const v = (n: string): string => box.querySelector<HTMLInputElement | HTMLSelectElement>(`[name="${n}"]`)?.value ?? "";
     f.title = v("title");
     f.where = v("where");
+    f.whole = box.querySelector<HTMLInputElement>("[name=which]:checked")?.value === "all";
     f.people = v("people");
     f.calendarId = v("calendarId") || f.calendarId;
     const a = fieldsAt(v("d0"), f.allDay ? "00:00" : v("t0"));
@@ -265,15 +266,14 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     }
   };
   const save = (): void => {
-    const whole = readForm(), f = S.form;
-    if (!f || S.busy) return;
+    const whole = readForm(), f = S.form;  if (!f || S.busy) return;
     const emails = f.people.split(/[\s,;]+/).filter(Boolean);
     const wrong = emails.find((x) => !EMAIL.test(x));
     S.said = !f.title.trim() ? "Give it a name." : !whole ? "Fill in the dates and times." : f.endsAt <= f.startsAt ? "It ends before it starts." : wrong ? `${wrong} is not an email address.` : "";
     if (S.said) return draw();
     const w = { title: f.title.trim(), startsAt: f.startsAt, endsAt: f.endsAt, allDay: f.allDay, where: f.where.trim(), emails: [...new Set(emails)] };
     S.day = S.narrow || S.list ? dayStart(f.startsAt) : S.day;
-    void (f.id ? change("calendar.change", { ...w, id: f.id, version: f.version, guests: f.guests }) : change("calendar.add", { ...w, calendarId: f.calendarId, key: f.key }));
+    void (f.id ? change("calendar.change", { ...w, id: f.id, version: f.version, guests: f.guests, whole: !!f.whole }) : change("calendar.add", { ...w, calendarId: f.calendarId, key: f.key }));
   };
 
   /** The next full hour of the day that is shown. */

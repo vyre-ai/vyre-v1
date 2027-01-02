@@ -1,3 +1,8 @@
+import { doorEnv } from "../../lib/internet-door.ts";
+import { bindInternetPort } from "./internet.ts";
+import { fitToDoor, outsideDoor } from "./door-box.ts";
+import { reviewComputerConfig } from "./config-review.ts";
+export { reviewComputerConfig };
 import { tryAll, tryRun } from "../../lib/erase-agent.ts";
 import { profileIdOf } from "./sbrowser/policy.ts";
 import { assertOpen, bindSpaceInternet, walledBrowser, spaceIsOpen } from "./walled.ts";
@@ -78,7 +83,7 @@ export {
   ensure,
 } from "./projections.ts";
 export type { ComputerHost, CompCtx, Probe, RecordResult, SessionInfo } from "./projections.ts";
-import { sleepForInternetLimit, sleepIdle } from "./handlers/lifecycle.ts";
+import { holdInternet, sleepForInternetLimit, sleepIdle } from "./handlers/lifecycle.ts";
 import { stopLongRecordings } from "./handlers/record-limit.ts";
 import { setSearchHost } from "./search-host.ts";
 export { sleepIdle, awaken } from "./handlers/lifecycle.ts";
@@ -169,6 +174,8 @@ export interface DockerHostOptions {
    * (so one cannot reach another), only its profile volume (no host folder), and the ingress joins that network for the one route agentd posts to.
    */
   runner?: { socket: string; ingress?: string; alias?: string };
+  /** The proxy address a box is told while an internet address is set, null while none is. Only used behind the runner. */
+  door?: () => string | null;
 }
 
 const bodyText = (b: Uint8Array): string => {
@@ -211,7 +218,7 @@ export function computerContainerConfig(
     User: "",
     WorkingDir: "/home/agent",
     Cmd: [...(o.cmd ?? [])],
-    Env: [`VYRE_COMPUTER_ID=${computerId}`, `VYRE_AGENT_ID=${agentId}`, `VYRE_TAB_LIMIT=${tabLimit}`],
+    Env: [`VYRE_COMPUTER_ID=${computerId}`, `VYRE_AGENT_ID=${agentId}`, `VYRE_TAB_LIMIT=${tabLimit}`, ...doorEnv(o.runner ? (o.door?.() ?? null) : null)],
     Labels: { "vyre.computer": computerId, "vyre.agent": agentId },
     StopTimeout: 10,
     HostConfig: {
@@ -245,43 +252,6 @@ export function computerContainerConfig(
       Dns: [],
     },
   };
-}
-
-/** What a computer container must never have, as code: returns what is wrong, empty when it is within the profile. */
-export function reviewComputerConfig(c: ContainerConfig): string[] {
-  const h = c.HostConfig;
-  const bad: string[] = [];
-  if (h.Privileged) bad.push("privileged");
-  if (!h.CapDrop.includes("ALL")) bad.push("capabilities are not all dropped");
-  if (h.CapAdd.length > 0) bad.push("capabilities added");
-  if (!h.SecurityOpt.includes("no-new-privileges:true")) bad.push("new privileges allowed");
-  if (!h.SecurityOpt.some((x) => x.startsWith("seccomp=") && x !== "seccomp=unconfined"))
-    bad.push("no seccomp profile");
-  if (h.SecurityOpt.some((x) => x.endsWith("=unconfined"))) bad.push("a security profile is switched off");
-  if (h.Devices.length > 0) bad.push("devices");
-  if (h.PidMode !== "") bad.push("host pid namespace");
-  if (h.IpcMode !== "private") bad.push("shared ipc namespace");
-  if (h.NetworkMode === "host") bad.push("host network");
-  if (h.Binds.some((b) => b.includes("docker.sock"))) bad.push("docker socket");
-  const SYSTEM = new Set([
-    "/",
-    "/etc",
-    "/var",
-    "/usr",
-    "/root",
-    "/home",
-    "/proc",
-    "/sys",
-    "/dev",
-    "/boot",
-    "/lib",
-    "/bin",
-    "/sbin",
-  ]);
-  if (h.Binds.some((b) => SYSTEM.has((b.split(":")[0] ?? "").replace(/\/+$/, "") || "/")))
-    bad.push("a system folder is bound");
-  if (h.PidsLimit <= 0 || h.Memory <= 0) bad.push("no process or memory limit");
-  return bad;
 }
 
 const decode64 = (b64: string): Uint8Array => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
@@ -401,7 +371,14 @@ export function createDockerComputerHost(o: DockerHostOptions): ComputerHost & T
     const made = await o.http({
       method: "POST",
       path: "/networks/create",
-      json: { Name: name, Driver: "bridge", CheckDuplicate: true, Labels: { "vyre.computer": computerId } },
+      // with an internet address set the network has no road out at all: the only way on is the door (lib/internet-door.ts)
+      json: {
+        Name: name,
+        Driver: "bridge",
+        CheckDuplicate: true,
+        ...(o.door?.() ? { Internal: true } : {}),
+        Labels: { "vyre.computer": computerId },
+      },
     });
     if (made.status !== 201 && made.status !== 409)
       throw new Error(`the computer's network was not made (${made.status}: ${bodyText(made.body)})`);
@@ -644,6 +621,14 @@ export function createDockerComputerHost(o: DockerHostOptions): ComputerHost & T
     async start(a) {
       assertOpen(o.internetOpen);
       const name = nameOf(a.computerId);
+      const remake = async (agentId: string) => {
+        await o.api.containerRemove(name);
+        await dropNetwork(a.computerId);
+        // (this host takes the sleep time from the module, not from create)
+        await host.create({ computerId: a.computerId, agentId, tabLimit: a.tabLimit, idleSleepMinutes: 0 });
+      };
+      const agent = a.agentId;
+      await fitToDoor(o, netOf(a.computerId), agent ? () => remake(agent) : null, () => makeNetwork(a.computerId));
       if (o.profile) await o.profile.unseal(a.computerId);
       await homePass(a.computerId, a.agentId);
       await o.api.containerStart(name);
@@ -659,14 +644,21 @@ export function createDockerComputerHost(o: DockerHostOptions): ComputerHost & T
             }, o.home?.intervalMs ?? 3000);
             h.timer.unref?.();
           }
-          return;
+          break;
         } catch (e) {
           if (Date.now() >= deadline)
             throw new Error(`agentd did not answer in time: ${e instanceof Error ? e.message : "unknown"}`);
           await sleep(500);
         }
       }
+      // the address may have been saved while this one was waking
+      if (await outsideDoor(o, name, netOf(a.computerId))) {
+        await o.api.containerStop(name, 10);
+        throw new Error("the internet address changed while this computer was waking; wake it again");
+      }
     },
+    outside: (computerId) => outsideDoor(o, nameOf(computerId), netOf(computerId)),
+    cut: async (computerId) => void (await o.api.containerStop(nameOf(computerId), 10)),
     async stop(a) {
       const name = nameOf(a.computerId);
       let sessions: SessionInfo[] | undefined;
@@ -920,6 +912,8 @@ export interface ComputersHostConfig {
   socketPath?: string;
   /** A Team server: the runner's socket and token (it alone holds the Docker socket), and the container vyred runs in, which joins each computer's network. */
   runner?: { socket: string; token(): string; ingress?: string; alias?: string };
+  /** The proxy address a box is told while an internet address is set (the daemon's internet door), null while none is. */
+  door?: () => string | null;
   image?: string;
   /** The Space browser image (images/space-browser). Default vyre/space-browser:1. */
   browserImage?: string;
@@ -959,6 +953,7 @@ export function buildComputerHost(c: ComputersHostConfig): ComputerHost & ToolHo
           },
         }
       : {}),
+    ...(c.door ? { door: c.door } : {}),
     ...(c.image !== undefined ? { image: c.image } : {}),
     ...(c.filesRoot !== undefined ? { filesRoot: c.filesRoot } : {}),
     ...(c.startTimeoutMs !== undefined ? { startTimeoutMs: c.startTimeoutMs } : {}),
@@ -1035,6 +1030,7 @@ export function buildSpaceBrowser(c: ComputersHostConfig): SpaceBrowser {
       ? { name: browserNameFor(c.browser.space), adopt: { space: c.browser.space, all: c.browser.adoptAll === true } }
       : {}),
     ...(c.startTimeoutMs !== undefined ? { startTimeoutMs: c.startTimeoutMs } : {}),
+    ...(c.door ? { door: c.door } : {}),
     // calls go to browserd's own port, not one `docker exec` each (131 ms a call before); `ctl` stays as the way back wherever the port cannot be reached
     channel: true,
   });
@@ -1048,7 +1044,7 @@ export function setComputerHost(c: ComputersHostConfig | null): void {
 }
 
 // Only the setters the daemon wires are host seams (the loader reports any other function here as a driver left unwired); what a computer that joined needs is exported beside them.
-export const hostSeams = { setComputersFill, setComputerHost, setSearchHost };
+export const hostSeams = { setComputersFill, setComputerHost, setSearchHost, setInternetPort: (p: Parameters<typeof bindInternetPort>[0]) => bindInternetPort(p) };
 export { nodeRun };
 /** The move reads nothing from an old desktop until the Space browser can take it: the container runtime answers and the service is healthy (its image is checked by f-sbrowser's start, not here). */
 bindMigrationPort("browserReady", async () => {
@@ -1209,6 +1205,8 @@ export const periodic = {
   "computers.browser_room": {
     everyMs: 30_000,
     run: async (ctx: CompCtx): Promise<void> => {
+      // with an internet address set, whatever still runs outside it is stopped, on every pass until it is (731)
+      await holdInternet(ctx);
       const sb = spaceBrowser();
       if (!sb) return;
       ensureSchema(ctx.db);

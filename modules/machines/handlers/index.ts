@@ -287,7 +287,7 @@ async function alertsFor(
         machineId: r.machineId,
         kind: "offline_pinned",
         severity: "bad",
-        title: `${name} is offline and ${pinned.length === 1 ? "an agent is" : `${pinned.length} agents are`} pinned to it`,
+        title: `${name} is not connected, and ${pinned.length === 1 ? "an agent works" : `${pinned.length} agents work`} only there`,
         detail: "Their turns run on the next machine with room until it is back.",
         next: "Turn it on, or unpin the agent.",
       });

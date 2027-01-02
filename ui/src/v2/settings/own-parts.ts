@@ -10,6 +10,10 @@ export interface Part {
   redraw(): void;
   nonce(): string;
   fmtAt(at: number): string;
+  /** The time by the host's clock. */
+  now(): number;
+  /** Puts words on the clipboard; rejects where that is refused. */
+  copy(text: string): Promise<unknown>;
   /** One line of the page; cls "g" is grey. */
   L(html: string, cls?: string): string;
   /** A word you can press. */

@@ -538,6 +538,13 @@ function insertEvent(ctx: CalCtx, e: NewEvent): string {
   return id;
 }
 
+/** Whose calendar, and whether it is private: a Personal one, or a connected Google or Outlook one (connectProvider). Said with the news, so nobody else's work starts on it. */
+export function ownerOf(ctx: CalCtx, calendarId: string): { private: boolean; ownerId?: string } {
+  const row = first(ctx.db.all(`SELECT "ownerId", provider, personal FROM calendar_list WHERE id = ?`, calendarId));
+  const ownerId = strOrNull(row, "ownerId");
+  return { private: !row || str(row, "provider") !== "local" || num(row, "personal") === 1, ...(ownerId !== null ? { ownerId } : {}) };
+}
+
 function created(
   ctx: CalCtx,
   id: string,
@@ -546,7 +553,10 @@ function created(
   attendeeCount: number,
   source: "vyre" | "google" | "microsoft" | "booking",
 ): void {
-  ctx.emit("calendar_event.created", `entity/${id}`, { eventId: id, calendarId, startsAt, attendeeCount, source });
+  const pulled = source === "google" || source === "microsoft";
+  // the first pull of a connected calendar brings everything that is already in it: none of that is news, and neither is a meeting that had begun
+  const quiet = pulled && (startsAt < ctx.now() || !first(ctx.db.all(`SELECT "calendarId" FROM calendar_sync WHERE "calendarId" = ? AND "lastOkAt" IS NOT NULL`, calendarId)));
+  ctx.emit("calendar_event.created", `entity/${id}`, { eventId: id, calendarId, startsAt, attendeeCount, source, ...ownerOf(ctx, calendarId), ...(quiet ? { quiet: true } : {}) });
 }
 
 export async function createEvent(
@@ -835,7 +845,8 @@ async function updateSeries(
     const id = str(r, "id");
     // this instance takes the times it was given; the others keep their date and move by the same amount, with the new length
     const startsAt = id === input.eventId ? t.startsAt : num(r, "startsAt") + shift;
-    const { scope: _s, eventId: _e, ...rest } = input as typeof input & { scope?: string };
+    // the version was read of one instance; the others have their own
+    const { scope: _s, eventId: _e, expectedVersion: _v, ...rest } = input as typeof input & { scope?: string; expectedVersion?: number };
     const out = await updateEvent(
       ctx,
       { ...rest, eventId: id, ...(shift !== 0 || length !== e0 - s0 ? { startsAt, endsAt: startsAt + length } : {}) },

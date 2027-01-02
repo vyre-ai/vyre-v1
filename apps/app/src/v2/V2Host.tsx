@@ -21,6 +21,8 @@ import { V2Route } from "./V2Route.tsx";
 import { usePageTheme } from "./V2Surface.tsx";
 import { mountComing, tellChanged } from "../../../../ui/src/v2/coming.ts";
 import { forgetBack } from "./older.ts";
+import { startDialing } from "./dialing.ts";
+import type { PhoneDeviceLike } from "../../../../ui/src/Softphone/index.tsx";
 import { keepTold } from "./old-chats.ts";
 import { goOnBringing } from "../../../../ui/src/v2/welcome/bring.ts";
 import { oldChats } from "./door/old-chats.ts";
@@ -35,7 +37,7 @@ const AddPhone = lazyPart(() => import("../places/settings/AddPhone.tsx").then((
 /** Lifts the app's opening screen (the same mark the v1 shell's first place sets). */
 const lift = (): void => mark("app.usable");
 
-export function V2Host({ runtime, onSignOut, onAddSpace, onSwitchSpace }: { runtime: ShellRuntime; onSignOut?: () => void; onAddSpace?: () => void; onSwitchSpace?: (id: string) => void }): ReactElement {
+export function V2Host({ runtime, onSignOut, onAddSpace, onSwitchSpace, callDevice }: { callDevice?: PhoneDeviceLike; runtime: ShellRuntime; onSignOut?: () => void; onAddSpace?: () => void; onSwitchSpace?: (id: string) => void }): ReactElement {
   useEffect(forgetBack, []);
   useEffect(() => takeClaimLook(runtime), [runtime.space.id, runtime.me.id]);
   // the quiet line about old chats coming in stands on the page, over whichever screen is open
@@ -46,6 +48,14 @@ export function V2Host({ runtime, onSignOut, onAddSpace, onSwitchSpace }: { runt
     void import("../../../../ui/src/v2/coming.css");
     return mountComing(body, page);
   }, [page]);
+  // the call card: Call a number opens it, and a call that comes in brings it up
+  useEffect(() => {
+    const doc = (globalThis as { document?: Document }).document;
+    if (!doc?.body) return undefined;
+    void import("../../../../ui/src/v2/dialer/dialer.css");
+    const theme = (): string => doc.querySelector<HTMLElement>(".v2[data-theme]:not(.v2-dial):not(.v2-coming)")?.dataset["theme"] ?? "light";
+    return startDialing(doc.body, theme, runtime, callDevice);
+  }, [runtime.space.id, runtime.me.id, callDevice]);
   // old chats that were still coming in when the page or the app closed
   useEffect(() => {
     const finder = runtime.space.kind === "personal" ? oldChats(browserStore(), runtime.space.id, () => runtime.me.id) : null;

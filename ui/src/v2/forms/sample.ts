@@ -26,8 +26,16 @@ export const sample: SampleSet = {
     forms.unshift(form);
     return { form };
   },
+  "session.me": { id: "usr_you", name: "Jordan Lee" },
+  "forms.booking_create": (i: unknown) => {
+    const x = i as Pick<Form, "name" | "recordType">;
+    const form: Form = { formId: `frm_${forms.length}`, name: x.name, recordType: x.recordType, kind: "booking", state: "draft", slug: "book", submissions: 0 };
+    forms.unshift(form);
+    return { form };
+  },
+  "forms.design_set": { ok: true },
   "forms.update": (i: unknown) => {
-    find(i).name = (i as { name: string }).name;
+    find(i).name = (i as { name?: string }).name ?? find(i).name;
     return { ok: true };
   },
   "forms.fields_set": (i: unknown) => {

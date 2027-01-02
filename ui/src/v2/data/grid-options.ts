@@ -203,6 +203,7 @@ export function gridOptions(p: GridParts): TableOptions {
     height: "auto",
     pressToEdit: true,
     checkable: true,
+    fit: true,
     bulkBar: false,
     headerMenu: F.isTableKind(s),
     selectable: !expand,
@@ -222,7 +223,7 @@ export function gridOptions(p: GridParts): TableOptions {
     onMenu: (item, col) => {
       if (item === "group") F.tableSpec(s).g = F.SP(s).g === col.key ? "" : col.key;
       else if (item === "fx") s.fx = s.fx === col.key ? "" : col.key;
-      else if (item === "colname" || item === "colgone") void F.columnMenu(id, s, item, col.key);
+      else if (item.startsWith("col")) void F.columnMenu(id, s, item, col.key);
       p.redo();
     },
     onSort: (sort) => {

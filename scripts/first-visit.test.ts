@@ -38,7 +38,7 @@ const PARTS: Record<string, string[]> = {
   "apps/app/src/shell/providers/files.tsx": ["oldfiles", "__shared-b"],
   "generated/routes.ts": ["routes"],
   "generated/screens.ts": ["screens"],
-  ...Object.fromEntries(["tokens.css", "faces/faces.css", "file-chips.css", "composer.css", "coming.css", "key-who.css", "copy-context.css", "at-list.css", "notice.css", "begin.css", "fresh.css", "ideas.css", "home-question.css", "room/room.css", "learn/learn.css"].map((f) => [`ui/src/v2/${f}`, [path.basename(f, ".css")]])),
+  ...Object.fromEntries(["tokens.css", "faces/faces.css", "file-chips.css", "composer.css", "coming.css", "dialer/dialer.css", "key-who.css", "copy-context.css", "at-list.css", "notice.css", "begin.css", "fresh.css", "ideas.css", "home-question.css", "room/room.css", "learn/learn.css"].map((f) => [`ui/src/v2/${f}`, [path.basename(f, ".css")]])),
   ...Object.fromEntries(["start", "welcome", "shell", "phone", "work", "room", "mail"].map((p) => [`ui/src/v2/${p}/index.ts`, [`index-${p}`, "__shared-a"]])),
   "node_modules/katex/katex.js": ["katex"],
 };

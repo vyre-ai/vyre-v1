@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { act } from "react";
 import { createRoot } from "test-renderer";
 import { find, flush, installDom, press, textOf } from "../../onboarding/test-dom.ts";
-import { makePhoneAddress, NO_NETWORK } from "../../onboarding/phone-address.ts";
+import { ASK_FIRST, makePhoneAddress, NO_NETWORK } from "../../onboarding/phone-address.ts";
 import { AddPhone } from "./AddPhone.tsx";
 
 const KEY = "k".repeat(43);
@@ -99,9 +99,23 @@ async function open(c: ReturnType<typeof computer>, address: string) {
   return { root: r.container as never, close: () => act(async () => r.unmount()) };
 }
 
+test("a public name is not made by opening the window: it asks first", async () => {
+  for (const state of ["none", "failed"]) {
+    const c = computer([{ state, online: false }]);
+    assert.equal(await makePhoneAddress(c.call, { ...clock(), askFirst: true }), ASK_FIRST);
+    const t = await open(c, LOCAL);
+    assert.match(textOf(t.root), /public name ending in vyre\.run/);
+    assert.equal(c.count("network.phone_claim"), 0);
+    assert.equal(c.count("identity.scan_start"), 0);
+    await t.close();
+  }
+});
+
 test("the window says Making a code, and then shows one", async () => {
-  const c = computer([{ state: "none", online: false }, { state: "claiming", online: false }, at("quiet-maple-4821")]);
+  const none = { state: "none", online: false };
+  const c = computer([none, none, { state: "claiming", online: false }, at("quiet-maple-4821")]);
   const t = await open(c, LOCAL);
+  await press(find(t.root, "add-phone-make"));
   assert.match(textOf(t.root), /Making a code/);
   assert.equal(c.count("identity.scan_start"), 0, "no code before there is an address to open");
   for (const end = Date.now() + 8000; c.count("identity.scan_start") === 0 && Date.now() < end; ) await flush();
@@ -119,6 +133,8 @@ test("no network: the window says so, and Try again tries again", async () => {
     { state: "failed", detail: say, online: false },
   ]);
   const t = await open(c, LOCAL);
+  await press(find(t.root, "add-phone-make"));
+  await flush();
   assert.ok(textOf(t.root).includes(say), textOf(t.root));
   assert.equal(c.count("identity.scan_start"), 0);
   c.answers.splice(0, 9, { state: "failed", detail: say, online: false }, at("alex"));

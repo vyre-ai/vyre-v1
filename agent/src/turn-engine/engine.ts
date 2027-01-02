@@ -23,7 +23,7 @@ import { HEARTBEAT_MS, createMemoryLeases } from "./lease.ts";
 import { budgetHoldUntil, busyHoldUntil, holdUntil, isNews } from "./hold.ts";
 import { AI_PAUSED, GOAL_BUDGET, GOAL_BUDGET_BUSY } from "../../../lib/words/failure.ts";
 import { createMemoryJournal, limitNote, MAY_BE_DONE, mayBeDone, planResume, resumeNote, scrubInput, summaryOf, takenOver, untoldKey, untoldNote, untoldOf, didKey } from "./journal.ts";
-import { didOf } from "./jobs.ts";
+import { didOf, jobKey, keepJob } from "./jobs.ts";
 import type { JournalEntry, JournalStore, ResumePlan, Safety } from "./journal.ts";
 import type { LeaseStore } from "./lease.ts";
 import { createMemoryMessages, createMemoryWaits, talkPlace } from "./stores.ts";
@@ -2687,6 +2687,13 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
         const theirs = !item.routine && st.thread.kind !== "helper" && author?.kind === "person" && author.id === asker;
         const steps = theirs ? [...toolLog.list(didKey(turn.id)), ...toolLog.list(turn.id)] : [];
         const did = didOf(steps);
+        // kept so the person can say "keep this" afterwards (jobs.ts). Never a reason for the turn to fail
+        if (steps.length > 0)
+          try {
+            keepJob(toolLog, jobKey(st.thread.id, turn.agentId, asker), { threadId: st.thread.id, turnId: turn.id, asked: findMessage(st, askedId ?? null)?.body ?? "" }, steps);
+          } catch (e) {
+            opts.log?.("the steps of a finished job could not be kept", { turnId: turn.id, error: e instanceof Error ? e.message : String(e) });
+          }
         emit({ type: "turn.completed", threadId: st.thread.id, turnId: turn.id, agentId: turn.agentId, ...(did.length > 0 ? { did } : {}) });
       });
     } else if (turn.state === "cancelled")

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import ExcelJS from "exceljs";
 import { MEMBER } from "../fixtures/suite/world.ts";
 import { bootDriveWorld } from "./mounts.drive.live.test.ts";
-import { makeDocx, makePptx, unzip, zip } from "../apps/app/tests/viewer-fixtures.ts";
+import { makeDocx, makePptx, unzip, zip } from "../ui/src/v2/view/office-fixtures.ts";
 import { applyRunTexts, readDocx, textRuns, writeDocx } from "../ui/src/Viewer/rich/docx.ts";
 import { readPptx, setParaRuns, writePptx } from "../ui/src/Viewer/rich/pptx.ts";
 import { Grid, key } from "../ui/src/Viewer/rich/grid-model.ts";

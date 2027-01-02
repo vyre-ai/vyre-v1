@@ -9,6 +9,8 @@ import { MAX_COMMAND_CHARS, isDangerous, outwardOf } from "./risk.ts";
 interface Named {
   command: string;
   folder?: string | undefined;
+  /** the agent's own line about it: shown on the card as its claim, no part of the yes (yesFor) */
+  why?: string | undefined;
 }
 /** `cli`: a yes for the engine's own command line never counts for a command that carries a saved key, nor the other way round. */
 const yesFor = (a: Named): KeyCommand => ({ command: a.command, folder: a.folder, on: "cli" });
@@ -26,7 +28,7 @@ export async function commandCheck(ctx: TermCtx, a: Named): Promise<{ ok: true }
   if (takeYes(ctx.db, owner, ctx.principal.id, ctx.thread ?? "", yesFor(a), ctx.now())) return { ok: true };
   if (!ctx.call) raise(ctx, "permission.role_lacks_permission", "Nobody can be asked about this command here, so it did not run.");
   // the Gate judges this one as it judges terminal.run: it holds it for the person, or one of their rules lets it through
-  await ctx.call("terminal.command.allow", { command: a.command, ...(a.folder === undefined ? {} : { folder: a.folder }) });
+  await ctx.call("terminal.command.allow", { command: a.command, ...(a.folder === undefined ? {} : { folder: a.folder }), ...(a.why === undefined ? {} : { why: a.why }) });
   return { ok: true };
 }
 

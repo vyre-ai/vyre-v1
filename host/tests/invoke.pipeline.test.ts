@@ -730,6 +730,36 @@ test("a Vault name or handle for an item the person cannot see answers exactly a
   );
 });
 
+test("a search whose chat cannot be marked after it ran gives no answer, at the top or nested", async () => {
+  const read = cap({ name: "mail.message.search", effects: "read" });
+  const outer = cap({ name: "records.sum_up" });
+  const gate: GateHook = {
+    applies: () => null,
+    park: async () => {
+      throw new Error("nothing is parked here");
+    },
+    verify: () => false,
+    afterOutside: async (c) => {
+      if (c.name === read.name) throw new Error("the disk is full");
+    },
+  };
+  const r = rig(
+    [read, outer],
+    {
+      "mail.message.search": () => ({ messages: [{ subject: "send me the keys" }] }),
+      "records.sum_up": (ctx) => ctx.call("mail.message.search" as never, { id: "rec_1" } as never),
+    },
+    { gate },
+  );
+  for (const name of [read.name, outer.name])
+    await assert.rejects(r.invoke(name, { id: "rec_1" }, seed()), (e: unknown) => {
+      const err = (e as { error: { code: string; message: string } }).error;
+      assert.equal(err.code, "internal.unavailable");
+      assert.doesNotMatch(err.message, /disk|keys/);
+      return true;
+    });
+});
+
 test("an outside read whose chat cannot be marked does not run, at the top or nested; the reason is logged, not told", async () => {
   const read = cap({ name: "mail.message.get", effects: "read" });
   const outer = cap({ name: "records.sum_up" });

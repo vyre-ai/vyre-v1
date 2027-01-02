@@ -493,3 +493,12 @@ test("a page whose publisher may not use the calendar writes nothing into it, ma
   assert.equal(w.calendarEvents.length, 0);
   assert.equal(w.calls.filter((c) => c.cap === "mail.send").length, 0);
 });
+
+test("a booking page keeps the time zone of the person who made it, and refuses one it does not know", async () => {
+  const w = harness();
+  const input = { name: "Intro", hostIds: ["usr_host1"], lengthMinutes: 30, recordType: "contact" };
+  assert.equal(await code(run(w.ctx, "bookings.page_create", { ...input, timeZone: "Nowhere/Town", idempotencyKey: "tz1" })), "validation.bad_input");
+  const made = await run<{ form: { formId: string } }>(w.ctx, "bookings.page_create", { ...input, timeZone: "Asia/Bangkok", idempotencyKey: "tz2" });
+  const kept = w.db.rows("forms_booking_page").find((r) => (r as { form_id: string }).form_id === made.form.formId) as { hours: string };
+  assert.equal(JSON.parse(kept.hours).tz, "Asia/Bangkok");
+});

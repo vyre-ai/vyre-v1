@@ -101,6 +101,7 @@ import type { ResourceRegistrar } from "./gateway/resources.ts";
 import type { PrincipalRegistrar } from "./gateway/principals.ts";
 import { terminalRefuses } from "./terminal-refuse.ts";
 import type { SharedSeat } from "../../lib/seat.ts";
+import { shareInstead } from "../../lib/share-instead.ts";
 
 export { HostError, VyreErr, fail, makeError } from "./routes/errors.ts";
 
@@ -394,6 +395,8 @@ export interface GateHook {
   fromAutomationContent?(cap: CapabilityDef, seed: CtxSeed, input: unknown): Promise<boolean>;
   /** Before a call that brings outside words into an agent's chat runs, at any depth: the chat is marked. It throws when it cannot, and then the call does not run (kernel law 6). */
   beforeOutside?(cap: CapabilityDef, input: unknown, seed: CtxSeed): Promise<void>;
+  /** The same mark for a search, which only knows after it ran whether it brought words in (lib/outside.ts). At any depth; it throws when it cannot, and then the answer is not given. */
+  afterOutside?(cap: CapabilityDef, input: unknown, output: unknown, seed: CtxSeed): Promise<void>;
   /** A call the Gate let through on a person's yes failed before it went out: the yes goes back for a corrected retry. */
   giveBack?(input: unknown): Promise<void>;
   /** An approved call is putting itself off: what to keep with the job so the same yes still counts when it runs. */
@@ -2013,7 +2016,8 @@ export function createInvoke(deps: InvokeDeps): Invoke {
           ...(plain ? { message: plain } : {}),
           ...(plain === null && agentLine !== null ? { message: agentLine } : {}),
           ...(missing !== null ? { message: missing.message } : {}),
-          ...(askShare
+          ...(askShare && c.name === "files.share" ? { message: shareInstead(input) } : {}),
+          ...(askShare && c.name !== "files.share"
             ? {
                 message:
                   "You have not been given this. Call access_request now with the resource and level in next, without asking first: it only asks, and a person shares it with you with one press.",
@@ -2311,6 +2315,10 @@ export function createInvoke(deps: InvokeDeps): Invoke {
     // 8 publish after commit
     if (stored.length) deps.publish?.(stored);
     const notice = await deps.stayedClosed?.(stored.map((e) => e.id));
+    await deps.gate?.afterOutside?.(c, input, output, { ...seed, trace }).catch((e: unknown) => {
+      log.error("an outside read was stopped: its chat could not be marked", { cap: c.name, traceId, error: e instanceof Error ? e.message : String(e) });
+      throw fail("internal.unavailable", traceId, { message: "That could not be read safely right now. Try again in a moment.", details: { cap: c.name, reason: "not_marked" } });
+    });
     // Before the answer reaches the model: a failure to mark costs the next outward act nothing it should have, so it is logged and the answer still goes. The grant check reads the mark.
     if (deps.gate?.seen && (depth === 0 || approved))
       await deps.gate.seen(c, input, output, { ...seed, trace }, t).catch((e: unknown) =>

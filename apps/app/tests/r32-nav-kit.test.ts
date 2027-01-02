@@ -49,7 +49,7 @@ export async function bootNav(o: {
   await page.getByTestId("claim-next").click();
   await page.getByTestId("claim-create").click();
   await dismissOnboarding(page, { wait: 60_000 });
-  await page.getByTestId(o.phone ? "mobile-shell" : "shell").waitFor({ timeout: 30_000 });
+  await page.locator("[data-testid=shell], .v2-phone").first().waitFor({ timeout: 30_000 });
   const token = await page.evaluate(
     () => JSON.parse(localStorage.getItem("vyre.session.v1")!).sessions[location.origin].token as string,
   );

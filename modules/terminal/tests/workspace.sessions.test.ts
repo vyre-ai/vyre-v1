@@ -311,7 +311,7 @@ test("terminal.workspace: the state, where it is and whether this person may att
       ? { state: "running", host: "space", projects: ["prj_a"] }
       : {
           state: "waiting",
-          line: "Waiting for room on the Space server. Add a compute server in Console > Computers to run more.",
+          line: "Waiting for room on the Space server. Add a compute server in Settings, Computers to run more.",
         },
   );
   const own = await wsOf(dana, { agentId: "agt_dana_assistant" });
@@ -337,13 +337,13 @@ test("terminal.workspace: the state, where it is and whether this person may att
     [
       "unavailable",
       false,
-      "Your agent runs commands on this computer for now. For a computer of its own, install Docker here or add a server in Console > Computers.",
+      "Your agent runs commands on this computer for now. For a computer of its own, install Docker here or add a server in Settings, Computers.",
     ],
   );
   bindTeamFor(() => true);
   assert.match(
     (await wsOf(admin, { agentId: "agt_dex" })).line,
-    /^No computer is set up for agents yet\. An admin of this Space can add one in Console > Computers\.$/,
+    /^No computer is set up for agents yet\. An admin of this Space can add one in Settings, Computers\.$/,
   );
   bindWorkspaceStatus(null);
   bindWorkspaces(false);

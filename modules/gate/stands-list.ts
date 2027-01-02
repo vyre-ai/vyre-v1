@@ -7,6 +7,7 @@ export const LOCKED: Record<string, string> = {
   "calendar.delete_event": "eventId=event",
   "calendar.respond": "eventId=event",
   "calendar.update_event": "eventId=event",
+  "computers.chrome.upload": "fileId=file",
   "changesets.approve": "changesetId=changeset",
   "comms.senders.set_default": "senderId=sender",
   "connections.set_secret": "connectionId=connection",
@@ -171,7 +172,7 @@ export const NOT_LOCKED: ReadonlyArray<{ why: string; fields: string }> = [
   {
     why: "It only says where inside Vyre this is done, not what goes out.",
     fields:
-      "automations.step_ask.threadId calendar.create_event.bookedByAgentId computers.chrome.api.computerId engine.mcp.call.agentId huddles.bring.huddleId " +
+      "automations.step_ask.threadId calendar.create_event.bookedByAgentId computers.chrome.api.computerId computers.chrome.upload.computerId computers.chrome.upload.tabId engine.mcp.call.agentId huddles.bring.huddleId " +
       "mail.address.add.domainId mail.address.move.domainId mail.configure.domainId mail.domain.set_default.domainId mail.mailbox.create.agentId " +
       "mail.mailbox.update.agentId mail.route.set.domainId mail.send.documentId mounts.database_change.databaseId sites.create.computerId " +
       "sites.job_update.jobId sites.update.computerId telephony.number.buy.assigneeId webhooks.send_delivery.eventId",

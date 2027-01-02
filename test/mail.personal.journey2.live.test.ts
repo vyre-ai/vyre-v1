@@ -82,7 +82,7 @@ test("journey 2, Team: the admin sets the app once, two members connect their ow
     await shoot(admin.page, dir, "admin-chat");
     await phonePass(anaSeat, s, dir, [
       { name: "ana-inbox", route: "/mail" },
-      { name: "ana-home", route: "/home", tab: "You" },
+      { name: "ana-home", route: "/home" },
     ]);
     assert.deepEqual([...anaSeat.errors, ...boSeat.errors, ...admin.errors], [], "no page errors");
   } catch (e) {

@@ -4027,7 +4027,7 @@
       "blocks": [],
       "cap": "agents.routine.save",
       "deferred": false,
-      "description": "Create or change a routine or alarm: at a time (at, cron) or on an event (kind watch); its messages name who set it",
+      "description": "Create or change a routine or alarm: at a time (at, cron), or when something happens (kind watch). Its messages name who set it",
       "effects": "write",
       "inputSchema": {
         "properties": {
@@ -4108,6 +4108,13 @@
               "check": {
                 "type": "string"
               },
+              "event": {
+                "description": "on happening: file.created, record.updated, task.completed and so on; a wrong name lists all. Starts at most once in 5 minutes",
+                "examples": [
+                  "file.created"
+                ],
+                "type": "string"
+              },
               "mailboxId": {
                 "examples": [
                   "mbx_a1b2c3"
@@ -4119,9 +4126,16 @@
                 "enum": [
                   "message",
                   "mail",
-                  "health"
+                  "health",
+                  "happening"
                 ],
                 "type": "string"
+              },
+              "where": {
+                "additionalProperties": {
+                  "description": "Any JSON value"
+                },
+                "type": "object"
               }
             },
             "required": [
@@ -9599,7 +9613,7 @@
       "blocks": [],
       "cap": "bookings.page_create",
       "deferred": false,
-      "description": "Create a booking page with host or round-robin pool, length, buffer and questions",
+      "description": "Create a booking page: hosts, length, buffer",
       "effects": "write",
       "inputSchema": {
         "properties": {
@@ -9636,6 +9650,9 @@
               "contact"
             ],
             "pattern": "^[a-z][a-z0-9_]*$",
+            "type": "string"
+          },
+          "timeZone": {
             "type": "string"
           }
         },
@@ -15013,6 +15030,63 @@
         "type": "object"
       },
       "name": "chrome_type",
+      "planMode": "blocked",
+      "toolset": "computer",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "computers.chrome.upload",
+      "deferred": false,
+      "description": "Put a file from Files into a web page's upload box, by file id (never a path). The person approves first. Then press the page's button to send",
+      "effects": "outward",
+      "inputSchema": {
+        "properties": {
+          "computerId": {
+            "examples": [
+              "cmt_a1b2c3"
+            ],
+            "pattern": "^cmt_[a-z0-9]+$",
+            "type": "string"
+          },
+          "fileId": {
+            "examples": [
+              "fil_a1b2c3"
+            ],
+            "pattern": "^fil_[a-z0-9]+$",
+            "type": "string"
+          },
+          "idempotencyKey": {
+            "examples": [
+              "idem_1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "ref": {
+            "description": "The upload box, from chrome_snapshot; omit if there is one",
+            "type": "string"
+          },
+          "site": {
+            "description": "Host of the page with the box",
+            "examples": [
+              "jobs.acme.com"
+            ],
+            "maxLength": 253,
+            "type": "string"
+          },
+          "tabId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fileId",
+          "site",
+          "idempotencyKey"
+        ],
+        "type": "object"
+      },
+      "name": "chrome_upload",
       "planMode": "blocked",
       "toolset": "computer",
       "v": 1
@@ -25066,7 +25140,7 @@
       "blocks": [],
       "cap": "files.share",
       "deferred": false,
-      "description": "Share a file with a person, group, role or agent at View, Use, Edit or Manage (folders use access.share)",
+      "description": "Share a file (folders: access.share). Agents use access_share, type file. No outside link",
       "effects": "write",
       "inputSchema": {
         "properties": {
@@ -37146,6 +37220,32 @@
       "name": "install_remove",
       "planMode": "blocked",
       "toolset": "agents",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "engine.jobs.read",
+      "deferred": false,
+      "description": "The steps of the jobs you finished here, with what each was given. For: keep this, save it as a skill, do this every week",
+      "effects": "read",
+      "inputSchema": {
+        "properties": {
+          "threadId": {
+            "examples": [
+              "thr_a1b2c3"
+            ],
+            "pattern": "^thr_[a-z0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "threadId"
+        ],
+        "type": "object"
+      },
+      "name": "job_steps",
+      "planMode": "allowed",
+      "toolset": "chats",
       "v": 1
     },
     {

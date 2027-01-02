@@ -120,6 +120,23 @@ export function moveForSure(move: () => void): () => void {
 }
 export const toFrontForSure = (): (() => void) => moveForSure(toFront);
 
+/** A phone has no old screens: this address in the new ones, so a link still opens what it names. */
+export function phoneAddress(at: Address): string {
+  leaveOld();
+  const search = new URLSearchParams(at.search);
+  search.delete("old");
+  const q = search.toString();
+  const to = frontAddress({ ...at, search: q ? `?${q}` : "" });
+  leaveOld();
+  return to?.startsWith("/v2") ? to : "/v2";
+}
+export function toPhoneForSure(): () => void {
+  const here = (globalThis as { location?: Address & { replace(u: string): void } }).location;
+  if (!here) return () => {};
+  const to = phoneAddress({ pathname: here.pathname, search: here.search, hash: here.hash });
+  return moveForSure(() => here.replace(to));
+}
+
 /** The Console is being shown on its old page: 2.0 has none yet. */
 function stayOld(): null {
   tab()?.setItem(KEPT, "page");
@@ -143,6 +160,12 @@ export function frontAddress({ pathname, search, hash }: Address): string | null
   if (tab()?.getItem(KEPT) === "page") {
     if (first !== "" && first !== "open" && first !== "claim" && first !== "v2") return null;
     leaveOld();
+  }
+  // GitHub sends an admin here after "Create one for us": Settings takes the code from the fragment, so it leaves the address the server logs
+  if (whole === "integrations/github/manifest") {
+    const q = new URLSearchParams(search);
+    const code = q.get("code"), state = q.get("state");
+    if (code && state) return `${placePath(PLACES["settings"]!)}#${new URLSearchParams({ github_app_code: code, github_app_state: state })}`;
   }
   if (pathname.startsWith("/claim/")) return `/v2${pathname}${search}${hash}`;
   const link = parseOpenPath(pathname);

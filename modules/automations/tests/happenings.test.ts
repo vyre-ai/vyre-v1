@@ -202,3 +202,37 @@ test("an event written beside the filter, or in a config, is answered with where
     assert.match(issues[0]!.message, /Put the event inside "filter": \{"key":"happening","filter":\{"event":"file.created"\}\}/);
   }
 });
+
+// a calendar's news: who owns it and whether it is private travel with it (2 Jan 2027)
+const meeting = (id: string, type: string, isPrivate: boolean | undefined, ownerId: string, more: Record<string, unknown> = {}): LoggedEvent => ({
+  id,
+  type,
+  payload: { eventId: "cev_1", calendarId: "cld_1", startsAt: 1, ...(isPrivate === undefined ? {} : { private: isPrivate }), ownerId, ...more },
+  subject: "entity/cev_1",
+});
+
+test("a private calendar's meetings start nothing for anyone but its owner, whoever else may open it", async () => {
+  for (const type of ["calendar_event.created", "calendar_event.starting_soon"]) {
+    const h = harness();
+    await live(h, { event: type });
+    const soon = type.endsWith("soon") ? { minutes: 15 } : {};
+    assert.deepEqual(await fired(h, meeting("evt_1", type, true, bob.id, soon)), [], "bob's private calendar");
+    assert.deepEqual(await fired(h, meeting("evt_2", type, undefined, bob.id, soon)), [], "news that does not say is private");
+    assert.deepEqual(reason(await fired(h, meeting("evt_3", type, true, alice.id, soon))), ["ran"], "her own");
+    assert.deepEqual(reason(await fired(h, meeting("evt_4", type, false, bob.id, soon))), ["ran"], "a team calendar she may open");
+  }
+});
+
+test("a meeting starting soon is told 15 minutes before unless another lead is asked for", async () => {
+  const soon = (id: string, minutes: number) => meeting(id, "calendar_event.starting_soon", false, alice.id, { minutes });
+  const h = harness();
+  await live(h, { event: "calendar_event.starting_soon" });
+  assert.deepEqual(await fired(h, soon("evt_1", 60)), []);
+  assert.deepEqual(reason(await fired(h, soon("evt_2", 15))), ["ran"]);
+  const t = harness();
+  await live(t, { event: "calendar_event.starting_soon", where: { minutes: 60 } });
+  assert.deepEqual(await fired(t, soon("evt_3", 15)), []);
+  assert.deepEqual(reason(await fired(t, soon("evt_4", 60))), ["ran"]);
+  const issues = filterIssues(goodDefinition({ triggers: [{ key: "happening", filter: { event: "calendar_event.starting_soon", where: { minutes: 10 } } }] }) as never);
+  assert.match(issues[0]!.message, /60, 15, 5/);
+});

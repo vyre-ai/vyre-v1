@@ -31,6 +31,7 @@ import {
   rememberIdem,
 } from "./common.ts";
 import type { MessageRow, PageIn } from "./common.ts";
+import { catchUp } from "./unsynced.ts";
 import { cleanMessage, gmailBodies, htmlToText, reactionOf } from "../../../../lib/mail-parse.ts";
 
 const STATUSES = new Set(["draft", "queued", "sent", "delivered", "bounced", "complained", "failed", "received"]);
@@ -257,6 +258,8 @@ interface MessageList {
   messages: MessageRow[];
   next?: string;
   total: number;
+  /** A mailbox that is behind, for an agent: without it "nothing found" reads as "no mail". */
+  note?: string;
 }
 
 function finish(ctx: MailCtx, viewer: Viewer, rows: Row[], offset: number, limit: number): MessageList {
@@ -299,12 +302,13 @@ export async function messageList(
   if (input.threadId) extra.threadId = input.threadId;
   if (input.contactId) extra.contactId = input.contactId;
   if (input.status) extra.status = input.status;
+  const note = input.status === "draft" ? undefined : await catchUp(ctx, input.mailboxId);
   const viewer = new Viewer(ctx);
   // Drafts have their own list (mail.drafts.list); they show here only when asked for by status.
   const rows = candidates(ctx, input.mailboxId, extra).filter(
     (r) => (input.status === "draft" || str(r, "status") !== "draft") && viewer.door(r) !== null,
   );
-  return finish(ctx, viewer, newestFirst(rows), offset, limit);
+  return { ...finish(ctx, viewer, newestFirst(rows), offset, limit), ...(note ? { note } : {}) };
 }
 
 export async function messageSearch(
@@ -321,6 +325,7 @@ export async function messageSearch(
     bad(ctx, "The start date is after the end date.");
   const { offset, limit } = parsePage(ctx, input);
   const words = (input.q ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+  const note = await catchUp(ctx, input.mailboxId);
   const viewer = new Viewer(ctx);
   const where = [`deleted_at IS NULL`];
   const args: unknown[] = [];
@@ -354,7 +359,7 @@ export async function messageSearch(
       .toLowerCase();
     return words.every((w) => hay.includes(w));
   });
-  return finish(ctx, viewer, newestFirst(rows), offset, limit);
+  return { ...finish(ctx, viewer, newestFirst(rows), offset, limit), ...(note ? { note } : {}) };
 }
 
 // ---- mail.message.set_private

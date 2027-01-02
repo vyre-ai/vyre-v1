@@ -274,6 +274,8 @@ async function pageCreate(ctx: Ctx, input: unknown): Promise<{ form: ReturnType<
   const recordType = reqStr(ctx, o, "recordType");
   if (!/^[a-z][a-z0-9_]*$/.test(recordType))
     fail(ctx, "validation.bad_input", "That record type is not valid.", { field: "recordType" });
+  const tz = typeof o.timeZone === "string" && o.timeZone.length > 0 ? o.timeZone : DEFAULT_HOURS.tz;
+  if (!validZone(tz)) fail(ctx, "validation.bad_input", "That time zone is not one we know.", { field: "timeZone" });
   const form = insertForm(ctx, { name, recordType, kind: "booking" });
   ctx.emit("form.created", `form/${str(form.id)}`, { formId: str(form.id), name, kind: "booking" });
   ctx.db.run(
@@ -282,7 +284,7 @@ async function pageCreate(ctx: Ctx, input: unknown): Promise<{ form: ReturnType<
     JSON.stringify(hosts),
     length,
     buffer,
-    JSON.stringify(DEFAULT_HOURS),
+    JSON.stringify({ ...DEFAULT_HOURS, tz }),
     60,
     null,
   );

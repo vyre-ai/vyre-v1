@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { session } from "./viewers-harness.test.ts";
-import { makeDocx, makePdf, makePptx, reportPages } from "./viewer-fixtures.ts";
+import { makeDocx, makePdf, makePptx, reportPages } from "../../../ui/src/v2/view/office-fixtures.ts";
 
 const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation";

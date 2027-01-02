@@ -57,7 +57,7 @@ import type { Missed } from "../schedule/missed.ts";
 import { restartSchedule } from "../schedule/restart.ts";
 import { readsOf, textsIn } from "../../../lib/flow-reads.ts";
 import { shapeIssues } from "../shape.ts";
-import { listsNamed, readIssues } from "../reads.ts";
+import { NEWS_SHAPE, listsNamed, readIssues } from "../reads.ts";
 import { regrant, postsOf, sendersOf, shareSenders } from "../grants.ts";
 import { accountUseIssues } from "../account-use.ts";
 import { aiAccounts, refsOf } from "../ai-accounts.ts";
@@ -245,6 +245,10 @@ function httpIssues(id: string, have: Record<string, unknown>): Issue[] {
   return out;
 }
 
+/** The names to choose from, for an unknown one. The steps of other companies' apps are many, so they are named by their start. */
+const stepChoices = (wrong: string): string =>
+  `${/chat|message|notify|tell/i.test(wrong) ? " To post in a chat use post_message." : ""} The step names are: ${[...STEPS.keys()].filter((k) => !/^(google|ms|github)\./.test(k)).join(", ")}, and the google., ms. and github. steps in automations_steps_list.`;
+
 /** The structural problems that make a definition unreadable: duplicate ids, references to nodes that do not exist, steps and triggers that are not in the catalogue. */
 export function structuralIssues(def: Definition): Issue[] {
   const out: Issue[] = [];
@@ -254,10 +258,10 @@ export function structuralIssues(def: Definition): Issue[] {
     ids.add(n.id);
   }
   for (const t of def.triggers)
-    if (!TRIGGERS.has(t.key)) out.push(issue("error", `There is no trigger called ${t.key}.`));
+    if (!TRIGGERS.has(t.key)) out.push(issue("error", `There is no trigger called ${t.key}. The triggers are: ${[...TRIGGERS.keys()].join(", ")}.`));
   for (const n of def.nodes) {
     if (!STEPS.has(n.key) && connectorLevel(n) === undefined)
-      out.push(issue("error", `There is no step called ${n.key}. The step names are in automations_steps_list.`, n.id));
+      out.push(issue("error", `There is no step called ${n.key}.${stepChoices(n.key)}`, n.id));
     for (const to of edges(n))
       if (!ids.has(to)) out.push(issue("error", `This step points at ${to}, which does not exist.`, n.id));
   }
@@ -1058,7 +1062,7 @@ export async function validate(ctx: AutoCtx, input: In): Promise<unknown> {
     ...button,
     ...journeyValues,
   ];
-  return { ok: !hasErrors(issues), issues };
+  return { ok: !hasErrors(issues), issues: told(ctx, issues) };
 }
 export async function triggersList(): Promise<unknown> {
   return {
@@ -1117,14 +1121,18 @@ export async function stepsList(ctx: AutoCtx, input: In): Promise<unknown> {
 // ---- create, update, versions ----
 
 /** `draft`: it is off or only a draft, so a choice still to make does not stop the save. */
+/** An agent cannot see the list a person picks from, so it is told the shape and the names. */
+const told = <T extends { message: string }>(ctx: AutoCtx, issues: T[]): T[] =>
+  ctx.principal.kind === "agent" ? issues.map((i) => (i.message === "Choose what has to happen." ? { ...i, message: i.message + NEWS_SHAPE } : i)) : issues;
+
 export function checkStructure(ctx: AutoCtx, def: Definition, draft = false): void {
-  const bad = [
+  const bad = told(ctx, [
     ...structuralIssues(def),
     ...shapeIssues(def).map((x) => issue("error", x.message, x.nodeId)),
     ...readIssues(def)
       .filter((x) => !(draft && x.unfinished))
       .map((x) => issue("error", x.message, x.nodeId)),
-  ];
+  ]);
   if (bad.length) raise(ctx, "validation.bad_input", bad[0]!.message, { issues: bad });
 }
 

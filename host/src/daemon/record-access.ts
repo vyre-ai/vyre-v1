@@ -4,6 +4,7 @@ import type { CtxSeed } from "../invoke.ts";
 import { fail } from "../routes/errors.ts";
 import { labelsOf, recordSensitivity } from "./record-sensitivity.ts";
 import { canonical } from "../../../lib/canonical.ts";
+import { NO_SUCH_TYPE } from "../gateway/not-there.ts";
 import { mayReadComputed as sharedMayRead } from "../../../lib/computed-fields.ts";
 import type { Filter, Sort } from "../../../kernel/src/store/types.ts";
 
@@ -745,7 +746,8 @@ export function createRecordAccess(ports: {
       const value = object(input),
         type = value["type"];
       if (typeof type !== "string") throw fail("validation.bad_input", trace);
-      if (!mayRead(req, type)) throw fail("permission.no_grant", trace);
+      // a type nobody made has nothing to be given on, so it is refused like one that is closed: an agent hears words that are true of both and say where to look
+      if (!mayRead(req, type)) throw fail("permission.no_grant", trace, ports.snapshot().info(req.principal)?.p.kind === "agent" ? { message: NO_SUCH_TYPE } : undefined);
       seed = { ...seed, labels: await recordSensitivity(ports.store(), type, trace) };
       const snapshot = ports.snapshot(),
         parent = authorize(snapshot, req),

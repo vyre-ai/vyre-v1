@@ -43,6 +43,7 @@ Area: agents. Risk: medium. Applies to: computer.
 - computers.chrome.stop
 - computers.chrome.tabs
 - computers.chrome.type
+- computers.chrome.upload
 - computers.chrome.wait
 - computers.configure
 - computers.files.delete

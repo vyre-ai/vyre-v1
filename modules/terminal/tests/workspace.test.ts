@@ -736,7 +736,7 @@ function fakeRoom(o: { full?: () => boolean } = {}) {
       return o.full?.()
         ? {
             state: "waiting",
-            line: "Waiting for room on the Space server. Add a compute server in Console > Computers to run more.",
+            line: "Waiting for room on the Space server. Add a compute server in Settings, Computers to run more.",
           }
         : { state: "running" };
     },

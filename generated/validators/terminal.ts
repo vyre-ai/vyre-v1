@@ -464,6 +464,7 @@ if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("command" in o0)) e.push(p + "/command" + ': required');
 if ("command" in o0) lf(o0["command"], p + "/command", e, L_446a505861);
 if ("folder" in o0) lf(o0["folder"], p + "/folder", e, L_446a505861);
+if ("why" in o0) lf(o0["why"], p + "/why", e, L_446a505861);
 }
 }
 }
@@ -493,6 +494,7 @@ if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("command" in o0)) e.push(p + "/command" + ': required');
 if ("command" in o0) lf(o0["command"], p + "/command", e, L_446a505861);
 if ("folder" in o0) lf(o0["folder"], p + "/folder", e, L_446a505861);
+if ("why" in o0) lf(o0["why"], p + "/why", e, L_446a505861);
 }
 }
 }

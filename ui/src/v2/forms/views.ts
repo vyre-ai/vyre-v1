@@ -1,5 +1,6 @@
 // The three screens of the Forms window, as strings. Every value from data goes through esc().
 import { esc } from "../esc.ts";
+import { pickHtml } from "../pick.ts";
 import { shape } from "../shape.ts";
 import { askable, matching } from "./model.ts";
 import type { Asked, Form, Question, RecordType } from "./queries.ts";
@@ -86,6 +87,7 @@ export function formHtml(o: {
   busy: boolean;
   notes: readonly Note[];
   link: { link: string; embed: string } | null;
+  design: string;
 }): string {
   const back = `<button class="fm-back" data-a="back">All forms</button>`;
   if (o.failed) return back + failedHtml("This form could not be opened.");
@@ -93,8 +95,7 @@ export function formHtml(o: {
   if (!f) return back + shape("rows", 5);
   const booking = f.kind === "booking";
   const head = `${back}<div class="fm-bar"><h1>${esc(f.name)}</h1>${state(f.state)}</div><p class="fm-q">${esc([KIND_WORD[f.kind], typeName(o.types, f.recordType), answers(f.submissions)].filter(Boolean).join(" · "))}</p>${notesHtml(o.notes)}`;
-  if (booking) return head + `<p class="fm-q">Booking pages cannot be changed here yet.</p>` + (f.state === "published" ? `<div class="fm-acts">${button("unpublish", "Unpublish", o.busy, true)}</div>` : "");
-  const edit = `<label class="fm-l" for="fm-name">Name</label><input class="fm-in" id="fm-name" data-in="name" data-a="name" maxlength="120" autocomplete="off" value="${esc(o.name)}"><h2>Questions asked</h2>${questionsHtml(o.questions, o.before, o.asked)}<div class="fm-acts">${button("save", "Save changes", o.busy || !o.dirty)}</div>`;
+  const edit = `<label class="fm-l" for="fm-name">Name</label><input class="fm-in" id="fm-name" data-in="name" data-a="name" maxlength="120" autocomplete="off" value="${esc(o.name)}">${booking ? `<p class="fm-q">Visitors give their email and pick a free time on a weekday, 9 to 5.</p>` : `<h2>Questions asked</h2>${questionsHtml(o.questions, o.before, o.asked)}`}${o.design}<div class="fm-acts">${button("save", "Save changes", o.busy || !o.dirty)}</div>`;
   const live = f.state === "published";
   const ownLinks = f.kind === "one_use";
   const share = live && !ownLinks
@@ -110,19 +111,24 @@ export function formHtml(o: {
   return head + edit + `<h2>Sharing</h2><p class="fm-q">${about}${o.dirty && !live && !ownLinks ? " Save your changes first." : ""}</p>${share}<div class="fm-acts">${act}</div>`;
 }
 
-export function newHtml(o: { types: readonly RecordType[]; typesFailed: boolean; name: string; type: string; kind: "public" | "survey"; questions: readonly Question[] | null; asked: ReadonlySet<string>; busy: boolean; notes: readonly Note[] }): string {
+export type NewKind = "public" | "survey" | "booking";
+const minutes = (key: "length" | "buffer", label: string, value: number, from: readonly number[]): string =>
+  `<span class="fm-l">${label}</span>${pickHtml({ key, label, value: String(value), options: from.map((n) => [String(n), n ? `${n} minutes` : "None"] as const), attrs: `data-a="${key}"` })}`;
+
+export function newHtml(o: { types: readonly RecordType[]; typesFailed: boolean; name: string; type: string; kind: NewKind; length: number; buffer: number; questions: readonly Question[] | null; asked: ReadonlySet<string>; busy: boolean; notes: readonly Note[] }): string {
   const back = `<button class="fm-back" data-a="back">All forms</button><h1>New form</h1>`;
   if (o.typesFailed) return back + failedHtml("Record types could not be read.");
   if (!o.types.length) return back + `<p class="fm-q">A form writes into a record type, and there is none yet. Make one first.</p>`;
-  const kind = (k: "public" | "survey", title: string, note: string): string =>
+  const kind = (k: NewKind, title: string, note: string): string =>
     `<button class="fm-ask radio" role="radio" aria-checked="${o.kind === k}" data-a="kind" data-id="${k}" data-title="${title}"><i aria-hidden="true"></i><span class="fm-t"><b>${title}</b><span>${note}</span></span></button>`;
   return (
     back +
     `<label class="fm-l" for="fm-name">Name</label><input class="fm-in" id="fm-name" data-in="name" data-a="name" maxlength="120" autocomplete="off" value="${esc(o.name)}">` +
-    `<label class="fm-l" for="fm-type">Answers become</label><select class="fm-in" id="fm-type" data-in="type" data-a="type"><option value="">Choose a record type</option>${o.types.map((t) => `<option value="${esc(t.id)}"${t.id === o.type ? " selected" : ""}>${esc(t.name)}</option>`).join("")}</select>` +
-    `<h2>Kind</h2><div role="radiogroup" aria-label="Kind">${kind("public", "Form", "Anyone with the link can answer.")}${kind("survey", "Survey", "For collecting opinions. Anyone with the link can answer.")}</div>` +
-    (o.type ? `<h2>Questions to ask</h2>${questionsHtml(o.questions, [], o.asked)}` : "") +
+    `<span class="fm-l">Answers become</span>${pickHtml({ key: "type", label: "Answers become", value: o.type, options: [["", "Choose a record type"], ...o.types.map((t) => [t.id, t.name] as const)], attrs: `data-a="type"` })}` +
+    `<h2>Kind</h2><div role="radiogroup" aria-label="Kind">${kind("public", "Form", "Anyone with the link can answer.")}${kind("survey", "Survey", "For collecting opinions. Anyone with the link can answer.")}${kind("booking", "Booking page", "People pick a free time in your calendar, weekdays 9 to 5.")}</div>` +
+    (o.kind === "booking" ? minutes("length", "Meeting length", o.length, [15, 30, 45, 60, 90]) + minutes("buffer", "Break between meetings", o.buffer, [0, 5, 10, 15, 30]) : "") +
+    (o.type && o.kind !== "booking" ? `<h2>Questions to ask</h2>${questionsHtml(o.questions, [], o.asked)}` : "") +
     notesHtml(o.notes) +
-    `<div class="fm-acts">${button("create", "Create form", o.busy)}</div>`
+    `<div class="fm-acts">${button("create", o.kind === "booking" ? "Create booking page" : "Create form", o.busy)}</div>`
   );
 }

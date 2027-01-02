@@ -271,10 +271,14 @@ test("a plan that is full twice, days apart: every later try still knows what th
   // once the work is over nothing keeps old steps
   w.h.advance(72 * HOUR);
   elsewhere("t_other2");
+  const lists = (): string[] => w.h.rows("SELECT DISTINCT turn_id FROM engine_turn_journal").map((r) => String(r["turn_id"]));
   assert.deepEqual(
-    w.h.rows("SELECT DISTINCT turn_id FROM engine_turn_journal").map((r) => r["turn_id"]),
+    lists().filter((id) => !id.startsWith("job:")), // the finished job is kept a week for "keep this" (turn-engine/jobs.ts)
     ["t_other2"],
   );
+  w.h.advance(8 * 24 * HOUR);
+  elsewhere("t_other3");
+  assert.deepEqual(lists(), ["t_other3"], "and a week later the kept job is gone too");
   hostSeams.setEngineHost(null);
 });
 

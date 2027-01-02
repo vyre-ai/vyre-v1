@@ -888,7 +888,9 @@ export async function syncNow(ctx: MailCtx, input: { mailboxId: string }): Promi
         { vis: "participants" },
       );
     } else if (provider === "google" || provider === "microsoft") {
-      await askConnector(ctx, provider, str(box, "address"), runId);
+      // a pull that found nothing is a sync too: without this the mailbox read as waiting to be connected
+      if (await askConnector(ctx, provider, str(box, "address"), runId))
+        ctx.db.run(`UPDATE mail_mailbox SET state = ?, "lastSyncAt" = ?, updated_at = ? WHERE id = ?`, "syncing", ctx.now(), ctx.now(), input.mailboxId);
     }
     // inbound_only mailboxes have nothing to pull: their mail arrives through inbound routes.
   } catch (e) {
@@ -904,24 +906,24 @@ export async function syncNow(ctx: MailCtx, input: { mailboxId: string }): Promi
   return { runId };
 }
 
-/** The connectors own the pull for Google and Microsoft; a manual sync is a synthetic change notice they dedupe by run id. */
+/** The connectors own the pull for Google and Microsoft; a manual sync is a synthetic change notice. True when the pull ran to its end. */
 async function askConnector(
   ctx: MailCtx,
   provider: "google" | "microsoft",
   address: string,
   runId: string,
-): Promise<void> {
-  if (provider === "google") {
-    await ctx.call("google.receive_push", { kind: "gmail", messageId: `sync_${runId}`, mailbox: address });
-    return;
-  }
-  await ctx.call("ms.receive_notification", {
-    notificationId: `sync_${runId}`,
+): Promise<boolean> {
+  // an agent's run syncs more than once: the run id alone made every later one a repeat that pulled nothing
+  const notice = `sync_${runId}_${ctx.now()}`;
+  const pulled = (v: unknown): boolean => (v as { pulled?: unknown } | null)?.pulled === true;
+  if (provider === "google") return pulled(await ctx.call("google.receive_push", { kind: "gmail", messageId: notice, mailbox: address }));
+  return pulled(await ctx.call("ms.receive_notification", {
+    notificationId: notice,
     subscriptionId: "manual",
     resource: `users/${address}/messages`,
     changeType: "updated",
     clientStateOk: true,
-  });
+  }));
 }
 
 function failureReason(e: unknown): string {

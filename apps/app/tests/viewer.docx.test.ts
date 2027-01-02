@@ -2,7 +2,7 @@
 // other paragraph is the same, and a paragraph the editor cannot change safely is left exactly as it was.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { makeDocx, unzip } from "./viewer-fixtures.ts";
+import { makeDocx, unzip } from "../../../ui/src/v2/view/office-fixtures.ts";
 import { parseXml, writeXml } from "../../../ui/src/Viewer/rich/ooxml.ts";
 import {
   applyRunTexts,

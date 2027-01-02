@@ -2183,6 +2183,7 @@ if (g0 === "object") {
 if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("accepted" in o0)) e.push(p + "/accepted" + ': required');
 if ("accepted" in o0) lf(o0["accepted"], p + "/accepted", e, L_d2db619344);
+if ("pulled" in o0) lf(o0["pulled"], p + "/pulled", e, L_d2db619344);
 }
 }
 }

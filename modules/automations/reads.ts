@@ -2,7 +2,7 @@
 // The audit found a record_change filter written with `field` that matched every record (the engine reads `fields`), a form filter on `recordType` that never matched (the payload says `type`), and
 // `{{trigger.record.x}}` on a trigger that carried no record, each of which ran and sent an empty value. Pure: it reads the trigger and step catalogue.
 // DECISION: a name under a record, a body, a header list or a step that returns free-form data is not checked past the part the catalogue names; a record's field names belong to its type, which this does not see.
-import { HAPPENING_EVENTS, NEVER_STARTS, happeningOf } from "../../lib/happenings.ts";
+import { HAPPENING_EVENTS, NEVER_STARTS, happeningOf, valueProblem } from "../../lib/happenings.ts";
 import { registry } from "../../generated/registry.ts";
 import {
   ROOTS,
@@ -51,6 +51,9 @@ export function filterKeys(key: string): string[] | undefined {
   return [...have];
 }
 
+/** Said to an agent after "Choose what has to happen.": a person picks from a list on the screen, an agent has to be shown the shape and the names. */
+export const NEWS_SHAPE = ` Write the event inside "filter": {"key":"happening","filter":{"event":"file.created"}}. The events are: ${HAPPENING_EVENTS.join(", ")}.`;
+
 /** "Something happens" must name the news it waits for, one that may start a routine, and look only at parts that news has. */
 function newsIssues(filter: unknown): ReadIssue[] {
   if (filter !== undefined && filter !== null && !isRec(filter)) return []; // said below
@@ -66,6 +69,8 @@ function newsIssues(filter: unknown): ReadIssue[] {
   const where = isRec(filter) ? filter["where"] : undefined;
   if (where === undefined || where === null) return [];
   if (!isRec(where)) return [{ message: 'The "where" of "Something happens" must be a set of key and value pairs.' }];
+  const wrong = valueProblem(h.event, where);
+  if (wrong) return [{ message: wrong }];
   return Object.keys(where)
     .filter((k) => !h.is.carries.includes(k))
     .map((k) => ({ message: `"${h.is.words}" does not carry "${k}". It can look at: ${h.is.carries.join(", ")}.` }));

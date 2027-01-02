@@ -151,6 +151,10 @@ ins:where(.v2-view,.v2-view *){text-decoration:none;background:var(--ins);border
 .xg-h:where(.v2-view,.v2-view *){display:flex;flex-direction:column;flex:1;min-height:0}
 .xg-h .vwg-fx:where(.v2-view *){flex-wrap:wrap}.xg-h .vwg-in:where(.v2-view *){min-width:140px}
 
+/* a Word page or slides being changed: the editors are the Files viewer's, coloured by this skin; they scroll inside their own height */
+.xo:where(.v2-view,.v2-view *){display:flex;flex-direction:column;flex:none;height:70vh;min-height:360px;--accent:var(--ink);--win:var(--main);--sunk:var(--strip);--ink-2:var(--ink2);--ink-3:var(--ink3);--ink-4:var(--ink3)}
+.xo-h:where(.v2-view,.v2-view *){display:flex;flex-direction:column;flex:1;min-height:0}
+
 /* sheets */
 .sheet:where(.v2-view,.v2-view *){display:flex;flex-direction:column;flex:1;min-height:0}
 .tabs:where(.v2-view,.v2-view *){font-size:15px;color:var(--ink2);margin:0 0 4px}.tabs:where(.v2-view,.v2-view *) .w{color:var(--ink)}

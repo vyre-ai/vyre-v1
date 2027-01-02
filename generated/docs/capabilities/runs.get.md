@@ -62,6 +62,10 @@ type Out = {
       mailboxId?: string;
       mailId?: string;
       check?: string;
+      event?: string;
+      thingType?: string;
+      thingId?: string;
+      recordType?: string;
     };
     errorCode?: string;
   };
@@ -110,9 +114,13 @@ type Out = {
       "trigger": {
         "channelId": "chn_a1b2c3",
         "check": "example",
+        "event": "example",
         "mailId": "eml_a1b2c3",
         "mailboxId": "mbx_a1b2c3",
         "messageId": "msg_a1b2c3",
+        "recordType": "example",
+        "thingId": "example",
+        "thingType": "example",
         "threadId": "thr_a1b2c3"
       },
       "waitReason": "approval"

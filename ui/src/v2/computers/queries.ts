@@ -63,7 +63,20 @@ export interface Who {
   name: string;
 }
 
+/** The one proxy agent computers go out through. The address is host and port only: the login is never read back. */
+export interface InternetSetting {
+  on: boolean;
+  canChange: boolean;
+  hasLogin: boolean;
+  address?: string;
+  problem?: string;
+}
+
 export interface Queries {
+  "compute.internet": { in: Record<string, never>; out: InternetSetting };
+  "compute.internet.set": { in: { address: string; idempotencyKey: string }; out: InternetSetting };
+  "compute.internet.off": { in: { idempotencyKey: string }; out: InternetSetting };
+  "compute.internet.test": { in: Record<string, never>; out: { ok: boolean; outside?: string; line: string } };
   "compute.list": { in: Record<string, never>; out: Machine[] };
   "compute.one": { in: { machineId: string }; out: One };
   "compute.alerts": { in: Record<string, never>; out: Alert[] };

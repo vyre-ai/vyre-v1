@@ -4,6 +4,7 @@
 import type { Handler } from "../../host/src/invoke.ts";
 import type { Ctx } from "../../packages/contracts/src/ctx.ts";
 import * as h from "./handlers/index.ts";
+import { announceSoon } from "./handlers/soon.ts";
 import { codecs, consumers, inline } from "./projections.ts";
 
 export const handlers: Record<string, Handler> = {
@@ -35,4 +36,5 @@ export { codecs, inline, consumers };
 /** The scheduled pull of connected Google and Microsoft calendars, run by the server on this module's own tables (see pullProviderCalendars). */
 export const periodic = {
   "calendar.pull_provider": { everyMs: 120_000, run: (ctx: Ctx) => h.pullProviderCalendars(ctx as never) },
+  "calendar.starting_soon": { everyMs: 60_000, run: (ctx: Ctx) => announceSoon(ctx as never) },
 };

@@ -55,7 +55,7 @@ Requires: chat, engine, mcp, memory, notes, runs, terminal.
 - [agents.routine.delete](../capabilities/agents.routine.delete.md): Delete a routine
 - [agents.routine.fire](../capabilities/agents.routine.fire.md): System: a routine's time has come. Start its Run for its owner if it is still on and agrees with the fire, else say why not
 - [agents.routine.run_now](../capabilities/agents.routine.run_now.md): Run your own routine now, as you: its reach and its "Sent by <agent> on a routine <person> set" line are yours
-- [agents.routine.save](../capabilities/agents.routine.save.md): Create or change a routine or alarm: at a time (at, cron) or on an event (kind watch); its messages name who set it
+- [agents.routine.save](../capabilities/agents.routine.save.md): Create or change a routine or alarm: at a time (at, cron), or when something happens (kind watch). Its messages name who set it
 - [agents.routines.list](../capabilities/agents.routines.list.md): Routines of an agent (schedules set by the owner)
 - [agents.set_chief](../capabilities/agents.set_chief.md): Make your own agent your private Chief of Staff; the former one stays private
 - [agents.set_owner](../capabilities/agents.set_owner.md): Hand an agent to another active person: its home folder and the agent change owner with it and the previous owner keeps nothing on them

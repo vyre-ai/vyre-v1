@@ -34,6 +34,7 @@ import {
 } from "./logic.ts";
 import type { PickerKey } from "./logic.ts";
 import type { AskAgent, AskButtonProps, AskMode, AskStorage } from "./types.ts";
+import { MARK_BOX, markSvg } from "../../../lib/vyre-mark.ts";
 
 export type { AskAccess, AskAgent, AskButtonProps, AskContext, AskMode, AskStorage, PickerEntry } from "./types.ts";
 export * from "./logic.ts";
@@ -114,19 +115,14 @@ export function AskFace({ agent, size = 20 }: { agent: AskAgent; size?: number }
     return (
       <View aria-hidden testID={`ask-face-${agent.id}`} style={[box, styles.assistantTile]}>
         {Platform.OS === "web" ? (
-          createElement(
-            "svg",
-            { width: mark, height: mark, viewBox: "0 0 24 24", "aria-hidden": true, style: { color: "var(--ink)" } },
-            createElement("path", {
-              d: "M5.2 6.4l6.3 11.2 4.9-8.6",
-              fill: "none",
-              stroke: "currentColor",
-              strokeWidth: 3.1,
-              strokeLinecap: "round",
-              strokeLinejoin: "round",
-            }),
-            createElement("circle", { cx: 18.6, cy: 5.6, r: 2.7, fill: "var(--beacon, #8B7CF6)" }),
-          )
+          createElement("svg", {
+            width: mark,
+            height: mark,
+            viewBox: MARK_BOX,
+            "aria-hidden": true,
+            style: { color: "var(--ink)" },
+            dangerouslySetInnerHTML: { __html: markSvg() },
+          })
         ) : (
           <Text style={{ color: "var(--ink)" as string, fontSize: Math.round(size * 0.5), fontWeight: "700" }}>V</Text>
         )}

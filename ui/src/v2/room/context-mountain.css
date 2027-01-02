@@ -12,6 +12,8 @@
 .v2-room .cx-axis { display: flex; justify-content: space-between; margin-top: 6px; font-size: 12px; color: var(--ink3); font-variant-numeric: tabular-nums; }
 .v2-room .in-card p.cx-said { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--line); color: var(--ink); }
 .v2-room .cx-parts { margin-top: 12px; }
+.v2-room .in-card p.cx-tidied { margin: 12px 0 4px; padding-top: 10px; border-top: 1px solid var(--line); color: var(--ink); }
+.v2-room .in-card p.cx-tidied ~ p.cx-said { margin: 0 0 6px; padding: 0 0 6px 20px; border: 0; color: var(--ink2); }
 .v2-room .cx-row { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto 10px; align-items: center; column-gap: 10px; width: 100%; min-height: 36px; margin: 0 -8px; padding: 0 8px; box-sizing: content-box; border: 0; border-radius: var(--r-10); background: none; font: inherit; font-size: 14px; color: var(--ink); text-align: left; }
 .v2-room button.cx-row { cursor: pointer; }
 .v2-room button.cx-row:hover { background: var(--hover); }

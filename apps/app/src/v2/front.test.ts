@@ -1,13 +1,17 @@
 // Which screens an address opens: 2.0 is the front, and an old address opens the same thing there or opens that place there.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { frontAddress, leaveOld, PLACES, toFrontForSure } from "./front.ts";
+import { frontAddress, phoneAddress, leaveOld, PLACES, toFrontForSure } from "./front.ts";
 import { PHONE_HOME, screenOfPlace } from "./phone-nav.ts";
 
 const go = (at: string): string | null => {
   const u = new URL(at, "https://s.test");
   return frontAddress({ pathname: u.pathname, search: u.search, hash: u.hash });
 };
+
+test("GitHub sending an admin back after creating an app opens Settings with the code in the fragment", () => {
+  assert.equal(go("/integrations/github/manifest?code=abc&state=ff"), "/v2/w/settings#github_app_code=abc&github_app_state=ff");
+});
 
 test("the plain address and the old front pages open 2.0", () => {
   for (const at of ["/", "/home", "/inbox", "/chat"]) assert.equal(go(at), "/v2", at);
@@ -211,4 +215,10 @@ test("a move the browser dropped is asked for again, a few times and further apa
     if (before) Object.defineProperty(g, "location", before);
     else delete g.location;
   }
+});
+
+test("a phone sent off an old page opens the same thing in the new screens", () => {
+  assert.equal(phoneAddress({ pathname: "/open/file/fil_1", search: "?old", hash: "" }), "/v2/w/file/fil_1");
+  assert.equal(phoneAddress({ pathname: "/vault", search: "", hash: "" }), "/v2/w/vault");
+  assert.equal(phoneAddress({ pathname: "/console", search: "", hash: "" }), "/v2");
 });

@@ -10,13 +10,12 @@ ui/src/v2/more.ts automations-all
 
 ui/src/v2/more.ts dial
 
-ui/src/v2/more.ts file:
+
 
 ui/src/v2/more.ts forms
 
 ui/src/v2/more.ts list:AUTOMATIONS x4
 
-ui/src/v2/more.ts list:SETTINGS x4
 
 
 
@@ -36,7 +35,6 @@ ui/src/v2/more.ts sites
 
 
 
-ui/src/v2/more.ts templates
 
 
 
@@ -76,7 +74,6 @@ ui/src/v2/more.ts templates
 
 
 
-ui/src/v2/settings/settings.ts /calendar?old
 
 ui/src/v2/settings/settings.ts /console?old
 

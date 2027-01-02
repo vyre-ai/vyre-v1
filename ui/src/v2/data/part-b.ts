@@ -1,10 +1,12 @@
 // The data surface, part B: see index.ts. Its functions share one Scope per mount and reach the other parts through Scope.f.
+import { colOf } from "./field-cols.ts";
 import { columnKey } from "./writes.ts";
 import { NO_TABLE, type Scope } from "./scope.ts";
 import type { Fns } from "./fns.ts";
 import type { Col, DRow, HistEntry, Op, Opts, Pos, TState, Table, UndoRec } from "./types.ts";
 import { CHEV, E, LINKI, NAMES, PLUS, TICK, UP, face, fdate, nf } from "./format.ts";
 import type { AgentEdit, Cell, Row } from "./queries.ts";
+import { choicesFrom, CURRENCIES, NEW_KINDS } from "./field-cols.ts";
 
 export function installB(Z: Scope): void {
   const { TABLES } = Z;
@@ -154,9 +156,10 @@ function colSource(id: string, x: Col) {
   if (id === 'invoices') return x.k === 'amount' ? 'Stripe' : 'the database';
   return 'typed';
 }
+const kindSelect = (now: string) => `<select class="dt-ncty" data-a="ncty" aria-label="Kind of column">${NEW_KINDS.map(([k, t]) => `<option value="${k}"${k === now ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
 function newColHtml(id: string, s: TState) {
   if (TB(id).readonly || !isTableKind(s)) return '';
-  return `<div class="dt-ncw${s.newcol != null ? ' open' : ''}">${s.newcol == null ? `<button class="dt-nc2" data-a="ncopen" aria-label="Add a column">${PLUS}</button>` : `<input class="dt-nci" data-a="ncin" value="${E(s.newcol)}" placeholder="Name the column" aria-label="Name the new column" autocomplete="off" spellcheck="false"><span class="dt-nch">Return adds the column</span>`}</div>`;
+  return `<div class="dt-ncw${s.newcol != null ? ' open' : ''}">${s.newcol == null ? `<button class="dt-nc2" data-a="ncopen" aria-label="Add a column">${PLUS}</button>` : `<input class="dt-nci" data-a="ncin" value="${E(s.newcol)}" placeholder="Name the column" aria-label="Name the new column" autocomplete="off" spellcheck="false">${kindSelect(s.newtype || 'text')}${s.newtype === 'choice' ? `<input class="dt-ncch" data-a="ncch" value="${E(s.newchoices ?? '')}" placeholder="Choices, with commas between" aria-label="The choices" autocomplete="off" spellcheck="false">` : ''}${s.newtype === 'money' ? `<select class="dt-ncty" data-a="nccur" aria-label="Currency">${CURRENCIES.map((c) => `<option${c === (s.newcur || 'USD') ? ' selected' : ''}>${c}</option>`).join('')}</select>` : ''}<span class="dt-nch">Return adds the column</span>${Z.f.goneHtml(s)}`}</div>`;
 }
 function footSave(id: string, s: TState) {
   let h = '';
@@ -177,10 +180,13 @@ function cardHtml(id: string, s: TState, r: DRow, big: boolean) {
 }
 function addColumn(o: Opts, id: string, s: TState, name: string): void {
   const t = name.trim(); if (!t) return;
-  const key = columnKey(t, colsOf(id, SP(s)).map((c) => c.k)); CUSTOM[key] = { k: key, t, w: '124px', custom: 1 };
+  const kind = s.newtype || 'text', choices = kind === 'choice' ? choicesFrom(s.newchoices ?? '') : undefined;
+  if (choices && !choices.length) return;
+  const currency = kind === 'money' ? s.newcur || 'USD' : undefined;
+  const key = columnKey(t, colsOf(id, SP(s)).map((c) => c.k)); CUSTOM[key] = { ...colOf({ key, type: kind, title: t, ...(choices ? { options: { choices } } : currency ? { options: { currency } } : {}) }, false), w: '124px', custom: 1 };
   s.rows.forEach((r) => { r[key] = ''; }); tableSpec(s).x.push(key); s.newcol = null;
   s.fsave = { text: `Added the column ${t}. Type in it like any other. ${saveText(id, s)}`, undo: { col: key } };
-  act(o, { type: 'add-column', id, key, name: t, agent: 'jordan' });
+  act(o, { type: 'add-column', id, key, name: t, kind, ...(choices ? { choices } : {}), ...(currency ? { currency } : {}), agent: 'jordan' });
 }
 
 const effCols = (id: string, s: TState) => { const sp = SP(s), hasX = sp.x.length; return colsOf(id, sp).filter((x) => !(V.mid && ((hasX && x.lo3) || x.lo4))).map((x) => (hasX && V.narrow && x.lo2 ? Object.assign({}, x, { lo: 1 }) : x)).filter((x) => !(V.narrow && x.lo)); };

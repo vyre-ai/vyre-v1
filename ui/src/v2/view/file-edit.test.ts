@@ -37,12 +37,12 @@ test("Escape keeps changed words, Cancel throws them away and sends nothing", as
   await h.close();
 });
 
-test("Edit is offered only for words this person may change, and not for an agent's instructions", () => {
+test("Edit is offered only for words this person may change, and not for other kinds", () => {
   const file = { fileId: "f1", folderId: "d1", name: "a.md", kind: "markdown", size: 1, version: 4, updatedAt: 1, updatedBy: "u" };
   assert.deepEqual(fileOf({ file, text: "# a", canEdit: true }).edit, { text: "# a", base: 4 });
   assert.equal(fileOf({ file, text: "# a", canEdit: false }).edit, undefined);
   assert.equal(fileOf({ file, canEdit: true }).edit, undefined);
-  assert.equal(fileOf({ file: { ...file, name: "AGENT.md" }, text: "# a", canEdit: true }).edit, undefined);
+  assert.deepEqual(fileOf({ file: { ...file, name: "AGENT.md" }, text: "# a", canEdit: true }).edit, { text: "# a", base: 4, checked: true });
   assert.equal(fileOf({ file: { ...file, name: "a.pdf", kind: "pdf" }, text: "words", canEdit: true }).edit, undefined);
 });
 

@@ -45,6 +45,8 @@ export interface Model {
   layout: Layout;
   cols: TableColumn[];
   width: number;
+  /** With `fit`: the least width of each column in `cols`, worked out from what it holds. */
+  fit?: number[] | undefined;
   viewH: number;
   sort: SortSpec | null;
   filter: string;
@@ -171,7 +173,7 @@ export function derive(m: Model): void {
 export const rowHeight = (m: Model): number => m.opts.rowHeight ?? 40;
 export const CHECK_W = "36px";
 /** The grid columns of a row: the check box column when there is one, then one track for each column that fits. */
-export const template = (m: Model): string => (m.opts.checkable ? `${CHECK_W} ` : "") + m.cols.map((c) => c.width ?? "minmax(96px,1fr)").join(" ");
+export const template = (m: Model): string => (m.opts.checkable ? `${CHECK_W} ` : "") + m.cols.map((c, i) => (m.fit ? `minmax(${m.fit[i]}px,${m.fit[i]}fr)` : (c.width ?? "minmax(96px,1fr)"))).join(" ");
 
 export function rowIndex(m: Model, id: string): number {
   return m.shown.findIndex((r) => r.id === id);

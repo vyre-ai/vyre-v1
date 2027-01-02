@@ -335,7 +335,7 @@ const note = (id: string, o: Partial<Parameters<typeof receiveNotification>[1]> 
 test("a verified notice is taken once, announced, the mailbox pulled, and one future poll queued", async () => {
   const h = mailboxReady();
   const first = await receiveNotification(h.ctx, note("n1"));
-  assert.deepEqual(first, { accepted: true });
+  assert.deepEqual(first, { accepted: true, pulled: true });
   check("ms.receive_notification", first);
   assert.deepEqual(
     h.named("microsoft.notification_received").map((e) => e.payload),
@@ -388,7 +388,7 @@ test("a notice that fails the client state, or names no subscription of ours, is
     h.ctx,
     note("m1", { subscriptionId: "manual", resource: `users/${MAYA}/messages`, changeType: "updated" }),
   );
-  assert.deepEqual(manual, { accepted: true });
+  assert.deepEqual(manual, { accepted: true, pulled: true });
   assert.equal(h.ingests.length, 1);
   await assert.rejects(
     () => receiveNotification(h.ctx, note("")),

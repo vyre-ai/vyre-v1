@@ -64,6 +64,7 @@ const ACTS: ReadonlySet<string> = new Set([
   "chrome_send",
   "chrome_api",
   "chrome_eval",
+  "chrome_upload",
 ]);
 
 /** Does a step name an element by a ref from a snapshot (a key "ref" anywhere in its arguments)? Such a step carries the start its refs were taken under, and browserd refuses it after a reopen. */
@@ -161,19 +162,30 @@ function toolHost(ctx: CompCtx, computerId: string): ComputerHost & ToolHost {
   return host as ComputerHost & ToolHost;
 }
 
+/** The Files tool that does what a desktop file tool did. */
+const FILES_TOOL: Readonly<Record<string, string>> = {
+  computer_files_list: "files_list",
+  computer_files_read: "files_read",
+  computer_files_write: "files_write for a file that is there, or files_create for a new one",
+  computer_files_move: "files_move, or files_rename for a new name",
+  computer_files_delete: "files_delete",
+};
+const filesInstead = (tool: string | undefined): string =>
+  `Use ${FILES_TOOL[tool ?? ""] ?? "the files tools"} instead: your Files folder is in Files. These take a file or folder id, which files_list gives you, and tool_search finds any you do not have yet. By path, use terminal_run in your workspace.`;
+
 /**
  * What an agent with no old-style desktop is told when a tool needs one. Agents no longer get a desktop (6 Nov): they have a terminal in their workspace and a browser in the Space browser, so each line
  * names the tool that works for what the call was after, in words an agent can pass on to a person. `tool` is the tool's name; any other call gets the general line.
  */
 export function noDesktopLine(tool: string | undefined): string {
   if (tool !== undefined && tool.startsWith("chrome_")) {
-    return "This Space has no browser for agents right now: the container runtime (Docker) does not answer on the computer this Space runs on, and the Space browser needs it. Docker on that computer, or a server with Docker added in Console > Computers, gives agents a browser. Tell the person that. Use their own Chrome only if they ask for it.";
+    return "This Space has no browser for agents right now: the container runtime (Docker) does not answer on the computer this Space runs on, and the Space browser needs it. Docker on that computer, or a server with Docker added in Settings, Computers, gives agents a browser. Tell the person that. Use their own Chrome only if they ask for it.";
   }
   if (tool !== undefined && tool.startsWith("screen_")) {
     return "You have no desktop screen: the screen tools work only on an old-style agent computer, and agents no longer get one. To work on a web page use chrome_open, chrome_snapshot and chrome_act in the Space browser. To run commands use terminal_run in your workspace.";
   }
   if (tool !== undefined && tool.startsWith("computer_files_")) {
-    return "You have no desktop computer for these file tools to read. Your Files folder is in Files: use the files tools, or terminal_run to work with it in your workspace.";
+    return `You have no desktop computer, so ${tool} cannot work for you. ${filesInstead(tool)}`;
   }
   return "You have no desktop computer, and agents no longer get one. You have a terminal in your workspace (terminal_run) and a browser in the Space browser (chrome_open, chrome_snapshot).";
 }
@@ -181,7 +193,7 @@ export function noDesktopLine(tool: string | undefined): string {
 /** What an agent is told when it calls a desktop tool and its older desktop has already moved to its workspace and browser. */
 export function movedDesktopLine(tool: string | undefined): string {
   return tool !== undefined && tool.startsWith("computer_files_")
-    ? "Your older desktop has moved to your workspace and your browser, so these file tools no longer work. Your Files folder is in Files: use the files tools, or terminal_run to work with it in your workspace."
+    ? `Your older desktop has moved to your workspace and your browser, so these file tools no longer work. ${filesInstead(tool)}`
     : "Your older desktop has moved to your workspace and your browser, so the screen tools no longer work. To work on a web page use chrome_open, chrome_snapshot and chrome_act. To run commands use terminal_run.";
 }
 

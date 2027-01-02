@@ -461,6 +461,30 @@ export default defineManifest({
         errors: ["permission.no_grant"],
       },
     ),
+    read(
+      "engine.jobs.read",
+      "The steps of the jobs you finished here, with what each was given. For: keep this, save it as a skill, do this every week",
+      {
+        in: threadT,
+        out: {
+          jobs: t.arr(
+            t.obj({
+              turnId: t.str(),
+              at: t.ts(),
+              asked: t.str({ description: "The start of what the person asked" }),
+              steps: t.arr(t.obj({ tool: t.str(), ok: t.bool(), input: t.opt(t.json()) })),
+            }),
+          ),
+          next: t.str({ description: "What to do with them" }),
+        },
+        on: ["thread", "/threadId"],
+        level: "use",
+        tool: "chats",
+        mcpName: "job_steps",
+        agent: { planMode: "allowed" },
+        errors: ["permission.no_grant"],
+      },
+    ),
     write(
       "engine.crew.wait",
       "Wake me when the checks of a pull request end: the host watches them, not the model, shows the progress in the Crew tab, and posts one message that wakes the lead",

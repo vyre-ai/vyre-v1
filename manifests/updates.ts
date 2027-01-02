@@ -123,7 +123,7 @@ export default defineManifest({
       "updates.current",
       "Server is on a supported version",
       "updates.health",
-      "Open Console, Infrastructure, Server, Updates.",
+      "Open Settings, Computers, Updates.",
     ),
   ],
 });

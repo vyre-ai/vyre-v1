@@ -236,6 +236,8 @@ export interface HookEvent {
   workOf?: string[];
   /** An agent made the change in a chat that an automation's Run began: that automation. */
   agentFor?: string;
+  /** for agents.news: an agent made the change for a routine or an automation, or in a chat that is not known, so it may have */
+  byRoutine?: true;
   /** For such a change: may a file it named in a record open with that record (record-file-lock.ts)? Not there: no. */
   mayOpen?: (fileId: string, folderId?: string) => Promise<boolean>;
   /** True once the server is stopping: a long consumer looks at it between its slices and throws the kept error (routes/errors.ts keptForRestart), so the stop does not wait for the whole job and the next start hands it the same event again. */
@@ -402,6 +404,8 @@ export interface HookRunnerDeps {
   chatBegunBy?(threadId: string): string | undefined;
   /** What an agent in this chat works for: the chat, each one its work was given out from, and their tasks and goals, as "type/id". */
   workOf?(threadId: string): string[];
+  /** is an agent's work in this chat a routine's (work-behind.ts) */
+  routineChat?(threadId: string): boolean;
   /** may the file this change of an agent named in a record open with it (record-file-lock.ts)? Omitted: no. */
   mayOpenFile?(eventId: string, fileId: string, folderId?: string): Promise<boolean>;
   /** a line that is not a problem (an event kept for the next start); omitted, it is not logged */
@@ -620,6 +624,7 @@ export function createHookRunner(d: HookRunnerDeps): HookRunner {
       const agentFor = byAgent.threadId ? d.chatBegunBy?.(byAgent.threadId) : undefined;
       if (agentFor) ev.agentFor = agentFor;
       if (c.name === "automations.triggers" && byAgent.threadId && d.workOf) ev.workOf = d.workOf(byAgent.threadId);
+      if (c.name === "agents.news" && byAgent.agentId && (agentFor || !byAgent.threadId || d.routineChat?.(byAgent.threadId) !== false)) ev.byRoutine = true;
       const { mayOpenFile } = d;
       if (mayOpenFile) ev.mayOpen = (fileId, folderId) => mayOpenFile(e.id, fileId, folderId);
     }

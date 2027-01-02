@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { navHtml } from "../shell/panels.ts";
 import { folderMenuHtml } from "./folder-menu.ts";
 
 test("a folder of this computer is offered only where one can be chosen", () => {
@@ -13,4 +14,9 @@ test("opened from the message box, the menu also offers who answers and the AI a
   assert.match(menu, /data-k="ai" role="menuitem"><span>AI accounts</);
   assert.match(menu, /<span>Open a folder</);
   assert.doesNotMatch(folderMenuHtml(0, 0, ""), /box-who/);
+});
+
+test("Go to offers Open a folder only where it has more than Files to offer", () => {
+  assert.doesNotMatch(navHtml(0, 0), /data-act="open-folder"/);
+  assert.match(navHtml(0, 0, true), /data-act="open-folder"/);
 });

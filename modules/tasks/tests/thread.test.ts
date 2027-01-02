@@ -57,6 +57,13 @@ test("a task made in a chat gets its own thread and keeps the way back to the ch
   assert.equal(r.task.workingNotes["thread.origin"], "thr_origin");
 });
 
+test("the way back to the chat is the server's to write: a caller cannot name it or move it", async () => {
+  const h = withThreads();
+  const made = await h.call("tasks.create", newTask({ notes: { "thread.origin": "thr_other" } }), me);
+  assert.equal(made.task.workingNotes["thread.origin"], undefined);
+  await assert.rejects(h.call("tasks.working_notes.set", { taskId: made.task.id, key: "thread.origin", value: "thr_other" }, me), /never changed/);
+});
+
 test("chat cannot make a thread: the task is made all the same, and a made-in-chat task keeps that chat as its thread", async () => {
   const h = harness(); // no chat.start callee: every call throws
   const r = await h.call("tasks.create", newTask(), me);

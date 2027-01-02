@@ -627,7 +627,8 @@ test("every chrome tool in the computers manifest has a handler, and the capabil
   const found = [...manifest.matchAll(/["'](computers\.chrome\.[a-z_]+)["'][\s\S]*?mcpName: ["'](chrome_[a-z_]+)["']/g)]
     .map((m) => [m[2], m[1]])
     // chrome_read and chrome_search are answered by the Space itself (modules/computers/handlers/tools/chrome.ts through the public reader): no browser is asked, so the extension has no handler for them
-    .filter(([tool]) => tool !== "chrome_read" && tool !== "chrome_search");
+    // chrome_upload works in the agent's own browser only: the Space refuses it for the person's Chrome before the extension is asked (modules/computers/handlers/tools/upload.ts)
+    .filter(([tool]) => tool !== "chrome_read" && tool !== "chrome_search" && tool !== "chrome_upload");
   assert.ok(found.length >= 22, `found ${found.length} chrome tools in the manifest`);
   for (const [tool, cap] of found) assert.equal(TOOLS[tool], cap, `${tool} executes ${cap}`);
   assert.deepEqual(

@@ -3,7 +3,7 @@
 //                    computers.browser.stream or computers.browser.take_over handed out: one use, sixty seconds, for this agent's browser only. It is spent by the computers module (computers.browser_stream_open),
 //                    which asks the browser service for its own ticketed address; that address never leaves the Space.
 //                    A viewer that watches and then takes over sends the ticket of the take-over on its open line, {t:"control",ticket,seq}, and that line takes input from then on.
-//   input            goes upstream only for a take-over ticket whose person still holds the controls, asked again (at most twice a second) so a give-back stops it at once. A watch ticket gets frames and nothing else.
+//   input            goes upstream only for a take-over ticket whose person still holds the controls, asked again (at most twice a second) so a give-back stops it at once. A watch ticket gets frames, and may give its panel's shape ("shape"), nothing else.
 // The browser service (images/space-browser) serves the same two transports as an agent computer, so the viewer is the same one.
 import type http from "node:http";
 import type { Duplex } from "node:stream";
@@ -364,7 +364,8 @@ export function createBrowserStream(deps: BrowserStreamDeps): BrowserStream {
           return;
         }
         // what this viewer is sent (numbered frames, video): it changes nothing in the browser, so watching is enough
-        if (m.t === "view" || m.t === "seen") {
+        // "shape" is the watcher's panel shape: the browser service takes it only while nobody has the controls
+        if (m.t === "view" || m.t === "seen" || m.t === "shape") {
           if (up.readyState === 1) up.send(text);
           return;
         }

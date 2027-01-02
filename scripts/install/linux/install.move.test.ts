@@ -152,3 +152,27 @@ test("the new one can not be stopped: this one stays stopped, so there are never
   assert.ok(r.held && !startedHere(r.log), r.out + r.log);
   assert.match(r.out, /move --back/);
 });
+
+test("a held computer: no restore, no rollback, and an old home is not updated", () => {
+  const r = move(["move", "keep"]);
+  const run = (script: string) => server(r.dir, `lock_update_operation() { echo LOCKED; }\nensure_metadata_block() { echo TOUCHED; }\n${script}`);
+  const restore = run("cmd_restore /nowhere.tar.gz --yes");
+  assert.notEqual(restore.status, 0);
+  assert.match(restore.stderr, /held after a move/);
+  const update = run("cmd_update");
+  assert.equal(update.status, 0, update.stderr);
+  assert.match(update.stdout, /not updated/);
+  const back = run("cmd_rollback");
+  assert.notEqual(back.status, 0);
+  assert.match(back.stderr, /held after a move/);
+  for (const x of [restore, update, back]) assert.ok(!/LOCKED|TOUCHED/.test(x.stdout), x.stdout);
+});
+
+test("a second try onto a computer that holds the copy of a first one works", () => {
+  const first = move(["move", "no"]);
+  assert.ok(first.farHeld, first.out);
+  const r = move(["move", "keep"], {}, "root@new.example", (dir) => fs.copyFileSync(path.join(first.dir, "far/moved"), path.join(dir, "far/moved")));
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.log, /far vyre-server move --unhold/);
+  assert.ok(!r.farHeld, r.out);
+});

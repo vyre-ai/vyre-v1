@@ -1,4 +1,5 @@
 /* Forms: one quiet column. Colours come from the shared tokens, so both themes follow. */
+@import "../pick.css";
 .v2-forms{font:15px/1.45 var(--ui);color:var(--ink);background:var(--main);height:100%;overflow-y:auto;-webkit-font-smoothing:antialiased}
 .v2-forms *{box-sizing:border-box}
 :where(.v2-forms) button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit}
@@ -15,6 +16,11 @@
 .v2-forms .fm-back::before{content:"\2039";margin-right:6px}
 .v2-forms .fm-l{display:block;margin:14px 0 6px;color:var(--ink3);font-size:13.5px}
 .v2-forms .fm-in{display:block;width:100%;min-width:0;min-height:38px;padding:7px 12px;border:1px solid var(--line2);border-radius:10px;background:var(--field);color:var(--ink);font:inherit}
+.v2-forms .fm-colour{display:flex;align-items:center;gap:8px}
+.v2-forms .fm-colour [type=color]{flex:none;width:38px;height:38px;padding:3px;border:1px solid var(--line2);border-radius:10px;background:var(--field);cursor:pointer}
+.v2-forms .fm-colour [type=color]::-webkit-color-swatch-wrapper{padding:0}
+.v2-forms .fm-colour [type=color]::-webkit-color-swatch{border:1px solid var(--line2);border-radius:6px}
+.v2-forms .fm-colour [type=color]:focus-visible{outline:2px solid var(--act);outline-offset:2px}
 .v2-forms textarea.fm-in{resize:vertical;font-size:13px}
 .v2-forms .fm-list,.v2-forms .fm-asks{list-style:none;margin:8px 0 0;padding:0;border-top:1px solid var(--line)}
 .v2-forms .fm-list li,.v2-forms .fm-asks li{border-bottom:1px solid var(--line)}
@@ -33,4 +39,8 @@
 .v2-forms .fm-btn{flex:none;min-height:34px;padding:0 16px;border-radius:10px;background:var(--ink);color:var(--main);font-weight:600;font-size:14px;text-align:center}
 .v2-forms .fm-btn.quiet{background:var(--field);color:var(--ink)}
 .v2-forms .fm-btn[aria-disabled="true"]{opacity:.4;cursor:default}
+.v2-forms .fm-rules{list-style:none;margin:0 0 12px;padding:0}
+.v2-forms .fm-rule{display:flex;flex-direction:column;align-items:stretch;gap:8px;padding:12px 0;border-top:1px solid var(--line)}
+.v2-forms .fm-rule .fm-q{margin:0}
+.v2-forms .fm-rule .fm-w{align-self:flex-start;font-size:13.5px}
 @media (max-width:520px){.v2-forms .fm{padding:22px 16px 48px}}

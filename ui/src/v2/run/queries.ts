@@ -1,4 +1,7 @@
 import type { CapMap } from '../../../../generated/types.ts';
+import type { RefPick } from '../../../../lib/trigger-fields.ts';
+export type Alerts = import('../../../../generated/types.ts').CapMap['automations.alerts.get']['out']['alerts'];
+export type { RefPick };
 import type { EditField } from './step-edit.ts';
 // Every read and every action of the Automations surface, as typed names. The sample provider and the live provider both answer exactly these.
 import type { Board, HistRow, Loop, Step, Steps, Tick } from './types.ts';
@@ -48,6 +51,16 @@ export interface StepForm {
   definition: Definition;
   version: number;
   rev?: number;
+  /** On a step that hands work to somebody: who has it now ('' for nobody, null for a person or a group), and who the automation belongs to. */
+  seat?: { value: string | null; kind: string; ownerId: string };
+}
+/** An agent that could be given a step's work. */
+export interface SeatAgent {
+  id: string;
+  name: string;
+  kind: string;
+  runtime: string;
+  ownerId: string;
 }
 /** What adding a step needs: the definition it goes into, and the kinds that can be added. */
 export interface StepBuild {
@@ -65,14 +78,28 @@ export interface Queries {
   'run.agents': { in: Record<string, never>; out: { agents: Array<{ id: string; name: string; assistantOf?: string }> } };
   'run.reads': { in: { id: string }; out: { reads: string[] } };
   /** A kept automation's own steps and past runs, newest first. The board does not carry them. */
-  'run.steps': { in: { id: string }; out: { steps: Step[]; canEdit: boolean; rev?: number; stale?: boolean } };
+  'run.steps': { in: { id: string }; out: { steps: Step[]; canEdit: boolean; rev?: number; stale?: boolean; triggers?: Definition['triggers'] } };
   'run.stepForm': { in: { id: string; step: string }; out: StepForm };
   'run.build': { in: { id: string }; out: StepBuild };
+  'run.seats': { in: Record<string, never>; out: { agents: SeatAgent[] } };
+  /** What starts it, as saved, with the kinds that can be added. */
+  'run.startForm': { in: { id: string }; out: StepBuild };
+  'run.types': { in: Record<string, never>; out: { picks: RefPick[] } };
+  'run.forms': { in: Record<string, never>; out: { picks: RefPick[] } };
+  'run.journeys': { in: Record<string, never>; out: { picks: RefPick[] } };
+  'run.webhook': { in: { id: string }; out: { url: string } };
   'run.runs': { in: { id: string }; out: { runs: PastRun[] } };
   /** How far a test run is, and what each step it reached came to (by the step's id). */
   'run.testSteps': { in: { runId: string }; out: TestRun };
   'run.one': { in: { runId: string }; out: RunDetail };
   'run.io': { in: { runId: string; step: string }; out: StepIo };
+  /** Every saved version, and the names of the people who made them. */
+  'run.versions': { in: { id: string }; out: { versions: Array<{ id: string; n: number; by: string; at: number; reason?: string }> } };
+  'run.people': { in: Record<string, never>; out: { names: Record<string, string>; people?: Array<{ id: string; name: string }> } };
+  'run.groups': { in: Record<string, never>; out: { rows: Array<{ id: string; name: string }> } };
+  'run.roles': { in: Record<string, never>; out: { rows: Array<{ id: string; name: string }> } };
+  'run.channels': { in: Record<string, never>; out: { rows: Array<{ id: string; name: string }> } };
+  'run.alerts': { in: { id: string }; out: { alerts: Alerts; personal: boolean } };
   'run.blocked': { in: { id: string }; out: { line: string; ai: boolean } | null };
 }
 
@@ -103,6 +130,11 @@ export interface Actions {
   'run.dropDraft': { in: { id: string }; out: { ok: true } };
   /** Carry a failed or stopped run on from the step that did not finish: what already ran is not run again. */
   'run.resume': { in: { runId: string }; out: { runId: string } };
+  /** Go back to an older version: it is saved as a new one. */
+  'run.restore': { in: { id: string; versionId: string }; out: { ok: true } };
+  /** A new address for the web request that starts it. The old one stops working. */
+  'run.setAlerts': { in: { id: string; alerts: Alerts }; out: { ok: true } };
+  'run.newWebhook': { in: { id: string }; out: { url: string } };
   'run.stopRun': { in: { runId: string }; out: { ok: true } };
   /** Run an automation on another AI account when one is full. */
   'run.switch': { in: { id: string; to: string }; out: { ok: true } };

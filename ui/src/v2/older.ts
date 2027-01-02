@@ -1,10 +1,10 @@
 // Screens of the app as it was that still do what a 2.0 screen does not yet. The host knows what this person may open: a line for a screen they may not open is left out.
 export type OlderId =
   /* one thing, on the page of the app as it was that opens it */
-  | `automation:${string}` | `file:${string}`
+  | `automation:${string}`
   /* a page of the app as it was, behind a window's "More" (more.ts) */
   | "dial" | "record-types"
-  | "automations-all" | "forms" | "sites" | "templates"
+  | "automations-all" | "forms" | "sites"
   | "numbers";
 
 /** The opener of a screen (`at`: the part of 2.0 to come back to); "computer" when it is this person's but does not open on a phone; "absent" when this kind of Space has no such thing; null when it is for somebody else. */

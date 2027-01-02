@@ -9,6 +9,7 @@ import type { PPara, PShape, PSlide, PptxModel } from "./pptx.ts";
 import type { PdfMark, PdfPin } from "./PdfPages.tsx";
 import { unitBox } from "./pdf-model.ts";
 import type { DecorRange } from "./types.ts";
+import { typedTexts } from "./typed.ts";
 
 export interface SlideViewProps {
   model: PptxModel;
@@ -152,12 +153,7 @@ function slideEl(
         },
         onKeyDown: (e: KeyboardEvent) => e.key === "Enter" && e.preventDefault(),
         onInput: (e: { currentTarget: HTMLElement }) => {
-          const spans = Array.from(e.currentTarget.querySelectorAll<HTMLElement>("[data-r]"));
-          o.onInput?.(
-            s,
-            pp,
-            pp.runs.map((_, i) => spans.find((x) => x.dataset["r"] === String(i))?.textContent ?? ""),
-          );
+          o.onInput?.(s, pp, typedTexts(e.currentTarget, pp.runs.length));
         },
       },
       ...(pp.bullet ? [createElement("span", { key: "b", contentEditable: false }, "• ")] : []),

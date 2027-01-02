@@ -1,4 +1,5 @@
 import { stepsKeep } from "../keep-on.ts";
+import { jobSteps } from "../job-steps.ts";
 import { myModelGet, myModelSet } from "./my-model.ts";
 import { liveTurns } from "./bridge.ts";
 import { helpersChangeModel, helpersStatus, helpersStopAll } from "./helpers.ts";
@@ -137,6 +138,7 @@ export const handlers = {
   "engine.crew.workspace": inTheChat("view", crewWorkspace),
   "engine.crew.wait": inTheChat("use", crewWait),
   "engine.steps.keep": inTheChat("use", stepsKeep),
+  "engine.jobs.read": inTheChat("use", jobSteps),
   "engine.crew.message": inTheJobsChat(crewMessage),
   "engine.crew.stop": inTheJobsChat(crewStop),
   "engine.crew.merge": inTheJobsChat(crewMerge),

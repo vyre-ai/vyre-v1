@@ -4,7 +4,7 @@ Lane L2. Kind module. Version 0.1.0.
 
 Requires: chat.
 
-## Capabilities (82)
+## Capabilities (87)
 
 - [computers.act.apply](../capabilities/computers.act.apply.md): Do an act on an agent's own computer: it runs, is logged, and is done once per key
 - [computers.agent_tabs](../capabilities/computers.agent_tabs.md): The tabs an agent has open, only ones it opened itself: in its Space browser and in the asker's own Chrome, each with why it stays or when it closes. It never wakes a browser or computer. Who may watch the agent's browser may ask
@@ -50,6 +50,7 @@ Requires: chat.
 - [computers.chrome.stop](../capabilities/computers.chrome.stop.md): Stop everything Chrome is doing until the person answers
 - [computers.chrome.tabs](../capabilities/computers.chrome.tabs.md): List, find, use, open or close tabs. find: tabs already open for a site; a tab that was not yours is never closed
 - [computers.chrome.type](../capabilities/computers.chrome.type.md): Type text into the focused element or a ref; secrets only as #Handle.field references
+- [computers.chrome.upload](../capabilities/computers.chrome.upload.md): Put a file from Files into a web page's upload box, by file id (never a path). The person approves first. Then press the page's button to send
 - [computers.chrome.wait](../capabilities/computers.chrome.wait.md): Wait for a load, text, selector, network idle or a time
 - [computers.configure](../capabilities/computers.configure.md): Change the tab limit or idle sleep of a computer
 - [computers.files.delete](../capabilities/computers.files.delete.md): Delete a file from the agent Files folder; always asks outside work/
@@ -61,6 +62,10 @@ Requires: chat.
 - [computers.give_back](../capabilities/computers.give_back.md): Give the computer back to the agent
 - [computers.health](../capabilities/computers.health.md): Health of the container runtime and agentd on the host
 - [computers.hosts](../capabilities/computers.hosts.md): The machines an agent computer can run on for you: this computer or the Space server when its container runtime answers, and each server you added that has Docker. Nothing about agent computers is offered until one can run them
+- [computers.internet.get](../capabilities/computers.internet.get.md): Whether agent computers go out through an internet address of your own, and which
+- [computers.internet.off](../capabilities/computers.internet.off.md): Stop using the internet address; agent computers go out as before
+- [computers.internet.set](../capabilities/computers.internet.set.md): Send every agent computer and terminal out through a proxy you paste (a person who administers the Space)
+- [computers.internet.test](../capabilities/computers.internet.test.md): Go out through the saved internet address once and show the address the world sees
 - [computers.list](../capabilities/computers.list.md): List agent computers with state, tabs, disk and last activity
 - [computers.provision](../capabilities/computers.provision.md): Make an older-style desktop computer for an agent: a person only, an agent is refused (an agent has a terminal in its workspace and a browser in the Space browser already)
 - [computers.record_start](../capabilities/computers.record_start.md): Record while you take over: every click and key with the element, each page, network traffic with secrets masked, and video

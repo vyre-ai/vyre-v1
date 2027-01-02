@@ -743,7 +743,7 @@ function askParts(s: CardState, a0: Extract<Message, { k: "ask" }>): VNode {
   if (hold?.access) return accessView(a0, hold.access, firstName(s, hold.access.by), askBy(s, hold.access.by));
   // as drawn: the yes says what will happen ("Create"), the no says No
   const verb = hold && !hold.yes && a0.yes === "Allow" ? askVerb(hold.question) : null; // words a card brings of its own stay
-  const a = hold ? { ...a0, question: hold.question, what: hold.what, yes: hold.yes ?? verb ?? a0.yes, no: verb && a0.no ? "No" : a0.no } : a0;
+  const a = hold ? { ...a0, question: hold.question, what: hold.what, yes: hold.yes ?? verb ?? a0.yes, no: (verb || hold.yes === "Send") && a0.no ? "No" : a0.no } : a0;
   const editor = hold?.mail && a.task && !a.turnOn ? editorView(a.task, hold.mail, s.edits?.[a.task], () => null) : null;
   // a held mail, as drawn: the no is one short word, and a line says the words can be changed where they stand
   const no = editor && a.no ? "No" : a.no;

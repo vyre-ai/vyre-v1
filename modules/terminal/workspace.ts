@@ -11,6 +11,8 @@
 //   sleep       a workspace is idle when nothing used it for `idleMs` and no tmux pane runs anything but a shell; `sweep` (a timer) stops it. tmux dies with the container, so a session that had
 //               been open is made again, empty, the next time something uses it.
 // The module never opens a socket of its own: the DockerApi and DockerHttp come from the host's seam (the Docker socket, or the runner on a Team server), like agent computers.
+import { doorEnv } from "../../lib/internet-door.ts";
+import { dropWorkspaceNetwork, hasOtherRule, joinDoor, stopOpenWorkspaces, workspaceNetworkBody } from "./workspace-door.ts";
 import { openPorts, PORTS_CMD } from "./ports.ts";
 import type { OpenPort } from "./ports.ts";
 import type { UseClock } from "./use-clock.ts";
@@ -201,6 +203,10 @@ export interface WorkspaceOptions {
   ) => Promise<ReadonlyArray<{ id: string; write: boolean }>> | ReadonlyArray<{ id: string; write: boolean }>;
   /** May AI reach the public internet here (the Space's setting engine.egress)? When not, a workspace has no network at all. Omitted: yes. */
   internetOpen?: () => boolean;
+  /** The proxy address a workspace is told while the Space has an "Internet address" set, null while none is. Behind the runner only: its network then has no road out, and `ingress` (the container vyred runs in) joins it as the one door. */
+  door?: () => string | null;
+  ingress?: string;
+  alias?: string;
   /** Behind the runner (a Team server) each workspace gets a network of its own, so one cannot reach another. */
   runner?: boolean;
   /** The key helper's socket on a Vyre server: saved keys are held there while a command uses them (sandbox/src/key-helper). */
@@ -246,6 +252,7 @@ export interface WorkspaceRow {
 }
 
 export interface WorkspaceManager {
+  closeOutside?(): Promise<number>;
   /** What it is doing now, without waking it or making it. */
   status(agentId: string): Promise<WorkspaceStatus>;
   /** Make the workspace if there is none, stopped, with no claim on the host's room: for the one-time move of an agent computer. Safe to repeat. */
@@ -500,7 +507,7 @@ export function workspaceContainerConfig(
   agentId: string,
   image: string,
   m: MountSpec,
-  o: Pick<WorkspaceOptions, "limits" | "runner" | "owner">,
+  o: Pick<WorkspaceOptions, "limits" | "runner" | "owner" | "door">,
   net?: string,
 ): ContainerConfig {
   const network = net ?? (o.runner ? workspaceNetworkName(agentId) : SHARED_NETWORK);
@@ -515,10 +522,11 @@ export function workspaceContainerConfig(
     User: `${WORKSPACE_UID}:${WORKSPACE_UID}`,
     WorkingDir: WORKSPACE_HOME,
     Cmd: ["node", WORKSPACE_SUPERVISOR],
-    Env: [`VYRE_WORKSPACE_AGENT=${agentId}`, `HOME=${WORKSPACE_HOME}`, "TERM=xterm-256color", "LANG=en_US.UTF-8"],
+    Env: [`VYRE_WORKSPACE_AGENT=${agentId}`, `HOME=${WORKSPACE_HOME}`, "TERM=xterm-256color", "LANG=en_US.UTF-8", ...doorEnv(o.runner && network !== "none" ? (o.door?.() ?? null) : null)],
     Labels: {
       "vyre.workspace": agentId,
       "vyre.mounts": stable(m, network),
+      ...(o.runner && network !== "none" && o.door?.() ? { "vyre.door": "1" } : {}),
       ...(o.owner === undefined ? {} : { "vyre.space": o.owner }),
     },
     StopTimeout: 10,
@@ -653,7 +661,7 @@ const wsError = (message: string, code = "unavailable"): Error =>
   });
 
 export const IMAGE_MISSING_LINE =
-  "This server has no computer ready for agents. An admin of this Space can set one up in Console > Computers.";
+  "This server has no computer ready for agents. An admin of this Space can set one up in Settings, Computers.";
 /** A command run before the workspace's copy of Files caught up (it took longer than a few seconds): its first line. */
 export const FILES_LATE_LINE =
   "Files changed in the last few seconds may not be in the workspace yet: copying them from Files is taking longer than usual.";
@@ -671,6 +679,7 @@ export const AGENT_GONE_LINE = "That agent is in Trash, so it has no workspace. 
 /** What a command cut off by a project removal answers. */
 export const REMOVED_LINE =
   "The agent was removed from a project, so its workspace restarted without that project's folder. What was running in it stopped.";
+const DOOR_CHANGED_LINE = "The internet address setting changed, so this computer was restarted.";
 export const WALLED_LINE = "This Space limits what AI can reach on the internet, so this computer has no internet. An admin can change it in the Console under AI, Internet access.";
 
 /**
@@ -1058,6 +1067,8 @@ export function createWorkspaceManager(o: WorkspaceOptions): WorkspaceManager {
 
   async function networkFor(agentId: string): Promise<string> {
     if (walled()) return "none";
+    // with an internet address set each workspace has a network of its own with no road out: the shared one keeps containers from reaching each other, the door included
+    if (o.runner && o.door?.()) return workspaceNetworkName(agentId);
     if (await sharedNetwork()) return SHARED_NETWORK;
     // a workspace already on the shared network stays there while the network is there (a failed try is often a moment's, as a timeout): it is never moved back (third look T3)
     const cur = await inspect(workspaceName(agentId)).catch(() => null);
@@ -1075,15 +1086,24 @@ export function createWorkspaceManager(o: WorkspaceOptions): WorkspaceManager {
     const r = await http({
       method: "POST",
       path: "/networks/create",
-      json: { Name: name, Driver: "bridge", CheckDuplicate: true, Labels: { "vyre.workspace": agentId } },
+      json: workspaceNetworkBody(name, agentId, o),
     });
+    // a network of this name from before the setting changed has the other rule: it is made again
+    if (r.status === 409 && (await hasOtherRule(http, name, o))) {
+      await dropOwnNetwork(name);
+      return makeNetwork(agentId, net);
+    }
     if (r.status !== 201 && r.status !== 409 && /address pools|subnetted|no available network/i.test(bodyText(r.body)))
       throw wsError(`${NO_ROOM_FOR_WORKSPACE_NETWORK} (${bodyText(r.body)})`, "unavailable");
     if (r.status !== 201 && r.status !== 409)
       throw wsError(`The workspace's network was not made (${r.status}: ${bodyText(r.body)}).`);
     madeNets.add(name);
+    const out = await joinDoor(http, name, o);
+    if (out) throw wsError(`The way to your internet address could not be set up (${out}).`);
     await readSubnets();
   }
+
+  const dropOwnNetwork = (name: string) => dropWorkspaceNetwork(http, name, o);
 
   /** Projects an agent was cut from (cut) that the projects list may still name for a moment. */
   const excluded = new Map<string, Set<string>>();
@@ -1693,7 +1713,8 @@ export function createWorkspaceManager(o: WorkspaceOptions): WorkspaceManager {
     // the projects it is on changed (or the Files folder moved): the container is made again with the new mounts; the volumes, and so everything the agent kept, stay. A running workspace is made
     // again only when it is quiet (no run held, nothing working in it), never in the middle of a command: until then it keeps its mounts, and the change is looked at again on a later use (at most
     // every few seconds) or applied when it next wakes.
-    if (info && info.labels["vyre.mounts"] !== config.Labels["vyre.mounts"]) {
+    const doorChanged = info !== null && info !== undefined && info.labels["vyre.door"] !== config.Labels["vyre.door"];
+    if (info && (info.labels["vyre.mounts"] !== config.Labels["vyre.mounts"] || doorChanged)) {
       let now_ = true;
       // a project the agent is no longer on: access is taken away now, whatever runs (12 Nov, lead's decision). Only an addition waits for a quiet moment.
       const removed = info.projects.filter((p) => !want.projects.includes(p));
@@ -1701,6 +1722,10 @@ export function createWorkspaceManager(o: WorkspaceOptions): WorkspaceManager {
         // the Space has just limited the internet: that is taken away now, whatever runs
         restarts.set(agentId, { gen: (gens.get(agentId) ?? 0) + 1, line: WALLED_LINE });
         log("info", "workspace.internet_closed", { agent: agentId });
+      } else if (info.running && doorChanged) {
+        // the internet address was set or turned off: that is applied now, whatever runs
+        restarts.set(agentId, { gen: (gens.get(agentId) ?? 0) + 1, line: DOOR_CHANGED_LINE });
+        log("info", "workspace.internet_address_changed", { agent: agentId });
       } else if (info.running && removed.length > 0) {
         restarts.set(agentId, { gen: (gens.get(agentId) ?? 0) + 1, line: REMOVED_LINE });
         agentProjects.set(
@@ -1729,7 +1754,7 @@ export function createWorkspaceManager(o: WorkspaceOptions): WorkspaceManager {
         await removeContainer(name);
         // moved off a network of its own: that network goes (a failure to remove it never stops the start)
         if (OLD_NET.test(info.network) && info.network !== config.HostConfig.NetworkMode) {
-          const gone = await http({ method: "DELETE", path: `/networks/${info.network}` }).catch(() => null);
+          const gone = await dropOwnNetwork(info.network);
           if (gone && (gone.status === 204 || gone.status === 200 || gone.status === 404))
             madeNets.delete(info.network);
         }
@@ -1782,6 +1807,8 @@ export function createWorkspaceManager(o: WorkspaceOptions): WorkspaceManager {
         }
       }
       if (!info) await build(agentId, name, want, config);
+      // vyred may be a new container since the workspace was made: join its network again
+      else if (o.door?.()) await makeNetwork(agentId, config.HostConfig.NetworkMode);
       if (config.HostConfig.NetworkMode === "none") notes.set(agentId, [...(notes.get(agentId) ?? []), WALLED_LINE]);
       await api.containerStart(name);
     } catch (e) {
@@ -2127,6 +2154,7 @@ export function createWorkspaceManager(o: WorkspaceOptions): WorkspaceManager {
   const firstRead: Promise<void> = readSubnets().catch(() => undefined);
 
   return {
+    closeOutside: () => stopOpenWorkspaces(http, (name) => api.containerStop(name, 10), o),
     ensure,
     exec,
     provision,
@@ -2420,7 +2448,7 @@ export function createWorkspaceManager(o: WorkspaceOptions): WorkspaceManager {
           }
         }
         if (o.runner)
-          await http({ method: "DELETE", path: `/networks/${workspaceNetworkName(agentId)}` }).catch(() => undefined);
+          await dropOwnNetwork(workspaceNetworkName(agentId));
         lastUsed.delete(agentId);
         mounted.delete(agentId);
         pendingMounts.delete(agentId);

@@ -17,6 +17,10 @@
 .v2-share .ck{margin-left:auto;flex:none}
 .v2-share .ppl{border-top:1px solid var(--line2)}
 .v2-share .rows{max-height:220px;overflow-y:auto}.v2-share .rows .pick{padding-left:32px}
+.v2-share .pr{display:flex;align-items:stretch}.v2-share .pr .pick{flex:1;min-width:0}
+.v2-share .may{flex:none;min-height:48px;padding:0 20px 0 8px;border-top:1px solid var(--line2);color:var(--ink3);font-size:12px}
+.v2-share .may[aria-checked="true"]{color:var(--ink);font-weight:600}
+.v2-share .may[aria-checked="true"]::before{content:"\2713 "}
 .v2-share .none{padding-top:10px}
 .v2-share .find{display:block;width:calc(100% - 40px);margin:10px 20px;padding:8px 10px;border:1px solid var(--line2);border-radius:9px;background:none;color:inherit;font:inherit}
 .v2-share .ft{display:flex;flex:none;gap:8px;padding:12px 20px;border-top:1px solid var(--line2)}.v2-share .ft span{flex:1}

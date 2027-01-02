@@ -1,4 +1,5 @@
 @import "../faces/faces.css";
+@import url("../share/share.css");
 /* Names the prototype used that the shared tokens call something else. No colour of its own. */
 .v2-run{--ink4:color-mix(in srgb,var(--ink3) 60%,transparent);--field:var(--hover);--side:var(--strip);--ui:var(--font)}
 /* System pieces (round 7): AI accounts, Connection, Storage. Scoped under .v2-run at build time. */
@@ -406,3 +407,18 @@ button.rn-lr.rn-kept:hover:is(.v2-run *){background:var(--hover)}
 .rn-se:is(.v2-run *) .rn-acts{padding-top:0}
 .rn-draft:is(.v2-run *){display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 10px;font-size:14px}
 .rn-draft:is(.v2-run *) .rn-acts{padding-top:0}
+.rn-starts:is(.v2-run *){margin:0 0 14px}
+.rn-start:is(.v2-run *){display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;justify-content:space-between;padding:6px 0}
+.rn-start:is(.v2-run *) .rn-acts{padding-top:0}
+
+/* the Settings tab of an automation, spaced as a Settings page; the words to press are the sentence words (.rn-w) */
+.rn-ah:is(.v2-run *){margin:28px 0 10px;font-size:13px;font-weight:600;color:var(--ink3)}
+.rn-al:is(.v2-run *){margin:0 0 12px;font-size:15px;line-height:1.65;color:var(--ink)}
+.rn-al.g:is(.v2-run *){color:var(--ink3)}
+.rn-ag:is(.v2-run *){display:flex;gap:16px;align-items:baseline;margin:0 0 14px;font-size:15px;line-height:1.65}
+.rn-agk:is(.v2-run *){flex:none;width:88px;color:var(--ink2)}
+.rn-ags:is(.v2-run *){display:flex;flex-wrap:wrap;gap:10px 22px;align-items:baseline;min-width:0}
+.rn-alerts:is(.v2-run *)>.rn-ags{margin:0 0 14px 104px}
+.rn-alerts:is(.v2-run *) .rn-w,.rn-al:is(.v2-run *) .rn-w{font:inherit;padding:0}
+.rn-w.on:is(.v2-run *){font-weight:600;text-decoration-style:solid;text-decoration-thickness:2px;text-decoration-color:var(--ink)}
+.rn-alerts:disabled:is(.v2-run *) .rn-w{opacity:.5}

@@ -31,8 +31,8 @@ export type Queries = {
 export type Actions = {
   /** `calendarId` empty: the person has no calendar yet, so one of their own is made first. */
   "calendar.add": { in: Written & { calendarId: string; key: string }; out: { id: string } };
-  /** Of an event that repeats, only this one. `guests` as they are now, so a kept guest keeps the name and the answer. */
-  "calendar.change": { in: Written & { id: string; version: number; guests: Guest[] }; out: { id: string } };
+  /** Of an event that repeats, only this one unless `whole`. `guests` as they are now, so a kept guest keeps the name and the answer. */
+  "calendar.change": { in: Written & { id: string; version: number; guests: Guest[]; whole?: boolean }; out: { id: string } };
   "calendar.remove": { in: { id: string }; out: unknown };
   "calendar.answer": { in: { id: string; response: "accepted" | "tentative" | "declined" }; out: unknown };
 };

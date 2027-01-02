@@ -479,7 +479,8 @@ export function shapeOutput(cap: string, output: unknown): Shaped | null {
       return fit(
         "messages",
         mailRows(arr(o["messages"])),
-        {},
+        // a mailbox that is behind (mail/handlers/extra/unsynced.ts): dropped here, an empty answer read as "no mail"
+        str(o["note"]) !== "" ? { note: str(o["note"]) } : {},
         cap === "mail.message.search" ? (r) => ({ to: Date.parse(str(r["at"])) }) : undefined,
         { ...paging(o), read: "mail_message_get" },
       );

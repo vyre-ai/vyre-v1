@@ -525,7 +525,7 @@
     {
       "deferred": false,
       "name": "agents_routine_save",
-      "summary": "Create or change a routine or alarm: at a time (at, cron) or on an event (kind watch); its messages name who set it",
+      "summary": "Create or change a routine or alarm: at a time (at, cron), or when something happens (kind watch). Its messages name who set it",
       "toolset": "agents"
     },
     {
@@ -1203,7 +1203,7 @@
     {
       "deferred": false,
       "name": "bookings_page_create",
-      "summary": "Create a booking page with host or round-robin pool, length, buffer and questions",
+      "summary": "Create a booking page: hosts, length, buffer",
       "toolset": "automations"
     },
     {
@@ -1960,6 +1960,12 @@
       "deferred": false,
       "name": "chrome_type",
       "summary": "Type text into the focused element or a ref; secrets only as #Handle.field references",
+      "toolset": "computer"
+    },
+    {
+      "deferred": false,
+      "name": "chrome_upload",
+      "summary": "Put a file from Files into a web page's upload box, by file id (never a path). The person approves first. Then press the page's button to send",
       "toolset": "computer"
     },
     {
@@ -3639,7 +3645,7 @@
     {
       "deferred": false,
       "name": "files_share",
-      "summary": "Share a file with a person, group, role or agent at View, Use, Edit or Manage (folders use access.share)",
+      "summary": "Share a file (folders: access.share). Agents use access_share, type file. No outside link",
       "toolset": "files"
     },
     {
@@ -5297,6 +5303,12 @@
       "name": "install_remove",
       "summary": "Take back an install: its skill, plugin or connection is removed",
       "toolset": "agents"
+    },
+    {
+      "deferred": false,
+      "name": "job_steps",
+      "summary": "The steps of the jobs you finished here, with what each was given. For: keep this, save it as a skill, do this every week",
+      "toolset": "chats"
     },
     {
       "deferred": true,

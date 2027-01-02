@@ -41,11 +41,16 @@ async function start(t: import("node:test").TestContext, phone: boolean, control
   return { page, sent, clear, drag };
 }
 
-test("whoever holds the controls says the size: a phone as a phone, a computer the shape of its panel; one that only watches says nothing", async (t) => {
+test("whoever holds the controls says the size: a phone as a phone, a computer the shape of its panel; one that only watches on a computer gives its shape and no sharpness", async (t) => {
   const held = await start(t, true, true);
   assert.deepEqual((await held.sent()).filter((m) => m["t"] === "screen"), [{ t: "screen", width: 390, height: 600 }]);
   const watching = await start(t, true, false);
   assert.deepEqual((await watching.sent()).filter((m) => m["t"] === "screen"), []);
+  assert.deepEqual((await watching.sent()).filter((m) => m["t"] === "shape"), [], "a phone that only watches leaves the page as it is");
+  const looking = await start(t, false, false);
+  const [shape] = (await looking.sent()).filter((m) => m["t"] === "shape");
+  assert.deepEqual(Object.keys(shape ?? {}).sort(), ["desk", "height", "t", "width"]);
+  assert.deepEqual((await looking.sent()).filter((m) => m["t"] === "screen"), []);
   const computer = await start(t, false, true);
   const [wide] = (await computer.sent()).filter((m) => m["t"] === "screen");
   assert.equal(wide?.["desk"], true);

@@ -3,6 +3,7 @@
 // The clip goes through lane l-notes' notes.clip capability as the person: the address, the title, the selection when there is one, and a masked screenshot. A small card in
 // the top right of the page confirms it, with Open (the note in Vyre). Nothing is clipped from a site that is never sent, or in incognito.
 
+import { MARK_DOTS } from "../ui/mark-dots.js";
 import { maskedShot } from "./shot.js";
 import { BridgeFailure } from "./protocol.js";
 
@@ -54,19 +55,15 @@ export function showToast(o) {
     m.setAttribute("width", "12");
     m.setAttribute("height", "12");
     m.setAttribute("viewBox", "0 0 24 24");
-    const p = doc.createElementNS(NS, "path");
-    p.setAttribute("d", "M5.2 6.4l6.3 11.2 4.9-8.6");
-    p.setAttribute("fill", "none");
-    p.setAttribute("stroke", "currentColor");
-    p.setAttribute("stroke-width", "3.1");
-    p.setAttribute("stroke-linecap", "round");
-    p.setAttribute("stroke-linejoin", "round");
-    const c = doc.createElementNS(NS, "circle");
-    c.setAttribute("cx", "18.6");
-    c.setAttribute("cy", "5.6");
-    c.setAttribute("r", "2.7");
-    c.setAttribute("fill", dark ? "#FF8A66" : "#EE5A38");
-    m.append(p, c);
+    // this function is injected into the page, so the dots come with its arguments
+    for (const [x, y, r, tip] of o.dots ?? []) {
+      const c = doc.createElementNS(NS, "circle");
+      c.setAttribute("cx", String(x));
+      c.setAttribute("cy", String(y));
+      c.setAttribute("r", String(r));
+      c.setAttribute("fill", tip ? (dark ? "#B8A4FF" : "#A690F7") : "currentColor");
+      m.append(c);
+    }
     a.append(m);
   }
   a.append(doc.createTextNode(o.title));
@@ -116,7 +113,7 @@ export function createNotes({ ext, bridge, privacy, context }) {
   /** @param {number} tabId @param {Parameters<typeof showToast>[0]} o */
   const toast = async (tabId, o) => {
     try {
-      await ext.scripting.executeScript({ target: { tabId }, func: showToast, args: [o] });
+      await ext.scripting.executeScript({ target: { tabId }, func: showToast, args: [{ ...o, dots: MARK_DOTS }] });
     } catch {
       /* a page we may not draw on */
     }

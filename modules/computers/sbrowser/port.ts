@@ -95,6 +95,8 @@ export interface SpaceBrowser {
   pointer?(profileId: string): Promise<{ pointer: BrowserPointer | null } | { asleep: true }>;
   /** Can this host run it at all (the container runtime answers)? When not, an agent keeps browsing where it did before (its own computer, or the person's Chrome). Cheap: the router asks at most every 15 seconds. */
   available(): Promise<boolean>;
+  /** 731: a browser made under the other internet setting goes now, not at its next use. Throws when it would not. */
+  fitDoor?(): Promise<void>;
   /** One browser tool for one profile. Starts the service and the profile's browser when they are not running. Throws an error with a `code` (timeout, paused, not_found, bad_input, held, unavailable). */
   tool(a: BrowserToolCall): Promise<BrowserAnswer>;
   /** An agent's look at a page it wrote, in a throwaway browser with no profile and no network (browserd preview.ts). `files` (path to base64) with `entry` opens it; without, the call acts on the page

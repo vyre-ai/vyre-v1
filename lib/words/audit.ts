@@ -700,6 +700,9 @@ const SAID: Readonly<Record<string, string>> = {
   "files.share_external": "shared a file outside the Space",
   "vault.item.delete": "deleted a Vault item",
   "vault.item_restored": "restored a Vault item",
+  "vault.watch_run": "checked on paid work still running",
+  "vault.key_expiry.sweep": "checked for keys about to run out",
+  "threads.settle_replies": "tidied up reply threads",
   // joining (owner walk, 12 Nov: "Vyre accepted the create account of an invite", "An outside agent accepted a member", "created an invite of a member")
   "members.invites.create": "made an invite to the Space",
   "members.accept": "joined the Space from an invite",

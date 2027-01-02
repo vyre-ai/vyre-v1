@@ -13,13 +13,17 @@ export interface ColDef {
   w: string; // a grid width
   num?: Flag;
   money?: Flag;
+  /** The table whose records this column points to. */
+  to?: string;
   cur?: string; // the one currency of a real money column, empty when its rows differ; absent on the sample's columns
+  unit?: string; // the currency a typed amount is saved in where its row has none yet
   people?: Flag; // holds a person or an agent by id: shown by name
   stamp?: "made" | "changed"; // when the row was made or last changed, kept by the server
   date?: "rel" | "abs";
   ty?: ColType; // what a filter may say about it; absent: not filterable
   choices?: ReadonlyArray<{ key: string; title: string }>; // what a choice may be: the key is saved, the title is shown
   yesno?: Flag; // a checkbox: saved as true or false
+  set?: { kind: string; req: boolean; mail: boolean | null }; // its settings on your own table
   lo?: Flag; // hidden when the table is narrow
   lo2?: Flag;
   lo3?: Flag;
@@ -55,6 +59,7 @@ export interface TableDef {
   fresh: string;
   saved: string;
   own?: Flag; // lives in this Space
+  order?: string[]; // every field of your own table, as the server keeps them
   drawn?: Flag; // one of the sample tables; set by sample.ts only
   down?: Flag; // the source is not answering: Vyre's copy is shown
   readonly?: string; // why it cannot be changed here
@@ -155,6 +160,8 @@ export type Queries = SignQueries & {
   "data.table.def": Q<{ id: string }, TableDef | null>;
   "data.table.rows": Q<{ id: string }, { rows: Row[]; total: number } | null>;
   "data.mounts": Q<Record<string, never>, MountRow[]>;
+  /** Columns removed in the last 30 days, which can still be brought back. */
+  "data.column-trash": Q<Record<string, never>, { id: string; k: string; t: string; rows: number }[]>;
   "data.held": Q<Record<string, never>, HeldRow[]>;
   "data.source": Q<SourceIn, Source>;
   /** An agent changed a value somewhere: shown in the cell with the agent's face. */
@@ -183,8 +190,13 @@ export type Queries = SignQueries & {
   "data.column-check": Q<{ id: string; key: string }, { previewToken?: string; confirm?: string[]; rows?: number; why?: string }>;
   "data.column-remove": Q<{ id: string; key: string; previewToken: string; confirm: string[] }, { ok: boolean }>;
   "data.column-rename": Q<{ id: string; key: string; title: string }, { ok: boolean }>;
+  "data.column-required": Q<{ id: string; key: string; required: boolean }, { ok: boolean }>;
+  "data.column-mail": Q<{ id: string; key: string; on: boolean }, { ok: boolean }>;
+  "data.column-move": Q<{ id: string; order: string[] }, { ok: boolean }>;
+  "data.column-kind-check": Q<{ id: string; key: string; kind: string }, { previewToken: string; confirm: string[]; lost: number; why: string }>;
+  "data.column-retype": Q<{ id: string; key: string; kind: string; previewToken: string; confirm: string[] }, { ok: boolean }>;
   "data.column-restore": Q<{ id: string; key: string }, { ok: boolean }>;
-  "data.add-column": Q<{ id: string; key: string; name?: string; agent: string; text?: string }, { ok: boolean }>;
+  "data.add-column": Q<{ id: string; key: string; name?: string; kind?: string; choices?: Array<{ key: string; title: string }>; agent: string; text?: string }, { ok: boolean }>;
   "data.save-view": Q<{ id: string; name: string }, { ok: boolean }>;
   "data.move-table": Q<{ id: string }, { ok: boolean }>;
   "data.dnc-add": Q<{ name: string; why: string }, { ok: boolean }>;

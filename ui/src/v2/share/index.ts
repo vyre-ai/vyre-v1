@@ -23,6 +23,14 @@ const CHECK = '<svg class="ck" viewBox="0 0 24 24" width="18" height="18" aria-h
 /** A list longer than this gets a box to find a name in. */
 const FIND_FROM = 9;
 
+/** The sentence the window opens with, for a page that shows who can see a thing without opening it. */
+export async function whoCanSee(data: SurfaceCtx["data"], resource: ShareOf["resource"]): Promise<string> {
+  const [who, all, where, of] = await Promise.all([data.get("share.me"), data.get("share.people"), data.get("share.space"), data.get("share.of", { resource })]);
+  const me = (who as { principal?: { id?: string } } | null)?.principal?.id ?? "";
+  const names = new Map(((all as { principals?: Person[] } | null)?.principals ?? []).map((p) => [p.id, p.name]));
+  return line(readShares(of, me, names), (where as string | null) || "this Space");
+}
+
 export function openShare(o: {
   /** Where the window is put: it must outlive the screen's redraws. */
   host: HTMLElement;
@@ -64,8 +72,15 @@ export function openShare(o: {
     const q = find.trim().toLowerCase();
     const list = people.filter((p) => p.id !== me && (p.kind === "person" || p.kind === "agent") && !p.private && p.name.toLowerCase().includes(q));
     if (!list.length) return `<p class="none">${q ? "Nobody by that name." : "There is nobody else here yet."}</p>`;
+    // an automation can also be handed over for changing; anything else is changed where it lives
+    const may = (id: string): string => {
+      const d = resource.type === "automation" ? shares!.direct.find((x) => x.subject.id === id) : undefined;
+      if (!d) return "";
+      const on = d.level === "edit" || d.level === "manage";
+      return `<button class="may" role="switch" aria-checked="${on}" data-may="${esc(id)}"${shares!.canShare && !busy && d.level !== "manage" ? "" : " disabled"}>Can change</button>`;
+    };
     return list
-      .map((p) => `<button class="pick" role="checkbox" aria-checked="${has.has(p.id)}" data-id="${esc(p.id)}" data-kind="${esc(p.kind)}"${shares!.canShare && !busy ? "" : " disabled"}><span><b>${esc(p.name)}</b><small>${p.kind === "agent" ? "Agent" : "Person"}</small></span>${has.has(p.id) ? CHECK : ""}</button>`)
+      .map((p) => `<div class="pr"><button class="pick" role="checkbox" aria-checked="${has.has(p.id)}" data-id="${esc(p.id)}" data-kind="${esc(p.kind)}"${shares!.canShare && !busy ? "" : " disabled"}><span><b>${esc(p.name)}</b><small>${p.kind === "agent" ? "Agent" : "Person"}</small></span>${has.has(p.id) ? CHECK : ""}</button>${may(p.id)}</div>`)
       .join("");
   };
   function html(): string {
@@ -187,6 +202,14 @@ export function openShare(o: {
     const b = (e.target as HTMLElement).closest<HTMLElement>("button");
     if (!b) return;
     const s = b.dataset["s"];
+    const may = b.dataset["may"];
+    if (may) {
+      void change((now) => {
+        const d = now.direct.find((x) => x.subject.id === may);
+        return d ? add(d.subject, d.level === "edit" ? level : "edit") : Promise.resolve();
+      });
+      return;
+    }
     if (s === "close") close();
     else if (s === "link") void o.ctx().copy?.(link ?? "").then(
       () => {

@@ -126,7 +126,7 @@ export interface TState {
   /** What an export or a delete came to: the line under the toolbar, with "Open" the file or "Undo". */
   note?: { text: string; file?: string; back?: DRow[]; column?: { col: Col; at: number } } | null;
   /** The question under way about one column: its new name, or whether to remove it. */
-  colAsk?: { what: "name"; k: string; t: string; value: string } | { what: "gone"; k: string; t: string; rows: number; token: string; confirm: string[] } | null;
+  colAsk?: { what: "name"; k: string; t: string; value: string } | { what: "gone"; k: string; t: string; rows: number; token: string; confirm: string[] } | { what: "kind"; k: string; t: string; to: string; lost: number; token: string; confirm: string[] } | null;
   focusColName?: boolean;
   rows: DRow[];
   sort: [string, number];
@@ -163,6 +163,12 @@ export interface TState {
   fresh: Set<number>;
   nrv: string;
   newcol: string | null;
+  /** Removed columns of this table, read when the add-column box opens. */
+  gone?: { id: string; k: string; t: string; rows: number }[];
+  /** the kind of the column being added */
+  newtype?: string;
+  newchoices?: string;
+  newcur?: string;
   histOpen: Ref | null;
   fill: Fill | null;
   pend: Pend | null;

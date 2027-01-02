@@ -2374,10 +2374,12 @@ export type AgentsRoutineDelegateOut = {
     nextRunAt?: number;
     kind?: "schedule" | "watch";
     watch?: {
-      on: "message" | "mail" | "health";
+      on: "message" | "mail" | "health" | "happening";
       channelId?: string;
       mailboxId?: string;
       check?: string;
+      event?: string;
+      where?: Record<string, unknown>;
     };
     setBy?: {
       kind: "person" | "agent" | "actor" | "service";
@@ -2429,10 +2431,12 @@ export type AgentsRoutineRunNowOut = {
     nextRunAt?: number;
     kind?: "schedule" | "watch";
     watch?: {
-      on: "message" | "mail" | "health";
+      on: "message" | "mail" | "health" | "happening";
       channelId?: string;
       mailboxId?: string;
       check?: string;
+      event?: string;
+      where?: Record<string, unknown>;
     };
     setBy?: {
       kind: "person" | "agent" | "actor" | "service";
@@ -2458,10 +2462,12 @@ export type AgentsRoutineSaveIn = {
   enabled?: boolean;
   kind?: "schedule" | "watch";
   watch?: {
-    on: "message" | "mail" | "health";
+    on: "message" | "mail" | "health" | "happening";
     channelId?: string;
     mailboxId?: string;
     check?: string;
+    event?: string;
+    where?: Record<string, unknown>;
   };
   idempotencyKey: string;
 };
@@ -2482,10 +2488,12 @@ export type AgentsRoutineSaveOut = {
     nextRunAt?: number;
     kind?: "schedule" | "watch";
     watch?: {
-      on: "message" | "mail" | "health";
+      on: "message" | "mail" | "health" | "happening";
       channelId?: string;
       mailboxId?: string;
       check?: string;
+      event?: string;
+      where?: Record<string, unknown>;
     };
     setBy?: {
       kind: "person" | "agent" | "actor" | "service";
@@ -2518,10 +2526,12 @@ export type AgentsRoutinesListOut = {
       nextRunAt?: number;
       kind?: "schedule" | "watch";
       watch?: {
-        on: "message" | "mail" | "health";
+        on: "message" | "mail" | "health" | "happening";
         channelId?: string;
         mailboxId?: string;
         check?: string;
+        event?: string;
+        where?: Record<string, unknown>;
       };
       setBy?: {
         kind: "person" | "agent" | "actor" | "service";
@@ -7634,6 +7644,7 @@ export type BookingsPageCreateIn = {
   hostIds: Array<string>;
   lengthMinutes: number;
   bufferMinutes?: number;
+  timeZone?: string;
   recordType: string;
   idempotencyKey: string;
 };
@@ -12588,6 +12599,22 @@ export type ComputersChromeTypeOut = {
       note?: string;
     }>;
 };
+export type ComputersChromeUploadIn = {
+  computerId?: string;
+  tabId?: string;
+  fileId: string;
+  site: string;
+  ref?: string;
+  idempotencyKey: string;
+};
+export type ComputersChromeUploadOut = {
+  reopened?: boolean;
+  note?: string;
+  ok: boolean;
+  name: string;
+  size: number;
+  field?: string;
+};
 export type ComputersChromeWaitIn = {
   computerId?: string;
   inMyChrome?: boolean;
@@ -12763,6 +12790,41 @@ export type ComputersHostsOut = {
         totalMb: number;
       };
     }>;
+};
+export type ComputersInternetGetIn = Record<string, unknown>;
+export type ComputersInternetGetOut = {
+  on: boolean;
+  canChange: boolean;
+  hasLogin: boolean;
+  address?: string;
+  problem?: string;
+};
+export type ComputersInternetOffIn = {
+  idempotencyKey: string;
+};
+export type ComputersInternetOffOut = {
+  on: boolean;
+  canChange: boolean;
+  hasLogin: boolean;
+  address?: string;
+  problem?: string;
+};
+export type ComputersInternetSetIn = {
+  address: string;
+  idempotencyKey: string;
+};
+export type ComputersInternetSetOut = {
+  on: boolean;
+  canChange: boolean;
+  hasLogin: boolean;
+  address?: string;
+  problem?: string;
+};
+export type ComputersInternetTestIn = Record<string, unknown>;
+export type ComputersInternetTestOut = {
+  ok: boolean;
+  outside?: string;
+  line: string;
 };
 export type ComputersListIn = {
   state?: Array<"provisioning" | "asleep" | "waking" | "working" | "takeover" | "error">;
@@ -15872,6 +15934,22 @@ export type EngineInterruptIn = {
 };
 export type EngineInterruptOut = {
   queued: boolean;
+};
+export type EngineJobsReadIn = {
+  threadId: string;
+};
+export type EngineJobsReadOut = {
+  jobs: Array<{
+      turnId: string;
+      at: number;
+      asked: string;
+      steps: Array<{
+          tool: string;
+          ok: boolean;
+          input?: unknown;
+        }>;
+    }>;
+  next: string;
 };
 export type EngineLastPickGetIn = Record<string, unknown>;
 export type EngineLastPickGetOut = {
@@ -25305,6 +25383,7 @@ export type GoogleReceivePushIn = {
 };
 export type GoogleReceivePushOut = {
   accepted: boolean;
+  pulled?: boolean;
 };
 export type GoogleSheetsAppendValuesIn = {
   connectionId: string;
@@ -30493,6 +30572,7 @@ export type MailMessageListOut = {
     }>;
   next?: string;
   total?: number;
+  note?: string;
 };
 export type MailMessageSearchIn = {
   q?: string;
@@ -30540,6 +30620,7 @@ export type MailMessageSearchOut = {
     }>;
   next?: string;
   total?: number;
+  note?: string;
 };
 export type MailMessageSetPrivateIn = {
   messageId: string;
@@ -35852,6 +35933,7 @@ export type MsReceiveNotificationIn = {
 };
 export type MsReceiveNotificationOut = {
   accepted: boolean;
+  pulled?: boolean;
 };
 export type MsSubscriptionsRenewIn = Record<string, unknown>;
 export type MsSubscriptionsRenewOut = {
@@ -41316,6 +41398,10 @@ export type RunsFinishOut = {
       mailboxId?: string;
       mailId?: string;
       check?: string;
+      event?: string;
+      thingType?: string;
+      thingId?: string;
+      recordType?: string;
     };
     errorCode?: string;
   };
@@ -41353,6 +41439,10 @@ export type RunsGetOut = {
       mailboxId?: string;
       mailId?: string;
       check?: string;
+      event?: string;
+      thingType?: string;
+      thingId?: string;
+      recordType?: string;
     };
     errorCode?: string;
   };
@@ -41400,6 +41490,10 @@ export type RunsListOut = {
         mailboxId?: string;
         mailId?: string;
         check?: string;
+        event?: string;
+        thingType?: string;
+        thingId?: string;
+        recordType?: string;
       };
       errorCode?: string;
     }>;
@@ -41442,6 +41536,10 @@ export type RunsMarkWaitingOut = {
       mailboxId?: string;
       mailId?: string;
       check?: string;
+      event?: string;
+      thingType?: string;
+      thingId?: string;
+      recordType?: string;
     };
     errorCode?: string;
   };
@@ -42029,6 +42127,10 @@ export type RunsPinVersionOut = {
       mailboxId?: string;
       mailId?: string;
       check?: string;
+      event?: string;
+      thingType?: string;
+      thingId?: string;
+      recordType?: string;
     };
     errorCode?: string;
   };
@@ -42095,6 +42197,10 @@ export type RunsRecordKeyOut = {
       mailboxId?: string;
       mailId?: string;
       check?: string;
+      event?: string;
+      thingType?: string;
+      thingId?: string;
+      recordType?: string;
     };
     errorCode?: string;
   };
@@ -42158,6 +42264,10 @@ export type RunsResumeOut = {
       mailboxId?: string;
       mailId?: string;
       check?: string;
+      event?: string;
+      thingType?: string;
+      thingId?: string;
+      recordType?: string;
     };
     errorCode?: string;
   };
@@ -42189,6 +42299,10 @@ export type RunsStartIn = {
     mailboxId?: string;
     mailId?: string;
     check?: string;
+    event?: string;
+    thingType?: string;
+    thingId?: string;
+    recordType?: string;
   };
   read?: {
     type: string;
@@ -42291,6 +42405,10 @@ export type RunsStopOut = {
       mailboxId?: string;
       mailId?: string;
       check?: string;
+      event?: string;
+      thingType?: string;
+      thingId?: string;
+      recordType?: string;
     };
     errorCode?: string;
   };
@@ -53145,6 +53263,7 @@ export type TerminalCloseOut = {
 export type TerminalCommandAllowIn = {
   command: string;
   folder?: string;
+  why?: string;
 };
 export type TerminalCommandAllowOut = {
   next: string;
@@ -53152,6 +53271,7 @@ export type TerminalCommandAllowOut = {
 export type TerminalCommandCheckIn = {
   command: string;
   folder?: string;
+  why?: string;
 };
 export type TerminalCommandCheckOut = {
   ok: boolean;
@@ -58765,6 +58885,7 @@ export interface CapMap {
   "computers.chrome.stop": { in: ComputersChromeStopIn; out: ComputersChromeStopOut };
   "computers.chrome.tabs": { in: ComputersChromeTabsIn; out: ComputersChromeTabsOut };
   "computers.chrome.type": { in: ComputersChromeTypeIn; out: ComputersChromeTypeOut };
+  "computers.chrome.upload": { in: ComputersChromeUploadIn; out: ComputersChromeUploadOut };
   "computers.chrome.wait": { in: ComputersChromeWaitIn; out: ComputersChromeWaitOut };
   "computers.configure": { in: ComputersConfigureIn; out: ComputersConfigureOut };
   "computers.files.delete": { in: ComputersFilesDeleteIn; out: ComputersFilesDeleteOut };
@@ -58776,6 +58897,10 @@ export interface CapMap {
   "computers.give_back": { in: ComputersGiveBackIn; out: ComputersGiveBackOut };
   "computers.health": { in: ComputersHealthIn; out: ComputersHealthOut };
   "computers.hosts": { in: ComputersHostsIn; out: ComputersHostsOut };
+  "computers.internet.get": { in: ComputersInternetGetIn; out: ComputersInternetGetOut };
+  "computers.internet.off": { in: ComputersInternetOffIn; out: ComputersInternetOffOut };
+  "computers.internet.set": { in: ComputersInternetSetIn; out: ComputersInternetSetOut };
+  "computers.internet.test": { in: ComputersInternetTestIn; out: ComputersInternetTestOut };
   "computers.list": { in: ComputersListIn; out: ComputersListOut };
   "computers.provision": { in: ComputersProvisionIn; out: ComputersProvisionOut };
   "computers.record_start": { in: ComputersRecordStartIn; out: ComputersRecordStartOut };
@@ -58995,6 +59120,7 @@ export interface CapMap {
   "engine.incident.resolve": { in: EngineIncidentResolveIn; out: EngineIncidentResolveOut };
   "engine.incidents.list": { in: EngineIncidentsListIn; out: EngineIncidentsListOut };
   "engine.interrupt": { in: EngineInterruptIn; out: EngineInterruptOut };
+  "engine.jobs.read": { in: EngineJobsReadIn; out: EngineJobsReadOut };
   "engine.last_pick.get": { in: EngineLastPickGetIn; out: EngineLastPickGetOut };
   "engine.lease.acquire": { in: EngineLeaseAcquireIn; out: EngineLeaseAcquireOut };
   "engine.lease.heartbeat": { in: EngineLeaseHeartbeatIn; out: EngineLeaseHeartbeatOut };
@@ -61419,6 +61545,9 @@ export type CalendarEventCreatedPayload = {
   startsAt: number;
   attendeeCount: number;
   source: "vyre" | "google" | "microsoft" | "booking";
+  private?: boolean;
+  ownerId?: string;
+  quiet?: boolean;
 };
 export type CalendarEventDeletedPayload = {
   eventId: string;
@@ -61432,6 +61561,16 @@ export type CalendarEventResponseChangedPayload = {
 export type CalendarEventRestoredPayload = {
   eventId: string;
   calendarId: string;
+};
+export type CalendarEventStartingSoonPayload = {
+  eventId: string;
+  calendarId: string;
+  startsAt: number;
+  minutes: number;
+  attendeeCount: number;
+  private: boolean;
+  ownerId?: string;
+  bookedByAgentId?: string;
 };
 export type CalendarEventUpdatedPayload = {
   eventId: string;
@@ -65669,6 +65808,7 @@ export interface EventMap {
   "calendar_event.deleted": CalendarEventDeletedPayload;
   "calendar_event.response_changed": CalendarEventResponseChangedPayload;
   "calendar_event.restored": CalendarEventRestoredPayload;
+  "calendar_event.starting_soon": CalendarEventStartingSoonPayload;
   "calendar_event.updated": CalendarEventUpdatedPayload;
   "call.ended": CallEndedPayload;
   "call.erased": CallErasedPayload;

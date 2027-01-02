@@ -39,6 +39,21 @@ export async function withRowIds<C extends { row: number }>(cells: C[], rows: Ar
   );
 }
 
+/**
+ * The server keeps money as an amount with its currency, so a bare number typed into a money column is sent as both: the row's own currency, else the column's.
+ * The row is marked with it too, so the cell reads right before the table is fetched again.
+ */
+export function asMoney<C extends { row: number; key: string; value: unknown }>(cells: C[], cols: ReadonlyArray<{ k: string; unit?: string; cur?: string }>, rows: Array<Record<string, unknown> | undefined>): C[] {
+  return cells.map((c) => {
+    const col = cols.find((x) => x.k === c.key);
+    if (!col?.unit || typeof c.value !== "number") return c;
+    const row = rows[c.row];
+    const currency = String(row?.[`${c.key}__cur`] || col.cur || col.unit);
+    if (row) row[`${c.key}__cur`] = currency;
+    return { ...c, value: { amount: c.value, currency } };
+  });
+}
+
 /** A key for a column a person named. The `added_` start keeps it on screen past the columns a table shows by itself. */
 export function columnKey(name: string, taken: string[]): string {
   const base = `added_${name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "column"}`;

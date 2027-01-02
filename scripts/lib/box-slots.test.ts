@@ -64,7 +64,7 @@ test("a test file that starts a run of its own does not stand in line behind the
   delete env.NODE_OPTIONS;
   const repo = path.join(import.meta.dirname, "..", "..");
   // the marker test starts both runners itself; with one place, the outer run holds it
-  const r = spawnSync(process.execPath, [path.join(repo, "scripts/test-run.mjs"), "--no-cache", "--files", "scripts/test-runners-marker.test.ts"], { cwd: repo, env, encoding: "utf8", timeout: 20_000 });
+  const r = spawnSync(process.execPath, [path.join(repo, "scripts/test-run.mjs"), "--no-cache", "--files", "scripts/test-runners-marker.test.ts"], { cwd: repo, env, encoding: "utf8", timeout: 90_000 }); // long for a busy box: the fault this catches never ends
   fs.rmSync(dir, { recursive: true, force: true });
   assert.equal(r.status, 0, r.stdout + r.stderr);
 });

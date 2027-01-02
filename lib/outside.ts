@@ -118,6 +118,17 @@ export const onlyOwnFiles = (cap: string, input: unknown): boolean => {
   const i = (input !== null && typeof input === "object" ? input : {}) as { link?: unknown; marketplace?: unknown };
   return cap === "skills.preview" && !i.link && !i.marketplace;
 };
+/** A search that found nothing brought no words in. These mark the chat once they have found something, after the read and before their answer goes to anybody, and name the list that shows it. A search of the
+ * whole Space looks in the mail too, so every such search stopped a chat from acting, also with no letter found (a project the person asked for waited for a yes, 2 January 2027). */
+const FINDS_IN: ReadonlyMap<string, string> = new Map([["mail.message.search", "messages"]]);
+export const marksWhatItFinds = (cap: string): boolean => FINDS_IN.has(cap);
+/** Only a list that is there and empty says so: anything else counts as found. */
+export const searchCameUpEmpty = (cap: string, output: unknown): boolean => {
+  const key = FINDS_IN.get(cap);
+  const rows = key === undefined ? undefined : (output as Record<string, unknown> | null | undefined)?.[key];
+  return Array.isArray(rows) && rows.length === 0;
+};
+
 export const bringsOutside = (cap: string, effects: string): boolean => OUTSIDE_CALLS.has(cap) || (effects === "read" && OUTSIDE_READS.has(cap));
 
 /** The calls that make a chat, or words in a chat, out of another chat: what is made carries what was said there. Any other write that names a chat is saying where, not what from (kernel/conformance/source-sorted.json).

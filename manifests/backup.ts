@@ -186,7 +186,7 @@ export default defineManifest({
       "backups.recent",
       "Recent backup",
       "backup.health",
-      "Open Console, Infrastructure, Backups and run a backup now.",
+      "Open Settings, Backups and run a backup now.",
       { intervalSec: 900, states: { degradedWhen: "ageHours > 30", downWhen: "ageHours > 72" } },
     ),
   ],

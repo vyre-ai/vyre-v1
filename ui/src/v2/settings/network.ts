@@ -41,8 +41,16 @@ const word = (table: Record<string, string>, key: string): string => (Object.has
 const day = (at: number): string => { const zone = deviceZone(); return `${dateIn(at, zone)} ${partsIn(at, zone).year}`; };
 const name = (s: Service): string => s.label || s.address;
 
+/** A phone address is asked for with its words as data; only the chosen name is worth saying. */
+const claimed = (target: string): string => {
+  try { const n = (JSON.parse(target) as { name?: unknown }).name; return typeof n === "string" ? n : ""; } catch { return ""; }
+};
+
 function change(c: Command): string {
-  const what = c.kind === "set_domain" ? `Change address to ${E(c.target)}`
+  const what = c.kind === "phone_claim" ? `Make an address for your iPhone ${E(claimed(c.target))}`.trim()
+    : c.kind === "phone_release" ? `Give up the iPhone address ${E(c.target)}`.trim()
+    : c.kind === "reconnect" ? "Reconnect a server"
+    : c.kind === "set_domain" ? `Change address to ${E(c.target)}`
     : c.kind === "set_mode" ? `Change connection to ${c.target === "relay" ? "the relay" : "your own domain"}`
     : c.kind === "renew" ? `Renew the certificate for ${E(c.target)}`
     : `${E(c.kind)} ${E(c.target)}`;

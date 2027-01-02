@@ -7,6 +7,10 @@ const only = (...names: string[]): RegExp => new RegExp(`^(?:${names.map((n) => 
 /** Sharing, roles and who may do what. */
 const ACCESS: ReadonlyArray<readonly [RegExp, string]> = [
   [
+    only("computers.internet.get", "computers.internet.set", "computers.internet.off", "computers.internet.test"),
+    "The address agent computers go out through, and its login, belong to a person who manages the Space. Ask them to open Compute Manager, Internet address.",
+  ],
+  [
     only("access.agents_can_call.set"),
     "Whether other agents may ask an agent for help is set by a person who manages it. Read it with access_agents_can_call_get, then ask them to open that agent, Who can use it, and use the switch under Agents.",
   ],

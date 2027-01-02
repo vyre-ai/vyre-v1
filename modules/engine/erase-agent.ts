@@ -22,6 +22,7 @@ export function eraseAgentRecord(db: Db, agentId: string, own: readonly string[]
   for (const table of ["engine_turn_blocks", "engine_turn_journal", "engine_turn_info"])
     tryRun(db, `DELETE FROM ${table} WHERE turn_id IN (${turns})`, agentId);
   tryRun(db, "DELETE FROM engine_hello WHERE agent_id = ?", agentId);
+  tryRun(db, "DELETE FROM engine_turn_journal WHERE turn_id LIKE ?", `job:%:${agentId}:%`); // its kept jobs in any chat (turn-engine/jobs.ts)
   for (const threadId of own) followDelete(db, { threadId });
   for (const threadId of chatsOf(db, agentId)) {
     eraseConversation(db, { threadId, agentId });

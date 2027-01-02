@@ -1,4 +1,4 @@
-// Who may do what, on the Team page of a real company: each role opens in place and says what it allows. A role your company made can be changed or deleted, a built-in one can be copied.
+// Who may do what, on the Team page of a real company: each role opens in place and says what it allows. A role your company made can be changed, renamed or deleted, a built-in one can be copied.
 // A change is looked at before it is saved: the server says who gains and who loses, and Save sends that same look back, so a company that changed meanwhile is not saved over.
 import { permissions } from "../../../../generated/permissions.ts";
 import type { Dyn } from "./dyn.ts";
@@ -6,7 +6,7 @@ import { esc as E } from "./esc.ts";
 import { ROLE_MEANS } from "./people-words.ts";
 import { heldLine, shownHolders } from "./role-order.ts";
 
-interface Role { id: string; name: string; builtIn: boolean; permissions: string[]; holders: number; agents?: number }
+interface Role { id: string; name: string; builtIn: boolean; permissions: string[]; holders: number; agents?: number; clearance?: string; assignableToAgents?: boolean }
 interface Change { principal: { id: string }; permission: string }
 interface Look { gains: Change[]; losses: Change[]; previewHash: string; permissions: string[] }
 
@@ -15,6 +15,7 @@ const AREA: Record<string, string> = { ai: "AI", comms: "Messages", runs: "Autom
 const area = (id: string): string => AREA[id] ?? id.charAt(0).toUpperCase() + id.slice(1);
 const title = (key: string): string => permissions.find((p) => p.key === key)?.title ?? key;
 const AREAS = [...new Set(permissions.map((p) => p.area))];
+const CLEARANCE: Record<string, string> = { public: "Public", internal: "Internal", confidential: "Confidential", restricted: "Restricted" };
 
 /** `c` carries what the page draws with and reads through (settings.ts). */
 export function makeRoles(c: Dyn) {
@@ -22,7 +23,7 @@ export function makeRoles(c: Dyn) {
   let roles: Role[] | null = null, manage = false, read = false;
   const names = new Map<string, string>();
   let listed: { id: string; roles: string[]; agent: boolean }[] = [];
-  const f = { open: "", note: "", busy: false, copy: false, name: "", gone: false, draft: null as Set<string> | null, look: null as Look | null };
+  const f = { open: "", note: "", busy: false, copy: false, name: "", gone: false, draft: null as Set<string> | null, look: null as Look | null, renaming: false, clear: "" };
 
   async function load(): Promise<void> {
     const [who, list, people, agents] = await Promise.all([ask("settings.whoami"), ask("settings.roles"), ask("settings.people"), ask("settings.agents")]);
@@ -38,7 +39,7 @@ export function makeRoles(c: Dyn) {
   }
 
   const role = (): Role | undefined => roles?.find((r) => r.id === f.open);
-  const shut = (): void => { Object.assign(f, { copy: false, name: "", gone: false, draft: null, look: null, note: "" }); };
+  const shut = (): void => { Object.assign(f, { copy: false, name: "", gone: false, draft: null, look: null, note: "", renaming: false, clear: "" }); };
   const changed = (r: Role): boolean => !!f.draft && (f.draft.size !== r.permissions.length || r.permissions.some((k) => !f.draft!.has(k)));
 
   /** One thing at a time; a refusal says what did not happen and why. */
@@ -87,6 +88,24 @@ export function makeRoles(c: Dyn) {
     return L(`Name the copy: ${inp("rlname", "Finance", f.name)} ${btn("Make it", "rl-make", "", "pri")} ${pw("Cancel", "rl-copyx", "", "q")}`);
   }
 
+  /** Its name, the private data it may read, and whether an agent may hold it. A wider reading waits for a yes. */
+  function about(r: Role): string {
+    let h = f.renaming
+      ? L(`New name: ${inp("rlname", r.name, f.name)} ${btn("Save the name", "rl-name", "", "pri")} ${pw("Cancel", "rl-namex", "", "q")}`)
+      : L(pw("Rename this role", "rl-rename", "", "q"));
+    const reads = Object.entries(CLEARANCE).map(([k, label]) => pw(label, "rl-clear", `data-id="${k}" aria-pressed="${k === r.clearance}"`, k === r.clearance ? "" : "q"));
+    h += L(`Reads private data marked up to: ${reads.join(", ")}.`);
+    if (f.clear) h += L(`Whoever has ${E(r.name)} would read data marked up to ${CLEARANCE[f.clear]}. ${btn("Save", "rl-clearyes", "", "pri")} ${pw("Cancel", "rl-clearx", "", "q")}`);
+    const bots = r.assignableToAgents !== false;
+    return h + L(`${bots ? "People and agents can have this role." : "Only people can have this role."} ${pw(bots ? "Make it for people only" : "Let agents have it", "rl-bots", "", "q")}`);
+  }
+
+  /** One saved detail of a role; what was ticked and not yet saved stays. */
+  const update = (r: Role, change: Record<string, unknown>): Promise<void> => run("Not saved.", async () => {
+    await act("settings.role-update", { roleId: r.id, ...change });
+    Object.assign(f, { renaming: false, name: "", clear: "", look: null, note: "Saved." });
+  });
+
   function opened(r: Role): string {
     const edit = manage && !r.builtIn;
     let h = r.builtIn && manage ? L("This role comes with Vyre and cannot be changed.", "g") : "";
@@ -95,7 +114,7 @@ export function makeRoles(c: Dyn) {
     else if (edit && changed(r)) h += L(`${btn("Review the change", "rl-look", "", "pri")} ${pw("Undo", "rl-undo", "", "q")}`);
     if (manage) h += f.copy ? copying() : L(pw(r.builtIn ? "Make a copy you can change" : "Copy this role", "rl-copy", "", "q"));
     if (edit && !r.holders) h += f.gone ? L(`Delete ${E(r.name)}? Nobody has it. ${btn("Delete it", "rl-delgo", "", "pri")} ${pw("Keep it", "rl-delx", "", "q")}`) : L(pw("Delete this role", "rl-del", "", "q"));
-    if (edit) h += L("Renaming a role, choosing which private data it may see, and its history are not here yet.", "g");
+    if (edit) h += about(r) + L("The history of a role is not here yet.", "g");
     return `<div class="vs-d">${h}${f.note ? L(E(f.note)) : ""}</div>`;
   }
 
@@ -126,13 +145,23 @@ export function makeRoles(c: Dyn) {
     } else if (name === "save") {
       const look = f.look!;
       void run("Not saved.", async () => { await act("settings.role-apply", { roleId: r.id, permissions: look.permissions, previewHash: look.previewHash }); shut(); f.note = "Saved."; });
-    } else if (name === "copy") f.copy = true;
+    } else if (name === "copy") Object.assign(f, { copy: true, renaming: false, name: "" });
     else if (name === "copyx") { f.copy = false; f.name = ""; }
     else if (name === "make") {
       const made = f.name.trim();
       if (!made) { f.note = "Give the copy a name first."; }
       else void run("Not copied.", async () => { const out = await act("settings.role-create", { name: made, cloneFrom: r.id, idempotencyKey: nonce() }); shut(); f.open = String(out?.role?.id ?? ""); });
-    } else if (name === "del") f.gone = true;
+    } else if (name === "rename") Object.assign(f, { renaming: true, copy: false, name: "", note: "" });
+    else if (name === "namex") Object.assign(f, { renaming: false, name: "", note: "" });
+    else if (name === "name") {
+      const next = f.name.trim();
+      if (!next) f.note = "Type the new name first.";
+      else void update(r, { name: next });
+    } else if (name === "clear") f.clear = id === r.clearance ? "" : id;
+    else if (name === "clearx") f.clear = "";
+    else if (name === "clearyes" && f.clear) void update(r, { clearance: f.clear });
+    else if (name === "bots") void update(r, { assignableToAgents: r.assignableToAgents === false });
+    else if (name === "del") f.gone = true;
     else if (name === "delx") f.gone = false;
     else if (name === "delgo") void run("Not deleted.", async () => { await act("settings.role-delete", { roleId: r.id }); shut(); f.open = ""; });
     redraw();

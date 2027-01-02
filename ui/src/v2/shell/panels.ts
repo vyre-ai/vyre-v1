@@ -24,23 +24,21 @@ export interface AccountOpts {
   /** Light, dark or auto (as the computer is): the one that is marked. */
   look?: LookSign | undefined;
 }
-/** The account menu: Spaces with a plus, the places, then one row of small signs (Customize, Settings, the look, your iPhone, Away, Feedback) with Sign out at the far end, as drawn. No sign is drawn twice. */
+/** The account menu: Spaces with a plus, the places, then you and this screen, then Sign out. Every row says its name; no row is drawn twice. */
 export function accountHtml(o: AccountOpts): string {
   const row = (act: string, attrs: string, icon: string, label: string, end = "", role = "menuitem"): string => `<button data-act="${act}" ${attrs} role="${role}">${ic(icon)}${esc(label)}${end}</button>`;
   const spaces = o.spaces
     .map((s) => `<button data-act="space" data-id="${esc(s.id)}" role="menuitemradio" aria-checked="${s.active}">${s.active ? ic("check") : '<span class="x7-nock"></span>'}${esc(s.name)}${s.signIn ? ' <span class="dim">Sign in again</span>' : ""}</button>`)
     .join("");
-  /* the small row at the foot: one press, each named for a screen reader and on hover */
-  const icon = (act: string, attrs: string, sign: string, label: string, role = "menuitem"): string => `<button data-act="${act}" ${attrs} role="${role}" aria-label="${esc(label)}" title="${esc(label)}">${ic(sign)}</button>`;
   const dark = o.look === "dark" || ((o.look ?? "device") === "device" && globalThis.matchMedia?.("(prefers-color-scheme: dark)").matches === true);
   const away = o.away ? `Away, on${o.awaySince ? ` since ${o.awaySince}` : ""}` : "Away";
   return (
     `<div class="sg-menu x7-acct" role="menu" aria-label="Account"><div class="sg-mh">${personHtml(o.me, 32)}<span><b>${esc(o.me.name)}</b><span class="dim">${esc([o.role, o.email ?? o.me.email].filter(Boolean).join(" \u00b7 "))}</span></span></div>` +
     `<div class="x7-ml"><span>Spaces</span><button class="ib" data-act="space-add" aria-label="New space" title="New space">${ic("plus")}</button></div>${spaces}` +
     `<i class="sep"></i>${row("open-tool", 'data-k="team"', "person", "Team")}${row("open-tool", 'data-k="computers"', "monitor", "Compute Manager")}${row("open-tool", 'data-k="ai"', "gauge", "AI accounts")}${row("open-tool", 'data-k="skills"', "plug", "Skills & Connectors")}` +
-    `<i class="sep"></i><div class="x7-icons" role="group" aria-label="Settings and you">${icon("open-tool", 'data-k="customize"', "sliders", "Customize")}${icon("open-tool", 'data-k="settings"', "gear", "Settings")}${icon("look", `data-k="${dark ? "light" : "dark"}"`, dark ? "sun" : "moon", dark ? "Light" : "Dark")}` +
-    `${icon("add-phone", "", "phone", "Add your iPhone")}${icon("away-toggle", `class="x7-awayb${o.away ? " on" : ""}" aria-checked="${o.away}"`, "cup", away, "menuitemcheckbox")}${icon("report", "", "flag", "Feedback")}` +
-    `<span class="x7-grow"></span>${icon("signout", "", "signout", "Sign out")}</div></div>`
+    `<i class="sep"></i>${row("open-tool", 'data-k="customize"', "sliders", "Customize")}${row("open-tool", 'data-k="settings"', "gear", "Settings")}${row("look", `data-k="${dark ? "light" : "dark"}"`, dark ? "sun" : "moon", dark ? "Light" : "Dark")}` +
+    `${row("add-phone", "", "phone", "Add your iPhone")}${row("away-toggle", `aria-checked="${o.away}"`, "cup", away, o.away ? `<span class="x7-grow"></span>${ic("check")}` : "", "menuitemcheckbox")}${row("report", "", "flag", "Feedback")}` +
+    `<i class="sep"></i>${row("signout", "", "signout", "Sign out")}</div>`
   );
 }
 
@@ -229,9 +227,9 @@ const SECTIONS: ReadonlyArray<readonly [string, string, string]> = [
 ];
 
 /** The space-name nav menu: all sections by name, anchored to the button that opened it. */
-export function navHtml(x: number, y: number): string {
+export function navHtml(x: number, y: number, folders = false): string {
   return `<div class="sg-menu x7-navm" role="menu" aria-label="Go to" style="left:${Math.round(x)}px;top:${Math.round(y)}px;right:auto">`
     + placesHere().map((p) => `<button data-act="open-tool" data-k="${p.kind}" role="menuitem">${ic(p.icon)}<span>${p.name}</span></button>`
-      + (p.kind === "files" ? `<button data-act="open-folder" role="menuitem">${ic("folder")}<span>Open a folder</span></button>` : "")).join("")
+      + (p.kind === "files" && folders ? `<button data-act="open-folder" role="menuitem">${ic("folder")}<span>Open a folder</span></button>` : "")).join("")
     + `</div>`;
 }

@@ -47,7 +47,7 @@ const PROJECTS: Project[] = [
 const SCREENS: Screen[] = [
   { name: "Work", items: ["calls", "ads", "web", "ab", "support", "inv", "partner", "brand"] },
 ];
-const PLACES: Array<[string, string, string]> = [["mail", "Mail", "envelope"], ["files", "Files", "folder"], ["library", "Library", "lib"], ["settings", "Settings", "gear"]];
+const PLACES: Array<[string, string, string]> = [["mail", "Mail", "envelope"], ["files", "Files", "folder"], ["settings", "Settings", "gear"]];
 
 interface State {
   asks: Ask[];

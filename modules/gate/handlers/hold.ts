@@ -741,7 +741,7 @@ export async function holdsList(ctx: GateCtx, input: In): Promise<unknown> {
   );
   const p = page(all, input.cursor, input.limit);
   const reader = ctx.actingFor ?? ctx.principal.id;
-  return clean({ holds: p.rows.map((h) => ({ ...holdOut(h), holdSeconds: holdSeconds(ctx, reader, h.capName, h.act) })), next: p.next, total: p.total });
+  return clean({ holds: p.rows.map((h) => ({ ...holdOut(h), holdSeconds: holdSeconds(ctx, reader, h.capName) })), next: p.next, total: p.total });
 }
 
 /** System: the answer of an approved call, handed to the engine once and cleared. A hold past its expiry keeps nothing. */
@@ -765,7 +765,7 @@ export async function holdsGet(ctx: GateCtx, input: In): Promise<unknown> {
   const h = getHold(ctx, input.holdId);
   if (h.taskId === "" || !mayHandle(ctx, h)) raise(ctx, "permission.not_found", "That hold is not available.");
   const offer = offerAfter(ctx, h);
-  return { hold: { ...holdOut(h), holdSeconds: holdSeconds(ctx, ctx.actingFor ?? ctx.principal.id, h.capName, h.act) }, ...(offer ? { offer } : {}) };
+  return { hold: { ...holdOut(h), holdSeconds: holdSeconds(ctx, ctx.actingFor ?? ctx.principal.id, h.capName) }, ...(offer ? { offer } : {}) };
 }
 
 // ---- rules ----

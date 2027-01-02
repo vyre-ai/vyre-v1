@@ -149,3 +149,12 @@ test("the name of the thing is on the line, in quotes, and hides nothing", async
   const mail = held("mail.send", { to: [{ address: "dana@example.test" }], subject: "Fee\u202e", text: "Hi" });
   assert.deepEqual((await open({ ...ALLOWED, asks: mail })).lines(), ['Allowed: Email dana@example.test, "Fee\\u202e"']);
 });
+
+test("one yes is one line: who answered is said on the request's own line, and the engine's separate note is not drawn", async () => {
+  const note = (request: string): Block => ({ type: "turn_status", data: { state: "note", text: "Approved by Olivia", request, by: "Olivia" } });
+  const one = await open({ ...ALLOWED, blocks: [card(), note("tk_1")] });
+  assert.deepEqual(one.lines(), ["Allowed by Olivia: Create an agent"]);
+  // a note for a request this chat does not show keeps its own words
+  const other = await open({ ...ALLOWED, blocks: [note("tk_9")] });
+  assert.deepEqual(other.lines(), ["Approved by Olivia"]);
+});

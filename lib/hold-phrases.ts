@@ -263,6 +263,7 @@ export const HOLD_PHRASES: Readonly<Record<string, string>> = {
   "computers.chrome.send_pay": "pay for what is waiting in your browser",
   "computers.chrome.read": "read a web page it chose itself",
   "computers.chrome.send": "send what is waiting in your browser",
+  "computers.chrome.upload": "upload a file to a website",
   "computers.files.delete": "delete a file on its computer",
   "computers.remove": "remove a computer",
   "connectors.push": "send changes to an outside app",

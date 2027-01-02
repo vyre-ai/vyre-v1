@@ -23,16 +23,16 @@ test("the person says drop it: the agent sets its own waiting card aside, and ca
     const agentId = (await newAgent(d, "Planner")).id;
     const threadId = (await send("chat.start", { kind: "chat", agentIds: [agentId] })).thread.threadId;
     await send("threads.set_mode", { threadId, mode: "auto" });
-    const say = (body: string) => send("chat.post", { threadId, body, mentions: [{ kind: "agent", id: agentId }] });
-    const results = async (): Promise<string[]> => {
+    const say = (body: string, chat = threadId) => send("chat.post", { threadId: chat, body, mentions: [{ kind: "agent", id: agentId }] });
+    const results = async (chat: string): Promise<string[]> => {
       await d.hooks?.pump?.();
-      const r = await call(d, "chat.messages.list", { threadId });
+      const r = await call(d, "chat.messages.list", { threadId: chat });
       return (r.data.messages as Reply["messages"]).filter((m) => m.author?.kind === "agent").map((m) => m.body ?? "").filter((b) => b.startsWith("TOOL RESULT"));
     };
-    const tool = async (words: string, name: string, input: object): Promise<string> => {
-      const had = (await results()).length;
-      await say(`${words} TOOL ${name} ${JSON.stringify(input)}`);
-      return waitFor(async () => (await results())[had] ?? null, 40_000, () => hostLog(d));
+    const tool = async (words: string, name: string, input: object, chat = threadId): Promise<string> => {
+      const had = (await results(chat)).length;
+      await say(`${words} TOOL ${name} ${JSON.stringify(input)}`, chat);
+      return waitFor(async () => (await results(chat))[had] ?? null, 40_000, () => hostLog(d));
     };
 
     await say(`TOOL mail_send ${JSON.stringify({ mailboxId: mailbox, to: [{ address: "dana@fox.test" }], subject: "Your letter", text: "Hello", idempotencyKey: "ta-mail" })}`);
@@ -42,6 +42,11 @@ test("the person says drop it: the agent sets its own waiting card aside, and ca
     assert.match(await tool("Drop that card.", "tasks_snooze", { taskId, aside: true }), /TOOL RESULT failed.*only when the person asks you to/);
     assert.equal((await send("tasks.get", { taskId })).task.snoozedUntil, undefined);
     clock.t += 60_000;
+    // words typed in another chat are not about this card
+    const other = (await send("chat.start", { kind: "chat", agentIds: [agentId] })).thread.threadId;
+    await send("threads.set_mode", { threadId: other, mode: "auto" });
+    assert.match(await tool("What is two plus two?", "tasks_snooze", { taskId, aside: true }, other), /TOOL RESULT failed.*in the chat it came from/);
+    assert.equal((await send("tasks.get", { taskId })).task.snoozedUntil, undefined);
     const dropped = await tool("Drop that card, leave it.", "tasks_snooze", { taskId, aside: true });
     assert.match(dropped, /TOOL RESULT ok/, dropped);
     assert.equal((await send("tasks.get", { taskId })).task.snoozedUntil, SET_ASIDE);

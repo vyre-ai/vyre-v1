@@ -821,19 +821,18 @@ export async function receivePush(
   for (const k of ["mailbox", "historyId", "channelId", "resourceState", "resourceId"] as const)
     if (input[k] !== undefined) payload[k] = input[k];
   ctx.emit("google.push_received", "connector/google", payload);
-  if (input.kind === "gmail" && input.mailbox)
-    await pullAndSchedule(ctx, normalizeEmail(input.mailbox), input.messageId);
+  const pulled = input.kind === "gmail" && input.mailbox ? await pullAndSchedule(ctx, normalizeEmail(input.mailbox), input.messageId) : false;
   // a Drive change notice wakes the mounts that watch that channel; the first notice after a watch opens ("sync") only says the channel works
   if (input.kind === "drive" && input.channelId && input.resourceState !== "sync") {
     await ctx
       .call("mounts.nudge", { source: "google", channelId: input.channelId })
       .catch((e: unknown) => ctx.log.warn("google drive nudge failed", { code: codeOf(e) }));
   }
-  return { accepted: true };
+  return { accepted: true, ...(pulled ? { pulled } : {}) };
 }
 
-/** Pull one mailbox for a push notice or a poll, then keep exactly one future poll queued for it. A failed pull never fails the notice. */
-async function pullAndSchedule(ctx: GoogleCtx, email: string, cause: string): Promise<void> {
+/** Pull one mailbox for a push notice or a poll, then keep exactly one future poll queued for it. A failed pull never fails the notice. True when it read to the end. */
+async function pullAndSchedule(ctx: GoogleCtx, email: string, cause: string): Promise<boolean> {
   const cfg = config(ctx);
   const workspaceId = strOrNull(cfg, "connectionId");
   const member = first(ctx.db.all(`SELECT mapped, excluded FROM google_member WHERE email = ?`, email));
@@ -847,17 +846,19 @@ async function pullAndSchedule(ctx: GoogleCtx, email: string, cause: string): Pr
   // an address the Workspace covers is read through the delegation; any other is a person's own sign-in (google.user.*), if there is one
   const own = delegated ? null : userAccountByEmail(ctx, email);
   const connectionId = delegated ? workspaceId! : own?.accountId;
-  if (!connectionId) return;
+  if (!connectionId) return false;
   const now = ctx.now();
   if (delegated && !pullsItself(ctx, email)) {
     // a poll a person queued for someone else's mailbox: the host takes the chain over, unless a newer poll is already waiting
     if (!(num(first(ctx.db.all(`SELECT "nextPollAt" FROM google_mailbox WHERE email = ?`, email)), "nextPollAt") > now))
       ctx.db.run(`UPDATE google_mailbox SET "nextPollAt" = ? WHERE email = ?`, HANDED_OFF, email);
-    return;
+    return false;
   }
   let delay: number;
+  let read = false;
   try {
     const pull = await pullMailbox(ctx, { connectionId, mailbox: email });
+    read = pull.complete;
     delay = pull.complete ? pull.nextPollMs : pollInterval(now, null, false);
     ctx.log.info("google pull", {
       mailbox: email,
@@ -874,7 +875,7 @@ async function pullAndSchedule(ctx: GoogleCtx, email: string, cause: string): Pr
     if (own && !delegated && codeOf(e) === "provider.auth_failed") {
       await userSigninLost(ctx, own);
       ctx.db.run(`UPDATE google_mailbox SET "nextPollAt" = ? WHERE email = ?`, null, email);
-      return;
+      return false;
     }
     delay = pollInterval(now, null, false);
   }
@@ -886,11 +887,12 @@ async function pullAndSchedule(ctx: GoogleCtx, email: string, cause: string): Pr
   }
   const box = first(ctx.db.all(`SELECT "nextPollAt" FROM google_mailbox WHERE email = ?`, email));
   const queued = box && typeof box.nextPollAt === "number" ? box.nextPollAt : 0;
-  if (queued > now) return; // a poll is already waiting; a push or a manual sync does not start a second chain
+  if (queued > now) return read; // a poll is already waiting; a push or a manual sync does not start a second chain
   const at = now + delay;
   ensureMailbox(ctx, email, connectionId);
   ctx.db.run(`UPDATE google_mailbox SET "nextPollAt" = ? WHERE email = ?`, at, email);
   await ctx.schedule(at, "google.receive_push", { kind: "gmail", messageId: `poll:${email}:${at}`, mailbox: email });
+  return read;
 }
 
 // ---- Calendar

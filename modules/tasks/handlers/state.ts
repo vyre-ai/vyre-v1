@@ -44,7 +44,7 @@ import {
   visibleTo,
   whoIs,
   whoOn,
-  MOMENT_GRACE_MS, ASKED_IN } from "../projections.ts";
+  MOMENT_GRACE_MS, ASKED_IN, THREAD_ORIGIN } from "../projections.ts";
 import { askTheirWay, keepsPerson, makersWork, ownWork } from "./own-work.ts";
 import { addFailure, FAILURE_OF, isFailureNote } from "./failures.ts";
 import { checkProof } from "./proof.ts";
@@ -733,6 +733,7 @@ export async function create(ctx: TasksCtx, asked: In): Promise<unknown> {
         !holdsTheAnswer(kind, k) &&
         k !== ASKED_NOTE &&
         k !== REQUEST_NOTE &&
+        k !== THREAD_ORIGIN &&
         (!k.startsWith("chat.") || ctx.callerModule === "chat") &&
         // whose job a task was made for decides who may open it: only the two places that give jobs say it
         (!k.startsWith("job.") || ctx.callerModule === "chat" || ctx.callerModule === "engine") &&
@@ -1727,7 +1728,7 @@ export async function notesSet(ctx: TasksCtx, input: In): Promise<unknown> {
   if (isFailureNote(key)) raise(ctx, "validation.field_locked", "Only the run engine marks that.", { field: key });
   if (holdsTheAnswer(t.kind, key)) raise(ctx, "validation.field_locked", ANSWER_LOCKED, { field: key });
   if (key === ASKED_NOTE) raise(ctx, "validation.field_locked", ASKED_LOCKED, { field: key });
-  if (key === REQUEST_NOTE || key.startsWith("job.")) raise(ctx, "validation.field_locked", "That is set when the task is made, and never changed.", { field: key });
+  if (key === REQUEST_NOTE || key === THREAD_ORIGIN || key.startsWith("job.")) raise(ctx, "validation.field_locked", "That is set when the task is made, and never changed.", { field: key });
   const value = String(input.value ?? "");
   // the person an agent's turns on this task act for: only that person names themselves (or the server does); an agent or an Automation never names anyone (lead 12 Nov)
   if (key === BATON_OWNER && !mayNameBatonOwner(ctx, value))

@@ -482,6 +482,7 @@ const migrationSql = [
   "0004_calendar_series.sql",
   "0005_calendar_conference.sql",
   "0006_calendar_event_provider_index.sql",
+  "0007_calendar_soon.sql",
 ]
   .map((f) => readFileSync(fileURLToPath(new URL(`./migrations/${f}`, import.meta.url)), "utf8"))
   .join("\n");
@@ -514,6 +515,7 @@ export function ensure(ctx: Pick<CalCtx, "db">): void {
   if (ready.has(ctx.db)) return;
   try {
     ctx.db.all(`SELECT "calendarId" FROM calendar_sync WHERE "calendarId" = ?`, "probe");
+    ctx.db.all(`SELECT "eventId" FROM calendar_soon WHERE "eventId" = ?`, "probe");
   } catch {
     for (const statement of statements(migrationSql)) ctx.db.run(statement);
   }

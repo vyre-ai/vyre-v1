@@ -127,22 +127,31 @@ const NET = String.raw`(?:wi-?fi|network|router|hotspot)`;
 const NET_PASS = new RegExp(String.raw`(?<![\p{L}])(?:${NET}[^\S\n]+pass|pass[^\S\n]+(?:for|to)(?:[^\S\n]+[\p{L}'’-]+){0,3}?[^\S\n]+${NET})${JOINS}[^\S\n]{0,8}${VALUE}`, "giu");
 /** "the pass for the printer is X": a museum has passes too, so only a word that looks made up to be a password. */
 const PASS_FOR = new RegExp(String.raw`(?<![\p{L}])pass[^\S\n]+(?:for|to)(?:[^\S\n]+[\p{L}\p{N}'’_.-]+){1,4}?${JOINS}[^\S\n]{0,8}${VALUE}`, "giu");
+/** "the wifi password for the studio is X": what it is for stands between the label and the value. */
+const LONG_FOR = new RegExp(String.raw`(?<![\p{L}])(?:${LONG})[*_]{0,3}[^\S\n]+(?:for|to|of|on)(?:[^\S\n]+[\p{L}\p{N}'’_-]+(?:\.[\p{L}\p{N}]+)*){1,6}?(?:[^\S\n]{0,8}(?:[:=]|->|→|—|–)|[^\S\n]+(?:is|was|are|will be)(?![\p{L}]))(?:[^\S\n]+(?:still|now|actually|currently|just|set to|changed to)(?![\p{L}]))*[^\S\n]{0,8}${VALUE}`, "giu");
+/** "the password is now X". */
+const LONG_NOW = new RegExp(String.raw`(?<![\p{L}])(?:${LONG})[^\S\n]+(?:is|was)(?:[^\S\n]+(?:still|now|actually|currently|just|set to|changed to)(?![\p{L}]))+[^\S\n]{0,8}${VALUE}`, "giu");
+/** What stands there is not talk, a link or what an earlier pass left; six digits after "passcode" are a mailed code, which `passwordSpans` judges. */
+const saidValue = (v: string, said: string): boolean =>
+  !TALK.test(v) && !/^(?:https?:|\[password)/iu.test(v) && !(/^\d+$/u.test(v) && /^(?:pass[ -]?code|one[ -]?time)/iu.test(said));
 const MADE = /^(?=.*\p{L})(?=.*[\p{N}!@#$%^&*+=~|]).{4,}$/u;
 
 function spokenSpans(text: string): Span[] {
-  const rules: [RegExp, (value: string) => boolean][] = [
+  const rules: [RegExp, (value: string, said: string) => boolean][] = [
     [PIN, () => true],
     [PIN_BEFORE, () => true],
     [PIN_UNDER, () => true],
     [NET_PASS, (v) => !TALK.test(v)],
     [PASS_FOR, (v) => MADE.test(v)],
+    [LONG_FOR, saidValue],
+    [LONG_NOW, saidValue],
   ];
   const out: Span[] = [];
   for (const [rule, ok] of rules) {
     for (const m of text.matchAll(rule)) {
       const at = m.index + m[0].length - m[1]!.length;
       const value = m[1]!.replace(/["'”’),.;:!?]+$/u, "");
-      if (value !== "" && !isHidden(value) && ok(value)) out.push({ at, end: at + value.length, value, clear: false });
+      if (value !== "" && !isHidden(value) && ok(value, m[0])) out.push({ at, end: at + value.length, value, clear: false });
     }
   }
   return out;

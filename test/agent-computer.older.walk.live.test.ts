@@ -62,7 +62,7 @@ test(
       await page.getByTestId("terminal-note").waitFor({ timeout: 20_000 });
       assert.equal(
         (await page.getByTestId("terminal-note").innerText()).trim(),
-        "No computer is set up for agents yet. An admin of this Space can add one in Console > Computers.",
+        "No computer is set up for agents yet. An admin of this Space can add one in Settings, Computers.",
       );
       assert.match(await page.getByTestId("terminals-head").innerText(), /Not running/);
       await shoot(page, DIR, "no-computer");

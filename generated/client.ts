@@ -666,6 +666,7 @@ export function createClient(transport: Transport) {
         stop: call("computers.chrome.stop", 1),
         tabs: call("computers.chrome.tabs", 1),
         type: call("computers.chrome.type", 1),
+        upload: call("computers.chrome.upload", 1),
         wait: call("computers.chrome.wait", 1),
       },
       configure: call("computers.configure", 1),
@@ -680,6 +681,12 @@ export function createClient(transport: Transport) {
       give_back: call("computers.give_back", 1),
       health: call("computers.health", 1),
       hosts: call("computers.hosts", 1),
+      internet: {
+        get: call("computers.internet.get", 1),
+        off: call("computers.internet.off", 1),
+        set: call("computers.internet.set", 1),
+        test: call("computers.internet.test", 1),
+      },
       list: call("computers.list", 1),
       provision: call("computers.provision", 1),
       record_start: call("computers.record_start", 1),
@@ -983,6 +990,9 @@ export function createClient(transport: Transport) {
         list: call("engine.incidents.list", 1),
       },
       interrupt: call("engine.interrupt", 1),
+      jobs: {
+        read: call("engine.jobs.read", 1),
+      },
       last_pick: {
         get: call("engine.last_pick.get", 1),
       },

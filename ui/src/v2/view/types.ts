@@ -89,7 +89,9 @@ export interface ViewFile {
   folder?: true;
   readOnly?: true; // the person may open it but not rename or move it
   /** the whole text and the version it is from, where this person may change the words here */
-  edit?: { text: string; base: number };
+  edit?: { text: string; base: number; /** an agent's own instructions: checked before they are saved */ checked?: true };
+  /** the version of a Word or PowerPoint file, where this person may change it here */
+  office?: { kind: "docx" | "pptx"; base: number };
   /** the version of an Excel or CSV file, where this person may change its cells here */
   cells?: { base: number };
   vers: Version[]; // newest first

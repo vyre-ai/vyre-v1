@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { session } from "../apps/app/tests/viewers-harness.test.ts";
-import { makePdf } from "../apps/app/tests/viewer-fixtures.ts";
+import { makePdf } from "../ui/src/v2/view/office-fixtures.ts";
 
 type Page = import("playwright-core").Page;
 type Context = import("playwright-core").BrowserContext;

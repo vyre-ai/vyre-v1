@@ -1,5 +1,6 @@
 // The dead ends that a walk through every way in found, each held down: a Space that does not answer is not "no password", a wrong password stays on the lock, too many tries says so, a taken username goes
 // back to where it can be fixed, a failure is never raw text, and the first frame is the same quiet sheet for every path.
+import { MARK_DOTS } from "../../../../lib/vyre-mark.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { act, useState } from "react";
@@ -184,8 +185,8 @@ test("a wait is the breathing mark after 300 ms, never a turning ring, and the w
   assert.doesNotMatch(busy, /entry-spin/);
   assert.doesNotMatch(
     busy,
-    /var\(--beacon\)/,
-    "on a filled button the whole mark takes the button's ink, so the spark never sinks into the fill",
+    /var\(--vyre-tip\)/,
+    "on a filled button the whole mark takes the button's ink, so the tip never sinks into the fill",
   );
   assert.doesNotMatch(
     renderToStaticMarkup(
@@ -335,19 +336,20 @@ test("one screen handing over to the next inside the launch does not end the fir
   assert.ok(find(root as never, "first-frame"), "two Openings in a row are one wait");
 });
 
-test("the launch is the ground and one clean mark: no sheet, no tile, no halftone, no bar and no heading; only the Spark moves", () => {
+test("the launch is the ground and one clean mark: no sheet, no tile, no halftone, no bar and no heading; only the tip moves", () => {
   const first = renderToStaticMarkup(<Opening />);
   for (const gone of [/data-testid="join-panel"/, /data-testid="entry-run"/, /role="heading"/, /<rect/, /clipPath/])
     assert.doesNotMatch(first, gone);
-  assert.equal(first.match(/<circle/g)?.length, 2, "the Spark and its halo, not a field of dots");
-  assert.equal(first.match(/<path/g)?.length, 1, "one V");
+  assert.equal(first.match(/<svg/g)?.length, 1, "one mark");
+  assert.equal(first.match(/<circle/g)?.length, MARK_DOTS.length + 1, "the mark's own dots and its halo, nothing else");
+  assert.equal(first.match(/<path/g), null, "the dotted mark, not the old drawn V");
   assert.match(
     first,
     /<circle[^>]*data-entry-halo/,
     "only the halo carries the animation; the V and the Spark are still",
   );
   assert.equal(first.match(/data-entry-halo/g)?.length, 1);
-  assert.ok(first.indexOf("data-entry-halo") < first.indexOf("<path"), "the halo is behind the V");
+  assert.ok(first.indexOf("data-entry-halo") < first.indexOf("data-entry-tip"), "the halo is behind the mark");
   assert.match(first, /width="64"/);
   const kit = readFileSync(new URL("./kit.tsx", import.meta.url), "utf8");
   assert.match(

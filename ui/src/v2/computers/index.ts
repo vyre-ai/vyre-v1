@@ -4,6 +4,7 @@ import { esc } from "../esc.ts";
 import { cardHtml, isOld, isFolded, nameOf, peopleHtml, storeHtml } from "./cards.ts";
 import { chartActs, chartHtml, NAMES_BESIDE, csvOf, usageHtml } from "./chart.ts";
 import type { Alert, Machine, One, Range, Who } from "./queries.ts";
+import { mountInternet } from "./internet.ts";
 import { nowHtml } from "./rows.ts";
 
 export type { Queries } from "./queries.ts";
@@ -37,7 +38,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
   let saving = false;
   let unsaved = "";
 
-  el.innerHTML = `<section class="cm"><div class="cm-top"><div class="cm-say" aria-live="polite"></div></div><div class="cm-pcs" role="group" aria-label="Computers"></div><div class="cm-name"></div><div class="cm-row"><div class="cm-tabs" role="group" aria-label="What to show"></div><div class="cm-bar" role="group" aria-label="Which time to show"></div></div><div class="cm-panel"></div><div class="cm-fold"></div></section>`;
+  el.innerHTML = `<section class="cm"><div class="cm-top"><div class="cm-say" aria-live="polite"></div></div><div class="cm-pcs" role="group" aria-label="Computers"></div><div class="cm-name"></div><div class="cm-row"><div class="cm-tabs" role="group" aria-label="What to show"></div><div class="cm-bar" role="group" aria-label="Which time to show"></div></div><div class="cm-panel"></div><div class="cm-fold"></div><div class="cm-net" hidden></div><div class="cm-end"></div></section>`;
   const $ = (q: string): HTMLElement => el.querySelector<HTMLElement>(q)!;
 
   /** Writes only when something changed, and gives the focus back to the same control. */
@@ -71,7 +72,8 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     const card = (m: Machine): string => cardHtml(m, { one: ones.get(m.machineId), who, alerts: alerts ?? [] }, chosen);
     const folded = machines.filter((m) => isFolded(m, ctx.now()));
     put($(".cm-pcs"), [...machines.filter((m) => !isFolded(m, ctx.now())), ...(unfolded ? folded : [])].map(card).join("") + plus());
-    put($(".cm-fold"), folded.length ? `<button class="cm-off" data-k="fold" aria-expanded="${unfolded}">${folded.length} not connected <span aria-hidden="true">${unfolded ? "⌄" : "›"}</span></button>` : "");
+    // while one of them is picked, it says so itself: the line would say it a second time
+    put($(".cm-fold"), folded.length && !folded.some((m) => m.machineId === chosen) ? `<button class="cm-off" data-k="fold" aria-expanded="${unfolded}">${unfolded ? "Hide" : "Show"} ${folded.length === 1 ? "the computer that is" : `${folded.length} computers that are`} not connected <span aria-hidden="true">${unfolded ? "⌄" : "›"}</span></button>` : "");
   }
 
   /** Under the chosen computer: Rename, or the box to type its new name in. It stands apart from the parts that are redrawn as reports arrive, so typing is not lost. */
@@ -82,9 +84,11 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     if (naming !== m.machineId) {
       const off = saving ? " disabled" : "";
       const n = m.limits?.maxTurns;
-      const atOnce = n === undefined ? "" : `<span class="cm-once"><span>Answers at once</span><button class="cm-again" data-k="fewer" aria-label="Fewer at once"${off || (n <= 1 ? " disabled" : "")}>−</button><b>${n}</b><button class="cm-again" data-k="more" aria-label="More at once"${off || (n >= 64 ? " disabled" : "")}>+</button></span>`;
-      const drain = `<button class="cm-again" data-k="drain"${off}>${m.draining ? "Take new work again" : "Stop new work"}</button>`;
-      const held = m.draining ? `<p class="cm-note">${esc(nameOf(m))} takes no new work. What is running finishes.</p>` : "";
+      const atOnce = n === undefined ? "" : `<span class="cm-once"><span>Chats at the same time</span><button class="cm-again" data-k="fewer" aria-label="Fewer chats at the same time"${off || (n <= 1 ? " disabled" : "")}>−</button><b>${n}</b><button class="cm-again" data-k="more" aria-label="More chats at the same time"${off || (n >= 64 ? " disabled" : "")}>+</button></span>`;
+      // not on a computer that is not connected: it gets no work now, so pressing it would change nothing a person can see
+      const drain = m.online ? `<button class="cm-again" data-k="drain"${off}>${m.draining ? "Take new work again" : "Stop new work"}</button>` : "";
+      const held = !m.online ? (m.draining ? `<p class="cm-note">When ${esc(nameOf(m))} connects again, it takes no new work. You can change that then.</p>` : "")
+        : m.draining ? `<p class="cm-note">${esc(nameOf(m))} takes no new work. What is running finishes.</p>` : "";
       const no = unsaved ? `<p class="cm-refused" role="alert">${esc(unsaved)}</p>` : "";
       return void put(at, `<div class="cm-set"><button class="cm-again" data-k="rename">Rename</button>${drain}${atOnce}</div>${held}${no}`);
     }
@@ -184,23 +188,28 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     if (state === "failed") return void put(at, `<p class="cm-empty">${esc(why)}</p><button class="cm-again" data-k="again">Try again</button>`);
     if (!machines.length) return void put(at, `<p class="cm-empty">You have no computers here.</p>`);
     const shown = shownNow();
-    const off = removal();
     if (tab === "people") return void put(at, peopleHtml(machines.filter((m) => !chosen || m.machineId === chosen), who));
     if (tab === "storage") {
       const shownAll = machines.filter((m) => (!chosen || m.machineId === chosen) && (chosen || unfolded || !isFolded(m, ctx.now())));
-      put(at, off + shownAll.map((m) => storeHtml(m, { one: ones.get(m.machineId), who, alerts: alerts ?? [] })).join(""));
+      put(at, shownAll.map((m) => storeHtml(m, { one: ones.get(m.machineId), who, alerts: alerts ?? [] })).join(""));
       // set here and not in the markup: the page's rules refuse a style written into it
       for (const meter of Array.from(el.querySelectorAll<HTMLElement>(".cm-meter i"))) (meter.firstElementChild as HTMLElement).style.width = `${meter.dataset["pct"]}%`;
       return;
     }
-    if (!range) return void put(at, off + now(shown));
+    if (!range) return void put(at, now(shown));
     // a computer only its owner may see gets no line rather than a wrong one
     const lines = current().filter((m) => !m.restricted && ones.has(m.machineId)).map((m) => ({ machine: m, name: nameOf(m), points: ones.get(m.machineId)!.series[range as Range], used: ones.get(m.machineId)!.used }));
     const note = unreadNote(shown) + ownerNote(shown);
     const any = lines.some((l) => (!chosen || l.machine.machineId === chosen) && l.points.some((p) => p.cpuPct !== undefined));
     const picked = lines.filter((l) => !chosen || l.machine.machineId === chosen);
     const html = any ? `<div class="cm-chart${lines.length > NAMES_BESIDE ? " many" : ""}">${chartHtml(lines, range, chosen)}</div>${note}${usageHtml(picked, range, who)}` : note || `<p class="cm-empty">No reports in this time yet.</p>`;
-    if (put(at, off + html) && any) chartActs(at, lines, range, chosen);
+    if (put(at, html) && any) chartActs(at, lines, range, chosen);
+  }
+
+  /** What is last on the page: the internet address on the Space's server, and removing a computer that is not connected. */
+  function foot(): void {
+    ($(".cm-net") as HTMLElement).hidden = machines.find((m) => m.machineId === chosen)?.kind !== "space";
+    put($(".cm-end"), removal());
   }
 
   /** Each computer is asked by itself, so a slow one holds back nothing but its own part. One still being asked is not asked again, until LIMIT. */
@@ -247,6 +256,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     nameRow();
     bar();
     panel();
+    foot();
   }
 
   el.onclick = (e) => {
@@ -320,13 +330,16 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
 
   draw();
   void load();
+  const internet = mountInternet($(".cm-net"), first);
   return {
     update(next: Partial<SurfaceCtx>) {
       ctx = { ...ctx, ...next };
+      internet.update(ctx);
       draw();
     },
     unmount() {
       alive = false;
+      internet.unmount();
       stop();
       el.onclick = null;
       el.onsubmit = null;

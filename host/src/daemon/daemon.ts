@@ -1,3 +1,4 @@
+import { createInternetHost, type InternetHost } from "./internet-host.ts";
 import { forumAsk } from "./forum-ask.ts";
 import { bindOthers } from "../../../lib/others-here.ts";
 import { carriedYeses } from "../gateway/carried-yes.ts";
@@ -1380,6 +1381,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   let refreshDomains: () => Promise<void> = () => Promise.resolve();
   // sites Vyre deploys, at addresses of their own: set once the sites module is loaded (configureRoutes); until then no host is a site
   let siteHosts: SiteHostDeps | null = null;
+  let internetHost: InternetHost | undefined;
   let siteGuard: (localAddress: string | undefined, remoteAddress: string | undefined) => boolean = () => false;
   let computerSubnetsOf: () => string[] = () => [];
   // the runner's socket and token, shared by sites and agent computers; the token is new at each runner start, so it is read again on every call
@@ -3076,6 +3078,23 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         signinNo: (itemId) => vaultImpl?.signinNo?.(itemId) ?? "",
         signinSecret: (itemId, h, asker) => signinRenew.hand(itemId, () => (vaultImpl?.signinSecret ?? noSigninSecret)(itemId, h, asker)),
       };
+      // "Internet address" (731): only where vyred is a container beside the runner can it join each agent box's private network and be its one way out
+      if (o.computersSocketPath === undefined && computersRunnerSocket() && ingressContainer()) {
+        const terminalExport = (name: string): ((...a: never[]) => unknown) | undefined =>
+          loaded.moduleExports.get("terminal")?.[name] as ((...a: never[]) => unknown) | undefined;
+        internetHost = createInternetHost({
+          db: db!,
+          secret: (handle) => vaultPort.secret(handle, spaceId),
+          agentSubnets: () => computerSubnetsOf(),
+          workspaceSubnets: () => (terminalExport("agentSubnets")?.() as string[] | undefined) ?? [],
+          applyWorkspaces: async () => terminalExport("applyInternetAddress")?.(),
+          closeWorkspaces: async () => terminalExport("closeOpenWorkspaces")?.() as Promise<number> | undefined,
+          alias: "vyre-host",
+          log: (level, msg, attrs) =>
+            sink.log({ space: spaceId, level: level === "warn" ? 40 : 30, msg, place: "computers", ...(attrs ? { attrs } : {}) }),
+        });
+        closers.push(() => internetHost!.close());
+      }
       ssoSecret = (handle) => vaultPort.secret(handle, spaceId);
       let peopleExtras: ReturnType<typeof createPeopleExtras> | null = null; // set once the hook runner exists
       let eventLog: ReturnType<typeof createEventsHost>["events"] | null = null; // set with the events module's port
@@ -7323,6 +7342,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           };
           // every module that runs agents' containers adds its networks (agentSubnets), the computers module (the Space browser, agent computers) and the terminal module (workspaces) among them
           computerSubnetsOf = agentSubnetsOf(loaded.moduleExports.values());
+          void internetHost?.start();
           // sites never reach this daemon: a connection that arrives on a site network's address is closed (the ingress sits on every site's network to proxy to it)
           let subnets: { at: number; list: string[] } = { at: 0, list: [] };
           siteGuard = (address, remote) => {
@@ -7735,9 +7755,11 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
               : null,
           });
         },
+        setInternetPort: () => internetHost,
         setComputerHost: () =>
           createComputersHost({
             internetOpen,
+            ...(internetHost ? { door: internetHost.door } : {}),
             dataDir: paths.root,
             version: cfg.version,
             space: { id: spaceId, personal: cfg.spaceKind === "personal" },
@@ -7813,6 +7835,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
               workspaces: {
                 ...((workspaceRuntime() ?? {}) as object),
                 internetOpen,
+                ...(internetHost && workspaceRuntime() && "runner" in (workspaceRuntime() as object)
+                  ? { door: internetHost.door, ingress: ingressContainer() as string, alias: "vyre-host" }
+                  : {}),
                 ...(process.env["VYRE_KEY_HELPER_SOCKET"] ? { keyHelper: process.env["VYRE_KEY_HELPER_SOCKET"] } : {}),
                 nodes: {
                   ask: (nodeId: string, kind: string, input: unknown, timeoutMs?: number) =>
@@ -8136,6 +8161,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             invoke,
             now,
             // every model step holds its ceiling at the Space's budget door and settles to what it cost (K9)
+            outsideAddress: () => internetHost?.set() === true,
             stepBudget: (stepBudgetPort ??= createStepBudgetPort({ now, log: (msg, attrs) => sink.log({ space: spaceId, level: 40, msg, place: "engine", ...(attrs ? { attrs } : {}) }), call: system, mayUse: (person, projectId) => authorize(access.snap, { principal: person, action: { perm: null, level: "use" }, resource: { type: "project", id: projectId }, now: now() }).effect === "allow", callAs: (person, cap, input) => invoke(cap, input, { space: spaceId, principal: { kind: "person", id: person }, origin: "engine" }).then((r) => (r.status === "ok" ? r.output : Promise.reject(new Error(`${cap} was held for approval`)))) })),
             keyHeld: (p) => {
               const k = keyring.get(p);
@@ -10120,7 +10146,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     };
     // a site's container reaches this machine only through its own network; a connection on that network's address is a site trying the Space's API, and is closed at once
     server.on("connection", (sock) => {
-      if (siteGuard(sock.localAddress, sock.remoteAddress)) sock.destroy();
+      if (siteGuard(sock.localAddress, sock.remoteAddress) || internetHost?.blocks(sock.localAddress, sock.remoteAddress)) sock.destroy();
     });
     const listener = requestListener({
       health,

@@ -1786,6 +1786,7 @@ cmd_restore() {
   file=""; yes=0; force=0
   for a in "$@"; do case "$a" in --yes|-y) yes=1 ;; --force) force=1 ;; -*) die "restore takes a backup file, --yes and --force" 2 ;; *) [ -z "$file" ] || die "restore takes one backup file" 2; file=$a ;; esac; done
   [ -n "$file" ] || die "restore needs the backup file: vyre-server restore FILE" 2
+  [ ! -f "$DIR/moved" ] || die "this computer is held after a move, so nothing was restored. To make it the home, only if the other computer is off: vyre-server move --back"
   lock_update_operation
   # a data folder that was set up on an encrypted volume which is not mounted now would be written onto this machine's plain disk (and covered when the volume is opened later): refuse before anything is made
   rkind=$(sed -n 's/^kind=//p' "$DIR/state/encryption" 2>/dev/null | head -n 1)
@@ -2325,6 +2326,8 @@ keep_channel() {
 cmd_update() {
   if [ "${VYRE_UPDATE_CONTINUE:-0}" = 1 ]; then update_continue "$@"; return; fi
   parse_update_args "$@"
+  # an old home that was moved away stays as it is: an update would switch versions and then stop halfway, as it may not start. A held copy is left alone here, so a second try can still match versions
+  if [ -f "$DIR/moved" ] && ! move_copy; then say "This home was moved to $(sed -n 's/^to=//p' "$DIR/moved"), so it is not updated. Nothing was changed."; return 0; fi
   # the daily check runs this even when there is nothing to update: a firewall reload that emptied Docker's DOCKER-USER chain is repaired within a day
   ensure_metadata_block
   TMP=$(mktemp -d "${TMPDIR:-/tmp}/vyre-update.XXXXXX")
@@ -2630,8 +2633,8 @@ cmd_settings_updates() {
 }
 
 cmd_rollback() {
-  lock_update_operation
   [ ! -f "$DIR/moved" ] || die "this computer is held after a move, and an earlier release would not know that and could start it. Nothing was changed."
+  lock_update_operation
   [ -f "$DIR/previous" ] || die "there is no earlier release to go back to."
   prev=$(sed -n 's|^releases/||p' "$DIR/previous" | head -n 1)
   [ -n "$prev" ] && [ -f "$DIR/releases/$prev/.complete" ] || die "the earlier release ($prev) is no longer on disk."

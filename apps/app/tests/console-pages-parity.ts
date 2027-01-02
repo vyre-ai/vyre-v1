@@ -245,8 +245,8 @@ export async function runPagesParity(t: TestContext, opts: ParityOptions, pw: Pl
       assert.deepEqual(problems, []);
     });
     if (opts.structure) {
-      // the phone: the Console opens on a computer (owner ruling, 3 Nov 2026), so a phone never draws a Console page; it offers to chat about it, and the screen stays inside the width
-      await t.test("on a phone the Console offers a chat instead of a page, light and graphite", async () => {
+      // the phone: the Console opens on a computer (owner ruling, 3 Nov 2026), so a phone never draws a Console page; it lands on the new phone screens, and the screen stays inside the width
+      await t.test("on a phone the Console is not there, light and graphite", async () => {
         for (const skin of ["paper", "graphite"]) {
           const p = await context.newPage();
           await p.setViewportSize({ width: 1280, height: 900 });
@@ -254,8 +254,7 @@ export async function runPagesParity(t: TestContext, opts: ParityOptions, pw: Pl
           await p.getByTestId("console").waitFor({ timeout: 30_000 });
           await p.setViewportSize({ width: 390, height: 844 });
           await p
-            .getByText("The Console opens on a computer. You can chat about it here.")
-            .waitFor({ timeout: 10_000 });
+            .locator(".v2-phone").first().waitFor({ timeout: 10_000 });
           assert.equal(await p.getByTestId("console").count(), 0, `no Console page on a phone (${skin})`);
           const overflow = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
           assert.ok(overflow <= 2, `the phone screen is ${overflow} px wider than the screen (${skin})`);

@@ -684,7 +684,7 @@ export async function itemPut(
   // A Personal Space has one person and no way to lock a folder (labels are a Team feature), so a sign-in app stays in the folder that was named: nobody else is there to change it.
   const asked = liveFolder(ctx, input.folderId);
   const handle = handleOf(name);
-  const lock = str(asked, "scope") === "shared" && isFiledLocked(handle) && (isCompanyKey(handle) || !(await personalSpace(ctx)));
+  const lock = str(asked, "scope") === "shared" && isFiledLocked(handle) && ((isCompanyKey(handle) && !/^#internet_address/i.test(handle)) || !(await personalSpace(ctx)));
   const folder = lock ? liveFolder(ctx, await companyFolder(ctx, input.idempotencyKey)) : asked;
   const scope = str(folder, "scope") === "mine" ? "mine" : "shared";
   // Mine is "you and the agents working for you": an agent acting for the folder's owner may put a key in it (and use it in that person's turns), never in anyone else's Mine

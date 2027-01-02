@@ -85,7 +85,7 @@ export function harness(opts: HarnessOptions = {}) {
         if (found.length > 0) return { conversationId, linked: "unsure", taskId: `tsk_needsmatch${++tasks}` };
         return { conversationId, linked: "none" };
       }
-      if (cap === "google.receive_push" || cap === "ms.receive_notification") return { accepted: true };
+      if (cap === "google.receive_push" || cap === "ms.receive_notification") return opts.answers?.[cap]?.(body) ?? { accepted: true };
       // the Vault's Use check (lib/vault-check.ts): a handle the caller may not use is refused, as authorize would
       if (cap === "vault.use") {
         const item = String(body.item);

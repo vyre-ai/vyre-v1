@@ -402,14 +402,13 @@ export async function receiveNotification(
   if (input.tenantId) payload.tenantId = input.tenantId;
   ctx.emit("microsoft.notification_received", "connector/microsoft", payload);
   const mailbox = strOrNull(sub, "mailbox") ?? mailboxOf(input.resource);
-  if (mailbox && /(^|\/)(messages|mailFolders)/i.test(input.resource))
-    await pullAndSchedule(ctx, mailbox, input.notificationId);
+  const pulled = mailbox && /(^|\/)(messages|mailFolders)/i.test(input.resource) ? await pullAndSchedule(ctx, mailbox, input.notificationId) : false;
   // a drive notice wakes the mounts that hold this subscription
   if (strOrNull(sub, "kind") === "drive")
     await ctx
       .call("mounts.nudge", { source: "microsoft", subscriptionId: input.subscriptionId })
       .catch((e: unknown) => ctx.log.warn("microsoft drive nudge failed", { code: codeOf(e) }));
-  return { accepted: true };
+  return { accepted: true, ...(pulled ? { pulled } : {}) };
 }
 
 /** `users/{address}/...` names the mailbox when the notice is our own; a Graph notice names it through its subscription. */
@@ -420,7 +419,7 @@ function mailboxOf(resource: string): string | null {
 }
 
 /** Pull one mailbox for a notice or a poll, then keep exactly one future poll queued for it. A failed pull never fails the notice. */
-async function pullAndSchedule(ctx: MsCtx, email: string, cause: string): Promise<void> {
+async function pullAndSchedule(ctx: MsCtx, email: string, cause: string): Promise<boolean> {
   const cfg = config(ctx);
   const tenantId = strOrNull(cfg, "connectionId");
   const member = first(ctx.db.all(`SELECT mapped, excluded FROM microsoft_member WHERE email = ?`, email));
@@ -434,7 +433,7 @@ async function pullAndSchedule(ctx: MsCtx, email: string, cause: string): Promis
   // an address the tenant's consent covers is read through it; any other is a person's own sign-in (ms.user.*), if there is one
   const own = delegated ? null : userAccountByEmail(ctx, email);
   const connectionId = delegated ? tenantId! : own?.accountId;
-  if (!connectionId) return;
+  if (!connectionId) return false;
   const now = ctx.now();
   if (delegated && !pullsItself(ctx, email)) {
     // a poll a person queued for someone else's mailbox: the host takes the chain over, unless a newer poll is already waiting
@@ -442,11 +441,13 @@ async function pullAndSchedule(ctx: MsCtx, email: string, cause: string): Promis
       !(num(first(ctx.db.all(`SELECT "nextPollAt" FROM microsoft_mailbox WHERE email = ?`, email)), "nextPollAt") > now)
     )
       ctx.db.run(`UPDATE microsoft_mailbox SET "nextPollAt" = ? WHERE email = ?`, HANDED_OFF, email);
-    return;
+    return false;
   }
   let delay: number;
+  let read = false;
   try {
     const pull = await pullMailbox(ctx, { connectionId, mailbox: email });
+    read = pull.complete;
     delay = pull.complete ? pull.nextPollMs : pollInterval(now, null, false);
     ctx.log.info("microsoft pull", {
       mailbox: email,
@@ -462,7 +463,7 @@ async function pullAndSchedule(ctx: MsCtx, email: string, cause: string): Promis
     if (own && !delegated && codeOf(e) === "provider.auth_failed") {
       await userSigninLost(ctx, own);
       ctx.db.run(`UPDATE microsoft_mailbox SET "nextPollAt" = ? WHERE email = ?`, null, email);
-      return;
+      return false;
     }
     delay = pollInterval(now, null, false);
   }
@@ -474,11 +475,12 @@ async function pullAndSchedule(ctx: MsCtx, email: string, cause: string): Promis
   }
   const box = first(ctx.db.all(`SELECT "nextPollAt" FROM microsoft_mailbox WHERE email = ?`, email));
   const queued = box && typeof box.nextPollAt === "number" ? box.nextPollAt : 0;
-  if (queued > now) return; // a poll is already waiting; a notice or a manual sync does not start a second chain
+  if (queued > now) return read; // a poll is already waiting; a notice or a manual sync does not start a second chain
   const at = now + delay;
   ensureMailbox(ctx, email, connectionId);
   ctx.db.run(`UPDATE microsoft_mailbox SET "nextPollAt" = ? WHERE email = ?`, at, email);
   await ctx.schedule(at, "ms.receive_notification", pollInput(email, `poll:${email}:${at}`));
+  return read;
 }
 
 // ---- consent (Console > Integrations)

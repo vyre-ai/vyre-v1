@@ -16,7 +16,7 @@ export interface MoreWindow {
 const job = (id: Job["id"], label: string): Job => ({ id, label });
 
 const AUTOMATIONS = [job("automations-all", "Change steps or retry a run"), job("go:forms", "Forms")];
-const SETTINGS = [job("numbers", "Phone numbers"), job("go:settings:team", "Requests for access"), job("go:settings:spend", "Money spent")];
+const SETTINGS = [job("go:settings:numbers", "Phone numbers"), job("go:settings:team", "Requests for access"), job("go:settings:spend", "Money spent")];
 
 const BY_KIND: Record<string, (id: string | undefined) => Job[]> = {
   mail: () => [
@@ -24,7 +24,6 @@ const BY_KIND: Record<string, (id: string | undefined) => Job[]> = {
     job("dial", "Call a number"),
     job("go:calendar", "Open the calendar"),
   ],
-  file: (id) => (id ? [job(`file:${id}`, "Edit the file")] : []),
   data: () => [job("record-types", "Add or rename columns"), job("go:add-project", "Start a project")],
   autos: () => AUTOMATIONS,
   run: () => AUTOMATIONS,
@@ -36,7 +35,7 @@ const BY_KIND: Record<string, (id: string | undefined) => Job[]> = {
   ai: () => SETTINGS,
   customize: () => SETTINGS,
   sys: () => SETTINGS,
-  apps: () => [job("go:forms", "Forms"), job("forms", "Form design, bookings and answers"), job("sites", "Websites"), job("templates", "Templates")],
+  apps: () => [job("go:forms", "Forms"), job("forms", "Form design, bookings and answers"), job("go:sites", "Websites"), job("sites", "Upload a folder, databases and previews"), job("go:templates", "Templates")],
 };
 
 export function jobsFor(w: MoreWindow): Job[] {
@@ -48,22 +47,18 @@ export function jobsFor(w: MoreWindow): Job[] {
 /** The 2.0 window a line opens ("kind" or "kind:view"), or null when it still opens an old page. */
 export const newPlace = (id: string): string | null => (id.startsWith("go:") ? id.slice(3) : null);
 /** What a line does for this person. The host's `older` is absent on sample data, where no line shows. */
-const does = (id: Job["id"], older: Older | undefined): ReturnType<Older> | undefined => (newPlace(id) === null && !id.startsWith("here:") ? older?.(id as OlderId) : older && (() => {}));
+const does = (id: Job["id"], older: Older | undefined): ReturnType<Older> | undefined => {
+  // the numbers are on a 2.0 page, which only somebody who may keep them gets
+  if (id === "go:settings:numbers") { const may = older?.("numbers"); return typeof may === "function" || may === "computer" ? () => {} : undefined; }
+  return newPlace(id) === null && !id.startsWith("here:") ? older?.(id as OlderId) : older && (() => {});
+};
 
-/** "Edit the file" on a file of words is the file page's own Edit, in the window it was pressed in. False when that page has none: the old page opens. */
+/** A "here:" line is the window's own job: the window it was pressed in is told which line. False for any other line. */
 export function editedHere(root: Element, key: string | undefined, id: string): boolean {
-  if (!id.startsWith("file:") && !id.startsWith("here:")) return false;
+  if (!id.startsWith("here:")) return false;
   const pane = Array.from(root.querySelectorAll(".sg-pane") as ArrayLike<HTMLElement>).find((p) => p.dataset["key"] === key);
-  // the window does it itself: it is told which line was pressed
-  if (id.startsWith("here:")) {
-    pane?.querySelector(".v2-mail")?.dispatchEvent(new Event(id.slice(5)));
-    return true;
-  }
-  const open = pane?.querySelector<HTMLElement>("[data-edit]");
-  const edit = pane?.querySelector<HTMLElement>("[data-a=editask]");
-  if (open) open.focus();
-  else edit?.click();
-  return Boolean(open ?? edit);
+  pane?.querySelector(".v2-mail")?.dispatchEvent(new Event(id.slice(5)));
+  return true;
 }
 
 /** Has this person anything behind "More" in this window? */

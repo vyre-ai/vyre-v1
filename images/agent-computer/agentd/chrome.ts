@@ -18,6 +18,7 @@ import type { Screen } from "./x11.ts";
 import { judgeFacts, PAGE_FACTS } from "./judge.js";
 import type { Facts, Verdict } from "./judge.js";
 import { evalIsolated, runMain } from "./eval-world.js";
+import { uploadAnswer, uploadScript } from "./upload.ts";
 
 /** Rank of an act: what the door cleared for this call must be at least what the page says the act is. */
 const RANK: Record<string, number> = { none: 0, send: 1, delete: 2, pay: 3 };
@@ -886,6 +887,8 @@ export function launchChrome(
           await mouse(c, x, y, button);
           return { ok: true };
         });
+      case "chrome_upload":
+        return withTab(tabId, async (c) => uploadAnswer(args, await evalIn(c, uploadScript(args))));
       case "chrome_type": {
         return withTab(tabId, async (c) => {
           const submit = args["submit"] === true;

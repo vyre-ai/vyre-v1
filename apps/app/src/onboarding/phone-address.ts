@@ -29,6 +29,8 @@ export async function phoneAddressOf(call: CapCall | Ask): Promise<PhoneAddress 
 }
 
 export const NO_NETWORK = "This computer is not online. Check your connection and try again.";
+/** There is no address yet and the person has not said yes to making one: a public name is never made by opening a window. */
+export const ASK_FIRST = "ask-first";
 const NOT_MADE = "Could not make a code. Check your connection and try again.";
 /** The computer tries a few names, each with a wait of its own, before it says it could not. */
 const MAKING_MS = 60_000;
@@ -40,9 +42,11 @@ export interface MakeOptions {
   wait(ms: number): Promise<void>;
   /** False when the window is gone: the asking stops. An address that is being made is made all the same. */
   open(): boolean;
+  /** True until the person says yes: nothing is claimed, and the answer is ASK_FIRST. */
+  askFirst?: boolean;
 }
 
-/** The address of a Space that runs on this computer: the one it has, or a new one. An answer in words when there is none to be had. */
+/** The address of a Space that runs on this computer: the one it has, or a new one once the person has said yes. An answer in words when there is none to be had. */
 export async function makePhoneAddress(call: CapCall | Ask, o: MakeOptions): Promise<PhoneAddress | string> {
   const ask = call as Ask;
   const began = o.now();
@@ -54,6 +58,7 @@ export async function makePhoneAddress(call: CapCall | Ask, o: MakeOptions): Pro
     try {
       p = (await ask("network.phone", {})) as Answer;
       if (!asked && p.state !== "claimed" && p.state !== "claiming") {
+        if (o.askFirst) return ASK_FIRST;
         await ask("network.phone_claim", { idempotencyKey: `phone-${globalThis.crypto?.randomUUID?.() ?? o.now()}` });
         asked = true;
         continue;

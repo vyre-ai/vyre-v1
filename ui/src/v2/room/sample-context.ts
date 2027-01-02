@@ -44,7 +44,7 @@ function longChat(): ContextMap {
       const gone = talk + results;
       summary += summary ? 2000 : 3000;
       away += gone;
-      folds.push({ at: messages.length, words: `At message ${n} Vyre folded the older messages: ${Math.round(gone / 1000)}k became a ${Math.round(summary / 1000)}k summary. You can still read them above.` });
+      folds.push({ at: messages.length, folded: gone, words: `At message ${n} Vyre folded the older messages: ${Math.round(gone / 1000)}k became a ${Math.round(summary / 1000)}k summary. You can still read them above.` });
       talk = 1000;
       results = 1000;
     }
@@ -56,7 +56,7 @@ function longChat(): ContextMap {
   }
   const now = points.at(-1)!.reduce((a, b) => a + b, 0);
   const files = [{ name: "Prices 2026.pdf", tokens: 7000 }, { name: "tidewater.example, the pricing page", tokens: 5000 }, { name: "The list of 214 leads", tokens: 3000 }];
-  return { ...map(messages, points, folds, files), total: now + away };
+  return { ...map(messages, points, folds, files), tidied: folds.length, total: now + away };
 }
 
 const WINDOW = 1_000_000;

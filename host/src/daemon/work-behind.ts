@@ -1,4 +1,4 @@
-// What stands behind an agent's work: the automation that began its chat, and the chats, tasks and goals the work came from. "Something happens" reads it, so no routine starts itself.
+// What stands behind an agent's work: the automation that began its chat, and the chats, tasks and goals the work came from. "Something happens" and an agent's watchers read it, so no routine starts itself.
 import { readAutomationMark } from "../../../lib/automation-content.ts";
 
 type Rows = (sql: string, ...v: string[]) => unknown[];
@@ -6,6 +6,16 @@ type Rows = (sql: string, ...v: string[]) => unknown[];
 export function workBehind(all: Rows, threadChain: (threadId: string) => string[]) {
   const marks = (ids: string[]): string => ids.map(() => "?").join(", ");
   return {
+    /** is the agent's work in this chat, or in one it came from, a routine's: the last turn there was started by one, not asked by a person */
+    routineChat: (threadId: string): boolean =>
+      threadChain(threadId).some((id) => {
+        try {
+          const row = all("SELECT routine FROM engine_thread_queue WHERE thread_id = ? AND state NOT IN ('queued', 'cancelled') ORDER BY qseq DESC LIMIT 1", id)[0];
+          return Number((row as { routine?: number } | undefined)?.routine) === 1;
+        } catch {
+          return false; // no engine in this Space: no agent works in it
+        }
+      }),
     /** the mark a chat gets when an automation's Run began it (task-baton.ts), also after a person spoke there */
     chatBegunBy: (threadId: string): string | undefined => {
       const ids = threadChain(threadId);

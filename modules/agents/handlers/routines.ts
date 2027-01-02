@@ -7,6 +7,7 @@
 import { skipForLicense } from "../../../lib/license-skip.ts";
 import { skillTextFor } from "../../../lib/connect-switch.ts";
 import { readFileSync } from "node:fs";
+import { newsProblem } from "../../../lib/routine-news.ts";
 import { watchOf, watchRef, type Watch } from "../../../lib/watch-ref.ts";
 import { maySeeSource, readyToRun, startFired } from "./alarms.ts";
 import { forgetSelfPause, isSelfPaused, noteRun } from "../routine-guard.ts";
@@ -134,8 +135,10 @@ export async function routineSave(
   const tz = input.tz ?? (input.routineId === undefined ? undefined : routineBy(ctx.db, input.routineId)?.tz) ?? "UTC";
   const ref = watcher ? watchRef(input.watch) : null;
   if (watcher) {
+    const news = input.watch?.on === "happening" ? newsProblem(input.watch.event, input.watch.where) : undefined;
+    if (news) raise(ctx, "validation.bad_input", news, { field: "watch" });
     if (!input.watch || ref === null)
-      raise(ctx, "validation.bad_input", "A watcher needs what it watches: a channel, a mailbox or the server checks.", { field: "watch" });
+      raise(ctx, "validation.bad_input", "A watcher needs what it watches: a channel, a mailbox, the server checks, or something happening.", { field: "watch" });
     const old = input.routineId === undefined ? undefined : routineBy(ctx.db, input.routineId);
     // a person who lost what it watches since can still switch it off
     const switchingOff = input.enabled === false && old?.watchRef === ref;
@@ -145,7 +148,7 @@ export async function routineSave(
         raise(ctx, "permission.no_grant", "You cannot read that channel, so a watcher cannot listen to it.", { channelId: ref });
       if (!switchingOff && !(await sees(ctx, askerOf(ctx), "channel", ref))) raise(ctx, "validation.not_found", NOT_YOURS);
     } else if (!switchingOff && !(await maySeeSource(ctx, askerOf(ctx), input.watch)))
-      raise(ctx, "validation.not_found", input.watch.on === "mail" ? "That mailbox does not exist or is not yours to open." : "There is no such server check, or you cannot see the server checks.");
+      raise(ctx, "validation.not_found", input.watch.on === "mail" ? "That mailbox does not exist or is not yours to open." : input.watch.on === "happening" ? "What watch.where names does not exist or is not yours to open." : "There is no such server check, or you cannot see the server checks.");
   } else {
     if (input.watch !== undefined)
       raise(ctx, "validation.bad_input", "Only a watcher names something to watch.", { field: "watch" });

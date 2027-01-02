@@ -12,7 +12,7 @@ const POLICY = { allowPassword: true, allowGithub: false, requireSso: false, sec
 const CAPS = { currentHasSecondFactor: true, github: true, newMemberMfaEnrollment: true, ownerHasSecondFactor: true, password: true, sso: ["google"] };
 const GH = { callbackUrl: "https://v.example/auth/github/callback", createUrl: "https://github.com/settings/applications/new", secretSet: false, source: "none" };
 const ADMIN = { roles: ["rol_admin"], permissions: ["policy.manage"] };
-const OWNER = { roles: ["rol_owner"], permissions: ["policy.manage"] };
+const OWNER = { roles: ["Owner"], permissions: ["policy.manage"] };
 
 async function security(over: Record<string, unknown> = {}) {
   const server = { policy: { ...POLICY } as Record<string, unknown>, rules: { "vault.open_after_provider_sign_in": true, "sharing.public_links": "admins" } as Record<string, unknown>, providers: [] as Record<string, unknown>[], github: { ...GH } as Record<string, unknown> };

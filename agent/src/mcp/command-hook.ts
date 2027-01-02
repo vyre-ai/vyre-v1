@@ -41,8 +41,12 @@ export function asWritten(input: unknown): unknown {
 
 export interface HeldCommand {
   taskId: string;
-  input: { command: string; folder?: string };
+  input: { command: string; folder?: string; why?: string };
 }
+const saidFor = (input: unknown): string => {
+  const d = input !== null && typeof input === "object" ? (input as { description?: unknown }).description : undefined;
+  return typeof d === "string" ? d.trim().slice(0, 300) : "";
+};
 /** Why this command does not run now, or null when it may. `held`: a person is asked, and this is the request. */
 export async function commandStop(
   invoke: Invoke,
@@ -54,7 +58,9 @@ export async function commandStop(
   const command = commandIn(tool, given);
   if (command === null) return null;
   if (command === undefined) return { block: UNREAD };
-  const input = { command, ...(typeof folder === "string" && folder !== "" ? { folder } : {}) };
+  // the engine's own one line about the command (Claude Code's `description`): the agent's claim, shown as "<agent> says" under Vyre's own sentence and never in place of the command
+  const why = saidFor(given);
+  const input = { command, ...(typeof folder === "string" && folder !== "" ? { folder } : {}), ...(why ? { why } : {}) };
   const waits = (taskId: string): { block: string; held: HeldCommand } => ({ block: `${WAITS_FOR_YES} After a yes, run the same command again.`, held: { taskId, input } });
   try {
     const out = await invoke("terminal.command.check", input, seed);

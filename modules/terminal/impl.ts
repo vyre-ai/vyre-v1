@@ -1486,6 +1486,9 @@ export interface WorkspaceConfig
     | "inTurn"
     | "internetOpen"
     | "folders"
+    | "door"
+    | "ingress"
+    | "alias"
   > {
   /** Is this agent in Trash now (agents_agent.deletedAt)? Read before Trash volumes go and when agent.deleted is consumed, so a restored agent never loses them (third look T2). */
   inTrash?: (agentId: string) => boolean | undefined;
@@ -1534,7 +1537,9 @@ export function buildWorkspaceFleet(c: WorkspaceConfig, clock = useClock): Works
     node: (nodeId) => {
       if (!nodes) throw new Error("This Space has no servers to run workspaces on.");
       // the key helper is this machine's own: a server that joined has none here, and its keys are not held at its network
+      // nor the internet door: it is a network on this machine, so a server that joined is not behind it (the setting says so)
       const { socketPath: _s, runner: _r, nodes: _x, keyHelper: _k, capacity, ...rest } = c;
+      for (const key of ["door", "ingress", "alias"] as const) delete rest[key];
       const link = remoteDockerHttp((input, timeoutMs) => nodes.ask(nodeId, "docker", input, timeoutMs));
       const http: typeof link = async (req) => {
         const r = await link(req);
@@ -2133,6 +2138,13 @@ function lineWatchJobs() {
     },
   };
 }
+
+/** The Space set or turned off its internet address: running workspaces are made again under that rule now (host/src/daemon/internet-host.ts). */
+export const applyInternetAddress = async (): Promise<number> => {
+  const fleet = boundWorkspaces();
+  return fleet ? ensureRunning(fleet) : 0;
+};
+export const closeOpenWorkspaces = async (): Promise<number> => (await boundWorkspaces()?.closeOutside?.()) ?? 0;
 
 /** What the module reads from the event log (host/src/daemon/consumers.ts runs each after commit, at least once). */
 export const consumers = {

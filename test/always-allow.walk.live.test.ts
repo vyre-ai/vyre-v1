@@ -57,8 +57,8 @@ for (const [name, s] of Object.entries(sizes)) {
       await card.first().waitFor();
       await both("1-card");
       const read = page.getByRole("button", { name: "Read to the end" }).filter({ visible: true });
-      // a short email is read whole: Email stands there without a scroll, on a phone too
-      await page.getByRole("button", { name: "Email", exact: true }).filter({ visible: true }).first().waitFor();
+      // a short email is read whole: Send stands there without a scroll, on a phone too
+      await card.first().getByRole("button", { name: "Send", exact: true }).filter({ visible: true }).first().waitFor();
       assert.equal(await read.count(), 0, "a short email asks for no scroll");
       await page.locator(".askmore summary").filter({ visible: true }).first().click();
       const always = page.getByRole("button", { name: /^Always allow Drafter to/ }).filter({ visible: true });

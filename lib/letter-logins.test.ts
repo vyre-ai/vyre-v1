@@ -168,3 +168,28 @@ test("what stands beside a login ends at the passwords around it", () => {
   assert.ok(beside.includes("b.example.com") && !beside.includes("a.example.com") && !beside.includes("Kite"), beside);
   assert.equal(besideLogin(text, 9), "");
 });
+
+// 2 Jan: "the new wifi password for the studio is ..." reached an agent that had not asked, in a search for who had written.
+test("a password said with what it is for is hidden", () => {
+  for (const text of [
+    "Hi Maya, the new wifi password for the studio is Bluebird-Harbor-7291. The network is MapleStudio.",
+    "the password for the studio wifi is Bluebird-Harbor-7291",
+    "The password to the new router is Bluebird-Harbor-7291",
+    "wifi password for the office: Bluebird-Harbor-7291",
+    "The password for crm.example.test is now Bluebird-Harbor-7291.",
+    "The wifi password is now Bluebird-Harbor-7291",
+  ])
+    assert.ok(!hideLogins(text).includes("Bluebird"), `${text} -> ${hideLogins(text)}`);
+});
+
+test("talk about a password for something stays as it is", () => {
+  for (const text of [
+    "The password for your account is about to expire.",
+    "Your password for the portal is now required.",
+    "Change the password for your account to continue.",
+    "I forgot the password for the portal. It is a nuisance.",
+    "The password to the file is attached.",
+    "The password reset link is https://x.example.test/r",
+  ])
+    assert.equal(hideLogins(text), text);
+});

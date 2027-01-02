@@ -26,4 +26,4 @@ Mapped live (`live.ts`): the board from `automations.list` (names, groups, trigg
 | Templates for "Start from a ready automation" | `automations.templates.list` exists; map when the add reading lands | automations |
 | Times in the Space zone | live rows carry timestamps; the surface needs `lib/zones.ts` through the app client | host |
 
-On an automation page, still done on the old page: adding, removing and moving steps; who or which agent does an AI step; what starts it. Values that are lists or come from another step are shown and not editable.
+On an automation page, still done on the old page: a person or group as who does an AI step, the reviewer and approver, which AI account it runs on; who may change it (versions and a new web address are on the new page). Values that are lists or come from another step are shown and not editable.

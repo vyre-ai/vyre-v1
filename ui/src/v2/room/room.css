@@ -287,22 +287,26 @@
 .v2-room .rm-foot { flex: none; width: 100%; padding: 0 20px 12px; }
 .v2-room .rm-foot > * { max-width: var(--cw); margin-left: auto; margin-right: auto; }
 /* no box inside a card hides its text: the cards scroll as one, so Allow comes after everything it covers */
-.v2-room .rm-foot > .rm-asks { max-width: none; max-height: max(120px, min(50dvh, 100dvh - 300px)); margin: 0 -20px; padding: 1px 20px 0; overflow-y: auto; overscroll-behavior: contain; }
+.v2-room .rm-foot > .rm-asks { max-width: none; max-height: max(120px, min(60dvh, 100dvh - 300px)); margin: 0 -20px; padding: 1px 20px 0; overflow-y: auto; overscroll-behavior: contain; }
 .v2-room .rm-asks > .askc, .v2-room .rm-asks > .rm-ask, .v2-room .rm-asks > .rm-asknav { max-width: var(--cw); margin-left: auto; margin-right: auto; }
 :is(.v2-room, [data-askgroup]) .rm-asknav { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; font-size: 13px; color: var(--ink2); font-variant-numeric: tabular-nums; }
 :is(.v2-room, [data-askgroup]) .rm-asknav .t { flex: 1; min-width: 0; margin-left: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-weight: 500; }
 :is(.v2-room, [data-askgroup]) .rm-askgo { display: flex; flex: none; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 8px; color: var(--ink3); }
 :is(.v2-room, [data-askgroup]) .rm-askgo:hover { background: var(--hover); color: var(--ink); }
 :is(.v2-room, [data-askgroup]) .rm-askgo svg { width: 16px; height: 16px; }
-:is(.v2-room, [data-askgroup]) :is(.rm-asks, [data-askcard]) .askwords { max-height: max(96px, calc(50dvh - 300px)); overflow-y: auto; overscroll-behavior: contain; }
-/* a phone: a short email (to, subject, a few lines, the mailbox) is read whole, so Email stands there without a scroll */
-@media (max-width: 600px) { :is(.v2-room, [data-askgroup]) :is(.rm-asks, [data-askcard]) .askwords { max-height: max(96px, min(240px, calc(46dvh - 100px))); } }
+:is(.v2-room, [data-askgroup]) :is(.rm-asks, [data-askcard]) .askwords { max-height: max(96px, calc(50dvh - 170px)); overflow-y: auto; overscroll-behavior: contain; }
+/* while words are still below, the last line fades: a cut at a blank line would look like the end */
+:is(.v2-room, [data-askgroup]) .askc:has([data-readon]:not([hidden])) .askwords { -webkit-mask-image: linear-gradient(var(--ink) calc(100% - 2lh), transparent); mask-image: linear-gradient(var(--ink) calc(100% - 2lh), transparent); }
+/* a phone: a short email (to, subject, a few lines, the mailbox) is read whole, so Send stands there without a scroll; no scroll */
+@media (max-width: 600px) {
+  :is(.v2-room, [data-askgroup]) :is(.rm-asks, [data-askcard]) .askwords { max-height: max(96px, min(340px, calc(100dvh - 500px))); }
+}
 /* an install card: the command is whole, and a long description stops at a whole line and fades */
 :is(.v2-room, [data-askgroup]) :is(.rm-asks, [data-askcard]) .askwords.whole { max-height: none; overflow: visible; }
 :is(.v2-room, [data-askcard]) .askc .askclamp { max-height: 6lh; overflow-y: auto; padding-bottom: 1lh; -webkit-mask-image: linear-gradient(var(--ink) calc(100% - 1lh), transparent); mask-image: linear-gradient(var(--ink) calc(100% - 1lh), transparent); }
 :is(.v2-room, [data-askcard]) .askc .askrun code { display: block; white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
 /* a short plan is read whole, also on a phone */
-:is(.v2-room, [data-askgroup]) :is(.rm-asks, [data-askcard]) .askwords:has(> :is(.plan, .gitem)) { max-height: max(190px, calc(60dvh - 300px)); }
+:is(.v2-room, [data-askgroup]) :is(.rm-asks, [data-askcard]) .askwords:has(> :is(.plan, .gitem)) { max-height: max(190px, calc(60dvh - 260px)); }
 :is(.v2-room, [data-askgroup])[data-askgroup] .rm-asknav .rm-askgo { width: 44px; height: 44px; border-radius: 22px; }
 :is(.v2-room, [data-askcard]) .askc [hidden] { display: none; }
 :is(.v2-room, [data-askcard]) .askc .askmore { position: relative; margin-left: auto; }

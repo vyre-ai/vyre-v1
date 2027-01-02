@@ -1,6 +1,8 @@
 // Brand marks for ui/AppIcon: the prototype's own set (Simple Icons paths, CC0, plus a few hand-drawn marks), copied from the vault module of vyre-v1.html. Composio and Pipedream are simple hand-drawn stand-ins (not the companies' artwork) until their own marks are supplied.
 // "p" is a single path on a 24 x 24 grid filled with the brand colour; "svg" is raw inner markup for the marks drawn by hand. "c" is the brand colour, null means ink.
 
+import { markSvg } from "../../../lib/vyre-mark.ts";
+
 export interface BrandMark {
   /** One path on a 24 x 24 grid. */
   p?: string;
@@ -195,7 +197,7 @@ export const BRANDS: Record<string, BrandMark> = {
     c: "#F22F46",
   },
   vyre: {
-    svg: '<path d="M5.2 6.4l6.3 11.2 4.9-8.6" fill="none" stroke="currentColor" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"/><circle cx="18.6" cy="5.6" r="2.7" fill="#7C6CF0"/>',
+    svg: markSvg(),
     c: null,
   },
   zoom: {

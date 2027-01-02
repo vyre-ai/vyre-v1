@@ -420,6 +420,8 @@ export function noteWorker(db: Db, taskId: string, worker: string): void {
   db.run("INSERT OR IGNORE INTO tasks_workers (task_id, worker) VALUES (?, ?)", taskId, worker);
 }
 export const ASKED_IN = "gate.asked_in";
+/** The chat a task with a chat of its own was made in (handlers/thread.ts). The server writes it, never a caller: it says where an agent may be told to drop its card. */
+export const THREAD_ORIGIN = "thread.origin";
 export const workersOf = (db: Db, taskId: string): string[] =>
   (db.all("SELECT worker FROM tasks_workers WHERE task_id = ?", taskId) as { worker: string }[]).map((r) => r.worker);
 

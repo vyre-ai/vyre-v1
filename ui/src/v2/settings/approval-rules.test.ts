@@ -8,7 +8,7 @@ import { ruleInput } from "./approval-rules.ts";
 import { fakeCtx, fakeEl, flush, press, type, words } from "./test-dom.ts";
 
 const ADMIN = { roles: ["rol_admin"], permissions: ["policy.manage"] };
-const OWNER = { roles: ["rol_owner"], permissions: ["policy.manage"] };
+const OWNER = { roles: ["Owner"], permissions: ["policy.manage"] };
 const ACTS = [{ key: "send", title: "Send a message", risk: "medium", peopleOnly: true }, { key: "deploy", title: "Run code with keys", risk: "high", peopleOnly: true }];
 const rule = (act: string, over: Record<string, unknown> = {}) => ({ act, scope: "space", mode: "hold", approvers: "asker", afterHours: 24, onTimeout: "drop", escalateTo: "delegate", peopleOnly: true, ...over });
 const ALLOWED = { rules: [{ id: "gnt_1", act: "send", target: "bob@firm.com", kind: "always", agentId: "agt_1" }, { id: "gnt_2", act: "send", target: "x", kind: "standing" }] };
@@ -88,12 +88,12 @@ test("what always waits cannot be let through", async () => {
 
 test("the owner floor is the owner's to change", async () => {
   const admin = await permissions({ "settings.whoami": ADMIN });
-  press(admin.el, "Owner floor");
+  press(admin.el, "Owner's minimum");
   await settle();
-  assert.ok(words(admin.el).includes("Only the Space owner can change the owner floor."));
+  assert.ok(words(admin.el).includes("Only the Space owner can change the owner's minimum."));
   assert.ok(!admin.el.innerHTML.includes('data-a="gate-open"'));
   const owner = await permissions();
-  press(owner.el, "Owner floor");
+  press(owner.el, "Owner's minimum");
   await settle();
   press(owner.el, "Change");
   press(owner.el, "gate-review");

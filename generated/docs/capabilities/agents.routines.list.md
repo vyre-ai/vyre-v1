@@ -49,10 +49,12 @@ type Out = {
       nextRunAt?: number;
       kind?: "schedule" | "watch";
       watch?: {
-        on: "message" | "mail" | "health";
+        on: "message" | "mail" | "health" | "happening";
         channelId?: string;
         mailboxId?: string;
         check?: string;
+        event?: string;
+        where?: Record<string, unknown>;
       };
       setBy?: {
         kind: "person" | "agent" | "actor" | "service";
@@ -112,8 +114,10 @@ type Out = {
         "watch": {
           "channelId": "chn_a1b2c3",
           "check": "example",
+          "event": "file.created",
           "mailboxId": "mbx_a1b2c3",
-          "on": "message"
+          "on": "message",
+          "where": {}
         }
       }
     ]

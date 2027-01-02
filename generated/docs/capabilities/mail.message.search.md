@@ -75,6 +75,7 @@ type Out = {
     }>;
   next?: string;
   total?: number;
+  note?: string;
 };
 ```
 
@@ -143,6 +144,7 @@ type Out = {
       }
     ],
     "next": "example",
+    "note": "example",
     "total": 1
   }
 }

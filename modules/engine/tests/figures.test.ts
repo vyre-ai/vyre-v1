@@ -147,7 +147,7 @@ test("the context of each agent comes part by part, adding up to what the provid
   assert.deepEqual(map?.messages, [3, 9]);
   assert.deepEqual(map?.parts.map((p) => [p.id, p.series]), [["own", [8000, 7500]], ["vyre", [3000, 3000]], ["summary", [0, 1000]], ["talk", [4000, 500]], ["results", [5000, 0]]]);
   assert.deepEqual(map?.parts.find((p) => p.id === "vyre")?.items, [{ name: "Who the agent is", tokens: 3000 }]);
-  assert.deepEqual(map?.folds, [{ at: 1, words: "At message 9 Vyre folded the older messages: 9k became a 1k summary. You can still read them above." }]);
+  assert.deepEqual(map?.folds, [{ at: 1, folded: 8500, words: "At message 9 Vyre folded the older messages: 9k became a 1k summary. You can still read them above." }]);
   assert.equal(map?.total, 12_000 + 8500);
 });
 

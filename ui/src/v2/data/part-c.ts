@@ -172,7 +172,8 @@ function wire(el: HTMLElement): void {
     else if (a === 'fhers') { if (s.clash) { s.histOpen = { i: s.clash.i, k: s.clash.k }; redo(); } }
     else if (a === 'fillok') { const f = s.fill; s.fill = null; if (f) applyOps(o, id, s, f.ops, f.done); s.focusCell = true; redo(); }
     else if (a === 'fillno') { s.fill = null; s.focusCell = true; redo(); }
-    else if (a === 'ncopen') { s.newcol = ''; s.focusNc = true; redo(); }
+    else if (a === 'ncopen') { s.newcol = ''; s.newtype = 'text'; s.newchoices = ''; s.newcur = 'USD'; s.focusNc = true; Z.f.readGone(o, id, s); redo(); }
+    else if (a === 'ncback') { Z.f.bringBack(o, id, s, b.dataset.k ?? ''); redo(); }
     else if (a === 'cedit') { const i = +(b.dataset.i ?? ""), ce = TB(id).cardEdit, r = s.rows[i]; if (!ce || !r) return; if (s.edit) commitEdit(o, id, s, { silent: true }); s.edit = { i, k: ce, c: -1, val: String(r[ce]), orig: String(r[ce]), typed: false, dd: null, err: '', t0: s.tick, card: true }; s.focusEd = true; redo(); }
     else if (a === 'm') { const m = (b.dataset.m ?? ""), i = +(b.dataset.i ?? ""); s.menu = s.menu && s.menu.m === m && s.menu.i === i ? null : { m, i }; redo(); }
     else if (a === 'mpick') {
@@ -203,7 +204,11 @@ function wire(el: HTMLElement): void {
     else if (d === 'ed') { const s = TS(id); if (s.edit) { s.edit.val = (tg(e) as HTMLInputElement).value; s.edit.typed = true; s.edit.dd = null; s.edit.err = ''; render(o); } }
     else if (d === 'nr') { TS(id).nrv = (tg(e) as HTMLInputElement).value; render(o); }
     else if (d === 'colin') { const c = TS(id).colAsk; if (c?.what === 'name') c.value = (tg(e) as HTMLInputElement).value; }
+    else if (d === 'colkind') { const c = TS(id).colAsk; if (c?.what === 'kind') { Object.assign(c, { to: (tg(e) as HTMLSelectElement).value, lost: 0, token: '' }); render(o); } }
     else if (d === 'ncin') TS(id).newcol = (tg(e) as HTMLInputElement).value;
+    else if (d === 'ncty') { TS(id).newtype = (tg(e) as HTMLSelectElement).value; render(o); if (TS(id).newtype === 'choice') focusSel('[data-a=ncch]'); }
+    else if (d === 'ncch') TS(id).newchoices = (tg(e) as HTMLInputElement).value;
+    else if (d === 'nccur') TS(id).newcur = (tg(e) as HTMLSelectElement).value;
     else if (d === 'bulk') TS(id).bdraft = (tg(e) as HTMLInputElement).value;
     else if (d === 'dadd') { const s = TS(id); s.addd = (tg(e) as HTMLInputElement).value; const f = tg(e).closest<HTMLElement>('.dt-fld'); if (f) f.classList.toggle('has', !!s.addd.trim()); }
     else if (d === 'svname') TS(id).saving = (tg(e) as HTMLInputElement).value;
@@ -226,7 +231,7 @@ function wire(el: HTMLElement): void {
       return;
     }
     if (s && d === 'colin') { if (e.key === 'Enter') { e.preventDefault(); Z.f.columnPress(o, id, s, 'colok'); render(o); } else if (e.key === 'Escape') { s.colAsk = null; render(o); } return; }
-    if (s && d === 'ncin') { if (e.key === 'Enter') { e.preventDefault(); addColumn(o, id, s, s.newcol || ''); render(o); } else if (e.key === 'Escape') { s.newcol = null; render(o); } return; }
+    if (s && (d === 'ncin' || d === 'ncty' || d === 'ncch' || d === 'nccur')) { if (e.key === 'Enter') { e.preventDefault(); addColumn(o, id, s, s.newcol || ''); render(o); if (s.newcol != null && s.newtype === 'choice') focusSel('[data-a=ncch]'); } else if (e.key === 'Escape') { s.newcol = null; render(o); } return; }
     if (e.key === 'Escape') {
       if (o.view === 'table' && s) { if (d === 'svname') s.saving = null; else if (s.fill) { s.fill = null; s.focusCell = true; } else if (s.prov) s.prov = null; else if (s.hm) s.hm = null; else if (s.histOpen) s.histOpen = null; else if (s.menu) s.menu = null; else if (s.blk) { s.blk = null; s.anchor = null; } else if (s.cur && t.classList && t.classList.contains('dt-c')) s.cur = null; else return; render(o); }
       return;

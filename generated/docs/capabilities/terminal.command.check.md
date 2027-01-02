@@ -27,6 +27,7 @@ May this command of an agent's own command line run now: by the same list, rules
 type In = {
   command: string;
   folder?: string;
+  why?: string;
 };
 ```
 
@@ -54,7 +55,8 @@ type Out = {
   "name": "example",
   "input": {
     "command": "example",
-    "folder": "example"
+    "folder": "example",
+    "why": "example"
   },
   "output": {
     "ok": true

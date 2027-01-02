@@ -79,14 +79,14 @@ export const maps: LiveMaps = {
     "calendar.change": {
       cap: "calendar.update_event",
       input: (i) => {
-        const w = i as Written & { id: string; version: number; guests: Guest[] };
+        const w = i as Written & { id: string; version: number; guests: Guest[]; whole?: boolean };
         const kept = new Map(w.guests.map((g) => [g.email.toLowerCase(), g]));
         const same = w.emails.length === w.guests.length && w.emails.every((e) => kept.has(e.toLowerCase()));
         const attendees = w.emails.map((email) => {
           const g = kept.get(email.toLowerCase());
           return { email, ...(g?.name ? { name: g.name } : {}), ...(g?.response ? { response: g.response } : {}) };
         });
-        return { eventId: w.id, ...written(w), ...(same ? {} : { attendees }), scope: "this", ...(w.version ? { expectedVersion: w.version } : {}) };
+        return { eventId: w.id, ...written(w), ...(same ? {} : { attendees }), scope: w.whole ? "all" : "this", ...(w.version ? { expectedVersion: w.version } : {}) };
       },
       out: idOf,
     },

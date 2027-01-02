@@ -5,7 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { session } from "./viewers-harness.test.ts";
 import { pdfText } from "./pdf-text-node.ts";
-import { makePdf, reportPages } from "./viewer-fixtures.ts";
+import { makePdf, reportPages } from "../../../ui/src/v2/view/office-fixtures.ts";
 import { drawn } from "./files-viewers-kit.ts";
 
 test("a 30 page PDF is drawn as pages: find steps through, a comment pins to page 12, a redacted copy has no text", async (t) => {

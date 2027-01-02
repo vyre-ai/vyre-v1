@@ -75,3 +75,20 @@ test("a request whose thing has no name can only be declined", async () => {
   const { el } = await page("members", { "asks.waiting": [{ ...ASK, name: "" }] });
   assert.ok(!words(el).includes("Allow"), words(el));
 });
+
+test("a name with markup in it is drawn as words in the log", async () => {
+  const { el } = await page("audit", { "audit.lines": { rows: [{ ...LINE, title: "<img src=x onerror=alert(1)> saved a file" }], next: "" } });
+  assert.ok(!el.innerHTML.includes("<img src=x"), el.innerHTML);
+});
+
+test("what Vyre did itself says Vyre, and the claim made before sign-in says who that was", async () => {
+  const row = (id: string, actor: { kind: string; id: string }, action: string, outcome: string) => ({ id, at: AT, actor, action, class: "sensitive", traceId: "t", after: { outcome } });
+  const out = (await mapsAuditLog.get!["audit.lines"]!.out!({ rows: [
+    row("a", { kind: "service", id: "svc_host" }, "threads.settle_replies", "allow"),
+    row("b", { kind: "actor", id: "act_anon_1" }, "identity.claim_owner", "allow"),
+    row("c", { kind: "actor", id: "act_anon_2" }, "identity.claim_owner", "deny"),
+  ] }, {}, {}, async () => ({ principals: [] }))) as { rows: { title: string }[] };
+  assert.deepEqual(out.rows.map((r) => r.title.split(" ")[0]), ["Vyre", "The", "Someone"]);
+  assert.equal(out.rows[1]!.title, "The first owner claimed this Space");
+  for (const r of out.rows) assert.ok(!r.title.includes("settle"), r.title);
+});

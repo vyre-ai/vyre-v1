@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import ExcelJS from "exceljs";
 import { fflate } from "./fflate-node.ts";
-import { makeDocx, makePptx, zipOfZeros } from "./viewer-fixtures.ts";
+import { makeDocx, makePptx, zipOfZeros } from "../../../ui/src/v2/view/office-fixtures.ts";
 import { LimitError, MAX_ENTRIES, safeHref, safeUnzip, tooLargeWords } from "../../../ui/src/Viewer/rich/limits.ts";
 import { Grid } from "../../../ui/src/Viewer/rich/grid-model.ts";
 import { baseline, editUnsafe, readBook, writeChanges } from "../../../ui/src/Viewer/rich/workbook-io.ts";

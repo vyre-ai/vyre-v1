@@ -61,7 +61,33 @@ test("someone who does not manage access sees who is in a team and cannot change
   const o = await open([]);
   press(o.el, "Finance");
   assert.ok(words(o.el).includes("In Finance: Ben Cole."), words(o.el));
-  for (const a of ["tg-move", "tg-add", "tg-del"]) assert.ok(!o.can(a), a);
+  for (const a of ["tg-move", "tg-add", "tg-del", "tg-rename", "tg-leading"]) assert.ok(!o.can(a), a);
+});
+
+test("a team is renamed and a person is made its manager", async () => {
+  const o = await open();
+  press(o.el, "Finance");
+  press(o.el, "Rename this team");
+  type(o.el, "tgname", " Money ");
+  press(o.el, "Save the name");
+  await o.settle();
+  press(o.el, "Choose managers");
+  press(o.el, "tg-lead", 1);
+  await o.settle();
+  assert.deepEqual(o.sent(), [
+    ["settings.team-update", { groupId: "grp_f", name: "Money" }],
+    ["settings.team-update", { groupId: "grp_f", managers: [{ kind: "person", id: "usr_c" }] }],
+  ]);
+});
+
+test("a hostile name of a team or a person stays text", async () => {
+  const el = fakeEl();
+  const k = fakeCtx({ "settings.people": { principals: [{ id: "usr_b", kind: "person", name: `<img src=x>`, status: "active", roles: [] }] }, "settings.roles": { roles: [] }, "settings.teams": { groups: [{ ...TEAMS.groups[0], name: `<img src=y>` }] }, "settings.whoami": { principal: { kind: "person", id: "usr_o" }, permissions: ["access.manage"] }, "settings.invites": { invites: [] }, "settings.agents": { principals: [] } }, { view: "settings", start: ["still", "page=members"] });
+  mount(el as unknown as HTMLElement, k.ctx);
+  for (let i = 0; i < 8; i++) await flush();
+  press(el, "tg-open", 0);
+  press(el, "Choose managers");
+  assert.ok(!el.innerHTML.includes("<img"), el.innerHTML);
 });
 
 test("the team calls are the server's own", () => {

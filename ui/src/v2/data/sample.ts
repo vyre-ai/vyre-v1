@@ -177,7 +177,8 @@ const DEFS: Record<string, TableDef> = {
   },
   leads: {
     id: "leads", name: "Leads", where: "this Space", src: "Leads", note: "Vyre", rows: 318, noun: "leads", one: "lead", users: ["mira", "sage"], fresh: "Current", saved: "Saved", own: 1,
-    cols: [c("name", "Clinic", "minmax(130px,1.1fr)", { source: "Apollo" }), c("email", "Email", "minmax(140px,1.1fr)", { lo: 1, lo4: 1, source: "Findymail" }), c("city", "City", "84px", { lo: 1, lo4: 1, source: "Apollo" }), c("seats", "Seats", "56px", { num: 1, lo: 1, ty: "num", source: "typed" }), c("stage", "Stage", "88px", { ty: "enum", source: "a loop" }), c("notes", "Notes", "minmax(170px,1.7fr)", { outside: 1, source: "outside text" }), c("last", "Last touch", "96px", { date: "rel", lo: 1, r: 1, ty: "ago", source: "a loop" })],
+    cols: [c("name", "Clinic", "minmax(130px,1.1fr)", { source: "Apollo" }), c("email", "Email", "minmax(140px,1.1fr)", { set: { kind: "email", req: false, mail: false }, lo: 1, lo4: 1, source: "Findymail" }), c("city", "City", "84px", { set: { kind: "text", req: false, mail: false }, lo: 1, lo4: 1, source: "Apollo" }), c("seats", "Seats", "56px", { set: { kind: "number", req: false, mail: false }, num: 1, lo: 1, ty: "num", source: "typed" }), c("stage", "Stage", "88px", { ty: "enum", source: "a loop" }), c("notes", "Notes", "minmax(170px,1.7fr)", { outside: 1, source: "outside text" }), c("last", "Last touch", "96px", { date: "rel", lo: 1, r: 1, ty: "ago", source: "a loop" })],
+    order: ["name", "email", "city", "seats", "stage", "notes", "last"],
     sort: ["last", -1], tot: ["average", "seats"],
     locked: { notes: "Notes are written by Sage from replies. Open the source to see what was said." },
     hint: "Say what to show, like “Stage is Replied”.", demo: { f: [{ k: "stage", op: "is", v: "Replied" }], g: "stage" },
@@ -276,6 +277,7 @@ export function sourceOf(inp: SourceIn): Source {
 
 export const answers: Record<string, (input: unknown) => unknown> = {
   "data.today": () => TODAY,
+  "data.column-trash": () => [{ id: "leads", k: "old_score", t: "Old score", rows: 3 }, { id: "leads", k: "stage", t: "Stage", rows: 1 }],
   "data.list": () => LIST.map((x) => ({ ...x })),
   "data.table.def": (input) => {
     const def = DEFS[(input as { id: string }).id];
@@ -299,4 +301,4 @@ const ok = (): { ok: true } => ({ ok: true });
 const ACTS = ["add-column", "add-row", "dnc-add", "edit-cells", "move-table", "note", "restore", "retry", "save-view"];
 
 /** What the harness and the tests use: every query, and every action answering `{ ok: true }`. */
-export const sample: SampleSet = { ...answers, ...Object.fromEntries(ACTS.map((a) => ["data." + a, ok])), "data.export": () => ({ fileId: "fil_export" }), "data.delete-row": ok, "data.restore-row": ok, "data.column-check": () => ({ previewToken: "t", confirm: ["i0"], rows: 3, why: "" }), "data.column-remove": ok, "data.column-rename": ok, "data.column-restore": ok };
+export const sample: SampleSet = { ...answers, ...Object.fromEntries(ACTS.map((a) => ["data." + a, ok])), "data.export": () => ({ fileId: "fil_export" }), "data.delete-row": ok, "data.restore-row": ok, "data.column-check": () => ({ previewToken: "t", confirm: ["i0"], rows: 3, why: "" }), "data.column-remove": ok, "data.column-rename": ok, "data.column-required": ok, "data.column-mail": ok, "data.column-move": ok, "data.column-kind-check": () => ({ previewToken: "t", confirm: ["i0"], lost: 2, why: "" }), "data.column-retype": ok, "data.column-restore": ok };

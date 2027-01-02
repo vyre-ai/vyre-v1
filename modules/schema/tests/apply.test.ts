@@ -168,7 +168,7 @@ test("destructive: field.drop needs its itemKey in confirm, copies values to Tra
   assert.ok(!(await k.h["schema.types.get"](k.ctx, { type: "acme_person" })).type.fields.some((f) => f.key === "age"));
   assert.equal(k.seen.find((e) => e.name === "schema.changed")?.payload.destructive, true);
   const trash = (await k.h["schema.trash.list"](k.ctx, {})).items;
-  assert.deepEqual(trash, [{ type: "acme_person", field: "age", droppedAt: NOW, expiresAt: NOW + 30 * DAY, rows: 2 }]);
+  assert.deepEqual(trash, [{ type: "acme_person", field: "age", title: "Age", droppedAt: NOW, expiresAt: NOW + 30 * DAY, rows: 2 }]);
 
   k.seen.length = 0;
   await k.h["schema.restore_field"](k.ctx, { type: "acme_person", field: "age" });
@@ -1189,4 +1189,16 @@ test("computed fields: a loop made across several ops of one apply is refused ov
     }),
     (e) => /read themselves|read itself/.test(JSON.stringify(e)),
   );
+});
+
+// the add-column box in Data sends exactly this, and then saves a typed amount in this shape
+test("a money column added with its currency takes an amount with a currency, not a bare number", async () => {
+  const k = kit();
+  await base(k);
+  await k.h["schema.apply"](k.ctx, { ops: [{ op: "field.add", type: "acme_person", field: "added_fee", def: { type: "money", title: "Fee", options: { currency: "THB" } } }] });
+  const field = (await k.h["schema.types.get"](k.ctx, { type: "acme_person" })).type.fields.at(-1)!;
+  assert.deepEqual([field.type, field.options?.["currency"]], ["money", "THB"]);
+  const id = await person(k, { added_fee: { amount: 1200, currency: "THB" } });
+  assert.deepEqual((await k.s.store.get("acme_person", id))?.data.added_fee, { amount: 1200, currency: "THB" });
+  await assert.rejects(person(k, { added_fee: 1200 }), (e: unknown) => (e as { code?: string }).code === "invalid");
 });

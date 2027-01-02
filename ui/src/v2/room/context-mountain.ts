@@ -12,13 +12,15 @@ export interface ContextPart {
   /** a line said instead of items, where the parts inside cannot be listed */
   note?: string;
 }
-export interface ContextFold { /** index into the series where the older talk was folded */ at: number; words: string }
+export interface ContextFold { /** index into the series where the older talk was folded */ at: number; words: string; /** tokens taken out of what the agent works from */ folded?: number }
 export interface ContextMap {
   /** the message number at each point */
   messages: number[];
   /** bottom layer first */
   parts: ContextPart[];
   folds?: ContextFold[];
+  /** how often the chat was tidied, the times before the first point included */
+  tidied?: number;
   /** tokens of everything ever said and read here, folded parts included */
   total?: number;
 }
@@ -104,12 +106,28 @@ function partRow(p: ContextPart, mark: string, now: number, open: boolean): Chil
   return [row, h("div", { cls: "cx-in" }, p.note ? h("p", null, p.note) : null, lines.length ? h("ul", null, lines) : null)];
 }
 
+/** Roughly 500 words, what a person calls a page. */
+const pages = (n: number): string => (n < 700 ? "under a page" : n < 1400 ? "about a page" : `about ${Math.round(n / 700).toLocaleString("en-US")} pages`);
+const times = (n: number): string => (n === 1 ? "once" : n === 2 ? "twice" : `${n} times`);
+
+/** "Tidied twice, about 180 pages folded", and a row per tidy-up that says what became of it when pressed. */
+function tidyUps(map: ContextMap, shown: ContextShown, now: number): Child[] {
+  const folds = map.folds ?? [];
+  const n = map.tidied ?? folds.length;
+  if (!n || map.total === undefined || map.total <= now) return [];
+  return [
+    h("p", { cls: "cx-tidied" }, `Tidied ${times(n)}, ${pages(map.total - now)} folded.`),
+    ...folds.map((f, i) =>
+      h("button", { cls: "cx-row cx-tidy", act: "ctx-fold", data: { id: String(i) }, attrs: { type: "button", "aria-expanded": String(shown.fold === i) } }, h("span", null), h("span", { cls: "cx-name" }, `At message ${map.messages[f.at]}`), h("span", { cls: "cx-val" }, f.folded === undefined ? "" : pages(f.folded)), h("span", { cls: "cx-chev", attrs: { "aria-hidden": "true" } }, "\u203a")),
+    ).flatMap((row, i) => (shown.fold === i ? [row, h("p", { cls: "cx-said", attrs: { role: "status" } }, folds[i]!.words)] : [row])),
+  ];
+}
+
 /** The card of one agent: what it works from in words, the shape, the pressed fold, then the parts from the top layer down. */
 export function contextCard(who: string, map: ContextMap, shown: ContextShown = {}): VNode {
   const now = totals(map).at(-1) ?? 0;
   const each = rounded(map.parts.map((p) => p.series.at(-1) ?? 0));
   const open = shown.open ?? [];
-  const fold = shown.fold === undefined ? undefined : map.folds?.[shown.fold];
   const whole = map.folds?.length && map.total !== undefined && map.total > now ? `This chat is ${tokens(map.total)} tokens long. ` : "";
   return h(
     "section",
@@ -118,7 +136,7 @@ export function contextCard(who: string, map: ContextMap, shown: ContextShown = 
     h("p", { cls: "cx-works" }, whole, `${who} works from `, h("span", { cls: "in-num" }, tokens(now)), "."),
     // one reply is one point: nothing to draw a shape through yet
     map.messages.length > 1 ? chart(map, shown) : null,
-    fold ? h("p", { cls: "cx-said", attrs: { role: "status" } }, fold.words) : null,
+    tidyUps(map, shown, now),
     h("div", { cls: "cx-parts" }, map.parts.map((p, k) => partRow(p, marks(map, p, k, open), each[k] ?? 0, open.includes(p.id))).reverse().flat()),
   );
 }
@@ -148,8 +166,10 @@ export function contextMapFrom(raw: unknown): ContextMap | undefined {
   const folds = list(m["folds"]).flatMap((x): ContextFold[] => {
     const at = count(obj(x)["at"]);
     const words = text(obj(x)["words"]);
-    return at !== undefined && at < messages.length && words ? [{ at, words }] : [];
+    const folded = count(obj(x)["folded"]);
+    return at !== undefined && at < messages.length && words ? [{ at, words, ...(folded === undefined ? {} : { folded }) }] : [];
   });
   const total = count(m["total"]);
-  return messages.length && parts.length ? { messages, parts, ...(folds.length ? { folds } : {}), ...(total === undefined ? {} : { total }) } : undefined;
+  const tidied = count(m["tidied"]);
+  return messages.length && parts.length ? { messages, parts, ...(folds.length ? { folds } : {}), ...(tidied === undefined ? {} : { tidied }), ...(total === undefined ? {} : { total }) } : undefined;
 }

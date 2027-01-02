@@ -33,6 +33,8 @@ const mine = registry.capabilities.filter(
   (c) => c.module === "computers" && /^computers\.(chrome|screen|files)\./.test(c.name),
 );
 
+// the one tool that works only in the agent's own browser: a call that goes to a desktop computer is told so (test/computers.upload.live.test.ts drives it for real)
+const NO_DESKTOP = "computers.chrome.upload";
 const CASES: Array<[string, Record<string, unknown>]> = [
   ["computers.chrome.snapshot", { format: "tree" }],
   ["computers.chrome.act", { ref: "e2", action: "click" }],
@@ -69,6 +71,7 @@ const CASES: Array<[string, Record<string, unknown>]> = [
   ["computers.chrome.plan", { goal: "Open the intake form", steps: ["Open it", "Fill it"] }],
   ["computers.chrome.api", { method: "GET", url: "https://example.com/api/items" }],
   ["computers.chrome.sources", {}],
+  ["computers.chrome.upload", { fileId: "fil_a1b2c3", site: "example.com" }],
   ["computers.chrome.read", { url: "https://docs.example.com/api" }],
   ["computers.chrome.search", { query: "how to authenticate", site: "docs.example.com" }],
   ["computers.screen.screenshot", {}],
@@ -86,9 +89,9 @@ const CASES: Array<[string, Record<string, unknown>]> = [
   ["computers.files.delete", { path: "work/old.md" }],
 ];
 
-test("the 42 tools are 29 Chrome, 8 Screen and 5 Files, each with a handler in the module's table", () => {
-  assert.equal(mine.length, 42);
-  assert.equal(mine.filter((c) => c.name.startsWith("computers.chrome.")).length, 29);
+test("the 43 tools are 30 Chrome, 8 Screen and 5 Files, each with a handler in the module's table", () => {
+  assert.equal(mine.length, 43);
+  assert.equal(mine.filter((c) => c.name.startsWith("computers.chrome.")).length, 30);
   assert.equal(mine.filter((c) => c.name.startsWith("computers.screen.")).length, 8);
   assert.equal(mine.filter((c) => c.name.startsWith("computers.files.")).length, 5);
   for (const c of mine) assert.equal(typeof (handlers as Record<string, unknown>)[c.name], "function", c.name);
@@ -107,6 +110,7 @@ test("each tool, called by the agent that owns the computer without naming it, a
   const w = await world();
   const agent = w.agent();
   for (const [name, input] of CASES) {
+    if (name === NO_DESKTOP) continue;
     const cap = mine.find((c) => c.name === name)!;
     const full = cap.idempotency === "key" ? { ...input, idempotencyKey: "idem-1" } : input;
     assert.deepEqual(contractErrors(name, "in", full), [], `${name}: the case input is valid`);
@@ -120,6 +124,13 @@ test("each tool, called by the agent that owns the computer without naming it, a
 test("the same tools work for a person who names the computer, and not without it", async () => {
   const w = await world();
   for (const [name, input] of CASES) {
+    if (name === NO_DESKTOP) {
+      await assert.rejects(
+        () => tool[name]!(w.h.ctx, { ...input, computerId: w.id }),
+        /older desktop computer cannot take a file/,
+      );
+      continue;
+    }
     const out = await tool[name]!(w.h.ctx, { ...input, computerId: w.id });
     assert.deepEqual(contractErrors(name, "out", out), [], `${name}: output`);
   }

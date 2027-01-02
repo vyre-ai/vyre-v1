@@ -18,18 +18,19 @@ const card = (s: Opened): Promise<Card> =>
     const c = document.querySelector<HTMLElement>(".rm-asks")!;
     const at = c.getBoundingClientRect();
     const inSight = (e: Element): boolean => { const r = e.getBoundingClientRect(); return r.bottom <= Math.min(at.bottom, innerHeight) + 1 && r.top >= Math.max(at.top, 0) - 1; };
-    const texts = [...c.querySelectorAll<HTMLElement>(".ht, .plan, .dl, .hold")];
+    const texts = Array.from(c.querySelectorAll(".ht, .plan, .dl, .hold") as ArrayLike<HTMLElement>);
     const yes = c.querySelector<HTMLElement>('[data-act="answer"][data-answer="yes"]');
     const last = texts.reduce((n, e) => Math.max(n, e.getBoundingClientRect().bottom), 0);
     const words = c.querySelector<HTMLElement>(".rm-ask.open .askwords") ?? c.querySelector<HTMLElement>(".askwords");
     return {
       off: !!yes?.hidden,
-      scrolls: !!words && words.scrollHeight > words.clientHeight + 1,
+      // 8 px is the room read-gate.ts gives: less than a line
+      scrolls: !!words && words.scrollHeight > words.clientHeight + 8,
       yes: !!yes,
       more: !!c.querySelector('[data-act="unfold"]'),
       clipped: texts.filter((e) => e.scrollHeight > e.clientHeight + 1).map((e) => e.className),
-      yesAfterText: [...c.querySelectorAll<HTMLElement>(".prb button")].every((b) => b.hidden || !b.getClientRects().length || b.getBoundingClientRect().top >= (words?.getBoundingClientRect().bottom ?? last) - 1),
-      yesInSight: [...c.querySelectorAll<HTMLElement>('[data-answer="yes"], [data-readon]')].some((b) => !b.hidden && b.getClientRects().length > 0 && inSight(b)),
+      yesAfterText: Array.from(c.querySelectorAll(".prb button") as ArrayLike<HTMLElement>).every((b) => b.hidden || !!b.closest("details:not([open])") || !b.getClientRects().length || b.getBoundingClientRect().top >= (words?.getBoundingClientRect().bottom ?? last) - 1),
+      yesInSight: Array.from(c.querySelectorAll('[data-answer="yes"], [data-readon]') as ArrayLike<HTMLElement>).some((b) => !b.hidden && b.getClientRects().length > 0 && inSight(b)),
       endInSight: last <= Math.min(at.bottom, innerHeight) + 1,
       inRoom: at.top >= 0 && at.bottom <= innerHeight,
       boxInSight: document.querySelector("#rm-field")!.getBoundingClientRect().bottom <= innerHeight,
@@ -99,4 +100,20 @@ test("pressing Allow twice does not answer the next request, which has only just
   assert.equal(await answers(), 2, "after a moment it answers as before");
   assert.deepEqual(s.errors(), []);
   await s.close();
+});
+
+test("a short email is whole on the card, and the newest message moves up when the card under it grows", async () => {
+  for (const size of [PHONE, { width: 1440, height: 900 }]) {
+    const s = await openSurface("room", { view: "room", id: "c:replies", size });
+    await s.waitFor(".askc .hold");
+    const first = await card(s);
+    assert.equal(first.scrolls, false, `${size.width} wide: the whole email is in the card`);
+    assert.equal(first.off, false, "so the button sends, with nothing to read on");
+    await s.page.evaluate(() => { document.querySelector<HTMLElement>(".rm-asks > .askc")!.style.paddingBottom = "80px"; });
+    await new Promise((r) => setTimeout(r, 500));
+    const at = await s.page.evaluate(() => { const sc = document.querySelector("#rm-scroll")!; return [Math.round(sc.scrollHeight - sc.scrollTop - sc.clientHeight), sc.clientHeight, sc.scrollHeight]; });
+    assert.ok(at[0]! < 2, `${size.width}: the list stands at its end, ${at}`);
+    assert.deepEqual(s.errors(), []);
+    await s.close();
+  }
 });

@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { openSpace, shot } from "./sign-kit.test.ts";
-import { makePdf } from "../apps/app/tests/viewer-fixtures.ts";
+import { makePdf } from "../ui/src/v2/view/office-fixtures.ts";
 import { NDA } from "./sign-kit.test.ts";
 
 test("sign: a record's Files tab sends its PDF for signature and shows the request as a related item", async (t) => {

@@ -23,7 +23,7 @@ export async function openReal(fields: object[], records: object[], { theme = "l
   await h.page.evaluate(`(() => {
     const p = window.__v2.provider, answers = ${JSON.stringify({ "data.table.def": def, "data.table.rows": page, ...answers })};
     window.__sent = [];
-    p.get = (q) => Promise.resolve(answers[q] ?? null);
+    p.get = (q, i) => Promise.resolve(answers[q + ":" + (i && i.id)] ?? answers[q] ?? null);
     p.act = (a, i) => { window.__sent.push({ a, i }); return Promise.resolve({ ok: true }); };
   })()`);
   await h.page.evaluate(`window.__v2.surface.update({ view: "table", id: "customers" })`);

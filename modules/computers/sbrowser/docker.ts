@@ -7,6 +7,11 @@
 // whoever can run `ctl` in the container is trusted, and that is the daemons on this engine (through Docker or the runner) and root on the host. A daemon could therefore read or remove another
 // Space's profile by id; the Space's module filters what its people see and which profiles it acts on, never browserd. That is the line: a shared container trusts the daemons on its engine equally.
 // Behind the runner this matters only if two Spaces share one runner engine, which is not the Team server layout. Proof of Space in browserd is a later step, not this release's.
+import { mintId } from "../../../lib/ids.ts";
+import { channelAddressOk } from "./channel-address.ts";
+export { channelAddressOk };
+import { doorEnv } from "../../../lib/internet-door.ts";
+import { networkInternal } from "../door-box.ts";
 import { NOT_FETCHED_REASON, fetchableImage } from "../../../sandbox/src/docker.ts";
 import type { ContainerConfig, DockerApi, DockerHttp } from "../../../sandbox/src/docker.ts";
 import { computerSeccomp, reviewComputerConfig, toolErrorOf } from "../impl.ts";
@@ -45,7 +50,7 @@ export function spaceNetStart(name: string): number {
   return h % SPACE_NET_BLOCKS;
 }
 /** Make a Space browser network: the shared one (no explicit subnet, as before) or a Space's own with its small block. Safe to call again. */
-export async function makeSpaceBrowserNetwork(http: DockerHttp, name: string): Promise<void> {
+export async function makeSpaceBrowserNetwork(http: DockerHttp, name: string, internal = false): Promise<void> {
   const shared = name === BROWSER_NETWORK;
   const start = spaceNetStart(name);
   for (let k = 0; k < (shared ? 1 : 96); k++) {
@@ -58,6 +63,7 @@ export async function makeSpaceBrowserNetwork(http: DockerHttp, name: string): P
         Driver: "bridge",
         CheckDuplicate: true,
         Labels: { "vyre.sbrowser": "1" },
+        ...(internal ? { Internal: true } : {}),
         ...(block ? { IPAM: { Driver: "default", Config: [{ Subnet: block.subnet, Gateway: block.gateway }] } } : {}),
       },
     });
@@ -160,35 +166,6 @@ export function httpChannelPost(connectMs = 400): ChannelPost {
     });
 }
 
-const IPV4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
-const ipNumber = (ip: string): number | null => {
-  const m = IPV4.exec(ip);
-  if (!m) return null;
-  const p = m.slice(1).map(Number);
-  return p.some((x) => x > 255) ? null : ((p[0]! << 24) | (p[1]! << 16) | (p[2]! << 8) | p[3]!) >>> 0;
-};
-/**
- * Is this the address of the browser service's own container? browserd names its address in its answer, and what a container says is never taken as it is: the server would post a key to it.
- * With the service's subnet known (read from the Engine), the address must be in it. Without it, it must at least be a private IPv4 address that is not this computer's loopback.
- */
-export function channelAddressOk(address: unknown, port: unknown, subnet: string | null): boolean {
-  if (typeof address !== "string" || typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65535)
-    return false;
-  const ip = ipNumber(address);
-  if (ip === null) return false;
-  if (subnet !== null) {
-    const [net, bitsText] = subnet.split("/");
-    const base = ipNumber(net ?? "");
-    const bits = Number(bitsText);
-    if (base === null || !Number.isInteger(bits) || bits < 8 || bits > 32) return false;
-    const mask = bits === 32 ? 0xffffffff : ~(0xffffffff >>> bits) >>> 0;
-    return (ip & mask) >>> 0 === (base & mask) >>> 0;
-  }
-  const a = ip >>> 24;
-  const b = (ip >>> 16) & 0xff;
-  return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
-}
-
 export interface DockerSpaceBrowserOptions {
   api: DockerApi;
   image?: string;
@@ -226,6 +203,8 @@ export interface DockerSpaceBrowserOptions {
    * ingress (vyred) joins it under `alias` so the browser can reach the one route it posts to (the Vault channel).
    */
   runner?: { ingress?: string; alias?: string };
+  /** The proxy address the browser is told while the Space has an "Internet address" set, null while none is. Behind the runner only: its network then has no road out. */
+  door?: () => string | null;
   sleep?: (ms: number) => Promise<void>;
   startTimeoutMs?: number;
   /** Where the adapter says what it does to the container (replacing one of an earlier release). Default: stderr. */
@@ -281,6 +260,7 @@ export function browserContainerConfig(o: DockerSpaceBrowserOptions, net?: { gat
       ...(o.sweepSeconds !== undefined ? [`VYRE_BROWSER_SWEEP_SECONDS=${o.sweepSeconds}`] : []),
       // the service stays up while its daemon is (the daemon asks it every few minutes, keepAlive below); it ends itself only after this long with nobody asking, so a daemon that is gone for good does not leave it running for ever
       `VYRE_BROWSER_ORPHAN_MINUTES=${o.orphanMinutes ?? 720}`,
+      ...doorEnv(o.runner ? (o.door?.() ?? null) : null),
     ],
     Labels: { "vyre.sbrowser": "1" },
     StopTimeout: 10,
@@ -431,10 +411,33 @@ export function createDockerSpaceBrowser(o: DockerSpaceBrowserOptions): SpaceBro
     }
   }
 
+  // what the internet setting was when the container and network were last made or checked
+  let behindDoor: boolean | undefined;
+  /** A container made under the other internet setting goes, with its network, before anything uses it: never "at the next quiet moment". Profiles stay on the volume. */
+  async function dropIfOtherSetting(): Promise<void> {
+    if (!o.runner || !o.door || !o.http) return;
+    const want = Boolean(o.door());
+    if (behindDoor === want) return;
+    const internal = await networkInternal(o.http, netName);
+    if (internal !== null && internal !== want) {
+      await o.api.containerStop(name, 10).catch(() => null);
+      await engineStep("remove the container made under the other internet setting", () => o.api.containerRemove(name), GONE);
+      if (o.runner.ingress)
+        await o.http({ method: "POST", path: `/networks/${netName}/disconnect`, json: { Container: o.runner.ingress, Force: true } }).catch(() => null);
+      const gone = await o.http({ method: "DELETE", path: `/networks/${netName}` });
+      if (gone.status !== 204 && gone.status !== 200 && gone.status !== 404)
+        throw new ToolError("unavailable", `The Space browser's old network would not go (${gone.status}).`);
+      current = false;
+      subnet = null;
+      chan = null;
+    }
+    behindDoor = want;
+  }
+
   /** The service's own network (behind the runner with the ingress joined): made once, again if it is gone. */
   async function makeNetwork(): Promise<{ gateway?: string } | undefined> {
     if (!o.http) return undefined;
-    await makeSpaceBrowserNetwork(o.http, netName);
+    await makeSpaceBrowserNetwork(o.http, netName, Boolean(o.runner && o.door?.()));
     if (o.runner?.ingress) {
       const joined = await o.http({
         method: "POST",
@@ -663,6 +666,7 @@ export function createDockerSpaceBrowser(o: DockerSpaceBrowserOptions): SpaceBro
 
   function ensureUp(): Promise<void> {
     up ??= (async () => {
+      await dropIfOtherSetting();
       const running = (await engineStep("look at its container", () => o.api.containerRunning(name))) === true;
       // without raw Engine access nothing can be compared: a running container is used as it is
       if (running && (current || !o.http || Date.now() < recheckAt)) {
@@ -920,10 +924,19 @@ export function createDockerSpaceBrowser(o: DockerSpaceBrowserOptions): SpaceBro
   return {
     available: () => o.api.ping().catch(() => false),
     async tool(a: BrowserToolCall) {
+      let args = a.args;
+      // a file for a page goes ahead in pieces: one call to browserd has a size limit
+      if (a.tool === "chrome_upload") {
+        const { data, ...rest } = args;
+        const upload = mintId("upl");
+        for (let at = 0; at < String(data).length || at === 0; at += PIECE)
+          await call("uploadPut", { profileId: a.profileId, upload, data: String(data).slice(at, at + PIECE) });
+        args = { ...rest, upload };
+      }
       return call("tool", {
         profileId: a.profileId,
         tool: a.tool,
-        args: a.args,
+        args,
         timeoutMs: a.timeoutMs,
         ...(a.by ? { by: a.by } : {}),
         ...(a.fill ? { fillUrl: a.fill.url, fillToken: a.fill.token } : {}),
@@ -1087,6 +1100,10 @@ export function createDockerSpaceBrowser(o: DockerSpaceBrowserOptions): SpaceBro
         await exec("import_done", { profileId }).catch(() => undefined);
       }
       return { bytes: tar.length };
+    },
+    fitDoor: () => {
+      behindDoor = undefined;
+      return dropIfOtherSetting();
     },
     async stop(profileId) {
       if (await o.api.containerRunning(name)) await exec("stop", { profileId });

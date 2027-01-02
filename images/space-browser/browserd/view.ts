@@ -69,6 +69,8 @@ export interface HubOptions {
   log?: (m: string) => void;
 }
 
+const FIT_EVERY_MS = 1500;
+
 /** Frames of the front tab of one browser. Starts when the first viewer comes, follows the front tab, and stops a few seconds after the last viewer leaves. */
 export function createScreencastHub(o: HubOptions): Hub {
   const watchers = new Set<(jpeg: Buffer, sharp?: boolean) => void>();
@@ -210,6 +212,9 @@ export function createScreencastHub(o: HubOptions): Hub {
     if (gen === generation) loop = null;
   }
 
+  let fitting: Promise<void> | null = null;
+  let rested: Promise<void> = Promise.resolve();
+
   /** Closing the line drops the phone size; the next one puts it on. The page is never loaded again for it: that could throw away what somebody had half typed. */
   async function fit(): Promise<void> {
     await drop();
@@ -270,9 +275,18 @@ export function createScreencastHub(o: HubOptions): Hub {
     target: () => target,
     touched: () => sharpener?.touched(),
     setScreen: (s) => {
-      if (JSON.stringify(s) === JSON.stringify(screen)) return looked;
+      if (JSON.stringify(s) === JSON.stringify(screen)) return fitting ?? looked;
       screen = s;
-      return (looked = looked.then(fit));
+      // A new size reconnects to the page, and one who only watches may send them: never more than one waits, the newest wins, and it goes on at most once in FIT_EVERY_MS.
+      fitting ??= rested.then(
+        () =>
+          (looked = looked.then(() => {
+            fitting = null;
+            rested = sleep(FIT_EVERY_MS);
+            return fit();
+          })),
+      );
+      return fitting;
     },
     scale: (width, height) => {
       const x = screen && width ? width / screen.width : 1;
@@ -485,7 +499,7 @@ export function startViewServer(d: ViewDeps): ViewServer {
   const tokens = new Map<string, { exp: number; profileId: string; personId?: string }>();
   let viewers = 0;
   /** The viewers on each page that told a phone's size. */
-  const phones = new WeakMap<Hub, Set<object>>();
+  const sizedBy = new WeakMap<Hub, object>();
   const byPerson = new Map<string, number>();
   const watching = new Set<Duplex>();
   const count = (key: string | null, d: number): void => {
@@ -581,7 +595,7 @@ export function startViewServer(d: ViewDeps): ViewServer {
       (y) => ws.send(JSON.stringify({ t: "at", y })),
     );
     // a view that opens is wide until it says otherwise: a page last shown on a phone goes back when it is opened on a computer. Not while the phone that holds the controls is still here.
-    if (!view.takenOver() || !phones.get(view.hub)?.size) void view.hub.setScreen(null);
+    if (!view.takenOver() || !sizedBy.has(view.hub)) void view.hub.setScreen(null);
     let gone = false;
     // The pointer's shape, asked for after a move and told when it changes; one question at a time, the last place wins.
     let shape = "default";
@@ -601,8 +615,8 @@ export function startViewServer(d: ViewDeps): ViewServer {
     ws.onClose(() => {
       gone = true;
       view.input.close?.();
-      const here = phones.get(view.hub);
-      if (here?.delete(ws) && here.size === 0) void view.hub.setScreen(null);
+      // the one whose size is in force left: wide again
+      if (sizedBy.get(view.hub) === ws && sizedBy.delete(view.hub)) void view.hub.setScreen(null);
       stop();
       feed.close();
       viewers -= 1;
@@ -647,6 +661,14 @@ export function startViewServer(d: ViewDeps): ViewServer {
       }
       if (m.t === "view") return feed.view((m as { video?: unknown }).video === true);
       if (m.t === "seen") return feed.seen(Number(m.n));
+      // one that only watches: the shape of a computer's panel, and only while nobody has the controls. Nothing else of theirs is read.
+      if (m.t === "shape") {
+        const shape = screenOf({ width: m.width, height: m.height, desk: true });
+        if (!shape || view.takenOver()) return;
+        sizedBy.set(view.hub, ws);
+        void view.hub.setScreen(shape);
+        return;
+      }
       if (!view.takenOver()) {
         ws.send(
           JSON.stringify({ t: "refused", seq, reason: "A person has to take over before the view takes input." }),
@@ -656,7 +678,7 @@ export function startViewServer(d: ViewDeps): ViewServer {
       if (m.t === "screen") {
         const screen = screenOf(m);
         if (!screen) return ws.send(JSON.stringify({ t: "refused", seq, reason: "That is not a size the page can take." }));
-        phones.set(view.hub, (phones.get(view.hub) ?? new Set()).add(ws));
+        sizedBy.set(view.hub, ws);
         void view.hub.setScreen(screen).then(() => ws.send(JSON.stringify({ t: "ack", seq })));
         return;
       }

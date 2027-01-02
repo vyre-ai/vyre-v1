@@ -1,5 +1,7 @@
 // What the step forms pick from, read out of the lists the place's own `call` returns: the Vault items that can hold a request key (names and handles, never values), the person's agents, and the
 // people and groups a reviewer can be. Pure functions, so each shape is tested without a screen.
+export { refPicks } from "../../../../../../../lib/trigger-fields.ts";
+export type { RefPick } from "../../../../../../../lib/trigger-fields.ts";
 import type { Assignee } from "./edits.ts";
 
 export interface VaultPick {
@@ -90,24 +92,7 @@ export function whoPicks(people: unknown, groups: unknown): WhoPick[] {
   return out;
 }
 
-export interface RefPick {
-  value: string;
-  label: string;
-}
 
-/** Record types, forms and Journeys a trigger can be narrowed to, as value and name. */
-export function refPicks(kind: "types" | "forms" | "journeys", out: unknown): RefPick[] {
-  const key = kind === "types" ? "types" : kind;
-  const rows = rec(out) && Array.isArray(out[key]) ? out[key] : [];
-  const picks: RefPick[] = [];
-  for (const raw of rows) {
-    if (!rec(raw)) continue;
-    const value = kind === "types" ? text(raw["key"]) : kind === "forms" ? text(raw["formId"]) : text(raw["id"]);
-    const label = kind === "types" ? text(raw["title"]) : text(raw["name"]);
-    if (value !== "") picks.push({ value, label: label || value });
-  }
-  return picks;
-}
 
 /** The things a field can hold the id of, by the id's prefix: which list to ask, and which row field is the id and which the name. Never shown as ids. */
 export interface ThingKind {

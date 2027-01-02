@@ -31,6 +31,7 @@ import {
   timeline,
   timelineStep,
 } from "./record.ts";
+import { internetGet, internetOff, internetSet, internetTest } from "./internet.ts";
 
 export const handlers = {
   "computers.list": list,
@@ -57,6 +58,10 @@ export const handlers = {
   "computers.timeline": timeline,
   "computers.timeline_step": timelineStep,
   "computers.skill_from_step": skillFromStep,
+  "computers.internet.get": internetGet,
+  "computers.internet.set": internetSet,
+  "computers.internet.off": internetOff,
+  "computers.internet.test": internetTest,
   ...toolHandlers,
   ...sbrowserHandlers,
   "computers.agent_tabs": agentTabs,

@@ -1,5 +1,5 @@
 {
-  "code": 7512,
+  "code": 7513,
   "measuredOn": "2027-01-01",
   "history": [
     { "code": 6307, "reason": "baseline measured on v2 at 08de8e6709, before the kernel gains the door" },
@@ -73,6 +73,7 @@
     { "code": 7508, "reason": "a person's own Assistant may ask to add somebody to a project that person leads and did not make, and they press the yes (authorize/index.ts ASKS_FOR_LEAD, asksForLead)" },
     { "code": 7510, "reason": "a guest never reads or starts a swarm (engine.swarm.get, engine.swarm.start): two lines in the guest table, authorize/guest-caps.ts" },
     { "code": 7511, "reason": "one line on the guest list: chat.reviewer.check is never a guest's to call, it spends money" },
-    { "code": 7512, "reason": "one line in the guest table: a guest can never turn on Let Vyre pick who answers (threads.set_pick_who)" }
+    { "code": 7512, "reason": "one line in the guest table: a guest can never turn on Let Vyre pick who answers (threads.set_pick_who)" },
+    { "code": 7513, "reason": "one line in the guest table: a guest never reads the steps of an agent's finished jobs (engine.jobs.read)" }
   ]
 }

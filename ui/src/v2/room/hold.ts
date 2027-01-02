@@ -167,7 +167,9 @@ function readHold(raw: RawHold, w: HoldWords): HoldView {
     const reply = !!mail && !!(held.input["inReplyTo"] || held.input["replyToMessageId"]) && verb.startsWith("email ");
     return {
       ...base,
-      ...(reply ? { title: `Reply to ${verb.slice("email ".length)}`, ...(when ? {} : { yes: "Send" }) } : {}),
+      ...(reply ? { title: `Reply to ${verb.slice("email ".length)}` } : {}),
+      // an email's button says what the press does, on a new one and on a reply
+      ...(ow.channel === "email" && !when ? { yes: "Send" } : {}),
       // what goes out is read on a card, whatever little it says
       unsure: true,
       ...(always ? { always } : {}),

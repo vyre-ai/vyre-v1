@@ -743,7 +743,7 @@ export default defineManifest({
       "May this command of an agent's own command line run now: by the same list, rules and yes as terminal.run (the engine asks before each command; an agent never calls it)",
       {
         idem: "natural",
-        in: { command: t.str(), folder: t.opt(t.str()) },
+        in: { command: t.str(), folder: t.opt(t.str()), why: t.opt(t.str()) },
         out: { ok: t.bool() },
         level: "use",
         perm: "terminal.use",
@@ -756,7 +756,7 @@ export default defineManifest({
       {
         gate: { act: "approve", when: "terminal.is_danger(input.command)" },
         idem: "natural",
-        in: { command: t.str(), folder: t.opt(t.str()) },
+        in: { command: t.str(), folder: t.opt(t.str()), why: t.opt(t.str()) },
         out: { next: t.str() },
         level: "use",
         perm: "terminal.use",

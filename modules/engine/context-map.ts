@@ -21,7 +21,9 @@ export function withContextParts(open: OpenSession): OpenSession {
 export interface ContextMap {
   messages: number[];
   parts: Array<{ id: string; name: string; series: number[]; items?: Array<{ name: string; tokens: number }>; note?: string }>;
-  folds?: Array<{ at: number; words: string }>;
+  folds?: Array<{ at: number; words: string; folded?: number }>;
+  /** how often the chat was folded, also before the first point shown */
+  tidied?: number;
   total?: number;
 }
 
@@ -85,6 +87,7 @@ export function contextMapOf(turns: readonly ContextPoint[]): ContextMap | undef
   const shown = every.slice(-points.length);
   const folds: NonNullable<ContextMap["folds"]> = [];
   let folded = 0;
+  let tidied = 0;
   // a fold is where a summary grew and the talk and results under it fell away
   for (let i = 1; i < every.length; i += 1) {
     const was = every[i - 1]!.sizes;
@@ -92,9 +95,10 @@ export function contextMapOf(turns: readonly ContextPoint[]): ContextMap | undef
     const gone = (was["talk"] ?? 0) + (was["results"] ?? 0) - (is["talk"] ?? 0) - (is["results"] ?? 0);
     if ((is["summary"] ?? 0) <= (was["summary"] ?? 0) || gone <= 0) continue;
     folded += gone;
+    tidied += 1;
     const at = i - (every.length - shown.length);
     if (at >= 0)
-      folds.push({ at, words: `At message ${all[i]!.parts.seq} Vyre folded the older messages: ${k(gone)} became a ${k(is["summary"] ?? 0)} summary. You can still read them above.` });
+      folds.push({ at, folded: gone, words: `At message ${all[i]!.parts.seq} Vyre folded the older messages: ${k(gone)} became a ${k(is["summary"] ?? 0)} summary. You can still read them above.` });
   }
   const last = points.at(-1)!;
   const parts = PARTS.flatMap((part) => {
@@ -109,6 +113,6 @@ export function contextMapOf(turns: readonly ContextPoint[]): ContextMap | undef
     messages: points.map((p) => p.parts.seq),
     parts,
     ...(folds.length ? { folds } : {}),
-    ...(folded ? { total: last.total + folded } : {}),
+    ...(folded ? { tidied, total: last.total + folded } : {}),
   };
 }

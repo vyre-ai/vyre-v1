@@ -666,6 +666,7 @@ export function stubs(ctx: CallCtx) {
         stop: call("computers.chrome.stop"),
         tabs: call("computers.chrome.tabs"),
         type: call("computers.chrome.type"),
+        upload: call("computers.chrome.upload"),
         wait: call("computers.chrome.wait"),
       },
       configure: call("computers.configure"),
@@ -680,6 +681,12 @@ export function stubs(ctx: CallCtx) {
       give_back: call("computers.give_back"),
       health: call("computers.health"),
       hosts: call("computers.hosts"),
+      internet: {
+        get: call("computers.internet.get"),
+        off: call("computers.internet.off"),
+        set: call("computers.internet.set"),
+        test: call("computers.internet.test"),
+      },
       list: call("computers.list"),
       provision: call("computers.provision"),
       record_start: call("computers.record_start"),
@@ -983,6 +990,9 @@ export function stubs(ctx: CallCtx) {
         list: call("engine.incidents.list"),
       },
       interrupt: call("engine.interrupt"),
+      jobs: {
+        read: call("engine.jobs.read"),
+      },
       last_pick: {
         get: call("engine.last_pick.get"),
       },

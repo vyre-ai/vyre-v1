@@ -21,6 +21,7 @@ import { networkInterfaces } from "node:os";
 import type { Cdp } from "../../agent-computer/agentd/cdp.ts";
 import { badInput } from "../../agent-computer/agentd/errors.ts";
 import { createPreviews } from "./preview.ts";
+import { createUploads } from "./uploads.ts";
 import { createRecentSites, startStartServer } from "./start.ts";
 import type { StartServer } from "./start.ts";
 import { createControl, refusalOf } from "./control.ts";
@@ -48,6 +49,7 @@ const MAX_RUNNING = slotsFor(memoryLimitMb(), Number(env["VYRE_BROWSER_MAX_RUNNI
 let bridges: BridgeHub | null = null;
 let starts: StartServer | null = null;
 const recentOf = (id: string) => createRecentSites(manager.get(id).dir);
+const uploads = createUploads();
 const previews = createPreviews({ launch: realLaunch, log: (m) => log(m) });
 const manager = createProfileManager({
   root: ROOT,
@@ -312,6 +314,9 @@ async function dispatch(action: string, a: Args): Promise<Args> {
         args: (typeof a["args"] === "object" && a["args"] !== null ? a["args"] : {}) as Args,
         ...(typeof a["upload"] === "string" && typeof a["entry"] === "string" ? { upload: a["upload"], entry: a["entry"] } : {}),
       });
+    case "uploadPut":
+      uploads.put(checkProfileId(a["profileId"]), String(a["upload"] ?? ""), String(a["data"] ?? ""));
+      return {};
     case "pageEnd":
       await previews.end(String(a["key"] ?? ""));
       return {};
@@ -336,7 +341,8 @@ async function dispatch(action: string, a: Args): Promise<Args> {
         if (typeof a["hold"] === "string" && a["hold"] !== "") manager.setHold(pid, a["hold"]);
         // Vyre for Chrome in the profile is paired with the Space as this agent as soon as the Space and the Vault channel are known
         if (manager.get(pid).spaceId && manager.get(pid).vault.hasChannel()) bridges?.pair(pid);
-        const args = (typeof a["args"] === "object" && a["args"] !== null ? a["args"] : {}) as Args;
+        let args = (typeof a["args"] === "object" && a["args"] !== null ? a["args"] : {}) as Args;
+        if (a["tool"] === "chrome_upload") args = { ...args, data: uploads.take(pid, String(args["upload"])) };
         // every answer says which start of the browser it came from: the module knows a reopen (its pages reloaded) from it, and which refs are stale
         const out = await manager.tool({
           profileId: checkProfileId(a["profileId"]),

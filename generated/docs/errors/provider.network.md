@@ -15,6 +15,7 @@ HTTP 502. Retryable: yes.
 - computers.chrome.send
 - computers.chrome.send_delete
 - computers.chrome.send_pay
+- computers.chrome.upload
 - connections.complete_auth
 - connectors.push
 - connectors.read
@@ -30,4 +31,3 @@ HTTP 502. Retryable: yes.
 - esign.cancel
 - esign.remind
 - esign.send
-- git.push

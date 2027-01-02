@@ -194,7 +194,7 @@ test("a Calendar failure never fails the setup or the notice", async () => {
       changeType: "created",
       clientStateOk: true,
     }),
-    { accepted: true },
+    { accepted: true, pulled: true },
   );
 });
 

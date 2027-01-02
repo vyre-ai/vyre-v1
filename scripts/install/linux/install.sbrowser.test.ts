@@ -159,7 +159,7 @@ esac
     assert.match(text, /cmd_start\(\) \{[^\n]*ensure_metadata_block; dc up/, "start (the boot unit runs it)");
     assert.match(
       text,
-      /cmd_update\(\) \{\n(?:  if \[ "\$\{VYRE_UPDATE_CONTINUE:-0\}" = 1 \][^\n]*\n)?  parse_update_args "\$@"\n(?:  #[^\n]*\n)*  ensure_metadata_block\n/,
+      /cmd_update\(\) \{\n(?:  if \[ "\$\{VYRE_UPDATE_CONTINUE:-0\}" = 1 \][^\n]*\n)?  parse_update_args "\$@"\n(?:  #[^\n]*\n)*(?:  if \[ -f "\$DIR\/moved" \][^\n]*\n(?:  #[^\n]*\n)*)?  ensure_metadata_block\n/,
       "every update run, the daily check included (the child that carries an update out is started by a run that already did it)",
     );
     assert.equal(

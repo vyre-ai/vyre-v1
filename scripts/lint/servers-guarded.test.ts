@@ -24,6 +24,7 @@ const COVERED: Record<string, [number, string]> = {
   "images/space-browser/browserd/bridge.ts": [1, "test/agent-servers.bad-input.test.ts"],
   "images/space-browser/browserd/start.ts": [1, "test/agent-servers.bad-input.test.ts"],
   "images/space-browser/browserd/view.ts": [2, "test/agent-servers.bad-input.test.ts"],
+  "lib/internet-door.ts": [1, "lib/internet-door.test.ts"],
   "modules/engine/mcp-bridge.ts": [1, "modules/engine/tests/mcp-bridge.test.ts"],
   "relay/node/server.js": [4, "relay/node/tests/bad-request.test.js"],
   "sandbox/src/egress.ts": [2, "sandbox/tests/sandbox.bad-input.test.ts"],

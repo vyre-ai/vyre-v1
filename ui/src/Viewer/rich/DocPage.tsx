@@ -8,6 +8,7 @@ import { applyRunTexts, setHeading, textRuns, toggleFormat } from "./docx.ts";
 import type { DBlock, DPara, DRun, DocxModel, RunProps } from "./docx.ts";
 import type { DecorRange } from "./types.ts";
 import { safeHref } from "./limits.ts";
+import { typedTexts } from "./typed.ts";
 
 export interface DocPageProps {
   model: DocxModel;
@@ -252,9 +253,7 @@ function ParaView({ q, hf, ds, m, z, editable, imageUrl, onChange }: ParaProps):
       },
       onInput: (e: { currentTarget: HTMLElement }) => {
         typing = q.id;
-        const spans = Array.from(e.currentTarget.querySelectorAll<HTMLElement>("[data-r]"));
-        const texts: string[] = runs.map((_, i) => spans.find((s) => s.dataset["r"] === String(i))?.textContent ?? "");
-        applyRunTexts(m, q, texts);
+        applyRunTexts(m, q, typedTexts(e.currentTarget, runs.length));
         onChange();
       },
     },

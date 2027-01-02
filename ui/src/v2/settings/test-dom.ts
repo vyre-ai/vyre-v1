@@ -87,7 +87,7 @@ export function pressables(el: FakeEl): Found[] {
 /** The plain words on the screen. */
 export const words = (el: FakeEl): string => decode(el.innerHTML.replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ").trim();
 
-const fire = (el: FakeEl, type: string, e: unknown) => { for (const f of [...(el._l[type] || [])]) f(e); };
+export const fire = (el: FakeEl, type: string, e: unknown) => { for (const f of [...(el._l[type] || [])]) f(e); };
 
 /** Press the thing with these words (or this data-a). Throws when nothing matches, so a test says what was missing. */
 export function press(el: FakeEl, what: string, nth = 0): Found {

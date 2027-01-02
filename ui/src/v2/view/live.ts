@@ -104,9 +104,11 @@ export function fileOf(vd: ViewerData): ViewFile {
   if (kind === "image" && vd.previewUrl) out.image = { src: vd.previewUrl, w: 0, h: 0 };
   if (kind === "html" && vd.text !== undefined) out.html = { srcdoc: vd.text };
   if (vd.canChange === false) out.readOnly = true;
-  // the words as they are kept. An agent's own instructions are checked before they are saved, so they are not changed here
-  if (vd.canEdit === true && vd.text !== undefined && f.version !== undefined && WORDS.has(f.kind) && !/^(vyre\.md|agent\.md|agent\.toml)$/i.test(f.name)) out.edit = { text: vd.text, base: f.version };
+  // the words as they are kept. An agent's own instructions are saved by the save that checks them (the server knows these names exactly)
+  if (vd.canEdit === true && vd.text !== undefined && f.version !== undefined && WORDS.has(f.kind)) out.edit = { text: vd.text, base: f.version, ...(/^(VYRE\.md|AGENT\.md|agent\.toml)$/.test(f.name) ? { checked: true as const } : {}) };
   fillGoogle(out, vd);
+  const office = /\.(docx|pptx)$/i.exec(f.name)?.[1]?.toLowerCase() as "docx" | "pptx" | undefined;
+  if (office && vd.canEdit === true && f.version !== undefined && !out.google && tooLargeWords(office, f.size) === null) out.office = { kind: office, base: f.version };
   if (kind === "pptx" && vd.text !== undefined) {
     const deck = slidesOf(vd.text);
     if (deck) [out.slides, out.lead] = [deck.slides, deck.lead];
@@ -161,6 +163,7 @@ export const maps: LiveMaps = {
     "file.gline": { cap: "mounts.doc_replace_text", input: (i) => { const x = i as { file: string; find: string; replace: string; key: string }; return { fileId: x.file, find: x.find, replace: x.replace, matchCase: true, idempotencyKey: x.key }; }, out: (a) => a as { replaced?: number } },
     "file.gcell": { cap: "mounts.sheet_write", input: (i) => { const x = i as { file: string; range: string; value: string; key: string }; return { fileId: x.file, range: x.range, values: [[x.value]], idempotencyKey: x.key }; }, out: ok },
     "file.write": { cap: "files.write", input: (i) => ({ fileId: (i as { file: string }).file, content: (i as { content?: unknown }).content ?? { text: (i as { text: string }).text }, baseVersion: (i as { base: number }).base }), out: ok },
+    "file.save": { cap: "files.save", input: (i) => { const x = i as { file: string; text: string; base: number; acceptWarnings?: boolean }; return { fileId: x.file, text: x.text, baseVersion: x.base, ...(x.acceptWarnings ? { acceptWarnings: true } : {}) }; }, out: ok },
     "file.rename": { cap: "files.rename", input: (i) => ({ fileId: (i as { file: string }).file, name: (i as { name: string }).name }), out: ok },
     "file.move": { cap: "files.move", input: (i) => ({ fileId: (i as { file: string }).file, toFolderId: (i as { to: string }).to }), out: ok },
     "file.restore": { cap: "files.restore_version", input: (i) => ({ fileId: (i as { file: string }).file, versionId: String((i as { vid?: string }).vid ?? "") }), out: ok },

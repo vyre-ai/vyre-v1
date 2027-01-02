@@ -108,6 +108,11 @@ test("the walk covers the desktop part: every action either names a desktop or a
     "computers.chrome.search",
     "computers.health",
     "computers.hosts",
+    // the Space's own setting (731): it names no desktop
+    "computers.internet.get",
+    "computers.internet.off",
+    "computers.internet.set",
+    "computers.internet.test",
     "computers.list",
   ]);
   assert.ok(onDesktop.length > 45, `${onDesktop.length} actions name a desktop`);

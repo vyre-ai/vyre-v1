@@ -12,7 +12,7 @@ export const tok = (t: string[], k: string): string | boolean | null => {
 };
 export const toks = (t: string[], k: string): string[] => t.filter((x) => x.startsWith(k + '=')).map((x) => x.slice(k.length + 1));
 /** The tokens that change what the board holds (standing trouble), not just what is open. The provider answers them. */
-export const DATA_TOKENS = ['limit', 'slept', 'cause', 'broke', 'resting', 'paced'];
+export const DATA_TOKENS = ['kept', 'limit', 'slept', 'cause', 'broke', 'resting', 'paced'];
 
 export const emptyState = (b: Board): State => ({
   b,

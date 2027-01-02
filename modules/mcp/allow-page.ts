@@ -1,19 +1,20 @@
 // The tab an MCP client opens: the only page the sign-in draws in a browser it does not know. It carries no Allow button and takes no password, so nothing here can be pressed by a frame, a forged form or a look-alike: the
 // press is made in Vyre, where the person is already signed in, and through the relay a password would pass the Worker. This page opens Vyre, shows the number the person types there, and collects the answer. Same frame as the entry screens
 // (apps/app/src/join/kit.tsx): the rail ground, one soft sheet, the mark, one heading, one action. What a client says about itself is escaped, marked as its own words, and the redirect host is named when it is not this computer.
+import { MARK_BOX, MARK_TIP_DARK, markSvg } from "../../lib/vyre-mark.ts";
+
 const esc = (s: string): string =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c);
 
 const STYLE = `:root{--win:#FBFAFD;--rail:#E8E5EF;--field:#EEEBF3;--ink:#17141F;--ink-3:#6A6578;--accent:#5A3FF0;--accent-ink:#FFFFFF;--beacon:#EE5A38;--danger:#CC2A4A;--pop:0 1px 2px rgba(23,20,31,.05),0 24px 60px -24px rgba(23,20,31,.25);color-scheme:light}
-@media (prefers-color-scheme:dark){:root{--win:#121118;--rail:#07070A;--field:#201E29;--ink:#F2F0F7;--ink-3:#928DA2;--accent:#A092FF;--accent-ink:#120E24;--beacon:#FF8A66;--danger:#FF6F85;--pop:0 0 0 1px rgba(242,240,247,.04),0 30px 70px -30px rgba(0,0,0,.9);color-scheme:dark}}
+@media (prefers-color-scheme:dark){:root{--win:#121118;--rail:#07070A;--field:#201E29;--ink:#F2F0F7;--ink-3:#928DA2;--accent:#A092FF;--accent-ink:#120E24;--vyre-tip:${MARK_TIP_DARK};--danger:#FF6F85;--pop:0 0 0 1px rgba(242,240,247,.04),0 30px 70px -30px rgba(0,0,0,.9);color-scheme:dark}}
 *{box-sizing:border-box}html,body{margin:0;height:100%}body{background:var(--rail);color:var(--ink);font:14px/20px -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
 main{min-height:100%;display:flex;align-items:center;justify-content:center;padding:24px}section{width:100%;max-width:420px;min-height:380px;background:var(--win);border-radius:20px;box-shadow:var(--pop);padding:36px 32px 28px;display:flex;flex-direction:column;align-items:center;text-align:center}
 svg{width:40px;height:40px;margin-bottom:18px}h1{margin:0;font-size:22px;line-height:28px;font-weight:600;letter-spacing:-.02em;overflow-wrap:anywhere}p{margin:6px 0 0;color:var(--ink-3)}.tag{margin-top:8px;font-size:12.5px;line-height:16px}.warn{margin-top:16px;color:var(--danger);overflow-wrap:anywhere}
 .code{margin-top:22px;font:500 28px/34px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.18em}.grow{flex:1;min-height:20px}a.btn{display:flex;align-items:center;justify-content:center;width:100%;height:44px;border-radius:10px;background:var(--accent);color:var(--accent-ink);font-weight:600;font-size:15px;text-decoration:none}
 .links{display:flex;gap:16px;justify-content:center;margin-top:14px;min-height:24px}.links a{color:var(--ink-3);font-size:13px;font-weight:500;text-decoration:none}[hidden]{display:none!important}`;
 
-const MARK =
-  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.2 6.4l6.3 11.2 4.9-8.6" fill="none" stroke="currentColor" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"/><circle cx="18.6" cy="5.6" r="2.7" fill="var(--beacon)"/></svg>';
+const MARK = `<svg viewBox="${MARK_BOX}" aria-hidden="true">${markSvg()}</svg>`;
 
 export interface PageHeaders {
   "content-type": string;

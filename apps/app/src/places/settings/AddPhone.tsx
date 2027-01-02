@@ -7,7 +7,7 @@ import { Dialog } from "../../../../../ui/src/Dialog/index.tsx";
 import type { DialogAction } from "../../../../../ui/src/Dialog/index.tsx";
 import { TextField } from "../../../../../ui/src/TextField/index.tsx";
 import { QrCode } from "../../onboarding/QrCode.tsx";
-import { makePhoneAddress, phoneAddressOf } from "../../onboarding/phone-address.ts";
+import { ASK_FIRST, makePhoneAddress, phoneAddressOf } from "../../onboarding/phone-address.ts";
 import type { PhoneAddress } from "../../onboarding/phone-address.ts";
 import { phoneCanReach } from "../../shell/session/reach.ts";
 import { useNow } from "../chats/crew/strip.tsx";
@@ -27,17 +27,26 @@ export interface PhoneWindowProps {
   link: string;
   onType(text: string): void;
   onAgain(): void;
+  /** Set while there is no address and nothing has been made: the person says yes first. */
+  onMake?: (() => void) | undefined;
   onClose(): void;
 }
 
 /** The window for one moment of the flow. */
-export function PhoneWindow({ phase, link, onType, onAgain, onClose }: PhoneWindowProps): ReactElement {
+export function PhoneWindow({ phase, link, onType, onAgain, onMake, onClose }: PhoneWindowProps): ReactElement {
   const close: DialogAction = { label: "Close", testID: "add-phone-close", onPress: onClose };
   const again: DialogAction = { label: "Show a new code", primary: true, testID: "add-phone-again", onPress: onAgain };
   let title = "Add your iPhone";
   let actions: DialogAction[] = [close];
   let body: ReactNode;
-  if (phase.kind === "making") body = <Text style={s.line}>Making a code</Text>;
+  if (onMake) {
+    body = (
+      <Text style={s.line}>
+        Your iPhone needs an address to reach this computer. This makes a public name ending in vyre.run.
+      </Text>
+    );
+    actions = [close, { label: "Make the address", primary: true, testID: "add-phone-make", onPress: onMake }];
+  } else if (phase.kind === "making") body = <Text style={s.line}>Making a code</Text>;
   else if (phase.kind === "failed") {
     body = (
       <Text accessibilityRole="alert" style={s.line}>
@@ -143,6 +152,8 @@ export function AddPhone({ call, address, now, onClose, onDone }: AddPhoneProps)
   // null: the address itself works for a phone. undefined: still looking, or being made. A text: there is none, and why.
   const [via, setVia] = useState<PhoneAddress | string | null | undefined>(undefined);
   const open = useRef(true);
+  // the person pressed Make the address: a later try does not ask again
+  const yes = useRef(false);
   // a pause lasts until the next beat of this window, or until it closes
   const pausing = useRef<Array<() => void>>([]);
   const wait = (): Promise<void> => new Promise((done) => void pausing.current.push(done));
@@ -151,7 +162,7 @@ export function AddPhone({ call, address, now, onClose, onDone }: AddPhoneProps)
     setVia(undefined);
     let next: PhoneAddress | string | null;
     // this computer alone opens the address: a phone needs a name, and the computer has to be online under it
-    if (!phoneCanReach(address)) next = await makePhoneAddress(call, { now, wait, open: () => open.current });
+    if (!phoneCanReach(address)) next = await makePhoneAddress(call, { now, wait, open: () => open.current, askFirst: !yes.current });
     // a claimed name wins: it opens from anywhere, the local address only on the same network
     else next = await phoneAddressOf(call);
     if (!open.current) return;
@@ -180,6 +191,14 @@ export function AddPhone({ call, address, now, onClose, onDone }: AddPhoneProps)
   return (
     <PhoneWindow
       phase={typeof via === "string" ? { kind: "failed", say: via } : phase}
+      onMake={
+        via === ASK_FIRST
+          ? () => {
+              yes.current = true;
+              void find();
+            }
+          : undefined
+      }
       link={link}
       onType={(text) => void flow.type(text)}
       onAgain={() => void (typeof via === "string" ? find() : flow.start())}
