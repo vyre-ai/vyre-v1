@@ -88,9 +88,9 @@ test("the site's webhook, deploy on push and settings have their own words, and 
     "build previews of pushes to release, feat/*, with the site's keys",
     "build previews of pushes to no branches, with the site's keys",
     "switch on builds from GitHub pushes for a site with keys",
-    "deploy this site on every push, with its keys",
+    "put this site online each time its code changes, with its keys",
     "change the settings of a site that holds keys",
-    "deploy a site that holds keys",
+    "put a site online that uses saved keys",
   ]);
   for (const w of said) assert.doesNotMatch(String(w), /sites?\.|webhook_set|hook_follow|autoDeploy/);
   assert.doesNotMatch(
@@ -168,7 +168,7 @@ test("a held deploy's card writes out a branch, site or key name that hides its 
 test("a held rotation says which site and that GitHub must be given the new secret", () => {
   assert.equal(
     holdShort("sites.webhook_set", { siteId: "s", rotate: true }, { site: { name: "Dash", keys: [] } }),
-    "rotate the webhook secret for Dash; GitHub must be given the new one",
+    "make a new password between GitHub and Dash, which you must then put into GitHub or updates stop",
   );
 });
 
@@ -218,7 +218,7 @@ test("a held approval of where a key may be sent always names the host", () => {
     holdTitle("automations.key_hosts.remove", { itemId: "vit_1", host: "api.fathom.video" }),
     "Stop a key being sent to api.fathom.video",
   );
-  assert.match(holdTitle("automations.key_hosts.allow", {}), /another host/);
+  assert.match(holdTitle("automations.key_hosts.allow", {}), /another web address/);
   assert.ok(
     holdTitle("automations.key_hosts.allow", { host: "h".repeat(300) + ".com" }).length < 120,
     "a long host is cut",
@@ -259,4 +259,12 @@ test("a held connector action names the connector, the action and the hosts it d
     holdShort("connectors.run", { key: "acme", action: "push" }, { connector: names.connector! }),
     "run push in Ac\\u202eme, which sends to a.example, b.example and 1 more",
   );
+});
+
+test("a waiting request for an outside tool names the tool and whose it is", () => {
+  const call = { server: "deepwiki", tool: "ask_wiki_question", input: {} };
+  assert.equal(holdShort("engine.mcp.call", call), 'use the tool "ask wiki question" from deepwiki');
+  assert.equal(holdTitle("engine.mcp.call", call), 'Use the tool "ask wiki question" from deepwiki');
+  assert.equal(holdTitle("engine.mcp.call", {}), "Use an outside tool", "no tool named: the plain words stand");
+  assert.ok(!holdTitle("engine.mcp.call", { server: "a\u202eb", tool: "x\u202ey" }).includes("\u202e"), "a hidden character in either name is shown, not obeyed");
 });

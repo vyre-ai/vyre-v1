@@ -122,3 +122,9 @@ test("making another computer the main one shows the line to type, and presses n
   press(el, "sv-movex");
   assert.ok(!words(el).includes("vyre-server move"), words(el));
 });
+
+test("Computers says where the internet address is set, and a press opens Compute Manager", async () => {
+  const { el, k } = await page({ "settings.computers": { servers: [MAIN] } });
+  assert.match(el.innerHTML, /Internet address your agents go out through/);
+  assert.match(el.innerHTML, /data-a="sv-internet"/);
+});

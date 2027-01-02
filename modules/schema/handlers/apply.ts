@@ -783,7 +783,7 @@ export async function planOps(deps: SchemaDeps, ops: SchemaOp[]): Promise<Plan> 
           plan.touched.add(t.key);
           add(
             op,
-            `Drop record type ${t.title} (${rows} record${rows === 1 ? "" : "s"} go to Trash for ${TRASH_DAYS} days)`,
+            `Drop record type ${t.title} (${rows} record${rows === 1 ? " goes" : "s go"} to Trash for ${TRASH_DAYS} days)`,
             { destructive: true, rows },
           );
           break;
@@ -870,7 +870,7 @@ export async function planOps(deps: SchemaDeps, ops: SchemaOp[]): Promise<Plan> 
             plan.touched.add(t.key);
             add(
               op,
-              `Seal ${f.title} of ${t.title}: ${rows} value${rows === 1 ? "" : "s"} move into the Vault and cannot be turned back into plain text`,
+              `Seal ${f.title} of ${t.title}: ${rows} value${rows === 1 ? " moves" : "s move"} into the Vault and cannot be turned back into plain text`,
               { destructive: true, rows },
             );
             break;
@@ -938,7 +938,7 @@ export async function planOps(deps: SchemaDeps, ops: SchemaOp[]): Promise<Plan> 
           plan.touched.add(t.key);
           add(
             op,
-            `Drop field ${f.title} from ${t.title} (${rows} value${rows === 1 ? "" : "s"} go to Trash for ${TRASH_DAYS} days)`,
+            `Drop field ${f.title} from ${t.title} (${rows} value${rows === 1 ? " goes" : "s go"} to Trash for ${TRASH_DAYS} days)`,
             { destructive: true, rows },
           );
           break;
@@ -1034,7 +1034,7 @@ export async function planOps(deps: SchemaDeps, ops: SchemaOp[]): Promise<Plan> 
           plan.touched.add(t.key);
           add(
             op,
-            `Drop the relation ${f.title} of ${t.title}${back ? ` and ${back.key} on ${to!.title}` : ""} (${rows} link${rows === 1 ? "" : "s"} go to Trash)`,
+            `Drop the relation ${f.title} of ${t.title}${back ? ` and ${back.key} on ${to!.title}` : ""} (${rows} link${rows === 1 ? " goes" : "s go"} to Trash)`,
             { destructive: true, rows },
           );
           break;

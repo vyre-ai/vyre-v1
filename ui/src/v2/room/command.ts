@@ -32,6 +32,17 @@ export function commandOf(data: unknown): Command | undefined {
 const plain = (s: string): string => s.replace(/\u001b\[[0-9;?]*[ -/]*[@-~]|\u001b\][^\u0007]*\u0007|\r(?!\n)/g, "").trimEnd();
 const tail = (s: string, n: number): string => (s.length > n ? "…" + s.slice(-n) : s);
 
+/** The heading over the command. The agent's reason often repeats the command, which already stands under it, so the repeat is taken out; when nothing is left to say, a plain question stands. */
+export function headingOf(why: string, command: string): string {
+  if (!command || !why.includes(command)) return why;
+  const rest = why.split(command).join("").replace(/``|""|''|\(\)/g, "").replace(/\s+/g, " ").replace(/\s+([.,;:?!])/g, "$1").replace(/[\s:;,-]+$/, "").trim();
+  return /^(?:(?:please )?run(?: this)?(?: command)?)?[.?!]?$/i.test(rest) ? "Run this command?" : rest;
+}
+
+/** What a running command printed last asks the person to type something: a password, a yes or no. */
+export const waitsForTyping = (output: string): boolean =>
+  /(?:\b(?:password|passphrase|passcode|pin|code)\b[^\n]*:|\?|\[y\/n\]:?|\(yes\/no[^\n)]*\)[?:]?)[ \t]*$/i.test(output);
+
 export function commandView(s: CardState, a: Ask, c: Command, face: VNode | string | null): VNode {
   const run = s.commands?.[a.id] ?? {};
   const where = run.where;
@@ -41,7 +52,9 @@ export function commandView(s: CardState, a: Ask, c: Command, face: VNode | stri
   const foot = run.busy
     ? [
         run.output ? h("pre", { cls: "cmd-out", attrs: { tabindex: "0" } }, tail(run.output, 1500)) : h("span", { attrs: { role: "status" } }, "Running…"),
-        h("input", { cls: "qown", data: { own: a.id }, attrs: { type: "password", id: "rm-own-" + a.id, value: s.typed?.[a.id] ?? "", placeholder: "If it asks for a password, type it here and press Enter", "aria-label": "Type into the running command", autocomplete: "off" } }),
+        waitsForTyping(run.output ?? "") || s.typed?.[a.id]
+          ? h("input", { cls: "qown", data: { own: a.id }, attrs: { type: "password", id: "rm-own-" + a.id, value: s.typed?.[a.id] ?? "", placeholder: "Type the answer it asks for and press Enter", "aria-label": "Type into the running command", autocomplete: "off" } })
+          : null,
         h("div", { cls: "prb" }, button("undo", "stop", "Stop")),
       ]
     : [
@@ -49,7 +62,7 @@ export function commandView(s: CardState, a: Ask, c: Command, face: VNode | stri
         run.error ? h("div", { cls: "rm-notice", attrs: { role: "alert" } }, run.error) : null,
         h("div", { cls: "prb" }, can ? button("do", "run", "Run") : null, button(where !== undefined && !can ? "do" : "undo", "copy", "Copy"), button("undo", "decline", "Deny")),
       ];
-  return h("div", { cls: "askc", data: { ask: a.id } }, face, h("div", { cls: "qbody" }, h("b", null, a.question), h("pre", { cls: "cmd" + (c.risk === "danger" ? " danger" : "") }, c.text), ...foot));
+  return h("div", { cls: "askc", data: { ask: a.id } }, face, h("div", { cls: "qbody" }, h("b", null, headingOf(a.question, c.text)), h("pre", { cls: "cmd" + (c.risk === "danger" ? " danger" : "") }, c.text), ...foot));
 }
 
 export function createCommands(ctx: SurfaceCtx, state: CardState, repaint: () => void, alive: () => boolean) {

@@ -284,6 +284,11 @@ export function mountTable(host: HTMLElement, opts: TableOptions): TableHandle {
     commit: () => edit.commit(null),
     focus: () => focusCur(),
     dismiss() {
+      const open = m.edit;
+      if (open && m.cols.find((c) => c.key === open.key)?.picks) {
+        m.edit = null;
+        paint(true);
+      }
       if (m.pop) {
         m.pop = null;
         root.querySelector(".tb-pop")?.remove();

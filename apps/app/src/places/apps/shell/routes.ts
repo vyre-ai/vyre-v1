@@ -1,10 +1,6 @@
 import type { GroupKey } from "./model.ts";
 import type { AppsRoute as PlaceRoute } from "./AppsPlace.tsx";
-export interface AppsRoute {
-  group: GroupKey;
-  id?: string;
-  create?: boolean;
-}
+export type { AppsRoute } from "../../../v2/editor/route.ts";
 interface HashTarget {
   screen?: string;
   subject?: { type: string; id: string };

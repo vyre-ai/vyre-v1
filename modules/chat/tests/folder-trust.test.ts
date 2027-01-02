@@ -27,15 +27,15 @@ async function world() {
 
 test("not trusted: one card per chat names everything it would load, and a yes by hand counts from then on", async () => {
   const w = await world();
-  assert.deepEqual(await w.ask(), { trusted: false });
-  assert.deepEqual(await w.ask(), { trusted: false });
+  assert.deepEqual(await w.ask(), { trusted: false, waiting: true });
+  assert.deepEqual(await w.ask(), { trusted: false, waiting: true });
   assert.equal(w.cards().length, 1);
   const prompt = String((blockBy(w.hn.db, w.cards()[0]!)!.data as Record<string, unknown>)["prompt"]);
-  assert.match(prompt, /Skills: invoice/);
-  assert.match(prompt, /- db: node db\.js/);
+  assert.match(prompt, /^Skill: invoice$/m);
+  assert.match(prompt, /^Tool server db: node db\.js$/m);
   await w.answer(hand(w.hn.ctx), w.cards()[0]!);
   assert.deepEqual(await w.ask(), { trusted: true });
-  assert.deepEqual(await w.ask("sh -c evil"), { trusted: false }, "a yes covers only the words that were on the card");
+  assert.deepEqual(await w.ask("sh -c evil"), { trusted: false, waiting: true }, "a yes covers only the words that were on the card");
   assert.equal(w.cards().length, 2);
 });
 
@@ -54,7 +54,7 @@ test("nobody else says yes: not an agent, not another person, not a call that is
   assert.equal(await failure(() => w.answer(w.hn.ctx, card)), "permission.no_grant");
   assert.equal(await failure(() => w.answer(w.hn.agent(INTAKE), card)), "validation.precondition_failed");
   assert.equal(await failure(() => w.ask("node db.js", w.hn.agent(INTAKE))), "permission.no_grant");
-  assert.deepEqual(await w.ask(), { trusted: false });
+  assert.deepEqual(await w.ask(), { trusted: false, waiting: true });
   assert.equal((w.hn.db.all("SELECT * FROM chat_folder_trust") as unknown[]).length, 0);
   assert.equal(DANA.startsWith("usr_"), true);
 });
@@ -67,7 +67,7 @@ test("another person in the chat cannot press your card, even by their own hand"
   addMember(w.hn.ctx, w.t, MAYA);
   assert.equal(await failure(() => w.answer(hand(w.hn.person(MAYA)), card)), "permission.no_grant");
   assert.equal((w.hn.db.all("SELECT * FROM chat_folder_trust") as unknown[]).length, 0);
-  assert.deepEqual(await w.ask(), { trusted: false });
+  assert.deepEqual(await w.ask(), { trusted: false, waiting: true });
 });
 
 test("a card whose words were changed after it was made gives no trust", async () => {

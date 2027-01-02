@@ -802,6 +802,8 @@ export interface DaemonOptions {
     fetch?: typeof fetch;
     WebSocket?: typeof WebSocket;
     homes?: import("../compute/device-link.ts").OwnHomes;
+    /** Tests with their own launcher: what a folder on this computer brings (the engine module's answer when there is none). */
+    brings?: (input: unknown) => Promise<unknown>;
     /** Tests: how this computer runs a command a Space sends, and whether it allows it. */
     shell?: import("../compute/device-shell.ts").DeviceShell;
     /** how often the computer reports its load (tests); default 30 s */ reportMs?: number;
@@ -1702,7 +1704,11 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         engines,
         launcher,
         ...shellFor(l),
-        ...(engine?.nodeFolderBrings ? { brings: (input: unknown) => engine.nodeFolderBrings!(input, paths.root) } : {}),
+        ...(o.deviceLink?.brings
+          ? { brings: o.deviceLink.brings }
+          : engine?.nodeFolderBrings
+            ? { brings: (input: unknown) => engine.nodeFolderBrings!(input, paths.root) }
+            : {}),
         chrome: {
           // the Space's questions about this computer's Chrome, answered with the same port a local turn uses (the person signed in to the extension, the Space they picked, opened to agents)
           answer: async (kind, input) => {
@@ -8266,6 +8272,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
               secure: (n) => computeStream.secure(n),
               devices: (p) => computeStream.devices(p),
               onDevice: (f) => computeStream.onDevice(f),
+              ask: (n, k, i, t) => computeStream.ask(n, k, i, t),
             },
             ...(o.engineCli !== undefined ? { cli: o.engineCli } : {}),
             ...(o.engineInstall ? { engineInstall: true } : {}),

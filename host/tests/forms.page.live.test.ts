@@ -530,6 +530,7 @@ test("a form's own HTML and JavaScript are served as written, with its questions
       /main a\{color:var\(--vf-accent\)\}/,
       "links use the form's accent, so they stay readable on a dark theme",
     );
+    assert.match(html, /--vf-accent:var\(--vf-text\);--vf-on-accent:var\(--vf-bg\)/, "with no colour chosen the button is the text colour, never a blue or purple");
 
     // a form with no script is not sandboxed, and carries no author script
     const plainPage = await fetch(`${d.url}/f/${plain.slug}`);

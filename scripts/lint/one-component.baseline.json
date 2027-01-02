@@ -54,10 +54,10 @@
   "apps/app/src/places/apps/shell/AppsPlace.tsx": {
     "declared": 1
   },
-  "apps/app/src/places/apps/shell/data.tsx": {
+  "apps/app/src/v2/editor/data.tsx": {
     "read-hook": 1
   },
-  "apps/app/src/places/apps/shell/editor-ui.tsx": {
+  "apps/app/src/v2/editor/editor-ui.tsx": {
     "declared": 1,
     "read-hook": 1
   },

@@ -131,7 +131,7 @@ const isWeekend = (day: number, offsetMin: number): boolean => {
   return w === 0 || w === 6;
 };
 const AD_ROW = 21;
-const FALLBACK = "#5B5BD6";
+const FALLBACK = "#737373";
 const colorOf = (cals: readonly CalendarRow[], id: string): string => cals.find((c) => c.id === id)?.color ?? FALLBACK;
 // react-native-web drops a color-mix() backgroundColor, so a fill is a one-colour gradient in backgroundImage (as the busy stripes are): the grid shows through in both skins
 const tint = (color: string, pct: number): string => {

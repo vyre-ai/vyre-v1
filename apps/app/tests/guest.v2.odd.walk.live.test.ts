@@ -14,7 +14,6 @@ test("guest on 2.0: no address leads past what was shared, reading only shows no
     for (const at of ["/v2/settings", "/v2/team", "/v2/files", "/v2/no-such-place", "/?old", "/console", `/v2/c/${ch.mainThreadId}`]) {
       await page.goto(`${origin}${at}`, { waitUntil: "load" });
       await page.reload({ waitUntil: "load" });
-      if (at === "/?old") await page.getByTestId("back-to-vyre").click({ timeout: 10_000 }); // the one way to the old screens has a way back
       await page.getByRole("navigation", { name: "Shared with you" }).waitFor({ timeout: 30_000 });
       assert.equal(await page.getByTestId("back-to-vyre").count(), 0, `${at} ends on 2.0`);
       places.push(`== ${at} -> ${page.url()}\n${(await page.locator("body").innerText()).slice(0, 600)}`);

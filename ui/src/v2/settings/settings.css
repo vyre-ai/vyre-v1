@@ -305,6 +305,7 @@ html[data-vf-still] .v2-settings *,.v2-settings.still *{animation:none!important
 .vs-ic:where(.v2-settings,.v2-settings *){display:inline-flex;vertical-align:middle;width:28px;height:28px;align-items:center;justify-content:center;border:0;border-radius:8px;color:var(--ink3);margin:-4px 0;padding:0}
 .vs-ic:hover:where(.v2-settings,.v2-settings *){background:var(--hover);color:var(--ink);border:0}.vs-ic:where(.v2-settings,.v2-settings *) .ic{width:16px;height:16px}
 .vs-page:where(.v2-settings,.v2-settings *),.v2-settings .vs-page{padding-bottom:120px!important}.vs-lab:where(.v2-settings,.v2-settings *){display:none} /* standard-ok: reduced motion and the still pictures must win over every rule */
+.v2-settings.has-part .vs-page{padding-bottom:75vh!important} /* standard-ok: an opened section far down must be able to reach the top before its rows have loaded; it has to win over the line above */
 
 /* narrow, by the width of the column itself (container query), never by a measurement */
 @container (max-width:699.98px){

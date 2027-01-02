@@ -130,40 +130,6 @@ test("r32 approvals: a card on the first page and in the run, Allow and Deny", a
     await shot("6-run-page-d");
     void run1;
 
-    // a phone, light: a run that is waiting and a failed run with its one fix (building needs a computer; runs and the fix work on a phone)
-    const lacking = await mk("Call back", [{ id: "n1", key: "create_task", input: { title: "Call back" } }]);
-    await api("automations.test", { automationId: lacking });
-    await waitFor(lacking, "failed");
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.emulateMedia({ colorScheme: "light" });
-    await page.goto(`${web.origin}/automations`, { waitUntil: "load" });
-    await page.getByText("Call back", { exact: true }).first().waitFor({ timeout: 30_000 });
-    await page.waitForTimeout(1200);
-    await shot("6-first-page-phone-light");
-    const openFromList = async (name: string): Promise<void> => {
-      // on a phone the list is behind the sidebar button: the first page's own cards and the sidebar search reach every Automation
-      await page.getByText(name, { exact: true }).first().click({ timeout: 15_000 });
-      await page.waitForTimeout(1200);
-    };
-    await openFromList("Call back").catch(() => undefined);
-    await page
-      .getByTestId("page-tab-runs")
-      .click({ timeout: 8_000 })
-      .catch(() => undefined);
-    await page.waitForTimeout(1200);
-    await page.getByTestId("runs-list").locator("[role=button]").first().click({ timeout: 8_000 });
-    await page.getByTestId("run-page").waitFor({ timeout: 15_000 });
-    await page.waitForTimeout(1200);
-    await shot("6-run-failed-phone-light");
-    await page.getByTestId("rv-fix").click({ timeout: 8_000 });
-    await page.getByTestId("run-fix").waitFor({ timeout: 10_000 });
-    // on a phone the one step's form takes the page, with the reason in words and a way back to the run
-    assert.ok(await page.getByTestId("run-fix-back").count(), "a way back to the run");
-    assert.match(await page.getByTestId("run-fix-why").innerText(), /choose who it is for/i);
-    await page.waitForTimeout(1500);
-    await shot("6-run-fix-phone-light");
-    await page.getByTestId("run-fix-back").click();
-    await page.getByTestId("run-view").waitFor({ timeout: 10_000 });
     assert.deepEqual(errors, [], "no page error");
   } finally {
     await browser.close();

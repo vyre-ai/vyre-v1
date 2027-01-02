@@ -27,7 +27,7 @@ import { claudeSigninSlot, cliCredential } from "./credentials.ts";
 import type { CredentialKind } from "./credentials.ts";
 import { createFillAuthorizer } from "./fill-authorizer.ts";
 import { createFillLauncher } from "./fill-launcher.ts";
-import { BRINGS_ENV, PLUGIN_AT } from "../../../../lib/folder-brought.ts";
+import { BRINGS_ENV, NOTES_MINE_ENV, PLUGIN_AT } from "../../../../lib/folder-brought.ts";
 import { createLastRan } from "./last-ran.ts";
 import { signedInHere } from "../../../../lib/claude-signin.ts";
 import { createGuardedFetch } from "../../../../lib/net-guard.ts";
@@ -220,8 +220,12 @@ export function createSessionOpener(d: SessionOpenerDeps): SessionOpener {
             mcpServers: { ...native?.mcpServers, ...brought.servers },
           }
         : native;
+      const notesMine = spec.folder !== undefined && spec.notesMine === true;
       const launcher = createFillLauncher({
-        inner: brought ? { ...d.launcher, spawn: (s) => d.launcher.spawn({ ...s, env: { ...s.env, [BRINGS_ENV]: brought.fingerprint } }) } : d.launcher,
+        inner:
+          brought || notesMine
+            ? { ...d.launcher, spawn: (s) => d.launcher.spawn({ ...s, env: { ...s.env, ...(brought ? { [BRINGS_ENV]: brought.fingerprint } : {}), ...(notesMine ? { [NOTES_MINE_ENV]: "1" } : {}) } }) }
+            : d.launcher,
         source: d.source,
         reportMiss: d.reportMiss,
         who: whoOf(spec),
@@ -332,7 +336,7 @@ export function createSessionOpener(d: SessionOpenerDeps): SessionOpener {
         accountRef: s.account.ref,
         model: s.agent.model ?? "",
         // a program started in one folder never answers for another
-        sandboxId: s.folder === undefined ? null : s.brought ? `${s.folder}\u0000${s.brought.fingerprint}` : s.folder,
+        sandboxId: s.folder === undefined ? null : `${s.folder}${s.brought ? `\u0000${s.brought.fingerprint}` : ""}${s.notesMine ? "\u0000mine" : ""}`,
         mcpProfile: `${s.agent.id}|${s.asker}${s.tools === "none" ? "|none" : ""}${s.mode !== undefined ? `|mode:${s.mode}` : ""}${s.agent.effort !== undefined ? `|effort:${s.agent.effort}` : ""}${s.builtinsOff?.length ? `|off:${s.builtinsOff.join(",")}` : ""}`,
       },
       threadId: s.threadId,

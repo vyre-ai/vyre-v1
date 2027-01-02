@@ -18,7 +18,7 @@ const state = (s: Computer): string => (s.state === "down" ? "Offline" : s.state
 
 /** `c` carries what the page draws with and reads through (settings.ts). */
 export function makeComputers(c: Dyn) {
-  const { ask, act, redraw, L, pw, btn, inp, nonce, now, later } = c;
+  const { ask, act, redraw, L, pw, btn, inp, nonce, now, later, open } = c;
   let list: Computer[] | null = null, read = false, licence: unknown = null, polling = false, removing = "", moving = "";
   let sheet: Sheet | null = null, busy = false, note = "";
   const care = makeComputerCare(c as Parameters<typeof makeComputerCare>[0]);
@@ -88,9 +88,10 @@ export function makeComputers(c: Dyn) {
 
   /** The move stops the home and starts it elsewhere, so it is typed on the home itself: nothing here can press it for you. */
   function moveSteps(s: Computer): string {
+    const name = care.title(s, s.name);
     const command = "vyre-server move root@its-address";
-    return L(`Your chats, files, records and keys move to ${E(s.name)}. Vyre is away while they copy. This computer keeps everything, and nothing on it is deleted.`, "g")
-      + L(`First install Vyre Server on ${E(s.name)}, the same version and address settings as here. Then paste this in the main computer's Terminal, with the other computer's address:`)
+    return L(`Your chats, files, records and keys move to ${E(name)}. Vyre is away while they copy. This computer keeps everything, and nothing on it is deleted.`, "g")
+      + L(`First install Vyre Server on ${E(name)}, the same version and address settings as here. Then paste this in the main computer's Terminal, with the other computer's address:`)
       + L(`<code class="vs-code">${E(command)}</code>`)
       + L(pw(c.copied("mvcmd") ? "Copied" : "Copy", "copy", `data-k="mvcmd" data-txt="${E(command)}"`))
       + L("It asks before anything stops, and again before keeping the new one.", "g")
@@ -143,6 +144,7 @@ export function makeComputers(c: Dyn) {
     let h = list.filter((s) => s.serverId !== inSheet).map(row).join("") || L("No computer is connected yet.", "g");
     h += care.rest(list, "Other computers");
     h += sheet ? `<div class="vs-d">${adding(sheet)}</div>` : L(pw("Add a computer", "sv-add"), "g");
+    h += L(`Internet address your agents go out through: ${pw("set it in Compute Manager", "sv-internet", "", "q")}.`);
     if (note) h += L(E(note));
     return h;
   }
@@ -165,6 +167,7 @@ export function makeComputers(c: Dyn) {
   /** A press on a thing of this part (data-a starts "sv-", given without it). */
   function press(name: string, id: string): void {
     if (name.startsWith("care-")) { care.press(name.slice(5), id); return; }
+    if (name === "internet") { open({ kind: "computers", view: "internet" }); return; }
     if (busy) return;
     if (name === "add") { note = ""; sheet = { nickname: "", code: null, expiresAt: null, address: null, serverId: null, approved: false }; }
     else if (name === "close") { note = ""; sheet = null; void load(); }

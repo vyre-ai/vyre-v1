@@ -310,7 +310,7 @@ export default defineManifest({
       "files",
       "Local folder mounts keep a server copy",
       t.enm("server_copy", "live_only"),
-      "server_copy",
+      "live_only",
     ),
     setting(
       "changesets.different_person",

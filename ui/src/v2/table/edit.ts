@@ -41,8 +41,8 @@ export function createEditor(h: Host): Editor {
     if (!row || !col || !col.editable || !m.opts.onEdit) return;
     h.closePop();
     const raw = row[col.key];
-    const text = raw == null ? "" : String(raw);
-    m.edit = { rowId: row.id, key: col.key, value: seed ?? text, error: "", busy: false, base: text, clash: null, typed: seed !== null, pick: Math.max(0, col.choices?.indexOf(text) ?? 0) };
+    const text = col.picks || raw == null ? "" : String(raw);
+    m.edit = { rowId: row.id, key: col.key, value: col.picks ? "" : seed ?? text, error: "", busy: false, base: text, clash: null, typed: seed !== null, pick: Math.max(0, col.choices?.indexOf(text) ?? 0) };
     h.paint(true);
     h.focusEditor(seed === null);
   };
@@ -57,7 +57,7 @@ export function createEditor(h: Host): Editor {
     const row = m.shown[rowIndex(m, e.rowId)];
     const col = m.cols.find((c) => c.key === e.key);
     const save = m.opts.onEdit;
-    if (!row || !col || !save) return cancel();
+    if (!row || !col || !save || col.picks) return cancel();
     const before = row[col.key] == null ? "" : String(row[col.key]);
     if (e.value === before) {
       cancel();
@@ -133,7 +133,8 @@ export function createEditor(h: Host): Editor {
   };
   const reconcile = (before: readonly TableRow[]): void => {
     const e = m.edit;
-    if (!e || e.busy) return; // while the person's own change is being saved, the new value is theirs
+    if (!e || m.cols.find((c) => c.key === e.key)?.picks) return; // its ticks say what it holds; the field is only for finding
+    if (e.busy) return; // while the person's own change is being saved, the new value is theirs
     const was = before.find((r) => r.id === e.rowId)?.[e.key];
     const now = m.rows.find((r) => r.id === e.rowId)?.[e.key];
     if (textOf(was) !== textOf(now)) flag(textOf(now), "Someone", textOf(now));

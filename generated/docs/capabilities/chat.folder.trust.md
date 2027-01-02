@@ -42,6 +42,7 @@ type In = {
 type Out = {
   trusted: boolean;
   tooMany?: boolean;
+  waiting?: boolean;
 };
 ```
 
@@ -72,7 +73,8 @@ type Out = {
   },
   "output": {
     "tooMany": true,
-    "trusted": true
+    "trusted": true,
+    "waiting": true
   }
 }
 ```

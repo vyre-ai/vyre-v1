@@ -495,3 +495,7 @@ button.ak-cnt:is(.v2-phone *){border:0;background:none;padding:0 14px;min-height
 /* A wide table in an answer scrolls sideways and no column is squeezed to fit, so a row is no taller than its words need. Only a long cell wraps. */
 .v2-phone .md table{width:max-content;min-width:100%}
 .v2-phone .md td .long{width:max-content;max-width:300px}
+
+/* an agent waits for you: said under its reply, as the computer chat says it */
+.v2-phone .ph-waits { display: flex; align-items: center; gap: 8px; min-height: 32px; margin-top: 8px; font-size: 15px; color: var(--amber); }
+.v2-phone .ph-waits b { font-weight: 600; }

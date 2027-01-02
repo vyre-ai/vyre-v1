@@ -43,9 +43,9 @@ export function QuestionCard({
   return (
     <Card kind="decision" size="compact" testID={`question-card-${id}`} label={prompt}>
       <CardHead title={title ?? prompt} />
-      {why.join(" ").trim() !== "" ? (
+      {why.join("\n").trim() !== "" ? (
         <Text testID={`question-why-${id}`} style={st.why}>
-          {why.join(" ").trim()}
+          {why.join("\n").trim()}
         </Text>
       ) : null}
       <View accessibilityRole="radiogroup" style={st.rows}>

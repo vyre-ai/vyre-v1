@@ -12,6 +12,7 @@ import { signinMaps } from "../aisignin/maps.ts";
 import { networkMaps } from "./network.ts";
 import { privacyMaps } from "./privacy.ts";
 import { messagingMaps } from "./messaging.ts";
+import { numberMaps } from "./numbers.ts";
 import { speedMaps } from "./speed.ts";
 
 const KEY_PROVIDER: Record<string, string> = { Anthropic: "anthropic", OpenAI: "openai", Google: "google", xAI: "xai", OpenRouter: "openrouter" };
@@ -58,7 +59,7 @@ const talkKey = (i: unknown) => { const x = asIn(i); return { provider: String(x
 
 export const maps: LiveMaps = {
   get: {
-    ...careMaps.get, ...servicesMaps.get, ...networkMaps.get, ...privacyMaps.get, ...messagingMaps.get, ...speedMaps.get,
+    ...careMaps.get, ...servicesMaps.get, ...networkMaps.get, ...privacyMaps.get, ...messagingMaps.get, ...speedMaps.get, ...numberMaps.get,
     "settings.look": { cap: "settings.get", input: () => ({ key: "appearance.look" }) },
     "settings.phone": { cap: "network.phone", input: () => ({}) },
     ...Object.assign({}, ...OWN_MAPS.map((m) => m.get)),
@@ -158,6 +159,7 @@ export const maps: LiveMaps = {
     ...networkMaps.act,
     ...privacyMaps.act,
     ...messagingMaps.act,
+    ...numberMaps.act,
     "settings.space-set": { cap: "spaces.update" },
     "settings.space-folder": { cap: "files.resolve" },
     "settings.space-picture-file": { cap: "files.create" },

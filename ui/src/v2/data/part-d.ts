@@ -4,11 +4,11 @@ import { CastName, castName } from '../cast.ts';
 import { NO_TABLE, type Scope } from "./scope.ts";
 import type { Fns } from "./fns.ts";
 import type { Col, DataAct, DRow, Opts, Prov, TState, Table } from "./types.ts";
-import { recordNames, plainTable } from "./row-values.ts";
+import { idsKey, linkText, recordNames, plainTable } from "./row-values.ts";
 import { CANT, NAMES, addDays, fdate, money, nf } from "./format.ts";
 import type { Row, Source, TableDef } from "./queries.ts";
 
-const WRITES = new Set(["edit-cells", "add-row", "add-column"]);
+const WRITES = new Set(["edit-cells", "add-row", "add-column", "link"]);
 export function installD(Z: Scope): void {
   const { TABLES, LOADED, SRC, SRCASK } = Z;
   const V = Z.v;
@@ -175,21 +175,34 @@ async function askRemove(o: Opts, id: string, s: TState, i: number): Promise<voi
     // names are extra: without them a person reads "Someone", and the table still opens
     const names = (q: string): Promise<unknown> => (def.cols.some((c) => c.people) ? V.ctx.data.get(q).catch(() => null) : Promise.resolve(null));
     // the tables its links point to, read as the same person: a record they may not see stays unnamed
-    const pointed = async (to: string): Promise<[string, Map<string, string>]> => {
-      try {
-        const [d, p] = await Promise.all([V.ctx.data.get("data.table.def", { id: to }), V.ctx.data.get("data.table.rows", { id: to })]);
-        return [to, recordNames(d as TableDef, (p as { rows: Row[] }).rows)];
-      } catch {
-        return [to, new Map()];
-      }
-    };
-    const tables = new Map(await Promise.all([...new Set(def.cols.flatMap((c) => (c.to ? [c.to] : [])))].map(pointed)));
+    const tables = new Map(await Promise.all([...new Set(def.cols.flatMap((c) => (c.to ? [c.to] : [])))].map(async (to) => [to, await pointedAt(to)] as const)));
     const got = def.drawn ? { def, rows } : plainTable(def, rows, ...(await Promise.all([names("data.row.people"), names("data.row.agents")])), tables);
     got.def = { ...got.def, rows: total };
     LOADED[id] = got;
     delete ST.t[id]; // anything that looked before the rows came kept an empty table
     TABLES[id] = buildTable(got.def);
     return id;
+  }
+
+  /** The records of a table by name, to tick: read as the same person, so one they may not see is not offered. */
+  async function pointedAt(to: string): Promise<Map<string, string>> {
+    try {
+      const [d, p] = await Promise.all([V.ctx.data.get("data.table.def", { id: to }), V.ctx.data.get("data.table.rows", { id: to })]);
+      return recordNames(d as TableDef, (p as { rows: Row[] }).rows);
+    } catch {
+      return new Map();
+    }
+  }
+
+  /** What a link cell holds after a tick. */
+  function link(s: TState, i: number, k: string, toId: string, on: boolean): void {
+    const row = s.rows[i];
+    const col = s.cols?.find((c) => c.k === k);
+    if (!row || !col) return;
+    const ids = String(row[idsKey(k)] ?? "").split(" ").filter((x) => x && x !== toId);
+    if (on) ids.push(toId);
+    row[idsKey(k)] = ids.join(" ");
+    row[k] = linkText(ids, col.pick ?? []);
   }
 
   /* ---------- effects: every write goes through V.ctx.data.act, and the shell is told what happened ---------- */
@@ -203,10 +216,12 @@ async function askRemove(o: Opts, id: string, s: TState, i: number): Promise<voi
       const row = type === "add-row" ? table?.rows[a.row ?? -1] : undefined;
       // cells carry their row's id, which a row just added gets only with the server's answer
       const sent = type === "edit-cells" ? withRowIds(asMoney(a.cells ?? [], table ? colsOf(a.id ?? "", SP(table)) : [], table?.rows ?? []), table?.rows ?? []).then((cells) => sendCells(cells, (group) => send({ ...rest, cells: group })))
+        : type === "link" ? withRowIds([{ row: a.row ?? 0 }], table?.rows ?? []).then(([cell]) => send({ ...rest, rowId: cell?.rowId }))
         : send(rest);
       if (row) newRow(row, sent);
       sent.catch((e: unknown) => {
         if (!table) return;
+        if (type === "link") link(table, a.row ?? 0, a.key ?? "", a.toId ?? "", !a.unlink); // not kept: the tick goes back
         // a column the server refused is not there: take it off and say why
         if (type === "add-column") tableSpec(table).x = tableSpec(table).x.filter((k) => k !== a.key);
         const said = (e as { sentence?: string }).sentence ?? (type === "add-column" && e instanceof Error ? e.message : "");
@@ -318,5 +333,5 @@ async function askRemove(o: Opts, id: string, s: TState, i: number): Promise<voi
     }
   }
   }
-  Object.assign(Z.f, { askFind, LINKT, addEntry, saveView, bulkSend, askRemove, display, buildTable, loadTable, act, claim, srcKey, provOf, askSource, applyTokens });
+  Object.assign(Z.f, { askFind, LINKT, addEntry, saveView, bulkSend, askRemove, display, buildTable, loadTable, act, claim, srcKey, provOf, askSource, applyTokens, pointedAt, link });
 }

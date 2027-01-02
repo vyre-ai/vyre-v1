@@ -1,5 +1,5 @@
 // The table's presses and keys, wired once to the root. Everything a press means is done by the parts it is given.
-import { moveChoice, pickedChoice, typed } from "./choice.ts";
+import { moveChoice, pickedChoice, togglePick, typed } from "./choice.ts";
 import type { Editor } from "./edit.ts";
 import type { Extras } from "./extras.ts";
 import type { HeaderMenu } from "./hmenu.ts";
@@ -47,6 +47,12 @@ export function attachEvents(p: Parts): void {
         if (m.edit) m.edit.value = t?.closest<HTMLElement>("[data-a=opt]")?.dataset["v"] ?? m.edit.value;
         return void edit.commit(null);
       }
+      if (act === "pick") {
+        togglePick(m, t?.closest<HTMLElement>("[data-a=pick]")?.dataset["v"]);
+        h.paint(true);
+        h.focusEditor(false);
+        return;
+      }
       if (act === "cyes" || act === "cno") return x.answer(act === "cyes");
       if (act === "bulk") return x.bulk(t?.closest<HTMLElement>("[data-a=bulk]")?.dataset["k"] ?? "");
       if (act === "bclear") return x.clearChecked();
@@ -82,6 +88,9 @@ export function attachEvents(p: Parts): void {
         const again = m.picked && m.cur.r === at.r && m.cur.c === at.c && !m.edit && !e.shiftKey;
         m.picked = true;
         m.cur = at;
+        // a list of ticks saves as it goes, so leaving its cell just closes it
+        const open = m.edit;
+        if (open && m.cols.find((c) => c.key === open.key)?.picks && (m.shown[at.r]?.id !== open.rowId || m.cols[at.c]?.key !== open.key)) m.edit = null;
         h.paint(true);
         h.focusCur();
         if (again && m.opts.pressToEdit) p.activate();
@@ -202,6 +211,18 @@ export function attachEvents(p: Parts): void {
           if (e.key === "ArrowDown" || e.key === "ArrowUp") {
             e.preventDefault();
             moveChoice(m, root, e.key === "ArrowDown" ? 1 : -1);
+            return;
+          }
+          if (col.picks && e.key === "Enter") {
+            e.preventDefault();
+            togglePick(m);
+            h.paint(true);
+            h.focusEditor(false);
+            return;
+          }
+          if (col.picks && e.key === "Tab") {
+            e.preventDefault();
+            edit.cancel();
             return;
           }
           if (e.key === "Enter" || e.key === "Tab") {

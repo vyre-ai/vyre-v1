@@ -101,6 +101,7 @@ test("sealing: Sealed can be added, only text-like fields can be sealed, and the
     { op: "field.retype", type: "client", field: "taxid", toType: "sealed" },
   ]);
   assert.match(confirmLine("field.seal", "Tax ID", 50), /50 values move into the Vault\. This cannot be undone/);
+  assert.match(confirmLine("field.seal", "Tax ID", 1), /1 value moves into the Vault\. This cannot be undone: it cannot/);
   assert.equal(sensitiveKind("id_number"), "an ID number");
 });
 

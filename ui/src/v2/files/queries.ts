@@ -46,4 +46,6 @@ export interface Inside {
   next?: string;
   /** The folder a file added here goes into, when that is not the thing opened (Company keeps its files in shared knowledge). */
   into?: string;
+  /** Its files are on someone's computer and are not copied here, so none are listed. */
+  stays?: { path?: string };
 }

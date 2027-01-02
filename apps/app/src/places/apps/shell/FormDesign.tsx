@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Row } from "../../../../../../ui/src/Row/index.tsx";
 import type { ReactElement } from "react";
 import { Text, View } from "react-native";
-import { Button, Card, TextBox, Select, s } from "./editor-ui.tsx";
+import { Button, Card, TextBox, Select, s } from "../../../v2/editor/editor-ui.tsx";
 import { isObject, rulesOf, updateRules } from "./form-design.ts";
 import type { FormRule, PreviewField } from "./form-design.ts";
 export function FormDesign({
@@ -130,7 +130,7 @@ export function FormDesign({
         <TextBox
           label="Accent color"
           value={String(theme.accent ?? "")}
-          placeholder="#5B5BD6"
+          placeholder="#0d0d0d"
           disabled={disabled}
           onChange={(v) => changeTheme("accent", v)}
         />
@@ -144,7 +144,7 @@ export function FormDesign({
         <TextBox
           label="Text color"
           value={String(theme.text ?? "")}
-          placeholder="#1a1a1c"
+          placeholder="#0d0d0d"
           disabled={disabled}
           onChange={(v) => changeTheme("text", v)}
         />

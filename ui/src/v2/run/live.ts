@@ -173,7 +173,7 @@ export const maps: LiveMaps = {
         const kind = (also as CapMap['automations.steps.list']['out']).steps.find((s) => s.key === node.key);
         const ai = node.key === 'ai' && node.ai?.mode === 'task' ? (node.ai as { assigned?: { kind: string; id: string }; agentId?: string }) : undefined;
         const seat = ai && { value: ai.assigned ? (ai.assigned.kind === 'agent' ? ai.assigned.id : null) : (ai.agentId ?? ''), kind: got.automation.kind, ownerId: got.automation.ownerId };
-        return { ...(seat ? { seat } : {}), title: node.title ?? '', kindWords: plainKindTitle(node.key, kind?.title), fields: fieldsOf(kind?.input, node.input), definition, version: got.automation.version, ...(got.draft ? { rev: got.draft.rev } : {}) };
+        return { ...(seat ? { seat } : {}), title: node.title ?? '', kindWords: plainKindTitle(node.key, kind?.title), fields: fieldsOf(kind?.input, node.input, { pickWho: node.key !== 'ai' }), definition, version: got.automation.version, ...(got.draft ? { rev: got.draft.rev } : {}) };
       },
     },
     'run.seats': {

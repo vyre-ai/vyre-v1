@@ -1,6 +1,6 @@
 # chat.open_tab
 
-Open beside the chat; chat 'main' leaves a thread. why: offer only. not_confirmed: may be open
+Open beside the chat; chat 'main' leaves a thread. offer: button
 
 | | |
 |---|---|
@@ -29,6 +29,7 @@ type In = {
   targetType: string;
   targetId: string;
   title?: string;
+  offer?: boolean;
   why?: string;
 };
 ```
@@ -38,7 +39,7 @@ type In = {
 ```ts
 type Out = {
   opened: boolean;
-  reason?: "disabled_by_person" | "no_device" | "not_on_screen" | "not_confirmed" | "unknown_kind";
+  reason?: "disabled_by_person" | "no_device" | "not_on_screen" | "not_confirmed" | "unknown_kind" | "offered";
 };
 ```
 
@@ -56,6 +57,7 @@ type Out = {
 {
   "name": "example",
   "input": {
+    "offer": true,
     "targetId": "example",
     "targetType": "file",
     "threadId": "thr_a1b2c3",

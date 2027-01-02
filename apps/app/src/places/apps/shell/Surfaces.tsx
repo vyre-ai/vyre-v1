@@ -2,11 +2,11 @@
 import type { ReactElement } from "react";
 import { View } from "react-native";
 import type { AppsRoute } from "./AppsPlace.tsx";
-import { useAppsData } from "./data.tsx";
+import { useAppsData } from "../../../v2/editor/data.tsx";
 import { FormEditor } from "./FormEditor.tsx";
 import { TemplateEditor } from "./TemplateEditor.tsx";
 import { DomainEditor } from "./DomainEditor.tsx";
-import { EmailDesigner } from "./EmailDesigner.tsx";
+import { EmailDesigner } from "../../../v2/editor/EmailDesigner.tsx";
 import { SiteDetail } from "./SiteDetail.tsx";
 export function AppsSurface({ route }: { route: Exclude<AppsRoute, { kind: "list" }> }): ReactElement {
   const d = useAppsData();

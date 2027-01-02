@@ -157,6 +157,21 @@ export async function open(
   } catch (e) {
     if (!(e instanceof RangeError)) throw e;
   }
+  const built = await threadNow(ctx, threadId, read);
+  try {
+    engine.openThread(built);
+  } catch (e) {
+    if (!(e instanceof RangeError) || !/already open/.test(e.message)) throw e;
+  } // opened meanwhile by the bridge: the same thread
+  return engine;
+}
+
+/** The thread as the chat has it now, in the engine's own shape. */
+async function threadNow(
+  ctx: EngineCtx,
+  threadId: string,
+  read?: (threadId: string) => Promise<unknown>,
+): Promise<Awaited<ReturnType<typeof engineThreadOf>>> {
   let out: ThreadOut;
   try {
     out = (await (read
@@ -172,7 +187,7 @@ export async function open(
     read && cap === "threads.get"
       ? read((input as { threadId: string }).threadId)
       : ctx.call(cap as never, input as never);
-  const built = await engineThreadOf({
+  return engineThreadOf({
     threadId,
     got: out as unknown as ThreadGet,
     read: reading,
@@ -184,12 +199,20 @@ export async function open(
         .then((r) => (r as { agent?: { model?: string; runtime?: string } } | null)?.agent ?? null),
     saved: (agentId) => stateOf(ctx, threadId, agentId),
   });
-  try {
-    engine.openThread(built);
-  } catch (e) {
-    if (!(e instanceof RangeError) || !/already open/.test(e.message)) throw e;
-  } // opened meanwhile by the bridge: the same thread
-  return engine;
+}
+
+/** An agent of an open chat. One that joined since the engine opened it is let in here: the bridge reads newcomers only at the next message, and a choice made for one before that must hold. */
+async function agentIn(ctx: EngineCtx, engine: TurnEngine, threadId: string, agentId: string): Promise<EngineAgent | undefined> {
+  const find = (): EngineAgent | undefined => engine.agents(threadId).find((a) => a.id === agentId);
+  const known = find();
+  if (known) return known;
+  const joined = (await threadNow(ctx, threadId)).agents.find((a) => a.id === agentId);
+  if (!joined) return undefined;
+  if (!find()) {
+    engine.engage(threadId, joined);
+    if (joined.mode === "lead") engine.setMode(threadId, agentId, "lead"); // engage alone never takes the lead from another
+  }
+  return find();
 }
 
 /** engine.drop_queued: a message waiting behind a running turn is taken out of the queue, so it can be edited and sent again. Nothing happens to a message whose turn has already started. */
@@ -427,6 +450,7 @@ export async function setMode(
 ): Promise<{ mode: "lead" | "listen"; leadAgentId: string | null }> {
   const engine = await open(ctx, input.threadId);
   const before = new Map(engine.agents(input.threadId).map((a) => [a.id, a.mode] as const));
+  await agentIn(ctx, engine, input.threadId, input.agentId); // after `before`: a newcomer who leads takes the lead from another, and that is saved too
   try {
     engine.setMode(input.threadId, input.agentId, input.mode);
   } catch (e) {
@@ -513,7 +537,7 @@ export async function setModel(
 ): Promise<{ model: string; provider: string; effort?: "low" | "medium" | "high" | "max"; accountRef?: string }> {
   const engine = await open(ctx, input.threadId);
   await refuseOthersOwn(ctx, input.agentId);
-  const agent = engine.agents(input.threadId).find((a) => a.id === input.agentId);
+  const agent = await agentIn(ctx, engine, input.threadId, input.agentId);
   if (!agent) raise(ctx, "validation.not_found", "That agent is not in this conversation.", { agentId: input.agentId });
   const saved = stateOf(ctx, input.threadId, input.agentId);
   const model = input.model ?? saved?.model ?? agent.model;
@@ -646,7 +670,7 @@ export async function switchEngine(
       threadId: input.threadId,
     });
   await refuseOthersOwn(ctx, agentId);
-  const agent = agents.find((a) => a.id === agentId);
+  const agent = await agentIn(ctx, engine, input.threadId, agentId);
   if (!agent) raise(ctx, "validation.not_found", "That agent is not in this conversation.", { agentId });
   const paused = rows(ctx, "SELECT paused FROM engine_spend_state WHERE id = ?", "space")[0];
   if (paused && Number(paused["paused"]) === 1)

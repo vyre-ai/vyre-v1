@@ -19,8 +19,8 @@ test("the plain address and the old front pages open 2.0", () => {
 });
 
 test("a saved link to a thing opens the same thing in 2.0", () => {
-  assert.equal(go("/chat#screen=chats.conversation&threadId=thr_1"), "/v2/c/thr_1");
-  assert.equal(go("/chat#subject=thread:thr_2"), "/v2/c/thr_2");
+  assert.equal(go("/chat#screen=chats.conversation&threadId=thr_1"), "/v2/open/thread/thr_1");
+  assert.equal(go("/chat#subject=thread:thr_2"), "/v2/open/thread/thr_2");
   assert.equal(go("/files#subject=file:fil_1"), "/v2/w/file/fil_1");
   assert.equal(go("/files#subject=folder:fld_1"), "/v2/w/files/fld_1");
   assert.equal(go("/chat#subject=project:prj_1"), "/v2/p/prj_1");
@@ -38,8 +38,8 @@ test("an old address of a mail conversation opens it in 2.0 Mail", () => {
 });
 
 test("a mail or notification link opens its thing in 2.0", () => {
-  assert.equal(go("/open/thread/thr_1"), "/v2/c/thr_1");
-  assert.equal(go("/open/message/thr_1/msg_2"), "/v2/c/thr_1");
+  assert.equal(go("/open/thread/thr_1"), "/v2/open/thread/thr_1");
+  assert.equal(go("/open/message/thr_1/msg_2"), "/v2/open/thread/thr_1");
   assert.equal(go("/open/file/fil_1"), "/v2/w/file/fil_1");
 });
 
@@ -74,9 +74,12 @@ test("a place with a 2.0 home opens there", () => {
   assert.equal(go("/agents"), "/v2/w/team");
 });
 
-test("only the Console stays on its old page", () => {
-  assert.equal(go("/console"), null);
-  leaveOld();
+test("no old address opens the old screens: the Console, Apps and one nothing knows included", () => {
+  assert.equal(go("/console"), "/v2/w/settings");
+  assert.equal(go("/console#screen=console.page&page=numbers"), "/v2/w/settings");
+  assert.equal(go("/apps"), "/v2/w/apps");
+  assert.equal(go("/records/anything"), "/v2/w/data");
+  assert.equal(go("/nothing-we-know"), "/v2");
 });
 
 test("an old link 2.0 has no screen for opens 2.0 at that place, never an old page", () => {
@@ -88,46 +91,31 @@ test("an old link 2.0 has no screen for opens 2.0 at that place, never an old pa
   assert.equal(go("/open/site/sit_abc"), "/v2/w/file/sit_abc", "a website by its id is a page the file window shows");
 });
 
-test("?old keeps any address on the old screens", () => {
-  for (const at of ["/?old", "/chat?old", "/files?old#subject=file:fil_1", "/claim/clm_1?old"]) assert.equal(go(at), null, at);
+test("?old is dropped: it opens nothing old any more", () => {
+  assert.equal(go("/?old"), "/v2");
+  assert.equal(go("/chat?old"), "/v2");
+  assert.equal(go("/files?old#subject=file:fil_1"), "/v2/w/file/fil_1");
+  assert.equal(go("/claim/clm_1?old"), "/v2/claim/clm_1");
+  assert.equal(go("/console?old&theme=dark"), "/v2/w/settings?theme=dark");
 });
 
 test("setup opens the 2.0 setup; addresses with a page of their own are left alone", () => {
   assert.equal(go("/claim/clm_1#k=2"), "/v2/claim/clm_1#k=2");
-  for (const at of ["/v2", "/v2/c/thr_1", "/join/abc", "/oauth/callback", "/oauth/allow", "/chrome/connect", "/open/site/docs", "/nothing-we-know"])
+  for (const at of ["/v2", "/v2/c/thr_1", "/join/abc", "/oauth/callback", "/oauth/allow", "/chrome/connect", "/open/site/docs"])
     assert.equal(go(at), null, at);
 });
 
-test("a tab that asked for the old screens keeps them until it goes back", () => {
-  const kept = new Map<string, string>();
-  (globalThis as { sessionStorage?: unknown }).sessionStorage = {
-    getItem: (k: string) => kept.get(k) ?? null,
-    setItem: (k: string, v: string) => void kept.set(k, v),
-    removeItem: (k: string) => void kept.delete(k),
-  };
-  assert.equal(go("/chat?old"), null);
-  assert.equal(go("/files"), null, "the next address in this tab is old too");
-  leaveOld();
-  assert.equal(go("/files"), "/v2/w/files");
-  delete (globalThis as { sessionStorage?: unknown }).sessionStorage;
-});
-
-test("an old page stays old through its own reloads and moves, until the plain address or a link is opened again", () => {
-  const kept = new Map<string, string>();
+test("a tab the old version kept on the old screens is on 2.0 now; only a walk's own mark keeps them", () => {
+  const kept = new Map<string, string>([["vyre.old", "1"]]);
   const had = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
   Object.defineProperty(globalThis, "sessionStorage", { configurable: true, value: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) } });
   try {
-    assert.equal(go("/console"), null);
-    // the old screens rewrite that address to /chat, and a reload there must not jump to 2.0
-    assert.equal(go("/chat"), null);
-    assert.equal(go("/files"), null);
-    assert.equal(go("/open/thread/thr_1"), "/v2/c/thr_1", "a link is a fresh start");
     assert.equal(go("/"), "/v2");
-    assert.equal(go("/chat"), "/v2", "the plain address ended the stay");
-    assert.equal(go("/chat#screen=chats.notes&noteId=n1"), "/v2");
-    assert.equal(go("/console"), null);
-    assert.equal(go("/v2/w/files"), null);
-    assert.equal(go("/files"), "/v2/w/files", "going to 2.0 ended the stay");
+    assert.equal(go("/files"), "/v2/w/files");
+    kept.set("vyre.walk.old", "1");
+    assert.equal(go("/files"), null);
+    leaveOld();
+    assert.equal(go("/files"), "/v2/w/files");
   } finally {
     if (had) Object.defineProperty(globalThis, "sessionStorage", had);
     else delete (globalThis as { sessionStorage?: unknown }).sessionStorage;
@@ -175,17 +163,14 @@ test("on a phone, no old address in the whole table lands on Home without a word
   }
 });
 
-test("a saved link to the task list opens the new Tasks, one to the calendar the new Calendar; ?old opens that very page on the old screens", () => {
+test("a saved link to the task list opens the new Tasks, one to the calendar the new Calendar", () => {
   leaveOld();
   // 1.0 has no page of its own at these addresses: the calendars are in Inbox, the task list is a screen of Chats
   assert.equal(go("/tasks"), "/v2/w/tasks");
   assert.equal(go("/chat#screen=tasks.my-work"), "/v2/w/tasks", "the address the old button had");
   assert.equal(go("/calendar"), "/v2/w/calendar");
-  assert.equal(go("/tasks"), "/v2/w/tasks", "also in a tab that stands on an old page");
-  assert.equal(go("/tasks?old"), "/chat?old#screen=tasks.my-work", "the lines in Settings");
-  assert.equal(go("/calendar?old"), "/mail?old");
-  assert.equal(go("/chat?old#screen=tasks.my-work"), null, "and it stays there");
-  leaveOld();
+  assert.equal(go("/tasks?old"), "/v2/w/tasks");
+  assert.equal(go("/calendar?old"), "/v2/w/calendar");
 });
 
 test("on a phone, reloading Automations, Team or Apps shows that screen again, not Home", () => {
@@ -220,5 +205,5 @@ test("a move the browser dropped is asked for again, a few times and further apa
 test("a phone sent off an old page opens the same thing in the new screens", () => {
   assert.equal(phoneAddress({ pathname: "/open/file/fil_1", search: "?old", hash: "" }), "/v2/w/file/fil_1");
   assert.equal(phoneAddress({ pathname: "/vault", search: "", hash: "" }), "/v2/w/vault");
-  assert.equal(phoneAddress({ pathname: "/console", search: "", hash: "" }), "/v2");
+  assert.equal(phoneAddress({ pathname: "/console", search: "", hash: "" }), "/v2/w/settings");
 });

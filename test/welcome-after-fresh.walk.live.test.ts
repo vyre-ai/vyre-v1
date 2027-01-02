@@ -2,6 +2,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import path from "node:path";
+
+process.env["VYRE_DEV_LICENSE"] = "1"; // a second person needs a licensed Space; a development build takes this
 import { DatabaseSync } from "node:sqlite";
 import { PASSWORD, open, picture, step, toKey } from "./support/welcome-walk.ts";
 import type { Page } from "./support/welcome-walk.ts";
@@ -40,9 +42,11 @@ test("after Start fresh a signed-in member gets the first start again, finished 
   await toKey(w.page);
   await w.page.click(`.lay.on [data-a="kept"]`);
   await step(w.page, "face");
-  const s = { d: w.space, kind: "team" } as never;
+  const d = { ...w.space } as { url: string; token?: string };
+  const s = { d, kind: "team" } as never;
   const app = new URL("/v2", w.page.url()).href;
   const token = (await ok(s, "identity.sign_in", { username: "ilian", password: PASSWORD, deviceName: "Ilian's computer", deviceClass: "desktop" })).session.token as string;
+  d.token = token;
   await joinMember(s, "mina", "Mina Ode");
   await joinMember(s, "noor", "Noor Aziz");
 

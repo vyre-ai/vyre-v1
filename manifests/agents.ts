@@ -1489,9 +1489,9 @@ export default defineManifest({
       planMode: "allowed",
       blocks: ["plan"],
     }),
-    atool("open_tab", "Open beside the chat. false: say press the name. not_confirmed: may be open", {
-      in: { targetType: t.str({ examples: ["file"] }), targetId: t.str(), title: t.opt(t.str()) },
-      out: { opened: t.bool(), reason: t.opt(t.enm("disabled_by_person", "no_device", "not_on_screen", "not_confirmed", "unknown_kind")) },
+    atool("open_tab", "Open beside chat. offer: button only. not_confirmed: may be open", {
+      in: { targetType: t.str({ examples: ["file"] }), targetId: t.str(), title: t.opt(t.str()), offer: t.opt(t.bool()) },
+      out: { opened: t.bool(), reason: t.opt(t.enm("disabled_by_person", "no_device", "not_on_screen", "not_confirmed", "unknown_kind", "offered")) },
       cap: "chat.open_tab",
       effects: "write",
       planMode: "blocked",

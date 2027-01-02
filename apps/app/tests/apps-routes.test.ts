@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { appsRoute } from "../src/places/apps/shell/routes.ts";
-import { mutate } from "../src/places/apps/shell/mutations.ts";
+import { mutate } from "../src/v2/editor/mutations.ts";
 import { registry } from "../../../generated/registry.ts";
 import { validate } from "../../../packages/contracts/src/jsonschema.ts";
 

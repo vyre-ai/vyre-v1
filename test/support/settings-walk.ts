@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { guardCrashes } from "../../apps/app/tests/crash-guard.ts";
 import { SIZES, bootScreens, browserOrSkip, open, seat, setScheme, shoot } from "./mail-browser.ts";
+import { ownAgent } from "../../apps/app/tests/real-app-harness.test.ts";
 
 /** Scroll every scrollable box on the page to its end, so the shot shows what is below the fold. */
 async function scrollEnd(page: import("playwright-core").Page): Promise<void> {
@@ -231,68 +232,17 @@ export async function walkSettings(t: TestContext, only: "owner" | "member", gro
         await guard.check("appearance-after");
         await shoot(me.page, dir, "appearance-after");
       }
-      // the phone: every page, light and dark (the list is one screen and a page another, with a back arrow between them)
+      // a phone has the new screens: Settings opens there and stays inside the width
+      await ownAgent((cap, input) => person.ok(cap, input));
+      await me.page.goto("about:blank");
       await me.page.setViewportSize(SIZES.phone);
-      for (const p of mine) {
-        await open(me, s, "/settings?skin=paper");
-        const row = me.page.getByTestId(`row-page-${p.id}`);
-        if (!(await row.isVisible().catch(() => false)))
-          await me.page
-            .getByTestId("back")
-            .click()
-            .catch(() => undefined);
-        await row.click();
-        await me.page.getByTestId(`page-${p.id}`).waitFor({ timeout: 20_000 });
-        await me.page.waitForTimeout(800);
-        const phoneText = (await me.page.getByTestId(`page-${p.id}`).innerText()).replace(/\s+/g, " ");
-        assert.ok(phoneText.includes(p.sub), `${who}/${p.id}: the sentence on a phone`);
-        await guard.check(`phone-${p.id}`);
-        await shoot(me.page, dir, `phone-${p.id}`).then((files) =>
-          files.forEach((f) => fs.renameSync(f, f.replace("-desktop.png", "-phone.png"))),
-        );
-        if (p.id === "github") {
-          gh.reconnect = true;
-          await open(me, s, "/settings?skin=paper");
-          if (
-            !(await me.page
-              .getByTestId("row-page-github")
-              .isVisible()
-              .catch(() => false))
-          )
-            await me.page
-              .getByTestId("back")
-              .click()
-              .catch(() => undefined);
-          await me.page.getByTestId("row-page-github").click();
-          await me.page.getByTestId("page-github").waitFor();
-          await me.page.waitForTimeout(800);
-          await guard.check("phone-github-reconnect");
-          await shoot(me.page, dir, "phone-github-reconnect").then((files) =>
-            files.forEach((f) => fs.renameSync(f, f.replace("-desktop.png", "-phone.png"))),
-          );
-          gh.reconnect = false;
-          gh.connected = false;
-          await open(me, s, "/settings?skin=paper");
-          if (
-            !(await me.page
-              .getByTestId("row-page-github")
-              .isVisible()
-              .catch(() => false))
-          )
-            await me.page
-              .getByTestId("back")
-              .click()
-              .catch(() => undefined);
-          await me.page.getByTestId("row-page-github").click();
-          await me.page.getByTestId("github-connect").waitFor();
-          await me.page.waitForTimeout(500);
-          await guard.check("phone-github-connect");
-          await shoot(me.page, dir, "phone-github-connect").then((files) =>
-            files.forEach((f) => fs.renameSync(f, f.replace("-desktop.png", "-phone.png"))),
-          );
-          gh.connected = true;
-        }
-      }
+      await me.page.goto(`${s.web.origin}/v2/w/settings?skin=paper`, { waitUntil: "load" });
+      await me.page.locator(".v2-phone").first().waitFor({ timeout: 30_000 });
+      await me.page.waitForTimeout(800);
+      const over = await me.page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      assert.ok(over <= 2, `${who}: Settings on a phone is ${over} px wider than the screen`);
+      await guard.check("phone-settings");
+      await shoot(me.page, dir, "phone-settings");
       await me.page.setViewportSize({ width: 1440, height: 900 });
       assert.deepEqual(guard.crashes(), [], `${who}: no crash logged`);
       assert.deepEqual(me.errors, [], `${who}: no page errors`);

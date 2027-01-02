@@ -37,7 +37,7 @@ test("every row of the account menu says its name", { skip }, async () => {
   const s = await open({});
   await s.page.click(".sg-me");
   const names = await s.page.locator(".x7-acct [role^=menuitem]").allInnerTexts();
-  for (const want of ["Customize", "Settings", "Add your iPhone", "Away", "Feedback", "Sign out"]) assert.ok(names.some((n) => n.trim() === want), `${want} in ${names.join(" | ")}`);
+  for (const want of ["Apps", "Customize", "Settings", "Add your iPhone", "Away", "Feedback", "Sign out"]) assert.ok(names.some((n) => n.trim() === want), `${want} in ${names.join(" | ")}`);
   assert.ok(names.some((n) => /^(Light|Dark)$/.test(n.trim())), names.join(" | "));
   await s.close();
 });
@@ -69,4 +69,30 @@ test("what is chosen in the Compute Manager is underlined, never a filled pill",
   const looks = await c.page.evaluate(() => Array.from(document.querySelectorAll(".v2-computers .cm-row button[aria-pressed=true]")).map((e) => { const s = getComputedStyle(e); return [s.backgroundColor, s.borderTopLeftRadius, s.borderBottomStyle, s.borderBottomWidth].join(" "); }));
   assert.deepEqual(looks, ["rgba(0, 0, 0, 0) 0px solid 2px", "rgba(0, 0, 0, 0) 0px solid 2px"]);
   await c.close();
+});
+
+test("the last chats stand in the same column as the goal cards", { skip }, async () => {
+  for (const width of [1512, 1100, 800, 390]) {
+    const s = await open({ width });
+    await s.page.waitForSelector(".x7-go button[data-act=recent-open]");
+    await s.page.waitForSelector(".x7-wgrid .x7-c2");
+    const edges = await s.page.evaluate(() => {
+      const box = (sel: string): DOMRect => document.querySelector(sel)!.getBoundingClientRect();
+      const grid = box(".x7-wall .x7-wgrid"), face = box(".x7-go button[data-act=recent-open]>:first-child"), when = box(".x7-go button[data-act=recent-open] em");
+      // On a phone the words stand inside the cards, on the headline line.
+      const start = innerWidth <= 620 ? (() => { const r = document.createRange(); r.selectNodeContents(document.querySelector(".x7-wall .x7-say")!); return r.getBoundingClientRect().left; })() : grid.left;
+      const end = innerWidth <= 620 ? when.right : grid.right;
+      return { left: Math.round(face.left - start), right: Math.round(end - when.right) };
+    });
+    assert.ok(Math.abs(edges.left) <= 4 && Math.abs(edges.right) <= 4, `at ${width}: ${JSON.stringify(edges)}`);
+    // with no face on any row the names take the faces place, not a step further in
+    const name = await s.page.evaluate(() => {
+      document.querySelectorAll(".x7-go button[data-act=recent-open]>:first-child").forEach((f) => f.replaceWith(document.createElement("i")));
+      const b = document.querySelector(".x7-go button[data-act=recent-open] b")!.getBoundingClientRect().left;
+      const r = document.createRange(); r.selectNodeContents(document.querySelector(".x7-wall .x7-say")!);
+      return Math.round(b - (innerWidth <= 620 ? r.getBoundingClientRect().left : document.querySelector(".x7-wall .x7-wgrid")!.getBoundingClientRect().left));
+    });
+    assert.ok(Math.abs(name) <= 4, `names at ${width}: ${name}`);
+    await s.close();
+  }
 });

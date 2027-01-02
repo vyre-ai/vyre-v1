@@ -173,6 +173,7 @@ export function installStage(app: App): void {
       speechSocket: ctx.speechSocket,
       voiceSetup: ctx.voiceSetup,
       folders: ctx.folders,
+      emailDesigns: ctx.emailDesigns,
       askAgent: (text) => void app.ask(text),
       onAction: (a) => {
         if (a.type === "away") return app.setAway(Boolean(a["on"]));

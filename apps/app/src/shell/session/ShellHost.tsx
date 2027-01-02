@@ -854,7 +854,7 @@ export function ShellHost({
     if (deadConsole) hub.go("chats");
   }, [deadConsole, hub]);
   // console.<address> is the Console's own door: whatever a saved session last had open, this address opens the Console
-  const consoleDoor = onConsoleHost() && stored.def.kind !== "personal";
+  const consoleDoor = keepsOld() && onConsoleHost() && stored.def.kind !== "personal";
   useEffect(() => {
     if (consoleDoor && !narrow && location.place !== "console") hub.go("console");
   }, [consoleDoor, narrow, location.place, hub]);
@@ -862,7 +862,7 @@ export function ShellHost({
   // and not on 2.0 itself: the tab still remembers the Console there, and would load the front without end
   const guestConsole = !consoleDoor && !isV2Path(currentPathname()) && location.place === "console" && session?.runtime.me.guest === true;
   useEffect(() => (guestConsole ? toFrontForSure() : undefined), [guestConsole]);
-  // A phone has the new screens only: an old link, a saved address or ?old there opens the same thing in them
+  // A phone has the new screens only: an old link or a saved address there opens the same thing in them
   const oldOnPhone = narrow && !v2;
   useEffect(() => (oldOnPhone ? toPhoneForSure() : undefined), [oldOnPhone]);
   const renderPlace = (ctx: PlaceContext): ReactElement =>
@@ -1066,7 +1066,7 @@ export function ShellHost({
         call={session?.call ?? null}
         space={{ kind: stored.def.kind === "personal" ? "personal" : "team", name: stored.def.name }}
         mac={isMacShell()}
-        firstRun={keepsOld("")}
+        firstRun={keepsOld()}
         runtime={session?.runtime ?? null}
         person={session?.me.id ?? null}
         personName={session?.me.name ?? null}

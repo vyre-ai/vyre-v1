@@ -7,6 +7,7 @@ import type { Col, DRow, HistEntry, Op, Opts, Pos, TState, Table, UndoRec } from
 import { CHEV, E, LINKI, NAMES, PLUS, TICK, UP, face, fdate, nf } from "./format.ts";
 import type { AgentEdit, Cell, Row } from "./queries.ts";
 import { choicesFrom, CURRENCIES, NEW_KINDS } from "./field-cols.ts";
+import { picksOf } from "./row-values.ts";
 
 export function installB(Z: Scope): void {
   const { TABLES } = Z;
@@ -159,7 +160,7 @@ function colSource(id: string, x: Col) {
 const kindSelect = (now: string) => `<select class="dt-ncty" data-a="ncty" aria-label="Kind of column">${NEW_KINDS.map(([k, t]) => `<option value="${k}"${k === now ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
 function newColHtml(id: string, s: TState) {
   if (TB(id).readonly || !isTableKind(s)) return '';
-  return `<div class="dt-ncw${s.newcol != null ? ' open' : ''}">${s.newcol == null ? `<button class="dt-nc2" data-a="ncopen" aria-label="Add a column">${PLUS}</button>` : `<input class="dt-nci" data-a="ncin" value="${E(s.newcol)}" placeholder="Name the column" aria-label="Name the new column" autocomplete="off" spellcheck="false">${kindSelect(s.newtype || 'text')}${s.newtype === 'choice' ? `<input class="dt-ncch" data-a="ncch" value="${E(s.newchoices ?? '')}" placeholder="Choices, with commas between" aria-label="The choices" autocomplete="off" spellcheck="false">` : ''}${s.newtype === 'money' ? `<select class="dt-ncty" data-a="nccur" aria-label="Currency">${CURRENCIES.map((c) => `<option${c === (s.newcur || 'USD') ? ' selected' : ''}>${c}</option>`).join('')}</select>` : ''}<span class="dt-nch">Return adds the column</span>${Z.f.goneHtml(s)}`}</div>`;
+  return `<div class="dt-ncw${s.newcol != null ? ' open' : ''}">${s.newcol == null ? `<button class="dt-nc2" data-a="ncopen" aria-label="Add a column">${PLUS}</button>` : `<input class="dt-nci" data-a="ncin" value="${E(s.newcol)}" placeholder="Name the column" aria-label="Name the new column" autocomplete="off" spellcheck="false">${kindSelect(s.newtype || 'text')}${s.newtype === 'choice' || s.newtype === 'status' ? `<input class="dt-ncch" data-a="ncch" value="${E(s.newchoices ?? '')}" placeholder="${s.newtype === 'status' ? 'Stages in order, with commas between' : 'Choices, with commas between'}" aria-label="${s.newtype === 'status' ? 'The stages' : 'The choices'}" autocomplete="off" spellcheck="false">` : ''}${s.newtype === 'money' ? `<select class="dt-ncty" data-a="nccur" aria-label="Currency">${CURRENCIES.map((c) => `<option${c === (s.newcur || 'USD') ? ' selected' : ''}>${c}</option>`).join('')}</select>` : ''}${s.newtype === 'link' ? `<select class="dt-ncty" data-a="ncto" aria-label="The table it links to"><option value="">${s.newtables ? 'Pick a table' : 'Looking for your tables'}</option>${(s.newtables ?? []).map((t) => `<option value="${E(t.id)}"${t.id === s.newto ? ' selected' : ''}>${E(t.name)}</option>`).join('')}</select>` : ''}<span class="dt-nch">Return adds the column</span>${Z.f.goneHtml(s)}`}</div>`;
 }
 function footSave(id: string, s: TState) {
   let h = '';
@@ -180,13 +181,17 @@ function cardHtml(id: string, s: TState, r: DRow, big: boolean) {
 }
 function addColumn(o: Opts, id: string, s: TState, name: string): void {
   const t = name.trim(); if (!t) return;
-  const kind = s.newtype || 'text', choices = kind === 'choice' ? choicesFrom(s.newchoices ?? '') : undefined;
+  const kind = s.newtype || 'text', choices = kind === 'choice' || kind === 'status' ? choicesFrom(s.newchoices ?? '') : undefined;
   if (choices && !choices.length) return;
+  const to = kind === 'link' ? s.newto : undefined;
+  if (kind === 'link' && !to) return;
   const currency = kind === 'money' ? s.newcur || 'USD' : undefined;
-  const key = columnKey(t, colsOf(id, SP(s)).map((c) => c.k)); CUSTOM[key] = { ...colOf({ key, type: kind, title: t, ...(choices ? { options: { choices } } : currency ? { options: { currency } } : {}) }, false), w: '124px', custom: 1 };
+  const key = columnKey(t, colsOf(id, SP(s)).map((c) => c.k)); const made = { ...colOf({ key, type: to ? 'relation' : kind, title: t, ...(choices ? { options: kind === 'status' ? { stages: choices } : { choices } } : currency ? { options: { currency } } : to ? { options: { target: to } } : {}) }, false), w: '124px', custom: 1 as const }; CUSTOM[key] = made;
+  // the records it can take are read after: the column is there at once
+  if (to) void Z.f.pointedAt(to).then((names) => { Object.assign(made, { pick: picksOf(names) }); render(o); });
   s.rows.forEach((r) => { r[key] = ''; }); tableSpec(s).x.push(key); s.newcol = null;
   s.fsave = { text: `Added the column ${t}. Type in it like any other. ${saveText(id, s)}`, undo: { col: key } };
-  act(o, { type: 'add-column', id, key, name: t, kind, ...(choices ? { choices } : {}), ...(currency ? { currency } : {}), agent: 'jordan' });
+  act(o, { type: 'add-column', id, key, name: t, kind, ...(choices ? { choices } : {}), ...(currency ? { currency } : {}), ...(to ? { to, inverse: columnKey(`${id} ${t}`, [key]).slice(0, 63), inverseTitle: TB(id).name ?? id } : {}), agent: 'jordan' });
 }
 
 const effCols = (id: string, s: TState) => { const sp = SP(s), hasX = sp.x.length; return colsOf(id, sp).filter((x) => !(V.mid && ((hasX && x.lo3) || x.lo4))).map((x) => (hasX && V.narrow && x.lo2 ? Object.assign({}, x, { lo: 1 }) : x)).filter((x) => !(V.narrow && x.lo)); };
@@ -202,7 +207,7 @@ function tableHtml(id: string, s: TState, rows: DRow[]) {
   const fn = s.tot[0];
   const tot = n ? `<span class="dt-tot">${word(s, 'agg', 0, fn === 'count' ? 'Count' : fn === 'sum' ? 'Sum' : 'Average', 'q')}${fn === 'count' ? '' : ' of ' + word(s, 'aggc', 0, E(tc?.t ?? ''), 'q')}<b>${fn === 'count' || !tc ? nf(n) : aggOf(id, s, rows, tc)}</b></span>` : '';
   const cnt = sp.f.length || s.find.trim() ? `${nf(n)} of ${nf(s.rows.length)} ${NOUN1(c, n)}` : `${nf(sp.g ? n : Math.min(s.shown, n - frN) + frN)} of ${nf(s.rows.length)} ${NOUN1(c, s.rows.length)}`;
-  return `<div class="dt-tbl${s.sel.size ? ' has-sel' : ''}"><div class="dt-ncrow">${newColHtml(id, s)}</div>${Z.f.askLine(s)}${fxs}${Z.f.slot()}</div>
+  return `<div class="dt-tbl${s.sel.size ? ' has-sel' : ''}">${Z.f.hiddenLine(s)}${Z.f.askLine(s)}${fxs}<div class="dt-ncrow">${newColHtml(id, s)}</div>${Z.f.slot()}</div>
   ${footSave(id, s)}<div class="dt-foot"><span class="dt-cnt">${cnt}</span><span class="dt-more">${more}</span>${tot}</div>`;
 }
 

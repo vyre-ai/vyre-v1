@@ -49,7 +49,7 @@ export function foldLines(row: { steps?: unknown }, lines: Worked["steps"]): Wor
   return foldSame(pairs, say, (run, title) => {
     const times = run.flatMap((x) => (typeof x.step?.["ms"] === "number" ? [x.step["ms"]] : []));
     const note = did({ state: "done", more: joined(run.map((x) => str(x.step?.["more"]))), ...(times.length ? { ms: times.reduce((a, b) => a + b, 0) } : {}) });
-    return { line: { title, did: note, n: run.length }, step: run[0]?.step ?? null };
+    return { line: { title, did: note, n: run.length, one: run[0]!.line.title }, step: run[0]?.step ?? null };
   }).map((x) => x.line);
 }
 

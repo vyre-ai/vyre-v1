@@ -20,7 +20,7 @@ export function FindRoute({ onReady, children }: { onReady: () => void; children
     if (!thing) return undefined;
     let gone = false;
     setFailed(null);
-    findPlace(thing, rt.call).then(
+    findPlace(thing, rt.call, rt.me.guest === true).then(
       (at) => {
         if (gone) return;
         const g = globalThis as Win;

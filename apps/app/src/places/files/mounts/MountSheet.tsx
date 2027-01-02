@@ -1,7 +1,7 @@
 // The mount sheet (spec 2.16 Mounts, 3.5 Files > mount a folder; screen files.mount-sheet). Three steps in one dialog:
 //   1 pick a source: Google Drive, Microsoft 365, This computer, GitHub (keys 1 to 4);
 //   2 browse the provider's tree, or search repositories: a tap on a folder goes into it and Choose this folder picks the one you are in (a repository is picked by the tap);
-//   3 options: Name, Who can see it, Copy (this computer only: Synced copy or Live only), Branch (GitHub), Into. Mount makes the folder and starts its first sync; Review changes is on for cloud folders
+//   3 options: Name, Who can see it, Copy (this computer only: Live only, the default, or Synced copy), Branch (GitHub), Into. Mount makes the folder and starts its first sync; Review changes is on for cloud folders
 //     and repositories and is changed later in the folder's sync line.
 // Reads come from mounts.browse and mounts.list; the one write is mounts.add, then access.share for the people chosen. Rows are ui/Row with leading and trailing slots (ruling 36).
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -423,10 +423,15 @@ export function MountSheet({
                 value={d.copy}
                 onChange={(v) => upd({ copy: v })}
                 options={[
-                  { id: "server_copy", label: "Synced copy" },
                   { id: "live_only", label: "Live only" },
+                  { id: "server_copy", label: "Synced copy" },
                 ]}
               />
+              <Text style={st.says} testID="mount-copy-says">
+                {d.copy === "live_only"
+                  ? "The files stay on this computer and are not uploaded."
+                  : "Keeps a copy on the server for when this computer is off."}
+              </Text>
             </TextBox>
           ) : null}
           {source.id === "github" ? (
@@ -706,6 +711,7 @@ const st = StyleSheet.create({
   markSlot: { width: 28, alignItems: "flex-start", justifyContent: "center" },
   trail: { flexDirection: "row", alignItems: "center", gap: 8 },
   meta: { fontSize: 12, color: "var(--ink-3)" as string },
+  says: { fontSize: 12, color: "var(--ink-3)" as string, marginTop: 6 },
   connect: { fontSize: 12.5, fontWeight: "500", color: "var(--accent)" as string },
   branch: { flexDirection: "row", alignItems: "center", gap: 8 },
   crumbs: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 2 },

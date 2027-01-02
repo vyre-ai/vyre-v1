@@ -1,5 +1,4 @@
 import { CastName } from '../cast.ts';
-import { isPhoneWidth } from "../../SidePane/layout.ts";
 import type { Surface, SurfaceCtx } from "../surface.ts";
 import { makePartsIcons } from "./parts-icons.ts";
 import { makePartsPages } from "./parts-pages.ts";
@@ -98,7 +97,7 @@ export function mountSettings(el: Dyn, ctx0: SurfaceCtx): Surface {
   const opts: Dyn = {};
   const sayWay = waySayer((a) => ctx.onAction(a));
   /* views that open on one page of Settings; "backups" and "machines" because "storage" and "install" are system views */
-  const PAGE_OF: Record<string, string> = { team: 'members', members: 'members', general: 'general', network: 'network', speed: 'speed', spend: 'spend', audit: 'audit', backups: 'storage', machines: 'servers', numbers: 'integrations' };
+  const PAGE_OF: Record<string, string> = { team: 'members', members: 'members', general: 'general', network: 'network', speed: 'speed', spend: 'spend', audit: 'audit', backups: 'storage', machines: 'servers', 'add-computer': 'servers', numbers: 'integrations' };
   const sync = () => { opts.view = 'settings'; opts.theme = ctx.theme; const asked = PAGE_OF[ctx.view] ?? ''; opts.start = asked && !(ctx.start || []).some((t: Dyn) => String(t).startsWith('page=')) ? [...(ctx.start || []), 'page=' + asked] : ctx.start || []; opts.onAction = (a: Dyn) => ctx.onAction(a); opts.onOpen = (o: Dyn) => ctx.onOpen(o); };
   sync();
   const on = (type: string, fn: (e: Dyn) => void) => el.addEventListener(type, fn, { signal: ac.signal });
@@ -225,7 +224,7 @@ function render(el: Dyn, opts: Dyn) {
   adding.keep();
   el.innerHTML = S.part === 'ai' ? `<main class="vg-page vs-page"><div data-panel="ai">${PAGES['ai']!().body /* standard-ok: every value in these strings is escaped where it is put in (esc, cleanDeep) */}</div></main>` : `<main class="vg-page vs-page">${card /* standard-ok: every value in these strings is escaped where it is put in (esc, cleanDeep) */}
     <section class="vs-blk"><h2 class="vs-h">${E(SPACE)}</h2>${north}</section>
-    <section class="vs-blk"><h2 class="vs-h">You</h2>${you}</section>${SAMPLE ? "" : oldPages()}</main>`;
+    <section class="vs-blk"><h2 class="vs-h">You</h2>${you}</section></main>`;
   iconize(el);
   adding.mount(el, S.ai.who === 'everyone', S.ai.pick);
   el.scrollTop = sc;
@@ -233,19 +232,6 @@ function render(el: Dyn, opts: Dyn) {
   // The word an open menu belongs to takes the focus: a key is only heard while the focus is inside the page.
   const word = el.querySelector('.vg-pop')?.previousElementSibling; if (word) word.focus({ preventScroll: true });
 }
-
-/* what the new screens have no place for yet is opened on its old page, with the way back there (apps/app/src/v2/front.ts) */
-/** The Console is not offered to somebody who may not open it, and on a phone, where it does not open, it says so instead of linking there. */
-const oldPages = (): string => {
-  const phone = isPhoneWidth((globalThis as Dyn).innerWidth || 0);
-  if (!(ctx.may?.("console.access") ?? true)) return "";
-  return `<section class="vs-blk"><h2 class="vs-h">On the old pages</h2>${[["console", "Console", "Keys for everyone, computers and security."]]
-    .map(([at, name, say]) => {
-      const away = at === "console" && phone;
-      return `<p class="vs-s"><b class="vs-nm">${away ? name : `<a href="/${at}?old" style="color:inherit">${name}</a>`}</b><span class="vs-st">${say}${away ? " Use it from your computer." : ""}</span><span class="vs-pc"></span></p>`;
-    })
-    .join("")}</section>`;
-};
 
 /* ---------- start tokens and timers ---------- */
 function applyStart(opts: Dyn) {
@@ -331,7 +317,7 @@ const privacy = makePrivacy({ ask, act: (a: string, i: unknown) => ctx.data.act(
 const speed = makeSpeed({ ask, redraw: () => { if (!gone && cur) render(cur.el, cur.opts); }, L: (t: string, cls?: string) => L(t, cls), pw: (...x: Dyn[]) => pw(x[0], x[1], x[2], x[3]) });
 const notify = makeNotify({ ask, act: (a: string, i: unknown) => ctx.data.act(a, i), redraw: () => { if (!gone && cur) render(cur.el, cur.opts); }, L: (t: string, cls?: string) => L(t, cls), pw: (...x: Dyn[]) => pw(x[0], x[1], x[2], x[3]) });
 const own = makeOwnParts({ ask, now: () => clock.now(), copy: (t: string) => (ctx.copy ? ctx.copy(t) : ctx.data.act('settings.clipboard', { text: t })), act: (a: string, i: unknown) => ctx.data.act(a, i), redraw: () => { if (!gone && cur) render(cur.el, cur.opts); }, nonce: idem, fmtAt, L: (t: string, cls?: string) => L(t, cls), pw: (...x: Dyn[]) => pw(x[0], x[1], x[2], x[3]), btn: (...x: Dyn[]) => btn(x[0], x[1], x[2], x[3]), inp: (...x: Dyn[]) => inp(x[0], x[1], x[2], x[3]) }, OWN_PARTS);
-const computers = makeComputers({ ask, act: (a: string, i: unknown) => ctx.data.act(a, i), redraw: () => { if (!gone && cur) render(cur.el, cur.opts); }, nonce: idem, now: () => clock.now(), later, still, copied: (k: string) => S.copied === k, L: (t: string, cls?: string) => L(t, cls), pw: (...x: Dyn[]) => pw(x[0], x[1], x[2], x[3]), btn: (...x: Dyn[]) => btn(x[0], x[1], x[2], x[3]), inp: (...x: Dyn[]) => inp(x[0], x[1], x[2]) });
+const computers = makeComputers({ ask, act: (a: string, i: unknown) => ctx.data.act(a, i), redraw: () => { if (!gone && cur) render(cur.el, cur.opts); }, nonce: idem, now: () => clock.now(), open: (o: Dyn) => { if (opts.onOpen) opts.onOpen(o); }, later, still, copied: (k: string) => S.copied === k, L: (t: string, cls?: string) => L(t, cls), pw: (...x: Dyn[]) => pw(x[0], x[1], x[2], x[3]), btn: (...x: Dyn[]) => btn(x[0], x[1], x[2], x[3]), inp: (...x: Dyn[]) => inp(x[0], x[1], x[2]) });
 const services = makeServices({ get: (q: string, i?: unknown) => ctx.data.get(q, i), act: (a: string, i: unknown) => ctx.data.act(a, i), redraw: () => { if (!gone && cur) render(cur.el, cur.opts); }, nonce: idem, L: (t: string, cls?: string) => L(t, cls), pw: (...x: Dyn[]) => pw(x[0], x[1], x[2], x[3]), btn: (...x: Dyn[]) => btn(x[0], x[1], x[2], x[3]), inp: (...x: Dyn[]) => inp(x[0], x[1], x[2]) });
 const mine = makeThisComputer({ look: (q: string, x: unknown) => ctx.data.get(q, x), act: (a: string, x: unknown) => ctx.data.act(a, x), redraw: () => { if (!gone && cur) render(cur.el, cur.opts); }, nonce: idem, space: () => SPACE, later, still, shown: () => S.part === 'servers', gone: () => gone, copied: (k: string) => S.copied === k, L: (t: string, cls?: string) => L(t, cls), pw: (...x: Dyn[]) => pw(x[0], x[1], x[2], x[3]), btn: (...x: Dyn[]) => btn(x[0], x[1], x[2], x[3]), inp: (...x: Dyn[]) => inp(x[0], x[1], x[2]) });
 const outside = makeOutside({ ask, act: (a: string, i: unknown) => ctx.data.act(a, i), redraw: () => { if (!gone && cur) render(cur.el, cur.opts); }, fmtAt: (t: number) => fmtAt(t), copied: (k: string) => S.copied === k, L: (t: string, cls?: string) => L(t, cls), pw: (...x: Dyn[]) => pw(x[0], x[1], x[2], x[3]), btn: (...x: Dyn[]) => btn(x[0], x[1], x[2], x[3]) });
@@ -667,12 +653,14 @@ api = {
     if (row) { S.open['acc-' + row] = true; S.ai.conf = null; S.ai.ren = null; S.ai.renVal = ''; S.ai.rep = null; S.ai.nkey = ''; S.ai.sign = null; }
     S.part = next; S.page = next || 'home'; S.menu = null; S.conf = null; render(el, opts); if (next) reveal(el);
   },
+  addComputer: () => computers.press('add', ''),
   setAway: (on: Dyn, since: Dyn) => { S.nt.away = !!on; S.nt.since = on ? (since || S.nt.since || hhmm()) : ''; render(el, opts); },
 };
   };
   Promise.all([ask('settings.load'), ask('settings.providers'), ask('settings.people'), ask('settings.roles'), ask('settings.checkpoint'), ask('settings.projects'), ask('session.me'), ask('settings.tools'), ask('settings.license'), ask('session.space'), ask('settings.agents'), ask('settings.away'), ask('settings.chats'), mayShareKey(ctx.data, 'settings.may-share')]).then(([load, providers, people, roles, checkpoint, projects, me, tools, license, space, agents, away, chats, may]) => {
     if (!gone) run(applyOverlay(cleanDeep(load ?? emptySettings()), cleanDeep({ me, providers, people, roles, checkpoint, projects, tools, license, space, agents, away, chats })), may);
     if (!gone && api && ctx.id && ctx.id !== ctx.view) api.part(ctx.id); /* a system view is named by its id: that is not an account to open */
+    if (!gone && api && ctx.view === 'add-computer') api.addComputer();
   });
-  return { way: (id) => { if (!id && api) api.closePart(); }, update(c) { ctx = { ...ctx, ...c } as SurfaceCtx; sync(); if (api) { api.update(); if (typeof c.id === 'string' && c.id !== ctx.view) api.part(c.id); /* asked for Team again: the key is the same, so say the page */ if (c.view === 'team' || c.view === 'members') api.part('members'); } }, say: (t) => !!api && api.say(t), hint: () => (api ? api.hint() : 'Ask or change Settings'), unmount() { gone = true; endAdding(); ac.abort(); el.innerHTML = ''; el.classList.remove('v2', 'v2-settings'); } };
+  return { way: (id) => { if (!id && api) api.closePart(); }, update(c) { ctx = { ...ctx, ...c } as SurfaceCtx; sync(); if (api) { api.update(); if (typeof c.id === 'string' && c.id !== ctx.view) api.part(c.id); /* the + in Compute Manager: the Computers page with the add steps already open */ if (c.view === 'add-computer') { api.part('servers'); api.addComputer(); } /* asked for Team again: the key is the same, so say the page */ if (c.view === 'team' || c.view === 'members') api.part('members'); } }, say: (t) => !!api && api.say(t), hint: () => (api ? api.hint() : 'Ask or change Settings'), unmount() { gone = true; endAdding(); ac.abort(); el.innerHTML = ''; el.classList.remove('v2', 'v2-settings'); } };
 }

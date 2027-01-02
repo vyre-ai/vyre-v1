@@ -122,7 +122,7 @@ test(
       await me.page.locator('[data-testid^="landing-setup-"]').first().waitFor({ timeout: 30_000 });
       await me.page.locator('[data-testid^="landing-setup-"]').first().click();
       await me.page.getByTestId("onboarding").waitFor({ timeout: 40_000 });
-      await shoot(me.page, OUT, "01-first-step");
+      await shoot(me.page, OUT, "01-first-step", { only: "desktop" });
 
       // every step is a row in the rail, and every row opens its step
       const keys = ["ai", "interview", "sessions", "folders", "chrome", "phone", "win", "team"];
@@ -143,7 +143,7 @@ test(
       await me.page.getByTestId("step-back").click();
       await me.page.getByTestId("ai-tiles").waitFor({ timeout: 20_000 });
       assert.equal(await me.page.getByTestId("step-back").count(), 0, "the first step has no Back");
-      await shoot(me.page, OUT, "02-back-to-the-first");
+      await shoot(me.page, OUT, "02-back-to-the-first", { only: "desktop" });
 
       // the sessions step: three found, all ticked, imported, and they are in the person's chats
       await me.page.getByTestId("row-step-sessions").click();
@@ -151,15 +151,15 @@ test(
       await rows.first().waitFor({ timeout: 20_000 });
       // four are on the computer; the snapshot-only one has nothing to import, so the list does not offer it (sessions-filter.ts) and "import all" has nothing to stop on
       assert.equal(await rows.count(), 3, "the three sessions with something in them");
-      await shoot(me.page, OUT, "03-sessions-found");
+      await shoot(me.page, OUT, "03-sessions-found", { only: "desktop" });
       // Select all: all three are imported
       await me.page.getByTestId("sessions-all").click();
-      await shoot(me.page, OUT, "04-sessions-ticked");
+      await shoot(me.page, OUT, "04-sessions-ticked", { only: "desktop" });
       await me.page.getByTestId("step-next").click();
       await me.page.getByTestId("sessions-imported").waitFor({ timeout: 30_000 });
       const said = await me.page.getByTestId("sessions-imported").innerText();
       assert.match(said, /3/, said);
-      await shoot(me.page, OUT, "05-sessions-imported");
+      await shoot(me.page, OUT, "05-sessions-imported", { only: "desktop" });
       const listed = (await owner.ok("sessions.list", {})) as { sessions: unknown[] };
       assert.equal(
         listed.sessions.length,
@@ -170,12 +170,13 @@ test(
       // the step is done, and it reopens from the rail with what was done on show, and Back still works from it
       await me.page.getByTestId("step-next").click();
       await me.page.getByTestId("row-step-sessions").click();
+      // reopened, the card lists the sessions again with the ticks as they were left (it does not remember the "imported" line)
       await me.page
         .getByTestId("sessions-imported")
-        .or(me.page.getByTestId("sessions-import"))
+        .or(me.page.getByTestId("sessions-list"))
         .first()
         .waitFor({ timeout: 20_000 });
-      await shoot(me.page, OUT, "06-sessions-reopened");
+      await shoot(me.page, OUT, "06-sessions-reopened", { only: "desktop" });
     } finally {
       await s.close();
     }

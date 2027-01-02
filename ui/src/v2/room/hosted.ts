@@ -7,9 +7,10 @@ import type { VNode } from "./vnode.ts";
 
 type Faces = Parameters<typeof materialize>[2];
 
-export function createHosted(doc: Document, ctx: () => SurfaceCtx, panel: () => VNode | null, faces: Faces, press: (e: Event) => void): { el(): HTMLElement | null; take(side: SideHost | null): void; draw(): void; leave(): void } {
+export function createHosted(doc: Document, ctx: () => SurfaceCtx, panel: () => VNode | null, faces: Faces, press: (e: Event) => void, title: () => string = () => ""): { el(): HTMLElement | null; take(side: SideHost | null): void; draw(): void; leave(): void } {
   let host: HTMLElement | null = null;
   let shown: { sync(): void; stop(): void } | null = null;
+  let named: SideHost | null = null;
   const leave = (): void => {
     host?.removeEventListener("click", press);
     shown?.stop();
@@ -20,6 +21,7 @@ export function createHosted(doc: Document, ctx: () => SurfaceCtx, panel: () => 
   return {
     el: () => host,
     take(side) {
+      named = side;
       if ((side?.el ?? null) === host) return;
       leave();
       if (!side) return;
@@ -34,6 +36,7 @@ export function createHosted(doc: Document, ctx: () => SurfaceCtx, panel: () => 
       if (tree) next.appendChild(materialize(doc, tree, faces));
       morph(host, next);
       shown?.sync();
+      named?.name?.(title());
     },
     leave,
   };

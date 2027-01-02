@@ -23,3 +23,18 @@ const look = async (kind: string, typed: string, want: string): Promise<void> =>
 
 test("typing tv finds the TV", { skip }, () => look("team", "tv", "TV"));
 test("somebody by themselves finds it as Personal TV", { skip }, () => look("personal", "tv", "Personal TV"));
+
+for (const [typed, title] of [["web", "Websites"], ["forms", "Forms"], ["apps", "Apps"]] as const) {
+  test(`typing ${typed} finds ${title} and opens it`, { skip }, async () => {
+    const h = await open({ reads: { "shell.search": [], "shell.search_old": [] } });
+    try {
+      await h.page.click('[data-act="search"]');
+      await h.page.keyboard.type(typed);
+      await h.page.click(`.pal-r:has-text("${title}")`);
+      await h.page.waitForSelector(`.sg-pt b:text-is("${title}")`, { state: "attached" });
+      assert.deepEqual(h.errors, []);
+    } finally {
+      await h.close();
+    }
+  });
+}

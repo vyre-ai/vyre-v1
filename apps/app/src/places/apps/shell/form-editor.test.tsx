@@ -3,8 +3,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { renderToStaticMarkup } from "react-dom/server";
-import { AppsDataProvider } from "./data.tsx";
-import type { AppsData } from "./data.tsx";
+import { AppsDataProvider } from "../../../v2/editor/data.tsx";
+import type { AppsData } from "../../../v2/editor/data.tsx";
 import { FormEditor } from "./FormEditor.tsx";
 import { AppsSurface } from "./Surfaces.tsx";
 import type { ReactElement } from "react";

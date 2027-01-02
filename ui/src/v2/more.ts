@@ -1,4 +1,4 @@
-// What a 2.0 window does not do yet: one "More" menu per window, each line opening the old page for that job (older.ts).
+// One "More" menu per window, each line opening another 2.0 window for that job.
 import type { Older, OlderId } from "./older.ts";
 import { esc } from "./shell/util.ts";
 
@@ -15,7 +15,7 @@ export interface MoreWindow {
 
 const job = (id: Job["id"], label: string): Job => ({ id, label });
 
-const AUTOMATIONS = [job("automations-all", "Change steps or retry a run"), job("go:forms", "Forms")];
+const AUTOMATIONS = [job("go:forms", "Forms")];
 const SETTINGS = [job("go:settings:numbers", "Phone numbers"), job("go:settings:team", "Requests for access"), job("go:settings:spend", "Money spent")];
 
 const BY_KIND: Record<string, (id: string | undefined) => Job[]> = {
@@ -24,18 +24,18 @@ const BY_KIND: Record<string, (id: string | undefined) => Job[]> = {
     job("dial", "Call a number"),
     job("go:calendar", "Open the calendar"),
   ],
-  data: () => [job("record-types", "Add or rename columns"), job("go:add-project", "Start a project")],
+  data: () => [job("go:add-project", "Start a project")],
   autos: () => AUTOMATIONS,
   run: () => AUTOMATIONS,
   running: () => AUTOMATIONS,
-  loop: (id) => (id ? [job(`automation:${id}`, "Change steps or retry a run")] : AUTOMATIONS),
+  loop: () => AUTOMATIONS,
   vault: () => [job("go:learn:apps", "Connect an app")],
   team: () => [job("go:settings:team", "Roles and invites"), job("go:settings:audit", "See what was done")],
   settings: () => SETTINGS,
   ai: () => SETTINGS,
   customize: () => SETTINGS,
   sys: () => SETTINGS,
-  apps: () => [job("go:forms", "Forms"), job("forms", "Form design, bookings and answers"), job("go:sites", "Websites"), job("sites", "Upload a folder, databases and previews"), job("go:templates", "Templates")],
+  apps: () => [job("go:forms", "Forms"), job("go:sites", "Websites"), job("go:templates", "Templates")],
 };
 
 export function jobsFor(w: MoreWindow): Job[] {
@@ -44,7 +44,7 @@ export function jobsFor(w: MoreWindow): Job[] {
   return [];
 }
 
-/** The 2.0 window a line opens ("kind" or "kind:view"), or null when it still opens an old page. */
+/** The 2.0 window a line opens ("kind" or "kind:view"), or null when the line is not a window. */
 export const newPlace = (id: string): string | null => (id.startsWith("go:") ? id.slice(3) : null);
 /** What a line does for this person. The host's `older` is absent on sample data, where no line shows. */
 const does = (id: Job["id"], older: Older | undefined): ReturnType<Older> | undefined => {

@@ -5,10 +5,10 @@ import type { ReactElement } from "react";
 import { Text, TextInput, View } from "react-native";
 import { Row } from "../../../../../../ui/src/Row/index.tsx";
 import type { CapMap } from "../../../../../../generated/types.ts";
-import { useAppsData } from "./data.tsx";
+import { useAppsData } from "../../../v2/editor/data.tsx";
 import { GATE, allows, useOptionalShellRuntime } from "../../../shell/providers/runtime.tsx";
-import { actionKey, errorMessage, mutate } from "./mutations.ts";
-import { Button, Card, Frame, Select, s, useOnline, useRead } from "./editor-ui.tsx";
+import { actionKey, errorMessage, mutate } from "../../../v2/editor/mutations.ts";
+import { Button, Card, Frame, Select, s, useOnline, useRead } from "../../../v2/editor/editor-ui.tsx";
 import { DeployedSite } from "./DeployedSite.tsx";
 
 type Site = CapMap["sites.get"]["out"]["site"];

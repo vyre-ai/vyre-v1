@@ -504,11 +504,11 @@ const goalCount: LiveMap = {
   input: (i) => ({ projectId: str(obj(i)["projectId"]) }),
   out: (raw) => (raw as { count?: number }).count ?? null,
 };
-/** The goals of a project the reader may open, as far as whether each is over. */
+/** The goals of a project the reader may open: whether each is over, and the agent that leads it. */
 const goalStates: LiveMap = {
   cap: "goals.list",
   input: (i) => ({ scope: "project", projectId: str(obj(i)["projectId"]) }),
-  out: (raw) => (raw as { goals?: { status: string }[] }).goals?.map((g) => ({ status: g.status })) ?? null,
+  out: (raw) => (raw as { goals?: { status: string; leadAgentId?: string }[] }).goals?.map((g) => ({ status: g.status, ...(g.leadAgentId ? { lead: g.leadAgentId } : {}) })) ?? null,
 };
 const fileCount: LiveMap = {
   cap: "files.list",

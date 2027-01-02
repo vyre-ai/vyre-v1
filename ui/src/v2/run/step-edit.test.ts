@@ -5,7 +5,7 @@ import { openSurface, closeBrowser } from "../harness/browser.ts";
 import { after } from "node:test";
 import { mount } from "./index.ts";
 import { maps } from "./live.ts";
-import { withChanges, fieldsOf } from "./step-edit.ts";
+import { withChanges, fieldsOf, stepEditHtml } from "./step-edit.ts";
 import { createLiveProvider } from "../provider/live.ts";
 import { createTestClock } from "../clock.ts";
 import { fakeCtx, fakeEl, fire, flush, press, type, words } from "../settings/test-dom.ts";
@@ -59,7 +59,7 @@ test("pressing a step shows its own fields, and no account or code to type", asy
   const { el, settle } = await open();
   press(el, "editstep");
   await settle();
-  assert.match(words(el), /Name of this step .*To .*Subject .*Urgent .*Cc .*This one is set up elsewhere\./);
+  assert.match(words(el), /Name of this step .*To .*Subject .*Urgent .*Cc .*This one cannot be changed here yet/);
   assert.doesNotMatch(el.innerHTML, /mb_1/);
 });
 
@@ -297,4 +297,45 @@ test("a step that hands work to an agent lets the agent be chosen by name, and n
   const want = structuredClone(AI);
   want.nodes[0]!.ai = { mode: "task", assigned: { kind: "agent", id: "ag_2" }, agentId: "ag_2" };
   assert.deepEqual(saved, [want]);
+});
+
+test('who an email goes to, the guests and what a record is filled with can be changed', () => {
+  const schema = { properties: { to: { type: 'array', items: { type: 'string' } }, attendees: { type: 'array', items: { type: 'object', required: ['email'] } }, fields: { type: 'object', additionalProperties: true }, json: { description: 'Any JSON value' }, fileIds: { type: 'array', items: { type: 'string', pattern: '^fil_[a-z0-9]+$' } } } };
+  const input = { to: ["maya@example.com"], attendees: [{ email: "a@example.com", optional: true }], fields: { title: "Old", amount: 5 }, fileIds: ["fil_abc"] };
+  const fields = fieldsOf(schema, input);
+  assert.deepEqual(fields.map((f) => f.kind), ['list', 'people', 'pairs', 'json', 'fixed']);
+  assert.equal(fields[2]!.value, 'title: Old\namount: 5');
+  const definition = { triggers: [], nodes: [{ id: 'a', key: 'x', input }] } as never;
+  const next = withChanges(definition, 'a', fields, { to: 'maya@example.com, sam@example.com', attendees: 'a@example.com\nb@example.com', fields: 'title: New: today\namount: 7', json: '{"ok":true}' });
+  assert.ok(!('wrong' in next));
+  assert.deepEqual(next.nodes[0]!.input, { to: ['maya@example.com', 'sam@example.com'], attendees: [{ email: "a@example.com", optional: true }, { email: "b@example.com" }], fields: { title: "New: today", amount: 7 }, json: { ok: true }, fileIds: ["fil_abc"] });
+  assert.deepEqual(withChanges(definition, 'a', fields, { fields: 'no colon here' }), { wrong: 'Fields: write each one as name: value.' });
+  const emptied = withChanges(definition, 'a', fields, { to: '' });
+  assert.ok(!('wrong' in emptied) && !('to' in emptied.nodes[0]!.input!));
+});
+
+test('who approves a step is picked from a list and kept as the step holds it', () => {
+  const schema = { properties: { approver: { type: 'object', properties: { kind: {}, id: {} } } } };
+  const fields = fieldsOf(schema, { approver: { kind: 'person', id: 'usr_1' } });
+  assert.deepEqual([fields[0]!.kind, fields[0]!.value], ['who', 'person:usr_1']);
+  const definition = { triggers: [], nodes: [{ id: 'a', key: 'approval', input: { approver: { kind: 'person', id: 'usr_1' } } }] } as never;
+  const next = withChanges(definition, 'a', fields, { approver: 'role:rol_2' });
+  assert.ok(!('wrong' in next));
+  assert.deepEqual(next.nodes[0]!.input, { approver: { kind: 'role', id: 'rol_2' } });
+  assert.equal(fieldsOf(schema, {}, { pickWho: false })[0]!.kind, 'fixed');
+});
+
+test("fields the page cannot change yet are kept exactly, and said without ids or code", () => {
+  const input = { record: "rec_1", files: ["fil_1"], auth: { handle: "item_1.token" }, rows: [["a", "b"]], ask: [{ name: "n", kind: "text" }] };
+  const schema = { type: "object", properties: { record: { type: "array", items: { type: "string", pattern: "^rec_" } }, files: { type: "array", items: { type: "string", pattern: "^fil_" } }, auth: { type: "object" }, rows: { type: "array", items: { type: "array" } }, ask: { type: "array", items: { type: "object", required: ["name", "kind"] } } } };
+  const fields = fieldsOf(schema, input).filter((f) => f.name !== "record");
+  assert.deepEqual(fields.map((f) => f.kind), ["fixed", "fixed", "fixed", "fixed"]);
+  const definition = { triggers: [], nodes: [{ id: "s", key: "x", title: "Old", input }] };
+  const next = withChanges(definition as never, "s", fields, { title: "New", ...Object.fromEntries(fields.map((f) => [f.name, "typed over"])) });
+  assert.ok(!("wrong" in next));
+  assert.equal(next.nodes[0]!.title, "New");
+  assert.deepEqual(next.nodes[0]!.input, input);
+  const html = stepEditHtml({ automationId: "a", step: "s", form: { title: "Old", kindWords: "Step", fields, definition, version: 1 } as never, values: {} });
+  assert.match(html, /Already set\. This one cannot be changed here yet\. It stays as it is\./);
+  assert.doesNotMatch(html, /fil_1|item_1|handle|\{/);
 });

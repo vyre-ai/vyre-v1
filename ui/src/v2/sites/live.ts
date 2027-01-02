@@ -13,6 +13,7 @@ const forGithub = (name: string, hosts: readonly string[] = []): boolean => (hos
 export const maps: LiveMaps = {
   get: {
     "sites.list": { cap: "sites.list", input: () => ({ limit: 200 }) },
+    "sites.folders": { cap: "files.tree", input: () => ({}) },
     "sites.get": { cap: "sites.get", input: site },
     "sites.versions": { cap: "sites.deployments", input: (i) => ({ ...site(i), limit: 10 }) },
     "sites.domains": { cap: "sites.domains_get", input: site },
@@ -22,6 +23,8 @@ export const maps: LiveMaps = {
       cap: "sites.logs",
       input: (i) => (str(i, "deploymentId") ? { ...site(i), deploymentId: str(i, "deploymentId"), build: true, tail: 200 } : { ...site(i), tail: 200 }),
     },
+    "sites.backups": { cap: "sites.backups_list", input: site },
+    "sites.backup_download": { cap: "sites.backup_download", input: (i) => ({ ...site(i), backupId: str(i, "backupId") }) },
     "sites.keys": {
       cap: "vault.items.list",
       input: () => ({ limit: 200 }),
@@ -29,6 +32,10 @@ export const maps: LiveMaps = {
     },
   },
   act: {
+    // a website made from this computer puts its files in Files first
+    "files.place.newFolder": { cap: "files.folder.create", input: asGiven },
+    "files.place.create": { cap: "files.create", input: asGiven },
+    "files.place.uploadUrl": { cap: "files.upload_url", input: asGiven },
     "sites.create": { cap: "sites.create", input: asGiven },
     "sites.deploy": { cap: "sites.deploy", input: asGiven },
     "sites.cancel": { cap: "sites.deploy_cancel", input: asGiven },
@@ -40,5 +47,10 @@ export const maps: LiveMaps = {
     "sites.domain_add": { cap: "sites.domain_add", input: asGiven },
     "sites.env_set": { cap: "sites.env_set", input: asGiven },
     "sites.password_set": { cap: "sites.password_set", input: asGiven },
+    "sites.addon_add": { cap: "sites.addon_add", input: asGiven },
+    "sites.backup_create": { cap: "sites.backup_create", input: asGiven },
+    "sites.backup_pin": { cap: "sites.backup_pin", input: asGiven },
+    "sites.backup_delete": { cap: "sites.backup_delete", input: asGiven },
+    "sites.backup_restore": { cap: "sites.backup_restore", input: asGiven },
   },
 };

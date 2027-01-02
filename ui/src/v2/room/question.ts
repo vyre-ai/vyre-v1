@@ -83,6 +83,7 @@ export function questionView(s: CardState, a: Ask, q: Question, face: VNode | st
   });
   // with no words of one's own to give, several choices have nothing to send until one is picked
   const none = q.mode === "multi" && !own && picked.length === 0;
+  const [title, ...lines] = a.question.split("\n");
   const send = q.mode !== "multi" || own ? "Answer" : picked.length === 0 ? "Pick at least one" : picked.length === 1 ? "Use this one" : `Use these ${picked.length}`;
   return h(
     "div",
@@ -91,7 +92,9 @@ export function questionView(s: CardState, a: Ask, q: Question, face: VNode | st
     h(
       "div",
       { cls: "qbody" },
-      h("b", null, a.question),
+      // a card with more to read than its question writes that under it, line by line
+      h("b", null, title),
+      lines.length ? h("span", { cls: "qlines" }, lines.join("\n")) : null,
       a.in ? threadLink(a.in) : null,
       choices.length ? h("div", { cls: "qopts" + (q.mode === "multi" ? " many" : ""), attrs: { role: "group", "aria-label": a.question } }, choices) : null,
       own ? h("input", { cls: "qown", data: { own: a.id }, attrs: { type: "text", id: "rm-own-" + a.id, value: s.typed?.[a.id] ?? "", placeholder: choices.length ? "Your own answer" : "Your answer", "aria-label": "Your answer" } }) : null,

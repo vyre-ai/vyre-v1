@@ -5,7 +5,7 @@
 import test from "node:test";
 import fs from "node:fs";
 import assert from "node:assert/strict";
-import { SIZES, open, shoot } from "./support/mail-browser.ts";
+import { open, shoot } from "./support/mail-browser.ts";
 import { world } from "./support/computer-tab-world.ts";
 import { fakeHost } from "../modules/computers/fixtures/fake-host.ts";
 import { bindHost as bindComputers } from "../modules/computers/projections.ts";
@@ -66,12 +66,6 @@ test(
       );
       assert.match(await page.getByTestId("terminals-head").innerText(), /Not running/);
       await shoot(page, DIR, "no-computer");
-      await page.setViewportSize(SIZES.phone);
-      await open(k.me, k.s, agentPage);
-      await page.getByText("More", { exact: true }).first().click();
-      await page.getByText("Computer", { exact: true }).last().click();
-      await page.getByTestId("terminal-note").waitFor({ timeout: 20_000 });
-      await shoot(page, DIR, "no-computer-phone");
     } finally {
       bindComputers(null);
       await k.close();

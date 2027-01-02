@@ -118,7 +118,7 @@
 @container (max-width:720px){
   .v2-computers .cm{padding:14px 14px 24px}
   .v2-computers .cm-say h1{font-size:19px;line-height:24px}
-  .v2-computers .cm-bar{width:100%;justify-content:space-between}
+  .v2-computers .cm-bar{width:100%;margin-left:0}
   .v2-computers .cm-go,.v2-computers .cm-go-off{grid-template-columns:32px minmax(0,1fr) auto;column-gap:10px}
   .v2-computers .cm-where{display:none}
   .v2-computers .cm-page{grid-template-columns:32px minmax(0,1fr);column-gap:10px;padding-right:0}

@@ -25,6 +25,12 @@ export interface TableColumn {
   editable?: boolean;
   /** The choices a "choice" column offers. */
   choices?: readonly string[];
+  /** A cell that holds several of a list (the records it links to): editing it opens the list, each press ticks or unticks one, Escape or Tab leaves. It is never typed into. */
+  picks?: {
+    all: readonly { id: string; label: string }[];
+    of(row: TableRow): readonly string[];
+    toggle(row: TableRow, id: string, on: boolean): void;
+  };
   /** How a value reads on screen. Default: the value as text, "" for empty. */
   format?(value: Cell, row: TableRow): string;
   /** A worked-out column: its value comes from the row by this function, not from `row[key]`. Such a column is not editable. */
@@ -177,6 +183,8 @@ export interface TableOptions {
   onBulk?(action: string, rows: readonly TableRow[]): void;
   /** A small menu on each column header: sort both ways, hide, and these. */
   headerMenu?: boolean;
+  /** Room kept at the end of the last heading for a control the caller puts there, in pixels. */
+  headEnd?: number;
   menuItems?(column: TableColumn): readonly MenuItem[];
   /** A press on one of `menuItems`. */
   onMenu?(item: string, column: TableColumn): void;

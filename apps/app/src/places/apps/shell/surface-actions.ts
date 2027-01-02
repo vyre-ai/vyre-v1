@@ -1,4 +1,4 @@
-import type { AppsData } from "./data.tsx";
+import type { AppsData } from "../../../v2/editor/data.tsx";
 
 let seq = 0;
 const key = (kind: string, name: string, now: number): string =>

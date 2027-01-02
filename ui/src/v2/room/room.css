@@ -324,6 +324,7 @@
 :is(.v2-room, [data-askcard], [data-asklinks]) .askc > div { min-width: 0; }
 :is(.v2-room, [data-askcard], [data-asklinks]) .askc b { display: block; font-weight: 600; overflow-wrap: anywhere; }
 :is(.v2-room, [data-askcard], [data-asklinks]) .askc span { color: var(--ink2); font-size: 13.5px; overflow-wrap: anywhere; }
+:is(.v2-room, [data-askcard], [data-asklinks]) .askc .qlines { display: block; margin-top: 4px; white-space: pre-line; }
 :is(.v2-room, [data-askcard], [data-asklinks]) .cn > span { display: block; margin-top: 4px; }
 :is(.v2-room, [data-askcard], [data-asklinks]) .cn > a { display: block; width: fit-content; margin-top: 4px; color: var(--ink); font-size: 13.5px; text-decoration: underline; text-underline-offset: 3px; }
 :is(.v2-room, [data-askcard], [data-asklinks]) .prb { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }

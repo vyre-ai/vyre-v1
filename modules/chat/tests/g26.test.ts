@@ -141,7 +141,7 @@ test("in a sealed thread the server-written messages are refused with bad_input 
   assert.equal(sealedThread(hn.ctx, sealed), true);
   assert.equal(sealedThread(hn.ctx, open), false);
   // an offer in a sealed chat is a card with no words of the agent's in it: the server would store them in plain text
-  await h["chat.open_tab"]!(hn.agent(INTAKE, DANA), { threadId: sealed, targetType: "file", targetId: "fil_9", why: "the secret price" });
+  await h["chat.open_tab"]!(hn.agent(INTAKE, DANA), { threadId: sealed, targetType: "file", targetId: "fil_9", offer: true, why: "the secret price" });
   assert.ok(!JSON.stringify(hn.rows("SELECT blocks FROM chat_message WHERE thread = ?", sealed)).includes("secret price"));
   const before = hn.rows("SELECT * FROM chat_message WHERE thread = ?", sealed).length;
   const agent = hn.agent(INTAKE, DANA);
@@ -203,14 +203,23 @@ test("chat.open_tab of chat 'main' takes the person out of a thread, to the chat
 test("chat.open_tab with a reason offers: nothing is opened, the line carries the reason, and no device is told to open it", async () => {
   const off = harness({ calls: { "settings.get": () => ({ row: { value: false } }), "devices.mine": () => ({ devices: [] }) } });
   const t = await chatWith(off);
-  const out = await h["chat.open_tab"]!(off.agent(INTAKE, DANA), { threadId: t, targetType: "file", targetId: "fil_1", title: "Quote.pdf", why: "  See the  price table\nfill in " });
+  const out = await h["chat.open_tab"]!(off.agent(INTAKE, DANA), { threadId: t, targetType: "file", targetId: "fil_1", title: "Quote.pdf", offer: true, why: "  See the  price table\nfill in " });
   assert.deepEqual(contractErrors("chat.open_tab", "out", out), []);
-  assert.deepEqual(out, { opened: false });
+  assert.deepEqual(out, { opened: false, reason: "offered" });
   assert.equal(off.named("tab.opened").length, 0, "no device is told to open anything");
   const line = JSON.parse(String(off.rows("SELECT blocks FROM chat_message WHERE kind = \x27agent\x27")[0]!["blocks"]))[0];
   assert.equal(line.data.offer, true);
   assert.equal(line.data.why, "See the price table fill in");
-  assert.deepEqual(await h["chat.open_tab"]!(off.agent(INTAKE, DANA), { threadId: t, targetType: "task", targetId: "tsk_1", why: "look" }), { opened: false, reason: "unknown_kind" });
+  assert.deepEqual(await h["chat.open_tab"]!(off.agent(INTAKE, DANA), { threadId: t, targetType: "task", targetId: "tsk_1", offer: true, why: "look" }), { opened: false, reason: "unknown_kind" });
+});
+
+test("chat.open_tab with a reason and no offer opens: an agent says why for what the person asked to see too", async () => {
+  const hn = harness({ calls: { "settings.get": () => ({ row: { value: true } }) } });
+  const t = await chatWith(hn);
+  await h["chat.open_tab"]!(hn.agent(INTAKE, DANA), { threadId: t, targetType: "file", targetId: "fil_1", title: "Quote.pdf", why: "You asked to see it" });
+  assert.equal(hn.named("tab.opened").length, 1);
+  const line = JSON.parse(String(hn.rows("SELECT blocks FROM chat_message WHERE kind = 'agent'")[0]!["blocks"]))[0];
+  assert.equal(line.data.offer, undefined);
 });
 
 test("chat.beside: the person\x27s own chat says all that is beside it, a shared one only what an agent opened, and only that can be put away", async () => {

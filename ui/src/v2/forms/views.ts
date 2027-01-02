@@ -88,6 +88,10 @@ export function formHtml(o: {
   notes: readonly Note[];
   link: { link: string; embed: string } | null;
   design: string;
+  /** the answers or bookings that came in */
+  entries: string;
+  /** asking "Delete it?" */
+  asking: boolean;
 }): string {
   const back = `<button class="fm-back" data-a="back">All forms</button>`;
   if (o.failed) return back + failedHtml("This form could not be opened.");
@@ -108,7 +112,12 @@ export function formHtml(o: {
       ? "Anyone with the link can answer."
       : "Publishing lets anyone with the link answer.";
   const act = live ? button("unpublish", "Unpublish", o.busy, true) : ownLinks ? "" : button("publish", "Publish", o.busy || o.dirty);
-  return head + edit + `<h2>Sharing</h2><p class="fm-q">${about}${o.dirty && !live && !ownLinks ? " Save your changes first." : ""}</p>${share}<div class="fm-acts">${act}</div>`;
+  const came = o.entries ? `<div class="fm-came">${o.entries}</div>` : "";
+  const stays = booking ? "Bookings already made stay" : "The answers it brought in stay as records";
+  const drop = o.asking
+    ? `<div class="fm-sure" role="group" aria-label="Delete"><p>Delete ${esc(f.name)}? Its link stops working. ${stays}. This cannot be undone.</p><div class="fm-acts">${button("delyes", "Delete it", o.busy)}${button("delno", "Keep it", false, true)}</div></div>`
+    : `<div class="fm-drop"><button class="fm-w" data-a="del">${booking ? "Delete this booking page" : "Delete this form"}</button></div>`;
+  return head + came + edit + `<h2>Sharing</h2><p class="fm-q">${about}${o.dirty && !live && !ownLinks ? " Save your changes first." : ""}</p>${share}<div class="fm-acts">${act}</div>${drop}`;
 }
 
 export type NewKind = "public" | "survey" | "booking";

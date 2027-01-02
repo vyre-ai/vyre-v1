@@ -67,21 +67,21 @@ const CSS = `
 .vwp-thumbs{width:116px;flex:none;overflow-y:auto;padding:10px 8px;border-right:1px solid var(--line,rgba(0,0,0,.08));background:var(--win,#fff)}
 .vwp-thumb{display:block;width:100%;margin:0 0 10px;padding:0;border:0;background:none;cursor:pointer;text-align:center;color:var(--ink-3,#777);font:600 11px system-ui}
 .vwp-thumb canvas,.vwp-thumb i{display:block;margin:0 auto 4px;border-radius:3px;box-shadow:0 0 0 1px var(--line,rgba(0,0,0,.12));background:#fff}
-.vwp-thumb[data-on="1"] canvas,.vwp-thumb[data-on="1"] i{box-shadow:0 0 0 2px var(--accent,#5b5bd6)}
+.vwp-thumb[data-on="1"] canvas,.vwp-thumb[data-on="1"] i{box-shadow:0 0 0 2px var(--accent,#0d0d0d)}
 .vwp-scroll{position:relative;flex:1;min-width:0;overflow:auto;-webkit-overflow-scrolling:touch}
 .vwp-page{position:absolute;left:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.18),0 0 0 1px rgba(0,0,0,.05);overflow:hidden}
 .vwp-page canvas{position:absolute;left:0;top:0;width:100%;height:100%}
 .vwp-text{position:absolute;inset:0;overflow:hidden;line-height:1;text-size-adjust:none;forced-color-adjust:none;transform-origin:0 0;z-index:2}
 .vwp-text span,.vwp-text br{color:transparent;position:absolute;white-space:pre;cursor:text;transform-origin:0 0}
-.vwp-text ::selection{background:color-mix(in srgb,var(--accent,#5b5bd6) 32%,transparent)}
+.vwp-text ::selection{background:color-mix(in srgb,var(--accent,#0d0d0d) 32%,transparent)}
 .vwp-text mark.vwf{color:transparent;background:rgba(255,204,0,.45);border-radius:2px}
 .vwp-text mark.vwf-on{background:rgba(255,140,0,.65);outline:2px solid rgba(255,140,0,.9)}
 .vwp-tool .vwp-text{pointer-events:none}
 .vwp-tool .vwp-page{cursor:crosshair}
-.vwp-pin{position:absolute;z-index:4;pointer-events:none;border:1.5px solid var(--accent,#5b5bd6);background:color-mix(in srgb,var(--accent,#5b5bd6) 10%,transparent);border-radius:3px}
+.vwp-pin{position:absolute;z-index:4;pointer-events:none;border:1.5px solid var(--accent,#0d0d0d);background:color-mix(in srgb,var(--accent,#0d0d0d) 10%,transparent);border-radius:3px}
 .vwp-pin b{position:absolute;left:-9px;top:-9px;min-width:18px;height:18px;border-radius:9px;background:var(--accent,#0d0d0d);color:var(--accent-ink,#fff);font:700 10.5px/18px system-ui;text-align:center}
 .vwp-mark{position:absolute;z-index:3;pointer-events:none}
-.vwp-drag{position:absolute;z-index:5;pointer-events:none;border:1.5px dashed var(--accent,#5b5bd6);background:color-mix(in srgb,var(--accent,#5b5bd6) 12%,transparent)}
+.vwp-drag{position:absolute;z-index:5;pointer-events:none;border:1.5px dashed var(--accent,#0d0d0d);background:color-mix(in srgb,var(--accent,#0d0d0d) 12%,transparent)}
 .vwp-bar{position:absolute;z-index:9;display:flex;gap:2px;padding:4px;border-radius:10px;background:var(--raised,#fff);box-shadow:0 6px 24px rgba(0,0,0,.18),0 0 0 1px var(--line,rgba(0,0,0,.08))}
 .vwp-bar button{border:0;background:none;padding:6px 10px;border-radius:7px;font:600 12.5px system-ui;color:var(--ink,#111);cursor:pointer}
 .vwp-bar button:hover{background:var(--sunk,#eee)}

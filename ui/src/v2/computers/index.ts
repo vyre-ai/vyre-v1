@@ -206,6 +206,9 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     if (put(at, html) && any) chartActs(at, lines, range, chosen);
   }
 
+  /* asked for the internet address (the link in Settings): choose the server, whose page holds it, once the computers are read */
+  let toInternet = ctx.view === "internet";
+
   /** What is last on the page: the internet address on the Space's server, and removing a computer that is not connected. */
   function foot(): void {
     ($(".cm-net") as HTMLElement).hidden = machines.find((m) => m.machineId === chosen)?.kind !== "space";
@@ -247,6 +250,8 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
   }
 
   function draw(): void {
+    const server = toInternet ? machines.find((x) => x.kind === "space") : undefined;
+    if (server) [chosen, toInternet] = [server.machineId, false];
     if (!alive) return;
     el.classList.add("v2-computers");
     el.classList.toggle("dark", ctx.theme === "dark");
@@ -273,7 +278,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
       input?.focus();
       return input?.select();
     }
-    else if (d["k"] === "add") return void ctx.onOpen({ kind: "settings", id: "servers" });
+    else if (d["k"] === "add") return void ctx.onOpen({ kind: "settings", view: "add-computer" });
     else if (d["k"] === "csv" && range) {
       const lines = current().filter((m) => !m.restricted && ones.has(m.machineId) && (!chosen || m.machineId === chosen)).map((m) => ({ name: nameOf(m), points: ones.get(m.machineId)!.series[range as Range] }));
       const url = URL.createObjectURL(new Blob([csvOf(lines)], { type: "text/csv" }));
@@ -334,6 +339,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
   return {
     update(next: Partial<SurfaceCtx>) {
       ctx = { ...ctx, ...next };
+      if (next.view === "internet") toInternet = true;
       internet.update(ctx);
       draw();
     },

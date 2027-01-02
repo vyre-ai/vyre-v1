@@ -194,6 +194,8 @@ export function createCliSession(deps: CliSessionDeps, spec: SessionSpec): CliSe
   let tail: { stop: AbortController; done: Promise<void> } | null = null;
   /** The engine wakes itself when a task ends: its continuation is in `held` or on the way. Set when every task has ended; the next turn is the wake that reads it. */
   let attach = false;
+  /** Folder tool servers already named to the person as not started. */
+  const toldServers = new Set<string>();
   /** The engine is in the middle of a turn of its own that nobody asked for (seen from content lines without their end). */
   let midTurn = false;
   /** Results of turns the engine ran on its own that a turn written now must not take for its own end. */
@@ -538,6 +540,15 @@ export function createCliSession(deps: CliSessionDeps, spec: SessionSpec): CliSe
               };
             break;
           case "mcp":
+            if (item.server !== undefined) {
+              // said once for the life of this process: the engine reports its servers again on each turn
+              if (!toldServers.has(item.server)) {
+                toldServers.add(item.server);
+                const why = item.detail === "needs-auth" ? "needs a sign-in first" : "did not start";
+                yield { type: "text", text: `The folder's tool server "${item.server}" ${why}, so its tools are not here.\n\n` };
+              }
+              break;
+            }
             if (item.status === "failed") {
               yield {
                 type: "error",

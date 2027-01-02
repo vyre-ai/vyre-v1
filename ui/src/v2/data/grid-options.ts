@@ -1,4 +1,5 @@
 // What the data surface tells the shared table: the rows and columns for this state, and an answer for each thing the table asks (a typed value, a fill, a paste, where a value came from).
+import { idsKey } from "./row-values.ts";
 import { rowId } from "./writes.ts";
 import { whoName } from "../../../../lib/who.ts";
 import type { CellBlock, CellMark, SourceContent, TableColumn, TableHandle, TableOptions, TableRow } from "../table/index.ts";
@@ -103,6 +104,22 @@ function fillBlock(p: GridParts, b: CellBlock, text: string, lead: Col): void {
     : null;
 }
 
+
+/** A link cell: the records it may hold, the ones it holds, and what a tick does. */
+function picksOfCell(p: GridParts, x: Col, rowOf: (row: TableRow) => DRow | undefined): NonNullable<TableColumn["picks"]> {
+  const { Z, o, id, s } = p;
+  return {
+    all: (x.pick ?? []).map((c) => ({ id: c.key, label: c.title })),
+    of: (row) => String(rowOf(row)?.[idsKey(x.k)] ?? "").split(" ").filter(Boolean),
+    toggle: (row, toId, on) => {
+      const r = rowOf(row);
+      if (!r) return;
+      Z.f.link(s, r._i, x.k, toId, on);
+      Z.f.act(o, { type: "link", id, row: r._i, key: x.k, toId, unlink: !on });
+      p.redo();
+    },
+  };
+}
 export function gridOptions(p: GridParts): TableOptions {
   const { Z, o, id, s } = p;
   const F = Z.f;
@@ -120,6 +137,7 @@ export function gridOptions(p: GridParts): TableOptions {
     const kd = F.kindOf(x);
     const choice = kd === "choice" || kd === "person";
     const how = x.val && x.formula ? `. ${x.formula} Made by ${NAMES[x.by ?? ""] ?? ""}.` : "";
+    const linking = !!x.to && !expand && !tb.readonly;
     return {
       key: x.k,
       title: x.t,
@@ -127,7 +145,8 @@ export function gridOptions(p: GridParts): TableOptions {
       min: 1,
       drop: 1,
       kind: x.num ? "number" : choice ? "choice" : "text",
-      editable: !expand && !F.lockMsg(id, x) && !x.val,
+      editable: linking || (!expand && !F.lockMsg(id, x) && !x.val),
+      ...(linking ? { picks: picksOfCell(p, x, rowOf) } : {}),
       ...(choice ? { choices: F.choicesOf(s, x) } : {}),
       format: (_v, row) => {
         const r = byId.get(row.id);
@@ -142,6 +161,8 @@ export function gridOptions(p: GridParts): TableOptions {
     const x = p.colOf(col.key);
     const r = rowOf(row);
     if (!x || !r) return;
+    // a link is ticked from its list, never typed or pasted
+    if (x.to) throw new Error(F.lockMsg(id, x));
     const res = F.resolve(id, s, x, value, { typed: true, val: value, dd: null, orig: F.curText(x, r) });
     if (!res.ok) throw new Error(res.msg);
     const b = p.table()?.selection();
@@ -188,7 +209,7 @@ export function gridOptions(p: GridParts): TableOptions {
     const x = p.colOf(col.key);
     if (!r || !x) return null;
     const ag = s.ag[`${r._i}:${x.k}`];
-    const lock = F.lockMsg(id, x);
+    const lock = x.to ? "" : F.lockMsg(id, x);
     const cls = [x.drawn && x.k === "status" && r[x.k] !== "Paid" ? "hot" : "", x.val ? "fx" : "", ag ? "ag" : ""].filter(Boolean).join(" ");
     const title = lock || (ag ? `${whoName(ag.by, NAMES[ag.by])}, ${ag.at}` : "");
     if (!cls && !title && !ag) return null;
@@ -206,6 +227,9 @@ export function gridOptions(p: GridParts): TableOptions {
     fit: true,
     bulkBar: false,
     headerMenu: F.isTableKind(s),
+    hidden: (s.hidden ?? []).map((h) => h.k),
+    // the add button stands at the end of the header
+    ...(F.isTableKind(s) ? { headEnd: 28 } : {}),
     selectable: !expand,
     sort: { key: s.sort[0], dir: s.sort[1] > 0 ? 1 : -1 },
     emptyText: s.rows.length ? "Nothing matches. Try a shorter word." : "Nothing here yet.",
@@ -214,7 +238,7 @@ export function gridOptions(p: GridParts): TableOptions {
     typeAhead: true,
     note: (row, col) => {
       const x = p.colOf(col.key);
-      return x ? F.lockMsg(id, x) || (x.outside ? "Written by someone outside. Shown as text." : null) : null;
+      return x ? (x.to ? "" : F.lockMsg(id, x)) || (x.outside ? "Written by someone outside. Shown as text." : null) : null;
     },
     menuItems: (col) => {
       const x = p.colOf(col.key);
@@ -224,6 +248,10 @@ export function gridOptions(p: GridParts): TableOptions {
       if (item === "group") F.tableSpec(s).g = F.SP(s).g === col.key ? "" : col.key;
       else if (item === "fx") s.fx = s.fx === col.key ? "" : col.key;
       else if (item.startsWith("col")) void F.columnMenu(id, s, item, col.key);
+      p.redo();
+    },
+    onHide: (k) => {
+      s.hidden = [...(s.hidden ?? []), { k, t: p.colOf(k)?.t ?? k }];
       p.redo();
     },
     onSort: (sort) => {

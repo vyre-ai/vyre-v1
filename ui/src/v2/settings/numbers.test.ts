@@ -1,6 +1,8 @@
 // Phone numbers in Settings: what a person sees, and that buying and giving up each take a second press.
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import { maps } from "./live.ts";
 import { makeNumbers, hoursWrong } from "./numbers.ts";
 
 const NUMBER = { id: "num_1", e164: "+14155550100", title: "Sales line", assigneeKind: "person", assigneeId: "p1", capabilities: ["voice"], route: { ring: [], ringSeconds: 20, voicemail: true, voicemailTranscript: false }, hours: { zone: "UTC", weekly: [], outsideHours: "voicemail" }, recording: "off", a2p: "none", state: "active" };
@@ -61,4 +63,11 @@ test("buying is search, name and owner, review, then buy", async () => {
 test("opening hours that end before they start are refused", () => {
   assert.equal(hoursWrong([{ day: 1, start: "09:00", end: "17:00" }]), "");
   assert.match(hoursWrong([{ day: 1, start: "17:00", end: "09:00" }]), /after the start/);
+});
+
+test("every name the numbers part asks for is one the real app can ask the server", () => {
+  const source = fs.readFileSync(new URL("./numbers.ts", import.meta.url), "utf8").split("export function makeNumbers")[1]!;
+  const names = [...new Set(source.match(/"(telephony|access|mail)\.[a-z_.]+"/g) ?? [])].map((n) => n.slice(1, -1));
+  assert.ok(names.length >= 10, names.join(", "));
+  assert.deepEqual(names.filter((n) => !maps.get?.[n] && !maps.act?.[n]), []);
 });

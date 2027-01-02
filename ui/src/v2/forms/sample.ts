@@ -19,6 +19,13 @@ export const sample: SampleSet = {
   "forms.list": () => ({ forms, total: forms.length }),
   "forms.get": (i: unknown) => ({ form: find(i), fields: fields[find(i).formId] ?? [] }),
   "forms.types": types,
+  "forms.answers": (i: unknown) => {
+    const n = find(i).submissions;
+    return { rows: Array.from({ length: n }, (_, at) => ({ recordId: `rec_${at % 3}`, at: Date.UTC(2026, 11, 16) - at * 3_600_000, matched: false })), total: n };
+  },
+  "forms.bookings": { bookings: [], total: 0 },
+  "forms.titlekey": "name",
+  "forms.records": [{ id: "rec_0", fields: { name: "Ada Cole" } }, { id: "rec_1", fields: { name: "Priya Nair and the family trust of Coastline Dental" } }],
   "forms.fields": questions,
   "forms.create": (i: unknown) => {
     const x = i as Pick<Form, "name" | "recordType" | "kind">;

@@ -493,6 +493,7 @@ test("a folder on your computer: the device reports changes, Vyre keeps the copy
   const add = await call(w, "mounts.add", {
     into: "fld_into",
     source: { kind: "local", deviceId: "dev_mac", localPath: "/Users/maya/Contracts" },
+    mode: "server_copy",
   });
   const mountId = String(add["mountId"]);
   assert.equal(w.google.calls.length + w.graph.calls.length, 0);
@@ -627,6 +628,12 @@ test("a live-only local folder keeps no server copy: reports are acknowledged an
     mode: "server_copy",
   });
   assert.equal((await view(w, String(server["mountId"])))["mode"], "server_copy");
+});
+
+test("a folder from a computer stays on that computer unless the person or the Space chose a copy", async () => {
+  const w = harness();
+  const add = await call(w, "mounts.add", { into: "fld_into", source: { kind: "local", deviceId: "dev_mac", localPath: "/tmp/mine" } });
+  assert.equal((await view(w, String(add["mountId"])))["mode"], "live_only");
 });
 
 test("a GitHub mount is a git folder: init, remote, then pulls through the git module; conflicts and failures show on the mount", async () => {

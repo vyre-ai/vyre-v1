@@ -2,6 +2,7 @@
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { closeBrowser, openSurface } from "../harness/browser.ts";
+import { loadInside } from "./place.ts";
 
 after(closeBrowser);
 const boot = async () => {
@@ -162,4 +163,12 @@ test("an open folder can be made into a project, and its reading chat opens", as
   assert.ok((await s.events()).some((e: { open?: { kind: string; id?: string } }) => e.open?.kind === "chat" && e.open.id === "th_new"), JSON.stringify(await s.events()));
   assert.deepEqual(s.errors(), []);
   await s.page.close();
+});
+
+test("a folder live on someone's computer says its files stay there, and offers no way to add into it", async () => {
+  const stays = await loadInside(
+    { get: async (q: string) => (q === "files.place.drives" ? { mounts: [{ folderId: "f_mac", name: "Docs", provider: "This computer", state: "idle", kind: "local", mode: "live_only", localPath: "/Users/maya/Docs" }] } : { files: [], folders: [] }), act: async () => ({}) } as never,
+    "f_mac",
+  );
+  assert.deepEqual(stays.stays, { path: "/Users/maya/Docs" });
 });

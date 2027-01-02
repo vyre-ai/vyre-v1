@@ -29,7 +29,9 @@
 .w-af:where(.v2-work,.v2-work *){flex:none;display:flex}
 .w-x:where(.v2-work,.v2-work *){position:absolute;right:6px;top:6px;width:20px;height:20px;border-radius:10px;display:none;align-items:center;justify-content:center;background:var(--w-frame);color:var(--ink3);cursor:pointer}
 .w-tab.on:where(.v2-work,.v2-work *) .w-x{background:var(--w-bar)}.w-tab.on.tm:where(.v2-work,.v2-work *) .w-x{background:var(--w-tbg)}
-.w-tab:hover:where(.v2-work,.v2-work *) .w-x{display:flex}.w-x:hover:where(.v2-work,.v2-work *){color:var(--ink)}
+.w-tab:hover:where(.v2-work,.v2-work *) .w-x{display:flex}
+/* the close button lies over the end of the tab, so a tab that has one keeps that room for it and its name is never covered */
+@container wroot (min-width:761px){.w-tab:where(.v2-work,.v2-work *):has(>.w-x){padding-right:30px}}.w-x:hover:where(.v2-work,.v2-work *){color:var(--ink)}
 .w-x:where(.v2-work,.v2-work *) .ic{width:12px;height:12px}
 .w-sep:where(.v2-work,.v2-work *){flex:none;width:1px;height:16px;background:var(--line2);margin:0 6px 8px}
 .w-sa:where(.v2-work,.v2-work *){margin-left:auto;display:flex;align-items:center;gap:2px;padding-bottom:6px;position:relative;flex:none}

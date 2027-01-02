@@ -3,9 +3,9 @@ import type { ReactElement } from "react";
 import { Text, View } from "react-native";
 import type { CapMap } from "../../../../../../generated/types.ts";
 import { Row } from "../../../../../../ui/src/Row/index.tsx";
-import { useAppsData } from "./data.tsx";
-import { actionKey, errorMessage, mutate } from "./mutations.ts";
-import { Button, TextBox, s } from "./editor-ui.tsx";
+import { useAppsData } from "../../../v2/editor/data.tsx";
+import { actionKey, errorMessage, mutate } from "../../../v2/editor/mutations.ts";
+import { Button, TextBox, s } from "../../../v2/editor/editor-ui.tsx";
 
 export const MAX_CHOICES = 200;
 export interface SavedChoice {

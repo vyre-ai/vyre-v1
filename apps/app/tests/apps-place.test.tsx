@@ -25,7 +25,7 @@ import { addSendingDomain, createForm } from "../src/places/apps/shell/surface-a
 import { ShellRuntimeProvider } from "../src/shell/providers/runtime.tsx";
 import { PlaceHashProvider } from "../src/shell/hash/context.tsx";
 import { sampleRuntime } from "../src/shell/providers/misc-test-runtime.tsx";
-import { stepOf } from "../src/places/apps/shell/EmailDesigner.tsx";
+import { stepOf } from "../src/v2/editor/EmailDesigner.tsx";
 import type { SampleApps } from "../src/places/apps/shell/sample.ts";
 import { siteLine } from "../src/places/apps/shell/SiteDetail.tsx";
 
@@ -472,5 +472,5 @@ test("the email design page mounts for its route, and hands the builder the desi
     ["eml_welcome", "Welcome, {first}", "visual"],
   );
   assert.equal(((step.config["designBlocks"] as unknown[]) ?? []).length, 1);
-  assert.deepEqual(stepOf(null, undefined).config, {}, "a new design starts empty");
+  assert.deepEqual(stepOf(null, undefined).config, { designMode: "visual" }, "a new design starts empty, on Visual");
 });

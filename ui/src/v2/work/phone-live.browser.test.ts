@@ -41,12 +41,12 @@ async function start(t: import("node:test").TestContext, phone: boolean, control
   return { page, sent, clear, drag };
 }
 
-test("whoever holds the controls says the size: a phone as a phone, a computer the shape of its panel; one that only watches on a computer gives its shape and no sharpness", async (t) => {
+test("whoever holds the controls says the size: a phone as a phone, a computer the shape of its panel; one that only watches gives its shape and no sharpness", async (t) => {
   const held = await start(t, true, true);
   assert.deepEqual((await held.sent()).filter((m) => m["t"] === "screen"), [{ t: "screen", width: 390, height: 600 }]);
   const watching = await start(t, true, false);
   assert.deepEqual((await watching.sent()).filter((m) => m["t"] === "screen"), []);
-  assert.deepEqual((await watching.sent()).filter((m) => m["t"] === "shape"), [], "a phone that only watches leaves the page as it is");
+  assert.deepEqual((await watching.sent()).filter((m) => m["t"] === "shape"), [{ t: "shape", width: 900, height: 1385, desk: true }], "a phone that only watches keeps the wide page, as tall as its box");
   const looking = await start(t, false, false);
   const [shape] = (await looking.sent()).filter((m) => m["t"] === "shape");
   assert.deepEqual(Object.keys(shape ?? {}).sort(), ["desk", "height", "t", "width"]);
@@ -56,6 +56,17 @@ test("whoever holds the controls says the size: a phone as a phone, a computer t
   assert.equal(wide?.["desk"], true);
   const narrow = await start(t, false, true, 480);
   assert.equal((await narrow.sent()).find((m) => m["t"] === "screen")?.["desk"], true, "a narrow window on a computer is not a phone");
+});
+
+test("a bar under a phone's page is told to the browser, the keyboard is not", async (t) => {
+  const p = await start(t, true, true);
+  await p.clear();
+  const tall = (h: number) => p.page.evaluate(`document.querySelector(".w-live").style.height = "${h}px"; new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))`);
+  await tall(542);
+  assert.deepEqual(await p.sent(), [{ t: "screen", width: 390, height: 542 }]);
+  await p.clear();
+  await tall(310);
+  assert.deepEqual(await p.sent(), []);
 });
 
 test("a dragged finger scrolls the page the other way and presses nothing; a tap still presses", async (t) => {
@@ -95,3 +106,24 @@ test("the keyboard's letters and the delete key are pressed on the page, and the
   ]);
   assert.equal(await p.page.evaluate("document.querySelector('.w-live-keys').value"), "");
 });
+
+for (const phone of [false, true])
+  test(`the press that takes the controls reaches the page (${phone ? "finger" : "mouse"})`, async (t) => {
+    const p = await start(t, phone, false);
+    await p.clear();
+    // as the Work surface does it: the press bubbles up, and whoever hears it there asks for the controls
+    await p.page.evaluate(`document.getElementById("root").addEventListener("click", () => window.view.expect(true), { once: true })`);
+    if (phone) await p.page.touchscreen.tap(100, 300);
+    else await p.page.mouse.click(100, 300);
+    assert.deepEqual(await p.sent(), [], "nothing goes up before the controls are there");
+    await p.page.evaluate(`window.view.take("pass")`);
+    const after = await p.sent();
+    assert.deepEqual(after.map((m) => m["t"]).slice(0, 4), ["control", "move", "down", "up"]);
+    // a press long over is not sent when the controls are taken by their button
+    await p.page.evaluate("window.view.setControl(false)");
+    await p.page.mouse.click(100, 300);
+    await p.page.evaluate("new Promise((r) => setTimeout(r, 20))");
+    await p.clear();
+    await p.page.evaluate(`window.view.expect(true); window.view.take("pass")`);
+    assert.deepEqual((await p.sent()).filter((m) => m["t"] === "down"), []);
+  });

@@ -152,8 +152,8 @@ function drawEditor(m: Model, row: TableRow, col: TableColumn, cell: HTMLElement
   if (!ed) return;
   cell.classList.add("ed");
   let input: HTMLInputElement | HTMLSelectElement;
-  if (col.kind === "choice" && col.choices && m.opts.typeAhead) {
-    input = drawChoiceEditor(col, ed, cell);
+  if (col.picks || (col.kind === "choice" && col.choices && m.opts.typeAhead)) {
+    input = drawChoiceEditor(col, ed, cell, row);
   } else if (col.kind === "choice" && col.choices) {
     const s = el("select", "tb-ed");
     for (const ch of col.choices) {

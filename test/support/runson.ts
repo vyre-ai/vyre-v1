@@ -9,6 +9,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defaultSandbox } from "../../modules/engine/sandbox-default.ts";
 import { spawnCli } from "../../modules/engine/session.ts";
+import { nodeFolderBrings } from "../../modules/engine/node-cli.ts";
 import { workFolder } from "../../modules/engine/sandbox.ts";
 import { fakePlatform } from "../../host/src/platform/index.ts";
 import type { FetchFn } from "../../host/src/platform/probes.ts";
@@ -118,6 +119,8 @@ export async function bootSpace(
     lan?: boolean;
     machineReport?: NonNullable<Parameters<typeof startDaemon>[0]["machineReport"]>;
     commandsMs?: number;
+    /** Olivia's computer's device id, where a test needs one of the shape a mount takes (mounts.add). */
+    macDevice?: string;
   } = {},
 ): Promise<SpaceRig> {
   const dir = seededDir();
@@ -160,7 +163,7 @@ export async function bootSpace(
       if (t !== "" && t === admin)
         return { space: "spc_core", principal: { kind: "person", id: "usr_olivia" }, device: "local-admin" };
       if (t === MAC)
-        return { space: "spc_core", principal: { kind: "person", id: "usr_olivia" }, device: "dev_olivia_mac" };
+        return { space: "spc_core", principal: { kind: "person", id: "usr_olivia" }, device: o.macDevice ?? "dev_olivia_mac" };
       if (t === NOAH)
         return { space: "spc_core", principal: { kind: "person", id: "usr_noah" }, device: "dev_noah_mac" };
       return null;
@@ -240,6 +243,8 @@ export async function bootDevice(
             ...(o.slowMs !== undefined ? { FAKE_SLOW_MS: String(o.slowMs) } : {}),
           },
           ...(spec.cwd !== undefined ? { cwd: spec.cwd } : {}),
+          // the folder on this computer a folder chat works in
+          ...(spec.at !== undefined ? { at: spec.at } : {}),
         },
         [process.execPath, FAKE_CLI, ...spec.argv],
       );
@@ -265,6 +270,7 @@ export async function bootDevice(
     deviceLink: {
       launcher,
       engines: ["claude_code"],
+      brings: (input) => nodeFolderBrings(input, dir),
       name: o.name ?? "Olivia's Mac",
       retryMs: 100,
       ...(o.linkFetch ? { fetch: o.linkFetch } : {}),

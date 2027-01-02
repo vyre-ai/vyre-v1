@@ -9524,6 +9524,7 @@ export type ChatFolderTrustIn = {
 export type ChatFolderTrustOut = {
   trusted: boolean;
   tooMany?: boolean;
+  waiting?: boolean;
 };
 export type ChatForkIn = {
   threadId: string;
@@ -10282,11 +10283,12 @@ export type ChatOpenTabIn = {
   targetType: string;
   targetId: string;
   title?: string;
+  offer?: boolean;
   why?: string;
 };
 export type ChatOpenTabOut = {
   opened: boolean;
-  reason?: "disabled_by_person" | "no_device" | "not_on_screen" | "not_confirmed" | "unknown_kind";
+  reason?: "disabled_by_person" | "no_device" | "not_on_screen" | "not_confirmed" | "unknown_kind" | "offered";
 };
 export type ChatOwnThreadIn = {
   threadId: string;

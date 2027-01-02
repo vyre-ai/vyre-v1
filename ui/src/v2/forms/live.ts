@@ -21,6 +21,14 @@ export const maps: LiveMaps = {
       input: (i) => ({ type: str(i, "type") }),
       out: (raw) => (raw as CapMap["schema.types.get"]["out"]).type.fields.map((f) => ({ key: f.key, title: f.title, type: f.type, required: f.required === true })),
     },
+    "forms.answers": { cap: "forms.submissions", input: asGiven },
+    "forms.bookings": { cap: "bookings.list", input: asGiven },
+    "forms.titlekey": {
+      cap: "schema.types.get",
+      input: (i) => ({ type: str(i, "type") }),
+      out: (raw) => (raw as CapMap["schema.types.get"]["out"]).type.titleField ?? "name",
+    },
+    "forms.records": { cap: "records.get_many", input: asGiven, out: (raw) => (raw as CapMap["records.get_many"]["out"]).rows },
   },
   act: {
     "forms.create": { cap: "forms.create", input: asGiven },
@@ -30,5 +38,6 @@ export const maps: LiveMaps = {
     "forms.fields_set": { cap: "forms.fields_set", input: asGiven },
     "forms.publish": { cap: "forms.publish", input: asGiven },
     "forms.unpublish": { cap: "forms.unpublish", input: asGiven },
+    "forms.delete": { cap: "forms.delete", input: asGiven },
   },
 };

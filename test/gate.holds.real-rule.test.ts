@@ -1243,7 +1243,7 @@ test("promote on a real site: a preview of the production branch is the site's o
   assert.equal(await s.agent("sites.preview_promote", { siteId, branch: "main" }), "held");
   assert.equal(
     wantsFromInput("sites.preview_promote", { siteId, branch: "main" }),
-    "serve a preview as production with the site's keys",
+    "put the test version of a site live, with the site's keys",
   );
 });
 
@@ -1603,7 +1603,7 @@ test("a production deploy by an agent or a push on a site that holds a Vault key
   s.store(siteId, "P", "#Crm_Key.p", "previews");
   assert.equal(await s.agent("sites.deploy", { siteId }), "ok");
   // the card says what is held, in words
-  assert.equal(wantsFromInput("sites.deploy", { siteId }), "deploy a site that holds keys");
+  assert.equal(wantsFromInput("sites.deploy", { siteId }), "put a site online that uses saved keys");
 });
 
 test("the protection state is read through the site's real stored row: moving the site to another source forgets it", async () => {
@@ -1789,7 +1789,7 @@ test("an agent's rotate or enable of a webhook secret that is live is held for a
   assert.equal(await s.person("sites.webhook_set", { siteId, rotate: true }), "ok", "a person is one step");
   assert.equal(
     wantsFromInput("sites.webhook_set", { siteId, rotate: true }),
-    "rotate the webhook secret; GitHub must be given the new one",
+    "make a new password between GitHub and this site, which you must then put into GitHub or updates stop",
   );
 });
 

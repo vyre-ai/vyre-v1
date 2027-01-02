@@ -395,7 +395,7 @@ export function blockView(b: Task["blocks"][number], gate = false): BlockView {
       return { type: "quote", lines: after.length > 0 ? [...lines, "", ...after] : lines };
     }
     const all = [...pairs, ...rest];
-    return all.length > 0 ? { type: "pairs", pairs: all } : { type: "line", text: "A held act" };
+    return all.length > 0 ? { type: "pairs", pairs: all } : { type: "line", text: "Something that waits for your yes" };
   }
   const label = isRec(d) ? str(d.title ?? d.name ?? d.caption) : "";
   return { type: "line", text: label ? `${b.type.replaceAll("_", " ")}: ${label}` : b.type.replaceAll("_", " ") };

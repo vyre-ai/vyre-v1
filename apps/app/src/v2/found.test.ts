@@ -61,3 +61,29 @@ test("a Space that was not reached is said in our words, a refusal in the Space'
   assert.equal(notFoundWords({ code: "internal.unexpected", message: "Something went wrong on our side." }), "Something went wrong on our side. Try again. If it keeps happening, report a problem.");
   assert.equal(notFoundWords({ code: "permission.no_grant", message: "Ask Dana to share it." }), "Ask Dana to share it.");
 });
+
+const inProject = (chats: string[], thread: Record<string, unknown> = {}): Answers => ({
+  "threads.get": { thread: { threadId: "thr_1", kind: "chat", projectId: "prj_1", ...thread } },
+  "projects.get": { project: { projectId: "prj_1" } },
+  "threads.list_with_state": { threads: chats.map((threadId) => ({ threadId })) },
+});
+const chat = { kind: "thread", id: "thr_1" };
+
+test("a chat of a project opens inside the project, from its own link and from a task's", async () => {
+  assert.equal(await findPlace(chat, space(inProject(["thr_2", "thr_1"]))), "/v2/p/prj_1/t/thr_1");
+  assert.equal(await findPlace(chat, space(inProject([], { kind: "channel" }))), "/v2/p/prj_1/t/thr_1", "the main chat is not a row of the list");
+  assert.equal(await findPlace({ kind: "task", id: "tsk_1" }, space({ ...inProject(["thr_1"]), "tasks.get": { task: { workerThread: "thr_1" } } })), "/v2/p/prj_1/t/thr_1");
+});
+
+test("a chat opens alone when it is in no project, or the project would not show it", async () => {
+  assert.equal(await findPlace(chat, space(inProject([], { projectId: undefined }))), "/v2/c/thr_1");
+  assert.equal(await findPlace(chat, space(inProject(["thr_2"]))), "/v2/c/thr_1", "it is not in the project's list");
+  assert.equal(await findPlace(chat, space({ ...inProject(["thr_1"]), "projects.get": no("permission.no_grant") })), "/v2/c/thr_1");
+  assert.equal(await findPlace(chat, space({})), "/v2/c/thr_1", "a chat that is gone says so on its own page");
+  assert.equal(await findPlace(chat, space(inProject(["thr_1"])), true), "/v2/c/thr_1", "a guest has no projects");
+});
+
+test("a chat link waits for a Space that does not answer", async () => {
+  await assert.rejects(findPlace(chat, space({ "threads.get": no("net.offline") })));
+  await assert.rejects(findPlace(chat, space({ ...inProject(["thr_1"]), "threads.list_with_state": no("net.offline") })));
+});

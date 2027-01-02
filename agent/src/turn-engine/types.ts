@@ -554,6 +554,8 @@ export interface SessionSpec {
   folder?: string;
   /** What that folder brings, set only once its person has trusted it (modules/engine/folder-computer.ts). */
   brought?: { fingerprint: string; plugin: boolean; servers: Record<string, { command: string; args: string[]; env: Record<string, string> }> };
+  /** Nobody but the asker reads this chat, so the computer may read their own notes (modules/engine/folder-computer.ts). */
+  notesMine?: true;
   agent: EngineAgent;
   asker: string;
   turnId: string;

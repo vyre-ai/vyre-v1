@@ -88,12 +88,12 @@ function later(l){addEventListener("load",function(){(window.requestIdleCallback
 var at=location.pathname.split("/"),seg=at[1]||"",ui=null,S=null,kept=null,app;
 try{ui=JSON.parse(localStorage.getItem("vyre.ui.v1")||"null")}catch(e){ui=null}
 try{S=JSON.parse(localStorage.getItem("vyre.session.v1")||"null")}catch(e){S=null}
-try{kept=sessionStorage.getItem("vyre.old")}catch(e){kept=null}
+try{kept=sessionStorage.getItem("vyre.walk.old")}catch(e){kept=null}
 if(seg==="v2"){at.shift();seg=at[1]||""}
 app=matchMedia("(max-width: 640px)").matches?V.phone:V.computer;
 if(seg==="claim")put("preload",V.claim);
 else if(!(S&&S.sessions&&S.sessions[location.origin])){put("preload",V.door);later(app)}
-else if(kept==="1"||/[?&]old\\b/.test(location.search)||seg==="console"||(kept==="page"&&P[seg]))put("preload",P[seg]||P[ui&&ui.lastPlace]||P.chat||[]);
+else if(kept==="1")put("preload",P[seg]||P[ui&&ui.lastPlace]||P.chat||[]);
 else{put("preload",app);if(!localStorage.getItem("vyre.has-agent"))put("preload",V.welcome);if(seg==="c"||seg==="p")put("preload",V.chat);else later(V.chat)}
 }catch(e){app=null}})();`;
 

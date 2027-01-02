@@ -15,6 +15,8 @@ export interface ColDef {
   money?: Flag;
   /** The table whose records this column points to. */
   to?: string;
+  /** Its records by name, to tick in a cell. */
+  pick?: Array<{ key: string; title: string }>;
   cur?: string; // the one currency of a real money column, empty when its rows differ; absent on the sample's columns
   unit?: string; // the currency a typed amount is saved in where its row has none yet
   people?: Flag; // holds a person or an agent by id: shown by name
@@ -22,8 +24,9 @@ export interface ColDef {
   date?: "rel" | "abs";
   ty?: ColType; // what a filter may say about it; absent: not filterable
   choices?: ReadonlyArray<{ key: string; title: string }>; // what a choice may be: the key is saved, the title is shown
+  opts?: Record<string, unknown>; // a choice column: the field's options as the server keeps them, to change its choices
   yesno?: Flag; // a checkbox: saved as true or false
-  set?: { kind: string; req: boolean; mail: boolean | null }; // its settings on your own table
+  set?: { kind: string; req: boolean; mail: boolean | null; label?: string }; // its settings on your own table
   lo?: Flag; // hidden when the table is narrow
   lo2?: Flag;
   lo3?: Flag;
@@ -189,6 +192,9 @@ export type Queries = SignQueries & {
   "data.restore-row": Q<{ id: string; rowId: string }, { ok: boolean }>;
   "data.column-check": Q<{ id: string; key: string }, { previewToken?: string; confirm?: string[]; rows?: number; why?: string }>;
   "data.column-remove": Q<{ id: string; key: string; previewToken: string; confirm: string[] }, { ok: boolean }>;
+  "data.column-choices": Q<{ id: string; key: string; options: Record<string, unknown> }, { ok: boolean }>;
+  "data.column-label": Q<{ id: string; key: string; label: string }, { ok: boolean }>;
+  "data.type-changes": Q<{ id: string }, Array<{ text: string; at: number }>>;
   "data.column-rename": Q<{ id: string; key: string; title: string }, { ok: boolean }>;
   "data.column-required": Q<{ id: string; key: string; required: boolean }, { ok: boolean }>;
   "data.column-mail": Q<{ id: string; key: string; on: boolean }, { ok: boolean }>;
@@ -196,7 +202,9 @@ export type Queries = SignQueries & {
   "data.column-kind-check": Q<{ id: string; key: string; kind: string }, { previewToken: string; confirm: string[]; lost: number; why: string }>;
   "data.column-retype": Q<{ id: string; key: string; kind: string; previewToken: string; confirm: string[] }, { ok: boolean }>;
   "data.column-restore": Q<{ id: string; key: string }, { ok: boolean }>;
-  "data.add-column": Q<{ id: string; key: string; name?: string; kind?: string; choices?: Array<{ key: string; title: string }>; agent: string; text?: string }, { ok: boolean }>;
+  /** One record linked to, or unlinked from, a cell of a link column. */
+  "data.link": Q<{ id: string; row: number; rowId?: string; key: string; toId: string; unlink: boolean }, { ok: boolean }>;
+  "data.add-column": Q<{ id: string; key: string; name?: string; kind?: string; to?: string; inverse?: string; inverseTitle?: string; choices?: Array<{ key: string; title: string }>; agent: string; text?: string }, { ok: boolean }>;
   "data.save-view": Q<{ id: string; name: string }, { ok: boolean }>;
   "data.move-table": Q<{ id: string }, { ok: boolean }>;
   "data.dnc-add": Q<{ name: string; why: string }, { ok: boolean }>;

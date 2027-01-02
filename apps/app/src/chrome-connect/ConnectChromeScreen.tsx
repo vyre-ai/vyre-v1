@@ -65,7 +65,7 @@ export function ConnectChromeScreen({
   if (framed())
     return (
       <JoinFrame>
-        <Panel>
+        <Panel hug>
           <Step id="chrome-framed">
             <Title title="Open this in Vyre" sub="This page does not work inside another page." />
           </Step>
@@ -113,7 +113,7 @@ export function ConnectChromeScreen({
   if (phase === "ended")
     return (
       <JoinFrame>
-        <Panel bar={<Bar cont={<Button label="Close" testID="chrome-close" onPress={close} />} />}>
+        <Panel hug bar={<Bar cont={<Button label="Close" testID="chrome-close" onPress={close} />} />}>
           <Step id="chrome-ended">
             <Title title="This link ended" sub={ENDED} />
           </Step>
@@ -123,7 +123,7 @@ export function ConnectChromeScreen({
   if (phase === "done")
     return (
       <JoinFrame>
-        <Panel bar={<Bar cont={<Button label="Close this tab" testID="chrome-done" onPress={close} />} />}>
+        <Panel hug bar={<Bar cont={<Button label="Close this tab" testID="chrome-done" onPress={close} />} />}>
           <Step id="chrome-connected">
             <Title
               title={`Connected to ${spaceName}`}
@@ -136,7 +136,7 @@ export function ConnectChromeScreen({
   if (phase === "declined")
     return (
       <JoinFrame>
-        <Panel bar={<Bar cont={<Button label="Close" testID="chrome-close" onPress={close} />} />}>
+        <Panel hug bar={<Bar cont={<Button label="Close" testID="chrome-close" onPress={close} />} />}>
           <Step id="chrome-declined">
             <Title title="Not connected" sub="Chrome was not connected to this Space." />
           </Step>
@@ -147,6 +147,7 @@ export function ConnectChromeScreen({
   return (
     <JoinFrame>
       <Panel
+        hug
         bar={<Bar cont={<Button label="Connect" testID="chrome-connect" onPress={connect} />} />}
         below={
           <Links>

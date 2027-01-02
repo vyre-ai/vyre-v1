@@ -2,6 +2,7 @@
 import type { SideHost } from "../surface.ts";
 import { activityPane, fill, isSolo, openPane, shelvePane, toggleSide, type Pane } from "./stage.ts";
 import type { App, Live } from "./app.ts";
+import { nameWindow } from "./stage-dom.ts";
 import { windowLines } from "./window-lines.ts";
 
 /** A window narrow enough to show one side at a time (the width is the one shell.css turns at). */
@@ -53,6 +54,10 @@ function host(app: App, room: Pane, el: HTMLElement, shown: boolean, tabs: numbe
       else if (st.panes[1]?.of === room.key) shelvePane(st, 1);
       else return;
       app.renderStage();
+    },
+    name(title) {
+      // after this draw: renaming draws the stage, which draws the room again
+      queueMicrotask(() => nameWindow(app, activityPane(room).key, title || activityPane(room).title));
     },
     toggle() {
       if (!here()) return;

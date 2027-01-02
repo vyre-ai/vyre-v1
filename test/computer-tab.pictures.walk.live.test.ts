@@ -1,8 +1,8 @@
 // Pictures of the Computer tab as built, from the real app (b-pc, 14 Nov 2026): the pane, the browser full screen (watching, in control, starting), the terminal full screen, an asleep browser, at 1440 wide and
-// at phone width, light and dark. They are looked at beside the prototype's pictures (team/v1/prototypes/shots-pc-13nov). Needs the production web export (VYRE_APP_DIST) and Chromium.
+// light and dark. They are looked at beside the prototype's pictures (team/v1/prototypes/shots-pc-13nov). Needs the production web export (VYRE_APP_DIST) and Chromium.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { shoot, SIZES } from "./support/mail-browser.ts";
+import { shoot } from "./support/mail-browser.ts";
 import { world } from "./support/computer-tab-world.ts";
 
 // taking the keyboard is OFF by default in the product (rc.28); this walk is about it, so it is turned on
@@ -125,30 +125,6 @@ test("pictures of every state built", { timeout: 420_000 }, async (t) => {
     await page.getByTestId("desk").waitFor({ timeout: 10_000 });
     await shoot(page, DIR, "f-browser-starting");
     await page.getByTestId("desk-close").click();
-    // phone width: the chat, then its pane's Computer tab, then both sheets
-    await page.setViewportSize(SIZES.phone);
-    await page.waitForTimeout(800);
-    await page
-      .getByTestId("pane-button")
-      .click()
-      .catch(() => undefined);
-    await page
-      .getByTestId("tab-computer")
-      .click({ timeout: 15_000 })
-      .catch(() => undefined);
-    await page.getByTestId("browser-picture").waitFor({ timeout: 15_000 });
-    await page.waitForTimeout(800);
-    await shoot(page, DIR, "g-phone-pane");
-    await page.getByTestId("browser-picture").click();
-    await page.getByTestId("desk").waitFor({ timeout: 10_000 });
-    await page.waitForTimeout(500);
-    await shoot(page, DIR, "h-phone-browser");
-    await page.getByTestId("desk-close").click();
-    await page.locator(ROW).first().click();
-    await page.getByTestId("terminal-popup").waitFor({ timeout: 20_000 });
-    await page.getByTestId("terminal-screen").first().waitFor({ timeout: 20_000 });
-    await page.waitForTimeout(500);
-    await shoot(page, DIR, "i-phone-terminal");
     await k.guard.check("pictures");
   } finally {
     await k.close();

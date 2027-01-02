@@ -58,7 +58,19 @@ export function createMenu(h: Host, sortTo: (key: string, dir: 1 | -1) => void):
     if (anchor) {
       const rr = h.root.getBoundingClientRect();
       const ar = anchor.getBoundingClientRect();
-      box.style.top = `${Math.round(ar.bottom - rr.top + 4)}px`;
+      // never past what can be seen: the window, cut down by every panel around the table that scrolls or clips. It opens on the side with room, and scrolls if neither has enough
+      let from = 0, to = window.innerHeight;
+      for (let p = h.root.parentElement; p; p = p.parentElement) {
+        if (getComputedStyle(p).overflowY === "visible") continue;
+        const pr = p.getBoundingClientRect();
+        from = Math.max(from, pr.top);
+        to = Math.min(to, pr.bottom);
+      }
+      const below = to - ar.bottom - 12, above = ar.top - from - 12;
+      const up = below < Math.min(box.offsetHeight, 200) && above > below;
+      box.style.maxHeight = `${Math.round(Math.max(0, Math.min(Math.max(120, up ? above : below), to - from - 8)))}px`;
+      const top = up ? ar.top - 4 - box.offsetHeight : ar.bottom + 4;
+      box.style.top = `${Math.round(Math.max(from + 4, Math.min(top, to - 4 - box.offsetHeight)) - rr.top)}px`;
       box.style.left = `${Math.round(Math.max(0, Math.min(ar.left - rr.left, rr.width - box.offsetWidth - 8)))}px`;
     }
     box.addEventListener("keydown", (e) => {

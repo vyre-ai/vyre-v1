@@ -4,7 +4,6 @@ import assert from "node:assert/strict";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ACTION_NOTICE_MS, createNoticeStore, PASSING_MS, PRIORITY, slotView } from "./model.ts";
 import { NoticeSlot } from "./NoticeSlot.tsx";
-import { PhoneNotices } from "./PhoneNotices.tsx";
 import { matchShortcut, keyboardRows } from "../keyboard/map.ts";
 import { shellKey, SHELL_KEYS } from "../spaces/keys.ts";
 
@@ -131,26 +130,6 @@ test("Cmd-K has no Lock or Unlock command", async () => {
     gateActions({ away: false, offline: false }).some((a) => a.key === "vault.lock"),
     false,
   );
-});
-
-test("the phone has one slim row with the bell only while something needs the person", () => {
-  const c = clock();
-  const s = createNoticeStore(c.now);
-  assert.equal(renderToStaticMarkup(<PhoneNotices store={s} />), "", "nothing live: no row, no room taken");
-  s.raise({ id: "r", kind: "reply", text: "Dana Whitfield replied in #intake", action: act("Open") });
-  const h = renderToStaticMarkup(<PhoneNotices store={s} />);
-  assert.match(h, /mobile-notices/);
-  assert.match(h, /notice-bell/);
-  s.pass("Saved");
-  s.resolve("r");
-  assert.match(
-    renderToStaticMarkup(<PhoneNotices store={s} />),
-    /notice-bell/,
-    "a passing notice shows on the bell too, briefly",
-  );
-  c.advance(PASSING_MS + 10);
-  s.tick();
-  assert.equal(renderToStaticMarkup(<PhoneNotices store={s} />), "", "and the row goes when it has passed");
 });
 
 test("on a phone the bar says the connection in a word while that notice is the top one, and shows only the dot for other notices", () => {

@@ -45,10 +45,27 @@ export function recordNames(def: TableDef, rows: readonly Row[]): Map<string, st
   return new Map(rows.map((r) => [String(r["id"]), String(plain(r[title]) ?? "")]));
 }
 
+/** Beside a link stand the ids it holds. */
+export const idsKey = (k: string): string => `${k}__ids`;
+
+/** A link cell as it reads: each record by name, one the reader may not see as such. */
+export const linkText = (ids: readonly string[], pick: ReadonlyArray<{ key: string; title: string }>): string | null => ids.map((id) => pick.find((p) => p.key === id)?.title || "Another record").join(", ") || null;
+
+/** The records a link can take, by name. A name two of them share is numbered, so a tick never lands on the wrong one. */
+export function picksOf(names: ReadonlyMap<string, string>): Array<{ key: string; title: string }> {
+  const seen = new Map<string, number>();
+  return [...names].map(([key, name]) => {
+    const title = name || "No name";
+    const n = (seen.get(title.toLowerCase()) ?? 0) + 1;
+    seen.set(title.toLowerCase(), n);
+    return { key, title: n > 1 ? `${title} (${n})` : title };
+  });
+}
+
 /** The table and its rows, ready for the page. */
 export function plainTable(def: TableDef, rows: readonly Row[], people: unknown, agents: unknown, tables: ReadonlyMap<string, ReadonlyMap<string, string>> = new Map()): { def: TableDef; rows: Row[] } {
   const names = peopleChoices(people, agents);
-  const cols = def.cols.map((c): ColDef => (c.people ? { ...c, choices: names } : { ...c }));
+  const cols = def.cols.map((c): ColDef => (c.people ? { ...c, choices: names } : c.to ? { ...c, pick: picksOf(tables.get(c.to) ?? new Map()) } : { ...c }));
   const out = rows.map((r) => {
     const { [MADE]: made, [CHANGED]: changed, ...rest } = r;
     const row: Row = Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, plain(v)]));
@@ -59,7 +76,10 @@ export function plainTable(def: TableDef, rows: readonly Row[], people: unknown,
         if (typeof m.amount !== "number") continue;
         row[c.k] = m.amount;
         row[curKey(c)] = typeof m.currency === "string" ? m.currency : "";
-      } else if (c.to) row[c.k] = linked(v).map((id) => tables.get(c.to!)?.get(id) || "Another record").join(", ") || null;
+      } else if (c.to) {
+        row[idsKey(c.k)] = linked(v).join(" ");
+        row[c.k] = linkText(linked(v), c.pick ?? []);
+      }
       else if (c.date) row[c.k] = stamped(v ?? (c.stamp === "made" ? made : c.stamp === "changed" ? changed : v));
     }
     return row;

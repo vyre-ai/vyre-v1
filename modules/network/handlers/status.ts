@@ -282,7 +282,8 @@ export function servers(ctx: NetworkCtx): ServerRow[] {
       serverId,
       name,
       role: r["role"] === "space" ? "space" : "compute",
-      state: enrollment === "pending" ? "down" : believed(isState(r["state"]) ? r["state"] : "down", beat, ctx.now()),
+      // srv_local is the process answering this call: how old its last written beat is says nothing about whether it is up
+      state: enrollment === "pending" ? "down" : serverId === "srv_local" ? (isState(r["state"]) ? r["state"] : "down") : believed(isState(r["state"]) ? r["state"] : "down", beat, ctx.now()),
     };
     if (beat !== undefined) s.lastSeenAt = beat;
     if (s.role === "compute") {

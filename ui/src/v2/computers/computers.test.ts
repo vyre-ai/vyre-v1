@@ -59,7 +59,7 @@ test("one plus after the computers leads to adding one", async () => {
   await s.waitFor(".cm-job");
   assert.equal(await s.count(".cm-pcs .cm-add"), 1);
   await s.click(".cm-add");
-  assert.deepEqual(await s.page.evaluate(() => (window as unknown as { __v2: { events: { open?: unknown }[] } }).__v2.events.flatMap((e) => (e.open ? [e.open] : []))), [{ kind: "settings", id: "servers" }]);
+  assert.deepEqual(await s.page.evaluate(() => (window as unknown as { __v2: { events: { open?: unknown }[] } }).__v2.events.flatMap((e) => (e.open ? [e.open] : []))), [{ kind: "settings", view: "add-computer" }]);
   assert.deepEqual(s.errors(), []);
   await s.close();
 });
@@ -103,6 +103,9 @@ test("on a phone nothing runs off the side", async () => {
   const s = await open({ size: { width: 420, height: 900 } });
   await s.waitFor(".cm-job");
   assert.equal(await s.page.evaluate(() => Array.from(document.querySelectorAll(".v2-computers *")).filter((e) => e.getBoundingClientRect().right > 421).length), 0);
+  const [tabs, bar] = await s.page.evaluate(() => [".cm-tabs button", ".cm-bar button"].map((q) => Array.from(document.querySelectorAll(q), (e) => e.getBoundingClientRect()).map((r) => [Math.round(r.left), Math.round(r.right)])));
+  assert.equal(bar![0]![0], tabs![0]![0], "the times start where Work does");
+  assert.equal(bar![1]![0]! - bar![0]![1]!, tabs![1]![0]! - tabs![0]![1]!, "the times sit as close together as Work and Storage");
   await s.close();
 });
 

@@ -21,7 +21,7 @@ interface Draft {
 const OPS: [string, string][] = [["eq", "is"], ["ne", "is not"], ["contains", "contains"], ["empty", "is empty"], ["not_empty", "has an answer"], ["gt", "is more than"], ["lt", "is less than"]];
 const ACTIONS: [Action, string][] = [["show", "show"], ["hide", "hide"], ["require", "require"]];
 const NO_VALUE = new Set(["empty", "not_empty"]);
-const COLOURS: [string, string, string][] = [["accent", "Button colour", "#5B5BD6"], ["background", "Background colour", "#ffffff"], ["text", "Text colour", "#1a1a1c"]];
+const COLOURS: [string, string, string][] = [["accent", "Button colour", "#0d0d0d"], ["background", "Background colour", "#ffffff"], ["text", "Text colour", "#0d0d0d"]];
 const CHOICES: [string, string, [string, string][]][] = [
   ["font", "Font", [["", "The device's own"], ["Inter, sans-serif", "Inter"], ["Arial, sans-serif", "Arial"], ["Georgia, serif", "Georgia"]]],
   ["radius", "Corners", [["", "Usual"], ["0px", "Square"], ["4px", "Slightly round"], ["10px", "Round"], ["16px", "Very round"]]],

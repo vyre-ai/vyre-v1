@@ -1,4 +1,4 @@
-import { askAgentOf, readLastAskAgent, writeLastAskAgent } from "./ask-agent.ts";
+import { askAgentOf, readLastAskAgent, writeLastAskAgent } from "../../../v2/editor/ask-agent.ts";
 import { useEffect, useRef, useState } from "react";
 import type { ReactElement } from "react";
 import { Text, View } from "react-native";
@@ -14,9 +14,9 @@ import { FormChoices } from "./FormChoices.tsx";
 import { applyChange } from "./form-ask.ts";
 import type { SourceChange } from "./form-ask.ts";
 import { Row } from "../../../../../../ui/src/Row/index.tsx";
-import { useAppsData } from "./data.tsx";
-import { actionKey, errorMessage, mutate } from "./mutations.ts";
-import { Button, Card, TextBox, Frame, Select, s, useOnline, useRead } from "./editor-ui.tsx";
+import { useAppsData } from "../../../v2/editor/data.tsx";
+import { actionKey, errorMessage, mutate } from "../../../v2/editor/mutations.ts";
+import { Button, Card, TextBox, Frame, Select, s, useOnline, useRead } from "../../../v2/editor/editor-ui.tsx";
 import type { AppsRoute } from "./routes.ts";
 type Form = CapMap["forms.get"]["out"];
 type Modes = { field: string; mode: "ask" | "show" | "hide"; prefillKey?: string; step?: number }[];

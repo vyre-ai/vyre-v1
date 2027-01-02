@@ -2,7 +2,7 @@
 // Records sharing in the real app (DESIGN-records-sharing): a Team Space with four people, each in their own browser on the production export, signed in through the sign-in screen. Ada makes
 // Deals Only people added and adds Bea (Can edit) and Cal (Can view); Bea edits a deal; Cal sees it read only, with no Export and no Share; Dee, who was not added, has no Deals type; Ada turns Can export
 // on for Cal and his Export button appears without a refresh and exports a CSV of the rows he can see; Ada sets one deal to Only me and it leaves Bea's and Cal's tables at once.
-// Every step is photographed in light and dark, on desktop and on a phone (VYRE_TEST_CAPTURE_DIR, default shots-evidence/records-sharing). Needs VYRE_APP_DIST (the production web export) and a Chromium.
+// Every step is photographed in light and dark, on a computer (VYRE_TEST_CAPTURE_DIR, default shots-evidence/records-sharing). Needs VYRE_APP_DIST (the production web export) and a Chromium.
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -15,7 +15,7 @@ test("records sharing in the real app: Deals for Bea to edit and Cal to view, no
       C = await open(cal),
       D = await open(dee);
 
-    // ---- pictures: light and dark on desktop and on a phone, the page put back where it was
+    // ---- pictures: light and dark, the page put back where it was
     let shot = 0;
     const snap = async (page: any, name: string): Promise<void> => {
       // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -23,7 +23,6 @@ test("records sharing in the real app: Deals for Bea to edit and Cal to view, no
       const label = `${String(shot).padStart(2, "0")}-${name}`;
       for (const [vp, w, h] of [
         ["desktop", 1280, 800],
-        ["phone", 390, 780],
       ] as const)
         for (const mode of ["light", "dark"] as const) {
           await page.setViewportSize({ width: w, height: h });
@@ -40,9 +39,12 @@ test("records sharing in the real app: Deals for Bea to edit and Cal to view, no
       await page.getByTestId("rail-records").or(page.getByTestId("rail-records-selected")).first().click();
       await page.getByTestId("records-place").waitFor({ timeout: 20_000 });
       await page.getByTestId("row-nav:type:rt_deal").click();
-      await page.getByTestId(`rec-${deals["Acme renewal"]}`).waitFor({ timeout: 20_000 });
+      const row = page.getByTestId(`rec-${deals["Acme renewal"]}`);
+      // a record tab left in front stays there: go back out of it
+      if (!(await row.waitFor({ timeout: 3000 }).then(() => true, () => false))) await page.goBack();
+      await row.waitFor({ timeout: 20_000 });
     };
-    // a phone-width picture rebuilds the page, which closes an open sheet: put it back as a person would (the Share button)
+    // a picture rebuilds the page, which closes an open sheet: put it back as a person would (the Share button)
     const sheet = async (page: any, button = "records-share-btn"): Promise<void> => {
       // eslint-disable-line @typescript-eslint/no-explicit-any
       if ((await page.getByTestId("records-share").count()) === 0) await page.getByTestId(button).click();
@@ -147,10 +149,9 @@ test("records sharing in the real app: Deals for Bea to edit and Cal to view, no
         (await api(ada, "records.get", { type: "rt_deal", recordId: deals["Birch lease"] })).record.fields.name,
         "Birch lease",
       );
-      await C.getByTestId("rail-records-selected")
-        .click()
-        .catch(() => undefined);
-      await toDeals(C);
+      // back to the table the way a person goes: the record stays in front of it until then
+      await C.goBack();
+      await C.getByTestId(`rec-${deals["Acme renewal"]}`).waitFor({ timeout: 20_000 });
     });
 
     await t.test("6 Dee, who was not added, has no Deals type at all", async () => {
@@ -207,7 +208,10 @@ test("records sharing in the real app: Deals for Bea to edit and Cal to view, no
       for (const page of [B, C]) {
         // the Records tab remembers the record page it was on (b-nav 07f0221a0), so the table is reached the way a person does: the Deals row in the Records sidebar
         await page.getByTestId("row-nav:type:rt_deal").click();
-        await page.getByTestId(`rec-${deals["Cedar upsell"]}`).waitFor({ timeout: 20_000 });
+        const row = page.getByTestId(`rec-${deals["Cedar upsell"]}`);
+        // a record tab left in front stays there: go back out of it, which keeps the page live (no reload)
+        if (!(await row.waitFor({ timeout: 3000 }).then(() => true, () => false))) await page.goBack();
+        await row.waitFor({ timeout: 20_000 });
       }
       assert.ok((await count(B, `rec-${deals["Cedar upsell"]}`)) > 0, "Bea has the deal on screen");
       assert.ok((await count(C, `rec-${deals["Cedar upsell"]}`)) > 0, "Cal has the deal on screen");

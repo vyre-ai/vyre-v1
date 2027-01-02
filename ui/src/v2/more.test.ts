@@ -13,12 +13,12 @@ test("a chat or project window has no More: the chat's own menu is the one menu,
 });
 
 test("a line this person may not use is left out, and one that needs a computer is said once", () => {
-  const older: Older = (id) => (id === "numbers" ? null : id === "forms" ? "computer" : () => {});
+  const older: Older = (id) => (id === "numbers" ? null : id === "dial" ? "computer" : () => {});
   const html = moreHtml({ kind: "settings", surface: "settings" }, older, 0, 0);
   assert.doesNotMatch(html, /Phone numbers/);
   assert.match(html, />Money spent</);
   assert.match(moreHtml(mail, older, 0, 0), />Write a new mail</, "done by the Mail window itself, no old page asked");
-  assert.equal(moreHtml({ kind: "apps", surface: "apps" }, older, 0, 0).match(/on a computer/g)?.length, 1);
+  assert.equal(moreHtml(mail, older, 0, 0).match(/on a computer/g)?.length, 1);
 });
 
 test("no button where there is nothing: sample data, a window with no jobs, or nothing this person may open", () => {

@@ -2,6 +2,8 @@
 
 /** Limits the screen itself really keeps, in the same file that says them. */
 export const LIMITS: Record<string, string[]> = {
+  // how long what a restore replaced is kept: SAFETY_DAYS in modules/sites/ops/backups.ts
+  "sites/database.ts": ["7 days"],
   "forum/files.ts": ["3 MB"],
   // the mute choices: each is sent to the server as its minutes, in the same line (chat.mute keeps them)
   "chatmenu/chatmenu.ts": ["1 hour", "8 hours", "1 day"],

@@ -1,11 +1,11 @@
 {
-  "version": "2.0.1-beta.41",
+  "version": "2.0.1-beta.42",
   "lines": [
     "This is a beta: an early version, with changes that are still being tested.",
-    "Agents no longer see passwords in your mail unless you ask for one.",
-    "An agent can ask to publish a form it made. It goes public only after you press once.",
-    "You can set your own internet address for your agents' browser and terminal, in Computers.",
-    "An agent that hands work to another now gets the answer back.",
-    "The new look is on Forms, Websites, automation Settings and company website sign-in."
+    "The old screens are closed: every old address now opens its new page.",
+    "A folder from your computer stays on it. A chat there sees your real files and your folder notes.",
+    "Design emails in the new look, and upload a whole folder or a website from your computer.",
+    "Search now finds Apps, Websites and Forms by name.",
+    "On a phone, taps land where you touch in the agent's browser, and phone numbers show in Settings."
   ]
 }

@@ -138,11 +138,13 @@
 .v2-shell .sg-comp.v-box .cx-tools>[data-act="plus"]{order:0}
 .v2-shell .sg-comp.v-box .cx-gap{display:none}
 .v2-shell .sg-comp.v-box .field{height:22px}
-.v2-shell .x7-go{display:flex;flex-direction:column;margin-bottom:var(--cut,0px);width:912px;max-width:calc(100% - 24px)}
+.v2-shell .x7-go{display:flex;flex-direction:column;margin-bottom:var(--cut,0px);width:1266px;max-width:calc(100% - 110px)}
 .v2-shell .x7-go:empty{display:none}
-.v2-shell .x7-go button{display:flex;align-items:center;gap:12px;height:40px;padding:0 24px;border:0;border-radius:14px;background:none;font:inherit;font-size:var(--fs-14);color:var(--ink);text-align:left;cursor:pointer}
+.v2-shell .x7-go button{display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border:0;border-radius:14px;background:none;font:inherit;font-size:var(--fs-14);color:var(--ink);text-align:left;cursor:pointer}
 .v2-shell .x7-go button:hover{background:var(--hover)}
 .v2-shell .x7-go button>.v2-faces,.v2-shell .x7-go button>.vfp,.v2-shell .x7-go button>i{flex:none;width:20px;height:20px;margin:0 2px}
+/* no chat in the list has a face: no empty place for one, so the names start where the goal cards do */
+.v2-shell .x7-go:not(:has(button[data-act=recent-open]>:first-child:not(i))) button[data-act=recent-open]>i{display:none}
 .v2-shell .x7-go b{min-width:0;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .v2-shell .x7-go b+span{flex:1;min-width:0;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .v2-shell .x7-go em{font-style:normal;color:var(--ink3);font-variant-numeric:tabular-nums}
@@ -152,7 +154,7 @@
 @media (max-width:620px){.v2-shell .x7-wall .x7-first{padding:0 20px}}
 @media (max-height:760px){.v2-shell .x7-go button:nth-child(n+2){display:none}.v2-shell .sg.whole:has(.x7-go button) .sg-floor:has(>.fl-in>.x7-wall){margin-bottom:calc(208px + var(--cut,0px))}.v2-shell .x7-wall .x7-say{margin-bottom:16px}}
 @media (max-width:860px){.v2-shell .x7-wall .x7-wgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}}
-@media (max-width:620px){.v2-shell .x7-wall .x7-wgrid{grid-template-columns:minmax(0,1fr)}.v2-shell .x7-wall .x7-say{padding:0 20px;font-size:var(--fs-26);line-height:32px}.v2-shell .x7-go button{padding:0 20px}}
+@media (max-width:620px){.v2-shell .x7-wall .x7-wgrid{grid-template-columns:minmax(0,1fr)}.v2-shell .x7-wall .x7-say{padding:0 20px;font-size:var(--fs-26);line-height:32px}.v2-shell .x7-go{max-width:calc(100% - 24px)}.v2-shell .x7-go button{padding:0 20px}}
 /* the windows end above the message box, also when it grows to more lines (beta 10) */
 .v2-shell .sg .sg-stage:not(:where(.v2-sf *)){padding-bottom:max(98px,calc(var(--x7-dock,0px) + 10px))}
 .v2-shell .sg.x7-inroom .sg-stage:not(:where(.v2-sf *)){padding-bottom:12px}

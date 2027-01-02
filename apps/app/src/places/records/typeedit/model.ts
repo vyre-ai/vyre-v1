@@ -670,11 +670,11 @@ export function confirmLine(
   rows: number,
 ): string {
   if (kind === "field.seal")
-    return `Seal ${name}? ${valuesWord(rows)} move into the Vault. This cannot be undone: they cannot be turned back into plain text here, and only people who may reveal Vault values can read them.`;
+    return `Seal ${name}? ${valuesWord(rows)} ${rows === 1 ? "moves" : "move"} into the Vault. This cannot be undone: ${rows === 1 ? "it" : "they"} cannot be turned back into plain text here, and only people who may reveal Vault values can read them.`;
   if (kind === "type.drop")
     return `Delete ${name}? ${rows} ${rows === 1 ? "record goes" : "records go"} to Trash for ${TRASH_DAYS} days.`;
   if (kind === "field.drop")
-    return `Delete ${name}? ${valuesWord(rows)} go to Trash for ${TRASH_DAYS} days, and you can restore the field until then.`;
+    return `Delete ${name}? ${valuesWord(rows)} ${rows === 1 ? "goes" : "go"} to Trash for ${TRASH_DAYS} days, and you can restore the field until then.`;
   return `Change the type of ${name}? ${valuesWord(rows)} will be converted, and any that cannot be are cleared.`;
 }
 

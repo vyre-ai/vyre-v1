@@ -7,45 +7,45 @@
   font-display: swap;
 }
 :root {
-  --win: #fbfafd;
+  --win: #f7f7f8;
   --raised: #ffffff;
-  --sunk: #eeebf3;
-  --ink: #17141f;
-  --ink-2: #454052;
-  --ink-3: #6a6578;
-  --ink-4: #a29daf;
-  --accent: #5a3ff0;
+  --sunk: #f2f2f2;
+  --ink: #0d0d0d;
+  --ink-2: #5d5d5d;
+  --ink-3: #737373;
+  --ink-4: #a3a3a3;
+  --accent: #0d0d0d;
   --accent-ink: #ffffff;
-  --accent-wash: rgba(90, 63, 240, 0.1);
-  --accent-line: rgba(90, 63, 240, 0.45);
-  --ok: #16805a;
-  --danger: #cc2a4a;
-  --line: rgba(23, 20, 31, 0.08);
-  --line-2: rgba(23, 20, 31, 0.13);
-  --hover: rgba(23, 20, 31, 0.045);
-  --shadow: 0 1px 2px rgba(23, 20, 31, 0.06), 0 8px 24px rgba(23, 20, 31, 0.07);
+  --accent-wash: rgba(0, 0, 0, 0.06);
+  --accent-line: rgba(0, 0, 0, 0.3);
+  --ok: #1f8a3e;
+  --danger: #cf222e;
+  --line: rgba(0, 0, 0, 0.08);
+  --line-2: rgba(0, 0, 0, 0.12);
+  --hover: rgba(0, 0, 0, 0.04);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 6px 20px rgba(0, 0, 0, 0.05);
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --win: #121118;
-    --raised: #201e29;
-    --sunk: #0b0a10;
-    --ink: #f2f0f7;
-    --ink-2: #c6c2d2;
-    --ink-3: #928da2;
-    --ink-4: #625d70;
-    --accent: #a092ff;
-    --accent-ink: #120e24;
-    --accent-wash: rgba(160, 146, 255, 0.15);
-    --accent-line: rgba(160, 146, 255, 0.5);
-    --ok: #5ad6a2;
-    --danger: #ff6f85;
-    --line: rgba(255, 255, 255, 0.07);
-    --line-2: rgba(255, 255, 255, 0.12);
+    --win: #212121;
+    --raised: #2f2f2f;
+    --sunk: #171717;
+    --ink: #ececec;
+    --ink-2: #b4b4b4;
+    --ink-3: #9a9a9a;
+    --ink-4: #6b6b6b;
+    --accent: #ececec;
+    --accent-ink: #171717;
+    --accent-wash: rgba(255, 255, 255, 0.1);
+    --accent-line: rgba(255, 255, 255, 0.35);
+    --ok: #4cb86b;
+    --danger: #f0605a;
+    --line: rgba(255, 255, 255, 0.08);
+    --line-2: rgba(255, 255, 255, 0.13);
     --hover: rgba(255, 255, 255, 0.05);
-    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.35);
+    --shadow: 0 0 #0000;
     color-scheme: dark;
   }
 }
@@ -194,20 +194,23 @@ p {
 }
 .mark {
   position: absolute;
-  border: 1.5px dashed var(--accent-line);
-  background: var(--accent-wash);
+  border: 1.5px dashed rgba(13, 13, 13, 0.55);
+  background: rgba(13, 13, 13, 0.07);
   border-radius: 6px;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #3a2bb0;
+  color: #0d0d0d;
   font: 600 12px/1.2 var(--font);
   cursor: pointer;
   padding: 0;
   overflow: hidden;
 }
 .mark:hover {
-  background: var(--accent-line);
+  background: rgba(13, 13, 13, 0.14);
+}
+.mark:focus-visible {
+  outline-color: #0d0d0d;
 }
 .mark.date {
   cursor: default;
@@ -337,7 +340,7 @@ textarea:focus {
     "Segoe Script",
     "Brush Script MT",
     cursive;
-  color: #16131f;
+  color: #0d0d0d;
   padding: 0 16px;
   text-align: center;
   overflow: hidden;

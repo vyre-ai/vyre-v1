@@ -14,6 +14,7 @@ import type { EngineSession, OpenSession, SessionSpec } from "../../agent/src/tu
 import { handoverSession } from "./device-turns.ts";
 import { folderDevice } from "./folder-chat.ts";
 import { trustedThere } from "./folder-computer.ts";
+import { waitingSession } from "./folder-wait.ts";
 import type { FolderOfChat } from "./folder-chat.ts";
 import type { Db } from "./projections.ts";
 
@@ -405,17 +406,24 @@ export function routed(inner: OpenSession, o: RouteDeps): OpenSession {
     }
   }
   const toldTooMany = new Set<string>();
+  /** The notes files each chat was last told about: said again only when the list changes. */
+  const toldNotes = new Map<string, string>();
   /** What the folder on that computer brings, once its person has trusted it. Anything that goes wrong loads nothing. */
   async function broughtBy(folder: unknown, at: { nodeId: string; path: string }, link: { brings?: true } | undefined, spec: SessionSpec) {
     const folderId = (folder as { folderId?: string }).folderId;
     if (!folderId || !link?.brings || spec.tools === "none") return null;
     try {
       const got = await trustedThere(relay!, o.call, { ...at, folderId }, { threadId: spec.threadId, agentId: spec.agent.id, asker: spec.asker });
+      const names = got.notes.join(", ");
+      if (names !== "" && toldNotes.get(spec.threadId) !== names) {
+        toldNotes.set(spec.threadId, names);
+        o.note?.(spec, `Following the notes in ${names}.`);
+      }
       if (got.tooMany && !toldTooMany.has(spec.threadId)) {
         toldTooMany.add(spec.threadId);
         o.note?.(spec, "This folder brings more tools than fit on one card to trust, so none of them are loaded.");
       }
-      return got.brought;
+      return got.waiting ? "waiting" : { brought: got.brought, mine: got.mine };
     } catch {
       return null;
     }
@@ -431,8 +439,9 @@ export function routed(inner: OpenSession, o: RouteDeps): OpenSession {
       const link = relay!.devices?.(spec.asker).find((l) => deviceNode(l.deviceId) === at.nodeId);
       if (spec.turnId)
         recordWhere(o.db, spec.turnId, { kind: "computer", name: link?.name ?? "your computer", nodeId: at.nodeId }, now());
-      const brought = await broughtBy(folder, at, link, spec);
-      return o.nodeOpener(at.nodeId, spec.asker)(asksClicks({ ...spec, folder: at.path, ...(brought ? { brought } : {}) }));
+      const got = await broughtBy(folder, at, link, spec);
+      if (got === "waiting") return waitingSession();
+      return o.nodeOpener(at.nodeId, spec.asker)(asksClicks({ ...spec, folder: at.path, ...(got?.brought ? { brought: got.brought } : {}), ...(got?.mine ? { notesMine: true as const } : {}) }));
     }
     if (takeOnce(o.db, spec.threadId)) {
       release();

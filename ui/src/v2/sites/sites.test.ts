@@ -4,12 +4,13 @@ import assert from "node:assert/strict";
 import { fakeCtx, fakeEl, press, type, words } from "../settings/test-dom.ts";
 import { DataError } from "../provider/types.ts";
 import { mount } from "./index.ts";
+import { pickedFolder, upload } from "./from-computer.ts";
 
 const tick = async (): Promise<void> => { for (let i = 0; i < 40; i++) await Promise.resolve(); };
 const site = (n: number, more: Record<string, unknown> = {}) => ({ siteId: `sit_${n}`, name: `Site ${n}`, kind: "site", owner: "u", state: "ready", live: true, access: "space", url: `https://s${n}.example`, source: { repo: "a/b" }, ...more });
 const version = (n: number, more: Record<string, unknown> = {}) => ({ deploymentId: `dpl_${n}`, siteId: "sit_1", env: "production", state: "ready", at: 0, message: `Version ${n}`, ...more });
 
-type Over = { sites?: unknown[]; versions?: unknown[]; env?: unknown[]; listFails?: boolean; domainsFail?: boolean; answer?: Record<string, unknown>; id?: string };
+type Over = { backups?: unknown[]; sites?: unknown[]; versions?: unknown[]; env?: unknown[]; listFails?: boolean; domainsFail?: boolean; answer?: Record<string, unknown>; id?: string };
 
 function open(over: Over = {}) {
   const sites = (over.sites ?? [site(1)]) as { siteId: string }[];
@@ -33,6 +34,7 @@ function open(over: Over = {}) {
           if (over.domainsFail) throw new DataError("Only an admin can see domains.", "permission.denied");
           return { domains: [] };
         }
+        if (q === "sites.backups") return { hasDatabase: true, database: { bytes: 5_000_000 }, backups: over.backups ?? [] };
         if (q === "sites.env") return { entries: over.env ?? [], wanted: [] };
         if (q === "sites.keys") return [{ handle: "#Database", name: "Database address" }, { handle: "#GitHub", name: "GitHub token", github: true }];
         if (q === "sites.logs") return { lines: ["<b>boom</b>"] };
@@ -217,4 +219,75 @@ test("a part that cannot be read, or a press that is refused, says why and the r
   await tick();
   assert.match(h.text(), /You cannot publish this website/);
   assert.match(h.text(), /Version 2/);
+});
+
+test("a website from a folder on this computer: its files go into Files without what a build makes, then it is published from there", async () => {
+  const at = (path: string): File => Object.assign(new File(["x"], path.split("/").pop()!), { webkitRelativePath: path });
+  const picked = pickedFolder([at("shop/index.html"), at("shop/img/a.png"), at("shop/node_modules/x/y.js"), at("shop/.DS_Store")]);
+  assert.equal(picked.name, "shop");
+  assert.equal(picked.files.length, 2);
+  const calls: [string, Record<string, string>][] = [];
+  const data = {
+    get: async () => ({ roots: [{ key: "deployments", folderId: "dep" }] }),
+    act: async (a: string, i: Record<string, string>) => {
+      calls.push([a, i]);
+      if (a === "files.place.newFolder") return { folder: { folderId: `${i["parentId"]}/${i["name"]}`, name: i["name"] } };
+      return { file: { fileId: "f", name: i["name"] } };
+    },
+  } as never;
+  const source = await upload(data, undefined, picked, Date.UTC(2027, 0, 2, 9, 30), () => {});
+  const top = "dep/shop 2027-01-02 09.30";
+  assert.deepEqual(source, { folderId: top });
+  assert.deepEqual(
+    calls.map(([a, i]) => `${a} ${i["folderId"] ?? i["parentId"]} ${i["name"]}`),
+    [`files.place.newFolder dep shop 2027-01-02 09.30`, `files.place.create ${top} index.html`, `files.place.newFolder ${top} img`, `files.place.create ${top}/img a.png`],
+  );
+});
+
+const withDb = () => site(1, { name: "Shop", addons: [{ kind: "postgres", state: "ready" }] });
+const backup = (n: number, more: Record<string, unknown> = {}) => ({ backupId: `bkp_${n}`, siteId: "sit_1", state: "ready", by: "person", at: 0, bytes: 2_000_000, ...more });
+
+test("a website with no database offers one, and a press adds it", async () => {
+  const h = await opened();
+  assert.match(h.text(), /no database of its own/);
+  press(h.el, "Add a database");
+  await tick();
+  const [name, input] = h.acts.at(-1)!;
+  assert.equal(name, "sites.addon_add");
+  assert.equal(input["kind"], "postgres");
+  assert.match(h.text(), /Publish again/);
+});
+
+test("backups are listed, made, kept, and deleted only on the second press", async () => {
+  const h = await opened({ sites: [withDb()], backups: [backup(1), backup(2, { state: "failed", note: "The disk is full." })] });
+  assert.match(h.text(), /The database is 5 MB/);
+  assert.match(h.text(), /2 MB/);
+  assert.match(h.text(), /The disk is full/);
+  press(h.el, "Back up now");
+  await tick();
+  assert.deepEqual(h.acts.at(-1), ["sites.backup_create", { siteId: "sit_1" }]);
+  press(h.el, "Keep");
+  await tick();
+  assert.deepEqual(h.acts.at(-1), ["sites.backup_pin", { siteId: "sit_1", backupId: "bkp_1", pinned: true }]);
+  const before = h.acts.length;
+  press(h.el, "Delete");
+  await tick();
+  assert.equal(h.acts.length, before);
+  press(h.el, "Yes, delete it");
+  await tick();
+  assert.equal(h.acts.at(-1)![0], "sites.backup_delete");
+});
+
+test("putting a backup back needs the website's name typed", async () => {
+  const h = await opened({ sites: [withDb()], backups: [backup(1)], answer: { "sites.backup_restore": { ok: false, detail: "It was not put back. Nothing changed." } } });
+  press(h.el, "Put back");
+  press(h.el, "Put it back");
+  await tick();
+  assert.equal(h.acts.length, 0);
+  assert.match(h.text(), /Type Shop to confirm/);
+  type(h.el, "dbName", "shop");
+  press(h.el, "Put it back");
+  await tick();
+  assert.deepEqual(h.acts.at(-1), ["sites.backup_restore", { siteId: "sit_1", backupId: "bkp_1" }]);
+  assert.match(h.text(), /It was not put back/);
 });

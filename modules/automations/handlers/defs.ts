@@ -6,7 +6,7 @@
 // DECISION: Promote keeps the id, history and versions, makes the Automation a Space one owned by the named person and run as its own Service principal. The access it was
 // confirmed with is stored (automations_access) with the vault names it may use (automations_vault); subscription keys must be replaced by shared API keys first.
 import { EMPTY } from "../templates.ts";
-import { failureClause } from "../../../lib/words/failure.ts";
+import { failureClause, lower } from "../../../lib/words/failure.ts";
 import { rememberMadeIn } from "./trouble.ts";
 import { isTrustedService } from "../../../lib/trust.ts";
 import { approvedFor, localServices } from "../../../lib/local-services.ts";
@@ -842,6 +842,13 @@ export function visible(ctx: AutoCtx, a: Automation): Automation {
   return a;
 }
 
+/** Why the last Run stopped. A code with no words of its own says what the Run itself said, as its row in Runs does. */
+export function stoppedWhy(run: { errorCode?: string; summary?: string }): string {
+  const byCode = failureClause(run.errorCode);
+  const said = run.summary?.trim().replace(/\.$/, "");
+  return byCode === failureClause("unknown") && said ? lower(said) : byCode;
+}
+
 async function runStats(
   ctx: AutoCtx,
   id: string,
@@ -865,9 +872,9 @@ async function runStats(
     // a list row does not say why, so the one that failed is read
     const got =
       r?.status === "failed"
-        ? ((await ctx.call("runs.get", { runId: r.id }).catch(() => null)) as { run?: { errorCode?: string } } | null)
+        ? ((await ctx.call("runs.get", { runId: r.id }).catch(() => null)) as { run?: { errorCode?: string; summary?: string } } | null)
         : null;
-    const why = got?.run ? failureClause(got.run.errorCode) : undefined;
+    const why = got?.run ? stoppedWhy(got.run) : undefined;
     return clean({
       lastRun: r ? clean({ runId: r.id, status: r.status, at: r.startedAt, why }) : undefined,
       failedRuns: failed?.total ?? 0,

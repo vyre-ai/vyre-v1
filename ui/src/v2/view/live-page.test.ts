@@ -75,3 +75,16 @@ test("a page that is gone or cannot be shown says so; names and notes are only e
   assert.ok(pageUrlOk("http://a.localhost:8420/x/1"));
   assert.ok(!pageUrlOk("javascript:alert(1)") && !pageUrlOk("https://u:p@pages.example/x"));
 });
+
+test("a page still being published is waited for, and no error is said meanwhile", async () => {
+  const h = await openSurface(dir, { view: "live", id: "sit_new" });
+  await h.page.route("https://pages.example/**", (r) => r.fulfill({ contentType: "text/html", body: "<p>the page</p>" }));
+  // the surface's clock stands still in a test: each wait is moved past by hand
+  for (let i = 0; i < 20 && !(await h.page.locator("iframe.hfx-fr").count()); i++) {
+    assert.doesNotMatch(await h.page.locator(".v2").first().innerText(), /no site by that name|Try again/);
+    await h.page.evaluate(() => (window as unknown as { __v2: { clock: { advance(ms: number): void } } }).__v2.clock.advance(1000));
+  }
+  await h.page.locator("iframe.hfx-fr").waitFor();
+  assert.doesNotMatch(await h.page.locator(".lvp").innerText(), /no site by that name|Try again/);
+  await h.close();
+});

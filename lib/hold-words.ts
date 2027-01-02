@@ -16,6 +16,7 @@ import { commandAsks } from "./command-asks.ts";
 import { outwardOf, posesAsAddress } from "./outward.ts";
 import { keySendWords, type KeySend } from "./skill-key-sends.ts";
 import { siteLiveWords, type SiteNames } from "./site-live-words.ts";
+import { outsideAsked } from "./outside-tool-words.ts";
 import { KEY_HOST_CAPS, envHandles, keyReadHost, keySendOf } from "./key-target.ts";
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : {});
@@ -169,11 +170,11 @@ const OLD_WANTS: Record<string, string> = {
   "calendar.create_event": "add a calendar event",
   "calendar.update_event": "change a calendar event",
   "calendar.delete_event": "delete a calendar event",
-  "git.push": "push your changes",
+  "git.push": "send your code changes",
   "git.commit": "save your changes to the repository",
   "sites.promote": "put the site live",
-  "engine.crew.merge": "merge a teammate's branch",
-  "engine.crew.push": "push a teammate's branch",
+  "engine.crew.merge": "add a teammate's code changes to yours",
+  "engine.crew.push": "send a teammate's code changes",
 };
 /** What a card says after "wants to": the older short words where a subject follows ("delete Q4 pricing.docx"), else the table of every held capability. */
 export const WANTS: Record<string, string> = { ...GONE_PHRASES, ...HOLD_PHRASES, ...OLD_WANTS };
@@ -208,12 +209,12 @@ function inviteWords(input: Obj): string | null {
 }
 
 const PUSH_WHY: Record<string, string> = {
-  forced: "overwriting history",
+  forced: "replacing earlier work, which can be lost",
   delete: "deleting a branch or tag",
   tag: "adding a tag",
   other: "changing something that is no branch",
   jobs: "changing its automatic jobs",
-  unknown: "which Vyre could not check for lost history",
+  unknown: "and Vyre could not check if earlier work is lost",
   public: "which anybody can read",
 };
 /** "push to northwind/site, overwriting history": what a GitHub approval is for, from the repository and a closed list of reasons. Null when only the plain phrase fits. */
@@ -229,6 +230,9 @@ function githubWords(input: Obj): string | null {
 export function wantsFromInput(cap: string, input: Obj | undefined, tables?: TableNames, empties?: Emptied): string | null {
   const move = taskMove(cap, obj(input), "a private task");
   if (move) return move;
+  // which tool and whose, never only "use an outside tool"
+  const outside = outsideAsked(cap, obj(input));
+  if (outside) return outside;
   if (cap === "github.me.approve") return githubWords(obj(input));
   if (cap === "members.invites.create") return inviteWords(obj(input));
   // one action narrows a chat and opens it again: the card says which
@@ -266,7 +270,7 @@ export function wantsFromInput(cap: string, input: Obj | undefined, tables?: Tab
     const tokens = typeof a["tokens"] === "number" ? a["tokens"] : undefined;
     const parts = [
       ...(usd === undefined ? [] : [`spend up to $${(usd / 1_000_000).toFixed(2)}`]),
-      ...(tokens === undefined ? [] : [`use up to ${tokens.toLocaleString("en-US")} tokens`]),
+      ...(tokens === undefined ? [] : [`use up to ${tokens.toLocaleString("en-US")} tokens (AI usage)`]),
     ];
     return parts.length > 0 && a["clear"] !== true
       ? `let this work ${parts.join(" and ")}`
@@ -278,11 +282,11 @@ export function wantsFromInput(cap: string, input: Obj | undefined, tables?: Tab
     if (a === "backup_delete")
       return "delete a backup of the site's database for good, so it can no longer be put back";
     if (a === "job_delete") return "delete a scheduled command and its run history";
-    if (a === "worker_remove") return "remove a worker from the site";
+    if (a === "worker_remove") return "remove a background program from the site";
     if (a === "backup_download") return "download a copy of the site's whole database";
     if (a === "backup_restore") return "put back a site's database from a backup, replacing what is in it now";
     if (a === "job_create" || a === "job_update") return "schedule a command that runs with the site's keys";
-    if (a === "worker_add") return "start a worker that runs with the site's keys";
+    if (a === "worker_add") return "start a background program that runs with the site's keys";
   }
   // a Vault key given to a site as env: the card names the key, the site and where its code comes from (never a value)
   if (cap.startsWith("sites.") && envHandles(input).length > 0) {
@@ -296,7 +300,7 @@ export function wantsFromInput(cap: string, input: Obj | undefined, tables?: Tab
     return `give the key ${key} to the site ${str(o["name"]) || "this site"}, built from ${repo || (src["folderId"] || src["fileId"] || src["path"] ? "uploaded files" : "its source")}`;
   }
   // a site's own keys meeting code from another source: a move to another repo or files, or a preview promoted to production
-  if (cap === "sites.preview_promote") return "serve a preview as production with the site's keys";
+  if (cap === "sites.preview_promote") return "put the test version of a site live, with the site's keys";
   // what gets built for production on a site that stores keys: which pushes build, deploy on push, the settings
   if (cap === "sites.webhook_set") {
     const follow = obj(input)["follow"];
@@ -309,11 +313,11 @@ export function wantsFromInput(cap: string, input: Obj | undefined, tables?: Tab
       const more = follow.length - shown.length;
       return `build previews of pushes to ${shown.join(", ") || "no branches"}${more > 0 ? ` and ${more} more` : ""}, with the site's keys`;
     }
-    if (obj(input)["rotate"] === true) return "rotate the webhook secret; GitHub must be given the new one";
+    if (obj(input)["rotate"] === true) return "make a new password between GitHub and this site, which you must then put into GitHub or updates stop";
     if (obj(input)["enabled"] === true) return "switch on builds from GitHub pushes for a site with keys";
   }
   if (cap === "sites.update" && obj(input)["autoDeploy"] === true)
-    return "deploy this site on every push, with its keys";
+    return "put this site online each time its code changes, with its keys";
   if (cap === "sites.update" && obj(input)["settings"] !== undefined && obj(input)["settings"] !== null)
     return "change the settings of a site that holds keys";
   if (cap.startsWith("sites.") && obj(obj(input)["source"])["repo"] !== undefined && keySendOf(input) === undefined)
@@ -321,7 +325,7 @@ export function wantsFromInput(cap: string, input: Obj | undefined, tables?: Tab
       .replace(/^(https?:\/\/)?(www\.)?github\.com\//i, "")
       .replace(/\.git$/, "")}`;
   // a production deploy of a site that holds keys, with no new source: the branch is not protected, so anyone who can push to it can use the keys
-  if (cap === "sites.deploy") return "deploy a site that holds keys";
+  if (cap === "sites.deploy") return "put a site online that uses saved keys";
   // a call that sends a Vault key to a place it names: the card says which key goes to which host (the key's name, never its value)
   if (KEY_HOST_CAPS.has(cap)) {
     const use = keySendOf(input);
@@ -339,8 +343,8 @@ export function wantsFromInput(cap: string, input: Obj | undefined, tables?: Tab
     const raw = str(obj(input)["host"]).trim();
     const host = raw === "" ? "" : hostOfLink(/^[a-z]+:\/\//i.test(raw) ? raw : `https://${raw}`).slice(0, 80);
     if (cap === "automations.key_hosts.allow")
-      return host ? `let a key be sent to ${host}` : "let a key be sent to another host";
-    return host ? `stop a key being sent to ${host}` : "stop a key being sent to a host";
+      return host ? `let a key be sent to ${host}` : "let a key be sent to another web address";
+    return host ? `stop a key being sent to ${host}` : "stop a key being sent to a web address";
   }
   // what a command would do to what, in the words of the list that holds it; the whole command stands under it
   if (cap === "terminal.run" || cap === "terminal.job.start" || cap === "terminal.command.allow") {
@@ -599,7 +603,7 @@ export function holdShort(cap: string, input: unknown, n: HoldNames = {}): strin
       : `deploy ${n.site.name}${at}: anyone who can push to ${n.site.branch || "its branch"} can use ${keys}${(n.site.access ?? "private") === "private" ? ". Protect the branch to deploy without asking" : ""}`;
   }
   if (cap === "sites.webhook_set" && n.site && obj(input)["rotate"] === true)
-    return `rotate the webhook secret for ${n.site.name}; GitHub must be given the new one`;
+    return `make a new password between GitHub and ${n.site.name}, which you must then put into GitHub or updates stop`;
   if (cap === "connectors.run" && n.connector) {
     const hosts = n.connector.hosts.length > 0 ? listNames(n.connector.hosts) : "its declared hosts";
     return `run ${n.connector.action} in ${n.connector.title}, which sends to ${hosts}`;

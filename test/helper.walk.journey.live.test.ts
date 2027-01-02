@@ -70,6 +70,11 @@ test("running helpers: a held request, Change model, a person messaging a helper
   const restartGate = new Promise<void>((resolve) => {
     release = resolve;
   });
+  // the calendar helper stays at work until the person has changed its model: Change model shows only on a helper that is still at work, and on a busy machine the walk got there after a fixed wait had run out
+  let modelChanged!: () => void;
+  const calendarGate = new Promise<void>((resolve) => {
+    modelChanged = resolve;
+  });
   const model = scriptedModel(
     async function* (input, run) {
       const body = input.trigger?.body ?? "";
@@ -139,7 +144,7 @@ test("running helpers: a held request, Change model, a person messaging a helper
       if (/Calendar job/.test(body)) {
         yield* step("cs-1", "Read", "next-week.ics", 9_000);
         yield* step("cs-2", "Bash", "grep -c FREE next-week.ics", 20_000);
-        await new Promise((r) => setTimeout(r, 30_000));
+        await calendarGate;
         yield { type: "text", text: "Thursday at 14:00 is free." };
         return;
       }
@@ -447,6 +452,9 @@ test("running helpers: a held request, Change model, a person messaging a helper
         await page.getByTestId("crew-change-confirm").waitFor({ timeout: 10_000 });
         await shot(`crewmodels-confirm-${mode}-${size}`);
         await page.getByTestId("crew-change-go").click();
+        // the confirm goes away once the helper has restarted; only then may its first run end
+        await page.getByTestId("crew-change-go").waitFor({ state: "hidden", timeout: 30_000 });
+        modelChanged();
         await page.waitForTimeout(3000);
         // the helper chat: ask it something, it answers the person
         await page.getByTestId("crew-peek-open").click({ timeout: 15_000 });

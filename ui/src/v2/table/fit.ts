@@ -23,9 +23,9 @@ export function fitWidths(m: Model, root: HTMLElement): number[] {
   const need = m.cols.map((c, i) => {
     let held = 0;
     for (const row of rows) held = Math.max(held, wide(shownText(c, row)) + PAD + (i === 0 || m.opts.cell?.(row, c)?.face ? MARK : 0));
-    return Math.max(FLOOR, wide(c.title) + PAD + ARROW, i === 0 ? held : Math.min(held, CAP));
+    return Math.max(FLOOR, wide(c.title) + PAD + ARROW, i === 0 ? held : Math.min(held, CAP)) + (i === m.cols.length - 1 ? (m.opts.headEnd ?? 0) : 0);
   });
-  return squeeze(need, m.cols.map((c) => Math.max(LONG, wide(c.title) + PAD + ARROW)), root.clientWidth - (m.opts.checkable ? parseInt(CHECK_W, 10) : 0));
+  return squeeze(need, m.cols.map((c, i) => Math.max(LONG, wide(c.title) + PAD + ARROW + (i === m.cols.length - 1 ? (m.opts.headEnd ?? 0) : 0))), root.clientWidth - (m.opts.checkable ? parseInt(CHECK_W, 10) : 0));
 }
 
 /** When shortening the longest columns (never the first) is enough to fit the room, shorten them; else leave all, and the table scrolls. */

@@ -40,7 +40,7 @@ const CSS = `
 .vws-strip{width:148px;flex:none;overflow-y:auto;padding:12px 10px;border-right:1px solid var(--line,rgba(0,0,0,.08));background:var(--win,#fff)}
 .vws-th{display:block;width:100%;margin:0 0 12px;padding:0;border:0;background:none;cursor:pointer;color:var(--ink-3,#777);font:600 11px system-ui;text-align:left}
 .vws-th .vws-slide{box-shadow:0 0 0 1px var(--line,rgba(0,0,0,.14));border-radius:4px;pointer-events:none}
-.vws-th[data-on="1"] .vws-slide{box-shadow:0 0 0 2px var(--accent,#5b5bd6)}
+.vws-th[data-on="1"] .vws-slide{box-shadow:0 0 0 2px var(--accent,#0d0d0d)}
 .vws-main{flex:1;min-width:0;display:flex;flex-direction:column;overflow:auto}
 .vws-stage{flex:1;display:flex;align-items:center;justify-content:center;padding:24px 20px;min-height:0}
 .vws-slide{position:relative;background:#fff;color:#111;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.2)}
@@ -55,9 +55,9 @@ const CSS = `
 .vws-foot{display:flex;align-items:center;justify-content:center;gap:12px;padding:6px;color:var(--ink-3,#777);font:12px system-ui}
 .vws-foot button{border:0;background:none;color:var(--ink-2,#444);padding:4px 9px;border-radius:6px;cursor:pointer;font:600 12px system-ui}
 .vws-foot button:hover{background:var(--win,#fff)}
-.vws-pin{position:absolute;z-index:4;pointer-events:none;border:1.5px solid var(--accent,#5b5bd6);background:color-mix(in srgb,var(--accent,#5b5bd6) 10%,transparent);border-radius:3px}
+.vws-pin{position:absolute;z-index:4;pointer-events:none;border:1.5px solid var(--accent,#0d0d0d);background:color-mix(in srgb,var(--accent,#0d0d0d) 10%,transparent);border-radius:3px}
 .vws-pin b{position:absolute;left:-9px;top:-9px;min-width:18px;height:18px;border-radius:9px;background:var(--accent,#0d0d0d);color:var(--accent-ink,#fff);font:700 10.5px/18px system-ui;text-align:center}
-.vws-drag{position:absolute;z-index:5;pointer-events:none;border:1.5px dashed var(--accent,#5b5bd6);background:color-mix(in srgb,var(--accent,#5b5bd6) 12%,transparent)}
+.vws-drag{position:absolute;z-index:5;pointer-events:none;border:1.5px dashed var(--accent,#0d0d0d);background:color-mix(in srgb,var(--accent,#0d0d0d) 12%,transparent)}
 .vws-note{position:absolute;z-index:9;padding:4px;border-radius:10px;background:var(--raised,#fff);box-shadow:0 6px 24px rgba(0,0,0,.18),0 0 0 1px var(--line,rgba(0,0,0,.08))}
 .vws-note input{border:0;outline:0;background:none;font:13px system-ui;min-width:200px;padding:6px 8px;color:var(--ink,#111)}
 .vws-full{position:fixed;inset:0;z-index:99999;background:#000;display:flex;align-items:center;justify-content:center}

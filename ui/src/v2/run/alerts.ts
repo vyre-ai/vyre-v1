@@ -75,7 +75,7 @@ export function alertsHtml(s: AlertState | undefined, canChange: boolean): strin
     s.adding !== "step"
       ? ""
       : group("After", HOURS.map((h) => chip("alhours", String(h), after(h), s.hours === h)).join("")) +
-        line("Who is told then?", true) +
+        line(s.personal ? "Who is told then? They get its name and how long ago it failed." : "Who is told then?", true) +
         pickList("alto", () => false);
   const more = !canChange || al.escalation.length >= MAX ? "" : word("aladd", "step", "Add a step");
   const kept = steps ? `${steps}${more ? line(more) : ""}` : line(`Nobody else is told. ${more}`);

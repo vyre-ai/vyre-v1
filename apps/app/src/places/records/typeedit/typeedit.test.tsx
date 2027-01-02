@@ -217,11 +217,7 @@ test("delete field: the diff's row count is said once, then apply confirms exact
   );
   assert.deepEqual((d.calls[1]!.input as { confirm: string[] }).confirm, ["k0"]);
   assert.deepEqual((d.calls[1]!.input as { ops: SchemaOp[] }).ops, dropFieldOps("client", "budget"));
-  assert.ok(
-    has(confirmLine("field.drop", "Budget", 1), "1 value go") ||
-      has(confirmLine("field.drop", "Budget", 1), "1 value "),
-    "singular reads right",
-  );
+  assert.ok(has(confirmLine("field.drop", "Budget", 1), "1 value goes to Trash"), "singular reads right");
   assert.ok(has(confirmLine("type.drop", "Client", 19), "19 records go to Trash"));
   assert.ok(has(confirmLine("type.drop", "Client", 1), "1 record goes to Trash"));
 });

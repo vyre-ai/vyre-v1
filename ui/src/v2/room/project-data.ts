@@ -1,6 +1,6 @@
 // What the room knows about the project it is opened on: its main chat, its team and lead, its files, and its threads. A window opens with a goal's id (or a project's), so this turns it into the project.
-import { offersGoal } from "../goal/offer.ts";
-import { headFor, colleagueOf } from "./model.ts";
+import { offersGoal, OVER } from "../goal/offer.ts";
+import { headFor, colleagueOf, soleLead } from "./model.ts";
 import type { Composer, ProjectInfo, RoomHead, Thread } from "./queries.ts";
 import type { RoomState } from "./view.ts";
 import type { SurfaceData } from "../surface.ts";
@@ -37,6 +37,8 @@ export async function loadProject(data: SurfaceData, id: string): Promise<Projec
   const ch = obj(channel);
   const agents = Array.isArray(team) ? (team as string[]) : [];
   const lead = leadOfProject(channel, goal, record);
+  const seen = states as { status: string; lead?: string }[] | null;
+  const [goalLead, ...others] = new Set((seen ?? []).flatMap((g) => (g.lead && !OVER.has(g.status) ? [g.lead] : [])));
   return {
     id: projectId,
     name: str(record["name"]),
@@ -46,8 +48,9 @@ export async function loadProject(data: SurfaceData, id: string): Promise<Projec
     files: typeof files === "number" ? files : null,
     ...(str(record["mark"]) ? { mark: str(record["mark"]) } : {}),
     ...(Array.isArray(managers) ? { managers: managers as string[] } : {}),
+    ...(goalLead && !others.length ? { goalLead } : {}),
     ...(shut ? { shut: true as const } : {}),
-    ...(offersGoal(goals as number | null, states as { status: string }[] | null) ? { noGoal: true as const } : {}),
+    ...(offersGoal(goals as number | null, seen) ? { noGoal: true as const } : {}),
     ...(str(record["folderId"]) ? { folderId: str(record["folderId"]) } : {}),
   };
 }
@@ -87,7 +90,7 @@ export function plainComposer(s: RoomState, p: ProjectInfo | null, id: string): 
   const to = p || !own ? "" : colleagueOf(own.faces, own.people, s.me);
   // a chat with no agent of yours in it names none: not an empty one, and not one with only somebody else's Assistant
   const open = own?.faces.filter((f) => !s.people.get(f)?.closed) ?? [];
-  const leads = own?.lead && open.includes(own.lead) ? own.lead : open.length === 1 ? open[0]! : "";
+  const leads = soleLead(open, own?.lead);
   const lead = p ? p.lead : to ? "" : own ? leads : ([...s.people.values()].find((x) => x.agent)?.id ?? "");
   return { lead, ...(to ? { to } : {}), models: [], accounts: [], model: "", account: "" };
 }

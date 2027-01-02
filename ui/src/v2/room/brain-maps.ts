@@ -10,6 +10,8 @@ type Model = CapMap["engine.models.list"]["out"]["models"][number];
 interface Here {
   kind?: string;
   projectId?: string;
+  /** "people": a project's chat for chosen people, where its lead does not come in by itself */
+  reach?: string;
   agents?: { agentId: string; mode?: string; quiet?: boolean; effort?: string }[];
 }
 
@@ -60,26 +62,30 @@ const theirs = (agentId: string, call: LiveCall): Promise<boolean> =>
 
 /**
  * Who answers this person here when nobody is named, by the server's own rule (modules/chat/handlers/no-lead.ts and lib/route.ts): the lead, else the one agent where one alone answers, else the project's lead (`want`), else this person's Assistant.
- * One that is somebody else's own is passed over. Undefined: whoever will answer is not in this chat yet, so there is nobody to set an AI for.
+ * One that is somebody else's own is passed over. In a project the last two come in with the first message: `joins` says that one is not in the chat yet. Undefined: nobody would answer.
  */
-async function answers(thread: Here, want: string, call: LiveCall): Promise<string | undefined> {
+async function answers(thread: Here, want: string, call: LiveCall): Promise<{ id: string; joins?: "lead" | "own" } | undefined> {
   const here = thread.agents ?? [];
   const lead = here.find((m) => m.mode === "lead")?.agentId;
   const routed = route({ agents: here.map((m) => ({ id: m.agentId, mode: "listen" as const, ...(m.quiet ? { quiet: true } : {}) })), ...(thread.kind ? { kind: thread.kind } : {}) }, { author: { kind: "person", id: "" }, mentions: [] });
   const alone = thread.projectId ? routed.responders[0] : here.length === 1 ? here[0]!.agentId : undefined;
   for (const id of new Set([lead, lead ? undefined : alone, want])) {
-    if (id && !(await theirs(id, call))) return here.some((m) => m.agentId === id) ? id : undefined;
+    if (!id || (await theirs(id, call))) continue;
+    if (here.some((m) => m.agentId === id)) return { id };
+    if (thread.projectId && thread.reach !== "people") return { id, joins: "lead" };
   }
-  if (!here.length) return undefined;
+  if (!here.length && !thread.projectId) return undefined;
   const own = assistantOf(await call("agents.list", { section: "personal", limit: 100 }))?.agentId;
-  return here.find((m) => m.agentId === own)?.agentId;
+  if (!own) return undefined;
+  if (here.some((m) => m.agentId === own)) return { id: own };
+  return thread.projectId ? { id: own, joins: "own" } : undefined;
 }
 
 /** Who the menu is about, without its lists: asked again after a message, because the first one can bring somebody in. */
 export const answering: LiveMap = {
   cap: "threads.get",
   input: (i) => ({ threadId: str(obj(i)["thread"]) }),
-  out: async (raw, i, _also, call): Promise<string> => (call && (await answers((raw as { thread: Here }).thread, str(obj(i)["agent"]), call))) || "",
+  out: async (raw, i, _also, call): Promise<string> => (call && (await answers((raw as { thread: Here }).thread, str(obj(i)["agent"]), call))?.id) || "",
 };
 
 export const brain: LiveMap = {
@@ -88,17 +94,23 @@ export const brain: LiveMap = {
   out: async (raw, i, _also, call): Promise<Brain | null> => {
     if (!call) return null;
     const thread = (raw as { thread: Here }).thread;
-    const agentId = await answers(thread, str(obj(i)["agent"]), call);
-    // nobody in the chat who could be set: no buttons
-    if (!agentId) return null;
+    const who = await answers(thread, str(obj(i)["agent"]), call);
+    // nobody would answer: no buttons
+    if (!who) return null;
+    const agentId = who.id;
     // every account this person can use here; one that is signed out, broken or at its cap stays in the list and says so
     const listed = ((await call("engine.accounts.list", { place: "chat" })) as CapMap["engine.accounts.list"]["out"]).accounts.filter((a) => a.usable !== false || a.code === "expired" || a.code === "failed" || a.code === "capped");
     const accounts = listed.filter((a) => (a.status === "ok" || a.status === "untested") && a.usable !== false);
     const threadId = str(obj(i)["thread"]);
+    // the project's lead comes in with the model and account it has in the main chat, so that is where it is asked about until then
+    const at = (who.joins === "lead" && str(obj(i)["main"])) || threadId;
     // what this agent runs on here; asking it asks no vendor
-    const picked = ((await call("engine.models.list", { threadId, agentId, probe: false })) as CapMap["engine.models.list"]["out"]).picked;
+    const picked = ((await call("engine.models.list", { threadId: at, agentId, probe: false })) as CapMap["engine.models.list"]["out"]).picked;
     // the account shown is the one that would pay, asked from the part that decides it: with no pick, or a pick the payment does not follow, the saved one is not it
-    const paying = await call("engine.account.resolve", { threadId, agentId, dry: true }).then((r) => str(obj(r)["accountRef"]), () => "");
+    const turn = obj(await call("engine.account.resolve", { threadId: at, agentId, dry: true }).catch(() => null));
+    const paying = str(turn["accountRef"]);
+    // nothing is saved here for one who is not in the chat yet, so its model is the one its first answer would run on; for one who is, only a choice of this person's that replaces the agent's own
+    const runs = str(who.joins ? str(obj(turn["modelFallback"])["to"]) || turn["model"] : turn["useModel"]) || undefined;
     // nothing would pay, or it is not one this person can pick: what was picked, else their first account
     const account = (accounts.find((a) => a.ref === paying) ?? accounts.find((a) => a.ref === picked?.accountRef) ?? accounts[0])?.ref ?? "";
     const wait = obj(i)["wait"] === true;
@@ -113,8 +125,8 @@ export const brain: LiveMap = {
       agent: agentId,
       models: models.map(rowOf),
       accounts: listed.map((a) => ({ id: a.ref, name: a.title, sub: a.name && a.name !== a.title ? a.name : a.mine ? "Yours" : "Everyone", driver: a.driver, ...(a.provider ? { provider: a.provider } : {}), ...(a.providerId ? { providerId: a.providerId } : {}), ...(a.usable === false && a.code ? { code: a.code, why: a.why ?? "" } : a.status === "expired" || a.status === "failed" ? { code: a.status } : {}) })),
-      // the pick, else the account's own default, else what last answered here; never a guess
-      model: row(picked?.model) ?? picked?.model ?? models.find((m) => m.isDefault)?.model ?? row(picked?.ran) ?? "",
+      // what would run, else the pick, else the account's own default, else what last answered here; never a guess
+      model: row(runs) ?? runs ?? row(picked?.model) ?? picked?.model ?? models.find((m) => m.isDefault)?.model ?? row(picked?.ran) ?? "",
       account,
       ...(isEffort(savedEffort) ? { effort: savedEffort } : {}),
       used,
@@ -132,6 +144,11 @@ export const brainSet: LiveMap = {
     const provider = str(q["provider"]);
     const effort = str(q["effort"]);
     let model = str(q["model"]);
+    // picked before the first message: whoever will answer comes in now, since a choice is kept only for an agent in the chat. Anyone else is left to the server to refuse.
+    if (call) {
+      const { thread } = (await call("threads.get", { threadId })) as { thread: Here };
+      if (!thread.agents?.some((a) => a.agentId === q["agent"]) && (await answers(thread, str(q["lead"]), call))?.id === q["agent"]) await call("threads.add_agent", { threadId, agentId: q["agent"], mode: "listen" });
+    }
     // another account: a model of the old one's maker would not run there, so it gets that account's own
     if (!model && call) {
       const has = (await listFor(call, threadId, accountRef, {})).models;

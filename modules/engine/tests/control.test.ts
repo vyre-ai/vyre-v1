@@ -378,6 +378,40 @@ test("set_mode to listen leaves the thread with no lead and the composer says no
   assert.equal(engine.preview(THREAD, { author: DANA }).responders.length, 0);
 });
 
+test("an agent that joined after the chat was opened here can be given a model before the next message", async () => {
+  const spec = { ...THREAD_SPEC, agents: THREAD_SPEC.agents.filter((a) => a.agentId !== "agt_docs") };
+  const h = harness({ threads: [spec] });
+  const engine = h.runtime({ openSession: scriptedProvider({ script: done }).openSession, schedule: NO_BEAT });
+  await setModel(h.ctx, { threadId: THREAD, agentId: "agt_intake", effort: "low" });
+  const pick = (): Promise<unknown> => setModel(h.ctx, { threadId: THREAD, agentId: "agt_docs", model: "gpt-5" }).catch((e: unknown) => e);
+  assert.equal(codeOf(await pick()), "validation.not_found", "not in the chat: refused");
+  spec.agents.push({ agentId: "agt_docs", mode: "listen" });
+  assert.deepEqual(await pick(), { model: "gpt-5", provider: "openai" });
+  assert.deepEqual(engine.agents(THREAD).map((a) => [a.id, a.mode]), [["agt_intake", "lead"], ["agt_billing", "listen"], ["agt_docs", "listen"]]);
+  assert.equal(engine.agents(THREAD).find((a) => a.id === "agt_docs")?.model, "gpt-5");
+  assert.deepEqual(assertEventsConform(h), []);
+});
+
+test("an agent that joined after the chat was opened here can be made lead, or told to listen, before the next message", async () => {
+  for (const [joins, mode, leads] of [["listen", "lead", "agt_docs"], ["lead", "listen", null]] as const) {
+    const agents: Array<{ agentId: string; mode: "lead" | "listen"; model?: string }> = THREAD_SPEC.agents.filter((a) => a.agentId !== "agt_docs");
+    const spec = { ...THREAD_SPEC, agents };
+    const h = harness({ threads: [spec] });
+    const engine = h.runtime({ openSession: scriptedProvider({ script: done }).openSession, schedule: NO_BEAT });
+    await setMode(h.ctx, { threadId: THREAD, agentId: "agt_billing", mode: "listen" });
+    const pick = (): Promise<unknown> => setMode(h.ctx, { threadId: THREAD, agentId: "agt_docs", mode }).catch((e: unknown) => e);
+    assert.equal(codeOf(await pick()), "validation.not_found", "not in the chat: refused");
+    // a chat has one lead: a newcomer who leads took it from the one before
+    if (joins === "lead") spec.agents = spec.agents.map((a) => ({ ...a, mode: "listen" }));
+    spec.agents.push({ agentId: "agt_docs", mode: joins });
+    assert.deepEqual(await pick(), { mode, leadAgentId: leads });
+    assert.deepEqual(engine.agents(THREAD).map((a) => [a.id, a.mode]), [["agt_intake", "listen"], ["agt_billing", "listen"], ["agt_docs", mode]]);
+    const saved = h.rows("SELECT agent_id, mode FROM engine_agent_state ORDER BY agent_id").map((r) => [r["agent_id"], r["mode"]]);
+    assert.deepEqual(saved, [["agt_billing", "listen"], ["agt_docs", mode], ["agt_intake", "listen"]], "a reopened chat has the same lead");
+    assert.deepEqual(assertEventsConform(h), []);
+  }
+});
+
 test("set_model keeps the provider, effort and account, and tells the thread", async () => {
   const h = harness({ threads: [THREAD_SPEC] });
   const engine = h.runtime({ openSession: scriptedProvider({ script: done }).openSession, schedule: NO_BEAT });

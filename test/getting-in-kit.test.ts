@@ -26,7 +26,7 @@ const TYPES: Record<string, string> = {
 export async function servePackaged(
   page: Page,
   dist: string,
-  /** `old: true` only for a kept walk of an old screen: the pages carry the mark `?old` sets. */
+  /** `old: true` only for a kept walk of an old screen: the pages carry the mark an old screen is walked with. */
   o: { old?: boolean } = {},
 ): Promise<void> {
   const base = path.resolve(dist);
@@ -41,7 +41,7 @@ export async function servePackaged(
       contentType: TYPES[path.extname(file)] ?? "application/octet-stream",
       body:
         o.old && file.endsWith(".html")
-          ? fs.readFileSync(file, "utf8").replace("<head>", `<head><script>try{sessionStorage.setItem("vyre.old","1")}catch{}</script>`)
+          ? fs.readFileSync(file, "utf8").replace("<head>", `<head><script>try{sessionStorage.setItem("vyre.walk.old","1")}catch{}</script>`)
           : fs.readFileSync(file),
     });
   });

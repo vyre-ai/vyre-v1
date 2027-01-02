@@ -1,6 +1,7 @@
 // Forms: the list, one form (name, questions, publish, link), and a new one. All state is inside mount().
 import { wirePick } from "../pick.ts";
 import { designer } from "./design.ts";
+import { entries } from "./entries.ts";
 import { linkOrigin } from "../sign/draft.ts";
 import type { Surface, SurfaceCtx } from "../surface.ts";
 import { askedFields, fieldsToSend, heldTask, sameAsks, wholeLink } from "./model.ts";
@@ -34,9 +35,11 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   let length = 30;
   let buffer = 0;
   const design = designer();
+  const came = entries(() => draw());
   let link: Links | null = null;
   let notes: Note[] = [];
   let busy = false;
+  let asking = false;
   let key = "";
   let made = 0;
   const ac = new AbortController();
@@ -47,7 +50,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
 
   const body = (): string => {
     if (screen === "new") return newHtml({ types, typesFailed, name, type, kind, length, buffer, questions, asked, busy, notes });
-    if (screen === "form") return formHtml({ form, failed: formFailed, types, name, questions, before, asked, dirty: dirty(), busy, notes, link, design: design.html(form?.kind === "booking" ? [] : ruleFields()) });
+    if (screen === "form") return formHtml({ form, failed: formFailed, types, name, questions, before, asked, dirty: dirty(), busy, notes, link, design: design.html(form?.kind === "booking" ? [] : ruleFields()), entries: came.html(ctx.now()), asking });
     return listHtml({ list, failed: listFailed, types, find, notes });
   };
 
@@ -119,6 +122,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
         design.load(got);
       }
       formFailed = false;
+      void came.read(ctx, got.form);
       draw();
       if (!questions) await readQuestions(got.form.recordType);
     } catch {
@@ -143,8 +147,10 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     kind = "public";
     link = null;
     design.clear();
+    came.clear();
     notes = [];
     busy = false;
+    asking = false;
     key = "";
     draw();
     if (to === "list") {
@@ -218,6 +224,28 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       link = null;
       notes = [{ text: "The form is closed. Its link takes no more answers." }];
       await readForm(true);
+    });
+  };
+
+  const ask = (on: boolean): void => {
+    asking = on;
+    draw();
+    find1(on ? "delno" : "del")?.focus();
+  };
+
+  const remove = (): void => {
+    if (!form) return;
+    const { formId: id, name: was } = form;
+    void write(async (mine) => {
+      const task = heldTask(await ctx.data.act("forms.delete", { formId: id }));
+      if (mine !== at) return;
+      asking = false;
+      if (task) return void (notes = [{ text: `Deleting ${WAITING}`, task }]);
+      if (list) list = { ...list, forms: list.forms.filter((f) => f.formId !== id), ...(list.total ? { total: list.total - 1 } : {}) };
+      go("list");
+      notes = [{ text: `${was} is deleted.` }];
+      draw();
+      find1("new")?.focus();
     });
   };
 
@@ -306,9 +334,17 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       design.dropRule(Number(id));
       draw();
     },
+    rows: () => came.retry(ctx),
+    morerows: () => came.more(ctx),
+    entry: (id) => {
+      if (form) ctx.onOpen({ kind: "data", id: `${form.recordType}~${id}` });
+    },
     save,
     publish,
     unpublish,
+    del: () => ask(true),
+    delno: () => ask(false),
+    delyes: remove,
     create,
     copylink: () => copy("link"),
     copyembed: () => copy("embed"),
@@ -368,6 +404,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     (e) => {
       if ((e as KeyboardEvent).key !== "Escape" || screen === "list") return;
       e.preventDefault();
+      if (asking) return ask(false);
       go("list");
     },
     { signal: ac.signal },

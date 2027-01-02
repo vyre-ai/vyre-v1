@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 import { Text, View } from "react-native";
-import { Button, TextBox, Select, s } from "./editor-ui.tsx";
+import { Button, TextBox, Select, s } from "../../../v2/editor/editor-ui.tsx";
 import { FIELD_TITLE, diffText, summaryOf } from "./form-ask.ts";
 import type { SourceChange } from "./form-ask.ts";
 

@@ -56,14 +56,14 @@ export function isMainChat(db: Db, t: ThreadRec): boolean {
   return rows.some((r) => onlyTheirs(db, t, r.person, r.agentId));
 }
 
-/** The chat they already have, the one talked in last first. One they closed or put away is not brought back. */
+/** The chat they already have, the one talked in last first. One they closed or put away is not brought back, and one about a folder stays about that folder. */
 function latest(ctx: ChatCtx, person: string, agentId: string): ThreadRec | null {
   const away = archivedIds(ctx, person);
   const rows = ctx.db.all(
     `SELECT t."id" AS "id" FROM chat_thread t
        JOIN chat_thread_agent a ON a."thread" = t."id" AND a."agentId" = ? AND a."deleted_at" IS NULL
        JOIN chat_thread_member p ON p."thread" = t."id" AND p."principal" = ? AND p."deleted_at" IS NULL
-     WHERE t."kind" = 'chat' AND t."deleted_at" IS NULL AND t."closedAt" IS NULL AND ${NEVER_OTHERS}
+     WHERE t."kind" = 'chat' AND t."deleted_at" IS NULL AND t."closedAt" IS NULL AND t."folderId" IS NULL AND ${NEVER_OTHERS}
      ORDER BY COALESCE((SELECT MAX(m."createdAt") FROM chat_message m WHERE m."thread" = t."id" AND m."kind" != 'system' AND m."deleted_at" IS NULL), 0) DESC, t."createdAt" DESC, t."id" DESC`,
     agentId,
     person,

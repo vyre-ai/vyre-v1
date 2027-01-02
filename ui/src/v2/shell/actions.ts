@@ -22,6 +22,7 @@ import { newStage } from "./stage.ts";
 import type { Target } from "./stage.ts";
 import type { Ask, CatchUp, Counts, Hit, Project, Screen, Space, SpaceRef } from "./types.ts";
 import type { HitList } from "./queries.ts";
+import { screensNamed } from "../screens-named.ts";
 import { findProject, known, NOT_HERE, unlisted, remember } from "./find-project.ts";
 import { CHECK_STEPS } from "./home.ts";
 import { noOldWork } from "./old-work.ts";
@@ -38,13 +39,7 @@ import { chatLines, namedChats, type OldChat } from "./chat-list.ts";
 import { openReportProblem } from "../../States/report-event.ts";
 
 const PLACES: Array<[string, string, string]> = [["mail", "Mail", "envelope"], ["files", "Files", "folder"], ["settings", "Settings", "gear"]];
-/** Screens a person looks for by name. The product's search reads what people made, never its own screens, so these are offered beside its answer. */
-const screensNamed = (typed: string, shared: boolean): Hit[] =>
-  typed.length < 2
-    ? []
-    : ([["dashboard", "Dashboard", "panes"], ["tv", shared ? "TV" : "Personal TV", "monitor"]] as const)
-        .filter(([, title]) => title.toLowerCase().startsWith(typed) || title.toLowerCase().split(" ").some((w) => w.startsWith(typed)))
-        .map(([id, title, icon]): Hit => ({ kind: "place", id, title, sub: "Place", icon }));
+const ownScreens = (typed: string, shared: boolean): Hit[] => screensNamed(typed, [["dashboard", "Dashboard", "panes"], ["tv", shared ? "TV" : "Personal TV", "monitor"]]);
 /** The width of .sg-menu (shell.css). */
 const MORE_W = 270;
 const two = (n: number): string => String(n).padStart(2, "0");
@@ -141,7 +136,7 @@ export function installActions(app: App): Actions {
     if (was && inside) app.live.get(p.key)?.surface?.update(inside);
     if (was && settingsAi) app.live.get(p.key)?.surface?.update({ id: accountAt ?? "ai" });
     /* the same for one part of Settings, as "Invite" on the Team page asks for */
-    if (was && t.kind === "settings" && !t.id && t.view) app.live.get(p.key)?.surface?.update({ view: t.view });
+    if (was && (t.kind === "settings" || t.kind === "computers") && !t.id && t.view) app.live.get(p.key)?.surface?.update({ view: t.view });
     if (t.begin) app.live.get(p.key)?.surface?.begin?.(t.begin);
     /* Team chosen again while it shows a profile goes back to everyone */
     if (t.kind === "team" && !t.id) app.live.get(p.key)?.surface?.update({ id: "" });
@@ -428,13 +423,13 @@ export function installActions(app: App): Actions {
       const found = markArchived(ranked([...got, ...old]), S.archived);
       /* nothing typed: who can be asked comes first, agents then people, then where you were */
       const who = n ? [] : ["agent", "person"].flatMap((k) => found.filter((h) => h.kind === k));
-      return [...who, ...latest, ...screensNamed(n, S.shared), ...found.filter((h) => !who.includes(h))];
+      return [...who, ...latest, ...ownScreens(n, S.shared), ...found.filter((h) => !who.includes(h))];
     } // the product answered (an empty page for a blank query is not an answer)
     const all: Hit[] = [
       ...S.projects.map((p): Hit => ({ kind: "project", id: p.id, title: p.title, sub: p.short, icon: "proj" })),
       ...PLACES.map(([id, title, icon]): Hit => ({ kind: "place", id, title, sub: "Place", icon })),
     ];
-    return [...latest, ...screensNamed(n, S.shared), ...all.filter((h) => !n || (h.title + " " + h.sub).toLowerCase().includes(n)).slice(0, 8), ...old];
+    return [...latest, ...ownScreens(n, S.shared), ...all.filter((h) => !n || (h.title + " " + h.sub).toLowerCase().includes(n)).slice(0, 8), ...old];
   };
   let palSeq = 0;
   /** `again`: the same words asked once more by the shell itself, so the row the person chose stays lit wherever it stands now. */

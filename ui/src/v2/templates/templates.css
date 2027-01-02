@@ -22,3 +22,12 @@
 .v2-templates .tp-row span{color:var(--ink3);font-size:13.5px}
 .v2-templates .tp-d{padding:0 8px 14px}
 .v2-templates .tp-add{margin:0 0 8px;font-size:14px;color:var(--ink2);overflow-wrap:anywhere}
+.v2-templates .tp-form{display:flex;flex-direction:column;gap:12px;margin:0 0 16px}
+.v2-templates .tp-form label{display:flex;flex-direction:column;gap:4px;font-size:13.5px;color:var(--ink2)}
+.v2-templates .tp-in{font:inherit;color:var(--ink);background:var(--field);border:0;border-radius:10px;min-height:40px;padding:0 12px;width:100%}
+.v2-templates .tp-acts{display:flex;gap:8px}
+.v2-templates .tp>.tp-btn{margin:0 0 16px}
+.v2-templates .tp-mail{margin:32px 0 0;display:flex;flex-direction:column;gap:10px}
+.v2-templates .tp-mail h2{margin:0;font-size:17px;font-weight:600}
+.v2-templates .tp-mail>.tp-btn{align-self:flex-start}
+.v2-templates .tp-mail .tp-list{margin:0}

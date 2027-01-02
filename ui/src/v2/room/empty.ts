@@ -42,6 +42,9 @@ export function emptyView(s: RoomState): VNode | null {
   if (c.lead) return page(face(s, c.lead, 44), `${nameOf(s, c.lead)} will answer.`, START);
   if (!s.project) return page(null, "", "No messages yet. Write @ and a name to ask someone.");
   if (s.mine === undefined) return null;
-  if (s.mine === null) return page(null, "Nobody leads this project yet.", "Write @ and a name to ask someone.");
-  return page(face(s, s.mine.agentId, 44), `${s.mine.name} will answer.`, "Nobody leads this project yet, so your own agent does.");
+  // a goal is led in its own chat: its lead does not read this one
+  const leads = s.project.goalLead && s.people.has(s.project.goalLead) ? nameOf(s, s.project.goalLead) : "";
+  if (s.mine === null) return page(null, leads ? `${leads} leads the goal, in the goal’s own chat.` : "Nobody leads this project yet.", `Write @ and a name to ask someone${leads ? " here" : ""}.`);
+  const why = !leads ? "Nobody leads this project yet, so your own agent does." : s.mine.agentId === s.project.goalLead ? START : `${leads} leads the goal, in the goal’s own chat. Here your own agent answers.`;
+  return page(face(s, s.mine.agentId, 44), `${s.mine.name} will answer.`, why);
 }

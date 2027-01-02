@@ -24,11 +24,11 @@ const FILLED = /^(lookup|rollup|formula|autonumber|created_|modified_)/i;
 // the server keeps these as more than one plain value, so typed text would be the wrong kind
 const SHAPED = /^(multichoice|relation|duration|address|files|signature|sealed|button)$/i;
 
-// the kinds that need nothing more than a name: choices, money and links to other tables have settings of their own
+// the kinds that need nothing more than a name: choices, money and links to other tables have settings of their own, asked when added
 export const CURRENCIES = ["USD", "EUR", "GBP", "THB", "AUD", "CAD", "SGD", "AED", "INR", "JPY"] as const;
 export const KINDS: ReadonlyArray<readonly [string, string]> = [["text", "Words"], ["longtext", "Long text"], ["number", "Number"], ["datetime", "Date"], ["checkbox", "Yes or no"], ["person", "Person"], ["email", "Email"], ["phone", "Phone"], ["url", "Web address"]];
-/** The kinds the add-column box offers: those, money, which asks for its currency, and a choice, which asks for its choices. */
-export const NEW_KINDS: ReadonlyArray<readonly [string, string]> = [...KINDS.slice(0, 3), ["money", "Money"], ...KINDS.slice(3, 5), ["choice", "Choice"], ...KINDS.slice(5)];
+/** The kinds the add-column box offers: those, money, which asks for its currency, and a choice or stages, which ask for their list. */
+export const NEW_KINDS: ReadonlyArray<readonly [string, string]> = [...KINDS.slice(0, 3), ["money", "Money"], ...KINDS.slice(3, 5), ["choice", "Choice"], ["status", "Stages"], ...KINDS.slice(5), ["link", "Link"]];
 /** "Small, Large" as the choices the server keeps: blanks and repeats dropped, each with its own key. */
 export function choicesFrom(typed: string): Choice[] {
   const out: Choice[] = [];
@@ -47,11 +47,11 @@ const NOT_IN_EMAILS = /^(sealed|files|signature|button|relation|person|created_b
 /** What a column's menu needs to know. mail is null where the value can never go in an email. */
 function setOf(f: FieldDef): NonNullable<ColDef["set"]> {
   const never = NOT_IN_EMAILS.test(f.type) || !["public", "internal"].includes(f.label ?? "internal") || (f.writeOnlyBy?.length ?? 0) > 0;
-  return { kind: f.type, req: f.required === true, mail: never ? null : f.options?.["mergeable"] === true };
+  return { kind: f.type, req: f.required === true, mail: never ? null : f.options?.["mergeable"] === true, ...(f.label ? { label: f.label } : {}) };
 }
 
 /** The choices the server lists, each once. Two with the same title also show their key, so a press never saves the wrong one. */
-function choicesIn(options: Record<string, unknown> | undefined): Choice[] {
+export function choicesIn(options: Record<string, unknown> | undefined): Choice[] {
   const raw = options?.["stages"] ?? options?.["choices"];
   const all = new Map<string, string>();
   for (const x of Array.isArray(raw) ? (raw as unknown[]) : []) {
@@ -89,9 +89,42 @@ export function colOf(f: FieldDef, first: boolean): ColDef {
     c.choices = [{ key: "true", title: "Yes" }, { key: "false", title: "No" }];
   } else if (CHOICE.test(f.type)) c.ty = "enum";
   else if (f.type === "relation" && typeof f.options?.["target"] === "string") c.to = f.options["target"];
+  if (/^(select|enum|choice|status)$/i.test(f.type)) c.opts = f.options ?? {};
   const choices = c.choices ? [] : choicesIn(f.options);
   if (choices.length) c.choices = choices;
   return c;
+}
+
+/** Where a column keeps its list: a status column calls its choices stages. */
+export const listOf = (options: Record<string, unknown>): "stages" | "choices" => (Array.isArray(options["stages"]) ? "stages" : "choices");
+
+/** The choices a column keeps, as they are written: key, title and whatever else is on each. */
+export function choiceEntries(options: Record<string, unknown>): Array<Record<string, unknown> & Choice> {
+  const raw = options[listOf(options)];
+  return (Array.isArray(raw) ? (raw as unknown[]) : []).flatMap((x) => {
+    const o = (typeof x === "string" ? { key: x } : (x ?? {})) as Record<string, unknown>;
+    return typeof o["key"] === "string" ? [{ ...o, key: o["key"], title: typeof o["title"] === "string" && o["title"] ? o["title"] : o["key"] }] : [];
+  });
+}
+
+/** A column's options with its choices renamed and added to, or why they can not be saved. Keys never change, so each record keeps its choice. */
+export function withChoices(options: Record<string, unknown>, titles: readonly string[], added: string): { options: Record<string, unknown> } | { why: string } {
+  const word = listOf(options) === "stages" ? "stage" : "choice";
+  const choices = choiceEntries(options).map((c, i) => ({ ...c, title: (titles[i] ?? c.title).trim() }));
+  if (choices.some((c) => !c.title)) return { why: `A ${word} needs a name.` };
+  const seen = new Set<string>();
+  for (const c of choices) {
+    if (seen.has(c.title.toLowerCase())) return { why: `Two ${word}s are both called ${c.title}.` };
+    seen.add(c.title.toLowerCase());
+  }
+  for (const n of choicesFrom(added)) {
+    if (seen.has(n.title.toLowerCase())) continue;
+    let key = n.key;
+    for (let i = 2; choices.some((c) => c.key === key); i++) key = `${n.key}_${i}`;
+    choices.push({ key, title: n.title });
+    seen.add(n.title.toLowerCase());
+  }
+  return { options: { ...options, [listOf(options)]: choices } };
 }
 
 /** Why each column that can not be typed into here can not. */

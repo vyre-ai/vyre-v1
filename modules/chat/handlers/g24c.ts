@@ -463,7 +463,7 @@ export async function composerSuggest(ctx: ChatCtx, input: { symbol: "@" | "#" |
  */
 export async function openTab(
   ctx: ChatCtx,
-  input: { threadId: string; targetType: string; targetId: string; title?: string; why?: string },
+  input: { threadId: string; targetType: string; targetId: string; title?: string; offer?: boolean; why?: string },
   locked?: boolean,
   /** The line says this was put away, and the screen closes it. */
   closed?: boolean,
@@ -482,24 +482,25 @@ export async function openTab(
   const sealed = encOf(ctx.db, t) !== 0;
   const title = sealed ? targetType : input.title?.trim() || targetId;
   const agentId = ctx.principal.id;
-  // A reason makes it an offer: a card the person presses. It opens nothing, so no device is told to.
-  const why = input.why?.replace(/\s+/g, " ").trim().slice(0, 120) || undefined;
+  // An offer is a card the person presses: it opens nothing, so no device is told to. Only `offer` makes one (an agent gives a reason for an ordinary open too); `why` is the card's line.
+  const offer = input.offer === true;
+  const why = offer ? input.why?.replace(/\s+/g, " ").trim().slice(0, 120) || undefined : undefined;
   const blocks = [
     {
       type: "tab_opened",
       v: 1,
       id: mintId("blk", ctx.now()),
-      data: { targetType, targetId, title, agentId, personId, ...(closed ? { closed: true } : {}), ...(why ? { offer: true, ...((locked ?? sealed) ? {} : { why }) } : {}) },
+      data: { targetType, targetId, title, agentId, personId, ...(closed ? { closed: true } : {}), ...(offer ? { offer: true, ...(why && !(locked ?? sealed) ? { why } : {}) } : {}) },
       state: "done",
       traceId: ctx.trace.traceId,
     },
   ];
   together(ctx, () => {
     const m = insertMessage(ctx, t.id, { author: agentId, kind: "agent", body: "", blocks });
-    if (!why && !closed) ctx.emit("tab.opened", t.id, { threadId: t.id, personId, targetType, targetId, agentId });
+    if (!offer && !closed) ctx.emit("tab.opened", t.id, { threadId: t.id, personId, targetType, targetId, agentId });
     deliver(ctx, t, m, [], { kind: "agent", id: agentId }, { notify: false });
   });
-  return { opened: !why };
+  return offer ? { opened: false, reason: "offered" as const } : { opened: true };
 }
 
 export const g24cHandlers = {

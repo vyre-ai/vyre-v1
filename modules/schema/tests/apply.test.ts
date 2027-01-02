@@ -144,6 +144,16 @@ test("apply: additions go straight through, rows use the new fields, events and 
   assert.match(diff.problems[0]!.message, /every field/);
 });
 
+test("one of something reads as one: the value goes, the record goes", async () => {
+  const k = kit();
+  await base(k);
+  await person(k, { age: "12" });
+  const field = await k.h["schema.diff"](k.ctx, { ops: [{ op: "field.drop", type: "acme_person", field: "age" }] });
+  assert.match(field.items[0]!.summary, /1 value goes to Trash/);
+  const type = await k.h["schema.diff"](k.ctx, { ops: [{ op: "type.drop", type: "acme_person" }] });
+  assert.match(type.items[0]!.summary, /1 record goes to Trash/);
+});
+
 test("destructive: field.drop needs its itemKey in confirm, copies values to Trash for 30 days, and restore brings them back", async () => {
   const k = kit();
   await base(k);

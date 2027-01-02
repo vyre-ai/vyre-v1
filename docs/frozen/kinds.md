@@ -397,7 +397,7 @@ Example: `mail.send_window`.
 | engine.runtime_opt_in | engine | person | Memory and privacy | true |
 | engine.subscription_share | engine | person | Models and usage | true |
 | files.lint_limits | files | space | files | {"amber":150,"red":200} |
-| files.local_mount_default | files | space | files | server_copy |
+| files.local_mount_default | files | space | files | live_only |
 | files.review_changes | files | space | files | {"cloud_mount":true,"git":true,"plain":false} |
 | gate.drafted_by_label | gate | space | Policies | true |
 | gate.email_backstop_hours | gate | space | Policies | 4 |

@@ -89,7 +89,8 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
     if (!step) return front?.home ?? null;
     if (isDatabase(step.id) || step.id.includes("|")) return null;
     if (step.id === COMPANY_ID) return folder?.into ? { id: folder.into, name: step.name } : null;
-    return { id: step.id, name: step.name };
+    // adding here would put the file on the server and not in the folder on that computer
+    return folder?.stays ? null : { id: step.id, name: step.name };
   }
 
   function body(): string {
@@ -107,7 +108,10 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
       const talks = !!chatsIn(path, find || failed);
       const files = folder.nodes.length ? listing(folder.nodes, false) : `<p class="ds7 em7">${isDatabase(step.id) ? "This database has no tables." : "Nothing here yet. Drop files in, or ask an agent to make something."}</p>`;
       const top = bar(crumb, folder.nodes.length, " cr-path") + repair.html(step.id);
-      if (!talks) return top + files;
+      const kept = folder.stays;
+      const said = kept ? `<p class="ds7 em7">These files stay on that computer${kept.path ? `, in ${esc(kept.path)}` : ""}. No copy is kept here, so none are listed. A chat in this folder works on them there.</p>` : "";
+      if (!talks) return top + (said || files);
+      if (said) return `${top}<div data-slot="chats"></div>${said}<div data-slot="foot" class="fcfoot"></div>`;
       // until the chats are read, a place holder: files that move away under the pointer are worse than a short wait
       return `${top}<div data-slot="chats"></div>${folderBody({ nodes: folder.nodes, look: look(), talked: chats.has(step.id), all: allFiles === step.id, files: chats.known(step.id) ? files : shape("rows", 3) })}<div data-slot="foot" class="fcfoot"></div>`;
     }
@@ -326,6 +330,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
         draw();
       }
       else if (d["a"] === "add") adding.choose();
+      else if (d["a"] === "addfolder") adding.chooseFolder();
       else if (d["a"] === "undo") note.undo();
       else if (d["a"] === "limit") void whoOpens.limit();
       else if (d["a"] === "more") void further();

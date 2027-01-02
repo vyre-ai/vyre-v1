@@ -552,8 +552,13 @@ function tail(content: unknown): string {
           const out: CliEvent[] = session(str(j["session_id"]));
           for (const raw of arr(j["mcp_servers"])) {
             const s = obj(raw);
-            if (!s || str(s["name"]) !== "vyre") continue;
+            if (!s) continue;
+            const name = str(s["name"]);
             const status = str(s["status"]);
+            // a chat folder's own tool server (folder-brings.ts): the turn goes on without it, and the person is told
+            if (name.startsWith("folder_") && (status === "failed" || status === "needs-auth"))
+              out.push({ type: "mcp", status: "failed", detail: status, server: name.slice("folder_".length) });
+            if (name !== "vyre") continue;
             if (status === "connected") out.push({ type: "mcp", status: "ok" });
             else if (status === "failed" || status === "needs-auth" || status === "disabled")
               out.push({ type: "mcp", status: "failed", detail: status });

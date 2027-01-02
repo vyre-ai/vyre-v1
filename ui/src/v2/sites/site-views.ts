@@ -2,9 +2,10 @@
 import { ago } from "../ago.ts";
 import { esc, safeHref } from "../esc.ts";
 import { shape } from "../shape.ts";
+import { databaseHtml } from "./database.ts";
 import { accessLine, doable, domainState, running, siteState, versionName, versionState } from "./model.ts";
 import type { Note } from "./model.ts";
-import type { Domain, DomainState, EnvList, Site, VaultKey, Version } from "./queries.ts";
+import type { Backups, Domain, DomainState, EnvList, Site, VaultKey, Version } from "./queries.ts";
 import { button, choice, failedHtml, field, notesHtml } from "./views.ts";
 
 export type SiteView = {
@@ -17,6 +18,9 @@ export type SiteView = {
   keys: readonly VaultKey[];
   records: DomainState | null;
   log: { title: string; lines: string[] } | null;
+  backups: Backups | string | undefined;
+  /** what a press under Database was answered with */
+  said: readonly Note[];
   typed: Record<string, string>;
   /** the press that must be made a second time */
   sure: string;
@@ -118,6 +122,7 @@ export function siteHtml(v: SiteView): string {
 <h2>Versions</h2>${part(v.versions, (x) => versionsHtml(v, x))}
 <h2>Log</h2><div class="ws-acts">${button("log", v.log ? "Read it again" : "Show what the website says", { quiet: true })}</div>${v.log ? `<p class="ws-q">${esc(v.log.title)}</p>${log}` : ""}
 <h2>Your own domain</h2>${part(v.domains, (x) => domainsHtml(v, x))}
+${databaseHtml(v, s)}
 <h2>Settings the website reads</h2>${part(v.env, (x) => envHtml(v, x))}
 <h2>Who can open it</h2>${accessHtml(v, s)}`;
 }

@@ -29,12 +29,12 @@ test("a held restore through sites.ops reads as the restore, a held job as a com
   assert.match(holdShort("sites.ops", { siteId: "sit_a", action: "job_update", id: "job_a" }), /schedule a command/);
   assert.match(
     holdShort("sites.ops", { siteId: "sit_a", action: "worker_add", args: {} }),
-    /start a worker that runs with the site's keys/,
+    /start a background program that runs with the site's keys/,
   );
   assert.match(holdTitle("sites.ops", { action: "backup_restore" }), /put back a site's database/i);
   assert.match(holdShort("sites.ops", { siteId: "sit_a", action: "backup_delete", id: "b" }), /no longer be put back/);
   assert.match(holdShort("sites.ops", { siteId: "sit_a", action: "job_delete", id: "j" }), /run history/);
-  assert.match(holdShort("sites.ops", { siteId: "sit_a", action: "worker_remove", id: "s" }), /remove a worker/);
+  assert.match(holdShort("sites.ops", { siteId: "sit_a", action: "worker_remove", id: "s" }), /remove a background program/);
   assert.equal(
     holdShort("sites.ops", { siteId: "sit_a", action: "backup_download", id: "bkp_a" }),
     "download a copy of the site's whole database",

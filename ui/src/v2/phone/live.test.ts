@@ -439,3 +439,10 @@ test('the phone asks the server who is using Chrome and who is in the project', 
   assert.equal(maps.get!['shell.chrome']?.cap, 'computers.browser.profiles');
   assert.equal(maps.get!['shell.members']?.cap, 'projects.members.list');
 });
+
+test('Find: a screen called what was typed is offered first, and opens', async () => {
+  const w = world({ 'search.query': () => ({ hits: [] }) });
+  const r = (await w.p.get('phone.find', { q: 'web' })) as import('./types.ts').FindResult;
+  assert.deepEqual(r.groups.map((g) => [g.kind, g.items.map((x) => x.t)]), [['Places', ['Websites']]]);
+  assert.equal((r.groups[0]!.items[0]!.open as { kind: string }).kind, 'sites');
+});

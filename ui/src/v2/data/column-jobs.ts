@@ -1,10 +1,13 @@
 // A column's own menu: rename, change kind, required, allowed in emails, move and remove (schema.apply; schema.diff first where values would go).
-import { KINDS } from "./field-cols.ts";
+import { currentZones, dateIn } from "../../../../lib/zones.ts";
+import { choiceEntries, choicesIn, KINDS, listOf, withChoices } from "./field-cols.ts";
+
+const LABELS = ["public", "internal", "confidential", "restricted"] as const;
 import { E, nf } from "./format.ts";
 import type { Scope } from "./scope.ts";
 import type { Col, Opts, TState } from "./types.ts";
 
-export const COLUMN_PRESSES = ["colok", "colno", "colback"];
+export const COLUMN_PRESSES = ["colok", "colno", "colback", "colshow"];
 
 interface Check {
   previewToken?: string;
@@ -45,7 +48,9 @@ export function installColumnJobs(Z: Scope): void {
     const set = col.set;
     return [
       { key: "colname", label: "Rename column" },
+      ...(col.opts ? [{ key: "colchoices", label: listOf(col.opts) === "stages" ? "Edit stages" : "Edit choices" }] : []),
       ...(set && at > 0 && KINDS.some((k) => k[0] === set.kind) ? [{ key: "colkind", label: "Change kind" }] : []),
+      ...(set ? [{ key: "collabel", label: "Change label" }] : []),
       ...(set ? [{ key: "colreq", label: set.req ? "Make optional" : "Make required" }] : []),
       ...(set && set.mail !== null ? [{ key: "colmail", label: set.mail ? "Keep out of emails" : "Allow in emails" }] : []),
       ...(beside(id, s, key, -1) ? [{ key: "colleft", label: "Move left" }] : []),
@@ -54,18 +59,36 @@ export function installColumnJobs(Z: Scope): void {
     ];
   }
 
+  /** A hidden column has no header left to bring it back from, so the table says so above itself. */
+  const hiddenLine = (s: TState): string => {
+    const h = s.hidden ?? [];
+    if (!h.length) return "";
+    const said = h.length === 1 ? `${h[0]!.t} is hidden.` : `Hidden: ${h.map((x) => x.t).join(", ")}.`;
+    return `<div class="dt-fxs"><span class="dt-fxl">${E(said)}</span><button data-a="colshow">Show</button></div>`;
+  };
+
   const askLine = (s: TState): string => {
     const a = s.colAsk;
     if (!a) return "";
     const no = '<button data-a="colno">Cancel</button>';
     if (a.what === "name")
       return `<div class="dt-fxs"><span class="dt-fxl">Rename ${E(a.t)}</span><span><input class="dt-nci" data-a="colin" value="${E(a.value)}" aria-label="New name of the column" autocomplete="off" spellcheck="false"></span><button data-a="colok">Rename</button>${no}</div>`;
+    if (a.what === "label") {
+      const options = LABELS.map((l) => `<option value="${l}"${l === a.to ? " selected" : ""}>${l[0]!.toUpperCase()}${l.slice(1)}</option>`).join("");
+      return `<div class="dt-fxs"><span class="dt-fxl">Label of ${E(a.t)}</span><span><select class="dt-ncty" data-a="collabel" aria-label="Privacy label of the column">${options}</select></span><button data-a="colok">Change</button>${no}</div>`;
+    }
+    if (a.what === "choices") {
+      const word = a.word;
+      const inputs = a.titles.map((t, i) => `<input class="dt-nci" data-a="colch" data-i="${i}" value="${E(t)}" aria-label="Name of ${word} ${i + 1}" autocomplete="off" spellcheck="false">`).join("");
+      const add = `<input class="dt-ncch" data-a="colchadd" value="${E(a.added)}" placeholder="Add ${word}s, with commas between" aria-label="${word === "stage" ? "Stages" : "Choices"} to add" autocomplete="off" spellcheck="false">`;
+      return `<div class="dt-fxs dt-fxch"><span class="dt-fxl">${word === "stage" ? "Stages" : "Choices"} of ${E(a.t)}</span><span>${inputs}${add}${a.why ? `<span class="dt-err" role="alert">${E(a.why)}</span>` : ""}</span><button data-a="colok">Save</button>${no}</div>`;
+    }
     if (a.what === "kind") {
       if (a.token) return `<div class="dt-fxs"><span class="dt-fxl">Change ${E(a.t)} to ${E(kindName(a.to))}?</span><span>${E(values(a.lost))} ${a.lost === 1 ? "does" : "do"} not fit and will be cleared.</span><button data-a="colok">Change</button>${no}</div>`;
       const options = KINDS.map(([k, t]) => `<option value="${k}"${k === a.to ? " selected" : ""}>${t}</option>`).join("");
       return `<div class="dt-fxs"><span class="dt-fxl">Change the kind of ${E(a.t)}</span><span><select class="dt-ncty" data-a="colkind" aria-label="New kind of the column">${options}</select></span><button data-a="colok">Change</button>${no}</div>`;
     }
-    return `<div class="dt-fxs"><span class="dt-fxl">Remove ${E(a.t)}?</span><span>${E(values(a.rows))} go to Trash for 30 days. You can undo it right after.</span><button data-a="colok">Remove</button>${no}</div>`;
+    return `<div class="dt-fxs"><span class="dt-fxl">Remove ${E(a.t)}?</span><span>${E(values(a.rows))} ${a.rows === 1 ? "goes" : "go"} to Trash for 30 days. You can undo it right after.</span><button data-a="colok">Remove</button>${no}</div>`;
   };
 
   /** A column's menu line was picked. Removing asks the server first how much would go. */
@@ -76,6 +99,15 @@ export function installColumnJobs(Z: Scope): void {
     if (what === "colname") {
       s.colAsk = { what: "name", k: key, t: col.t, value: col.t };
       s.focusColName = true;
+      return redraw();
+    }
+    if (what === "colchoices" && col.opts) {
+      s.colAsk = { what: "choices", k: key, t: col.t, titles: choiceEntries(col.opts).map((c) => c.title), added: "", why: "", word: listOf(col.opts) === "stages" ? "stage" : "choice" };
+      s.focusColName = true;
+      return redraw();
+    }
+    if (what === "collabel") {
+      s.colAsk = { what: "label", k: key, t: col.t, to: col.set?.label ?? "internal" };
       return redraw();
     }
     if (what === "colkind") {
@@ -184,15 +216,22 @@ export function installColumnJobs(Z: Scope): void {
       // somebody who may not see what was removed gets the box without the list
       s.gone = [];
     }
-    if (s.newcol == null || !s.gone.length) return;
+    try {
+      s.changes = (await V.ctx.data.get("data.type-changes", { id })) as NonNullable<TState["changes"]>;
+    } catch {
+      s.changes = [];
+    }
+    if (s.newcol == null || (!s.gone.length && !s.changes?.length)) return;
     s.focusNc = true;
     redraw();
   }
 
   function goneHtml(s: TState): string {
-    if (!s.gone?.length) return "";
+    const when = (at: number): string => dateIn(at, currentZones().space, V.ctx.now());
+    const lately = s.changes?.length ? `<span class="dt-nch">Recent changes</span>${s.changes.map((c) => `<span class="dt-nch">${E(c.text)} · ${when(c.at)}</span>`).join("")}` : "";
+    if (!s.gone?.length) return lately;
     const rows = s.gone.map((g) => `<span class="dt-nch">${E(g.t)} · ${g.rows === 1 ? "1 value" : `${g.rows} values`} <button class="dt-lk" data-a="ncback" data-k="${E(g.k)}">Bring back</button></span>`).join("");
-    return `<span class="dt-nch">Removed columns</span>${rows}`;
+    return `<span class="dt-nch">Removed columns</span>${rows}${lately}`;
   }
 
   async function bringBack(_o: Opts, id: string, s: TState, key: string): Promise<void> {
@@ -228,6 +267,53 @@ export function installColumnJobs(Z: Scope): void {
       s.note = { text: `${a.t} is now called ${title}.` };
     } catch (e) {
       s.note = { text: `${a.t} was not renamed. ${why(e)}`.trim() };
+    }
+    redraw();
+  }
+
+  async function saveChoices(id: string, s: TState): Promise<void> {
+    const a = s.colAsk;
+    if (a?.what !== "choices") return;
+    const col = colsNow(id, s).find((c) => c.k === a.k);
+    if (!col?.opts) return;
+    const next = withChoices(col.opts, a.titles, a.added);
+    if ("why" in next) {
+      a.why = next.why;
+      return redraw();
+    }
+    s.colAsk = null;
+    try {
+      await V.ctx.data.act("data.column-choices", { id, key: a.k, options: next.options });
+      col.opts = next.options;
+      col.choices = choicesIn(next.options);
+      s.note = { text: `Saved the ${listOf(next.options)} of ${a.t}.` };
+    } catch (e) {
+      s.note = { text: `The ${listOf(next.options)} of ${a.t} were not saved. ${why(e)}`.trim() };
+    }
+    redraw();
+  }
+
+  async function saveLabel(id: string, s: TState): Promise<void> {
+    const a = s.colAsk;
+    if (a?.what !== "label") return;
+    s.colAsk = null;
+    const set = colsNow(id, s).find((c) => c.k === a.k)?.set;
+    const hidden = a.to === "confidential" || a.to === "restricted";
+    try {
+      // the server refuses a private label on a column that can go in emails
+      const emailed = hidden && set?.mail === true;
+      if (emailed) {
+        await V.ctx.data.act("data.column-mail", { id, key: a.k, on: false });
+        set.mail = false;
+      }
+      await V.ctx.data.act("data.column-label", { id, key: a.k, label: a.to });
+      if (set) {
+        set.label = a.to;
+        if (hidden) set.mail = null;
+      }
+      s.note = { text: `${a.t} is now ${a.to}${emailed ? ", and is kept out of emails" : ""}.` };
+    } catch (e) {
+      s.note = { text: `The label of ${a.t} was not changed. ${why(e)}`.trim() };
     }
     redraw();
   }
@@ -273,12 +359,15 @@ export function installColumnJobs(Z: Scope): void {
 
   /** A press in the question line, or on the Undo after a column went. */
   function columnPress(_o: Opts, id: string, s: TState, a: string): void {
-    if (a === "colno") s.colAsk = null;
+    if (a === "colshow") s.hidden = [];
+    else if (a === "colno") s.colAsk = null;
     else if (a === "colback") void bringColumnBack(id, s);
     else if (s.colAsk?.what === "name") void rename(id, s);
+    else if (s.colAsk?.what === "choices") void saveChoices(id, s);
+    else if (s.colAsk?.what === "label") void saveLabel(id, s);
     else if (s.colAsk?.what === "kind") void retype(id, s);
     else void remove(id, s);
   }
 
-  Object.assign(Z.f, { columnItems, askLine, columnMenu, columnPress, readGone, bringBack, goneHtml });
+  Object.assign(Z.f, { columnItems, askLine, columnMenu, columnPress, readGone, bringBack, goneHtml, hiddenLine });
 }

@@ -149,7 +149,7 @@ export async function personalWalk(t: { skip(m: string): void }, SKINS: Skins, l
     if (/is fathom connected/.test(ask)) {
       const r = yield* run("vault_connect", { service: "Fathom", idempotencyKey: `rc-${Math.random()}` });
       yield { type: "text", text: r.ok ? "Not yet. Add its key and I'll connect it." : "FAILED" };
-    } else if (/Carry on/.test(ask)) yield { type: "text", text: "Yes, Fathom is connected." };
+    } else if (/Carry on|is connected\./.test(ask)) yield { type: "text", text: "Yes, Fathom is connected." };
   });
   const reached: string[] = [];
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vyre-connect-real-"));

@@ -22,7 +22,7 @@ export async function readBrain(data: SurfaceData, state: RoomState, redraw: () 
   if (!thread || state.guest || state.composer?.to) return;
   // another chat was opened, or another agent picked, while this was on its way: its answer is not this one
   const still = (): boolean => state.view?.thread.id === thread && state.composer?.lead === agent;
-  const ask = (wait?: true) => data.get("room.brain", { thread, agent: projectLead(state), ...(wait ? { wait } : {}) }).catch(() => "failed" as const) as Promise<Brain | null | "failed" | undefined>;
+  const ask = (wait?: true) => data.get("room.brain", { thread, agent: projectLead(state), ...(state.project?.main ? { main: state.project.main } : {}), ...(wait ? { wait } : {}) }).catch(() => "failed" as const) as Promise<Brain | null | "failed" | undefined>;
   const got = await ask();
   // the read failed: the menu keeps what it showed, and the next message or opening asks again
   if (got === "failed" || got === undefined || !still() || !state.composer) return;
@@ -111,7 +111,7 @@ export async function chooseBrain(data: SurfaceData, state: RoomState, model: st
   if (!thread) return;
   const provider = models.find((m) => m.id === model)?.provider;
   try {
-    await data.act("room.brain.set", { thread, agent, model, ...(account ? { account } : {}), ...(provider ? { provider } : {}) });
+    await data.act("room.brain.set", { thread, agent, lead: projectLead(state), model, ...(account ? { account } : {}), ...(provider ? { provider } : {}) });
   } finally {
     await readBrain(data, state, redraw);
   }
@@ -131,6 +131,7 @@ export async function chooseEffort(data: SurfaceData, state: RoomState, effort: 
     await data.act("room.brain.set", {
       thread,
       agent,
+      lead: projectLead(state),
       model: model.id,
       ...(state.account ? { account: state.account } : {}),
       ...(model.provider ? { provider: model.provider } : {}),

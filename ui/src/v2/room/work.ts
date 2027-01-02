@@ -23,9 +23,9 @@ const OWN_KEEPING = /^(Noted what is left to do|Looked for the right tool)/;
 export function didWhat(work: Worked): string {
   const kinds = new Map<string, number>();
   for (const s of work.steps) {
-    if (s.from || s.failed || OWN_KEEPING.test(s.title) || /^(A step|Used a tool|\d+ steps)/.test(s.title)) continue;
+    if (s.from || s.failed || OWN_KEEPING.test(s.one ?? s.title) || /^(A step|Used a tool|\d+ steps)/.test(s.one ?? s.title)) continue;
     // the file's own name is in the opened list; the line says what kind of thing was done
-    const say = s.title.replace(/^(Read|Edited) [^ ]+\.\w+$/, "$1 a file");
+    const say = (s.one ?? s.title).replace(/^(Read|Edited) [^ ]+\.\w+$/, "$1 a file");
     kinds.set(say, (kinds.get(say) ?? 0) + (s.n ?? 1));
   }
   const all = [...kinds];
@@ -44,8 +44,9 @@ export function workedLine(work: Worked): string {
 const fold = (key: string, open: boolean, cls: string, label: string): VNode =>
   h("button", { cls, act: "note", data: { id: key }, attrs: { type: "button", "aria-expanded": String(open) } }, label);
 
-// quick work stays out of the way until the message is pointed at , and takes no line of its own
-const isQuick = (work: Worked): boolean => work.secs < 30 && work.steps.reduce((all, s) => all + (s.n ?? 1), 0) < 5;
+// Quick work stays out of the way until the message is pointed at, and takes no line of its own. A command is something the agent did on a computer, so its line always shows, as on the phone.
+const ranCommand = (work: Worked): boolean => work.steps.some((s) => !s.failed && /^Ran (a|\d+) commands?\b/.test(s.title));
+const isQuick = (work: Worked): boolean => work.secs < 30 && work.steps.reduce((all, s) => all + (s.n ?? 1), 0) < 5 && !ranCommand(work);
 
 /** The button for quick work, which sits beside the name. */
 export function workedHead(id: string, work: Worked, open: boolean): VNode | null {

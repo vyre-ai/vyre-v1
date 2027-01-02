@@ -114,8 +114,8 @@ export function picture(p: Project, width: number, edge = 24): string {
     ? `<circle cx="${x}" cy="${at}" r="5" fill="${c}"/>`
     : `<circle cx="${x}" cy="${at}" r="4.25" fill="var(--tile)" stroke="var(--faint)" stroke-opacity=".55" stroke-width="1.5"/>`;
   const line = (d: string): string => `<path class="ln" pathLength="1" d="${d}" fill="none" stroke="${c}" stroke-width="2.5" stroke-linecap="round"/>`;
-  const draw = (g: string, path: string, left: string, right: string): string => {
-    const face = lead ? `<i class="fc" style="offset-path:path('${path}')">${faceHtml(lead, 40)}</i>` : "";
+  const draw = (g: string, path: string, left: string, right: string, dotted = false): string => {
+    const face = lead ? `<i class="fc${dotted ? " on" : ""}" style="offset-path:path('${path}')">${faceHtml(lead, 40)}</i>` : "";
     return `${g ? `<svg class="g" aria-hidden="true">${g}</svg>` : ""}${face}${left || right ? `<span class="ends">${left ? `<small>${esc(left)}</small>` : ""}${right ? `<small class="r">${esc(right)}</small>` : ""}</span>` : ""}`;
   };
   const k = kind(p);
@@ -148,14 +148,14 @@ export function picture(p: Project, width: number, edge = 24): string {
     const path = `M${x0} ${y}L${x + 0.01} ${y}`;
     const dots = n > 12 ? "" : Array.from({ length: n }, (_, i) => dot(X(i), y, i < done || i === at)).join("");
     const g = `<line x1="${x0}" y1="${y}" x2="${x1}" y2="${y}" stroke="var(--faint)" stroke-opacity=".28" stroke-width="2.5" stroke-linecap="round"/>${line(path)}${dots}`;
-    return draw(g, path, p.status === "done" ? "" : now ?? `${done} done`, p.to != null ? `by ${dm(p.to)}` : "");
+    return draw(g, path, p.status === "done" ? "" : now ?? `${done} done`, p.to != null ? `by ${dm(p.to)}` : "", true);
   }
   if (k === "runs" && p.runs) {
     const rs = p.runs.ok.slice(-7);
     const skip = 7 - rs.length;
     const X = (i: number): number => x0 + ((xr - x0) * i) / 7;
     const marks = rs.map((ok, i) => ok ? dot(X(i + skip), y, true) : `<path d="M${X(i + skip) - 4} ${y - 4}l8 8m0-8l-8 8" stroke="var(--ink)" stroke-width="2" stroke-linecap="round"/>`).join("");
-    return draw(marks + dot(xr, y, false), `M${x0} ${y}L${xr} ${y}`, rs.length ? `Last ${rs.length}` : "", "Next");
+    return draw(marks + dot(xr, y, false), `M${x0} ${y}L${xr} ${y}`, rs.length ? `Last ${rs.length}` : "", "Next", true);
   }
   if (k === "days" && p.days) {
     const d = p.days.slice(-14);

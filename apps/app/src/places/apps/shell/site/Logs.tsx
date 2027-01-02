@@ -16,7 +16,7 @@ import {
 import { MenuIcon } from "../../../../../../../ui/src/Menu/index.tsx";
 import { useSpaceZone } from "../../../../../../../ui/src/Time/index.tsx";
 import { deviceZone } from "../../../../../../../lib/zones.ts";
-import { useAppsData } from "../data.tsx";
+import { useAppsData } from "../../../../v2/editor/data.tsx";
 import { MenuButton } from "./parts.tsx";
 import {
   LEVEL_CHOICES,

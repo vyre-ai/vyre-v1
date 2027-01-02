@@ -20,6 +20,7 @@ export interface Fns {
   readGone(o: Opts, id: string, s: TState): void;
   bringBack(o: Opts, id: string, s: TState, key: string): void;
   goneHtml(s: TState): string;
+  hiddenLine(s: TState): string;
   jobPress(o: Opts, id: string, s: TState, a: string): void;
   // part A: filters, columns, table pieces
   chgLine(i: number): string;
@@ -72,6 +73,10 @@ export interface Fns {
   EXAMPLE: Record<string, string>;
   kindOf(c: Col): string;
   choicesOf(s: TState, c: Col): string[];
+  /** The records of a table by name, by id. */
+  pointedAt(to: string): Promise<Map<string, string>>;
+  /** What a link cell holds after a tick. */
+  link(s: TState, i: number, k: string, toId: string, on: boolean): void;
   lockMsg(id: string, c: Col): string;
   UNIT(c: Col): [string, string] | null;
   curText(c: Col, r: Row): string;

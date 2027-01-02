@@ -201,11 +201,16 @@ test("the page area is the live picture; a press takes control and opens the vie
   assert.equal(conns[0]!.closed, true, "the watching socket is let go");
   await until(() => page.evaluate(() => document.querySelectorAll(".w-live").length === 1), "one live view");
 
+  // the press that took control is not lost: it reaches the page once the controls are there
+  await until(() => conns[1]!.messages.some((m) => m["t"] === "up"), "the first press");
+  assert.deepEqual(conns[1]!.messages.filter((m) => ["move", "down", "up"].includes(String(m["t"]))).map((m) => m["t"]), ["move", "down", "up"]);
+  const before = conns[1]!.messages.length;
+
   // under control: a press is move, down, up in the page's own units; a key is text
   const box = (await page.locator(".w-live").boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await until(() => conns[1]!.messages.some((m) => m["t"] === "up"), "the press");
-  const pointer = conns[1]!.messages.filter((m) => ["move", "down", "up"].includes(String(m["t"])));
+  await until(() => conns[1]!.messages.slice(before).some((m) => m["t"] === "up"), "the press");
+  const pointer = conns[1]!.messages.slice(before).filter((m) => ["move", "down", "up"].includes(String(m["t"])));
   // the pointer is followed as it moves, so there may be moves before; a press and a release each go with the place they happened at
   const press = pointer.slice(pointer.findIndex((m) => m["t"] === "down") - 1);
   assert.deepEqual(press.map((m) => m["t"]), ["move", "down", "move", "up"]);

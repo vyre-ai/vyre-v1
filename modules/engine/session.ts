@@ -10,7 +10,7 @@ import { mapGiven } from "./given-memory.ts";
 import { intoChat } from "./into-chat.ts";
 import { githubEnv, redactTree, withGithub } from "./github-session.ts";
 import type { GitProxyPort } from "./github-session.ts";
-import { BRINGS_ENV, loadHere } from "./folder-computer.ts";
+import { BRINGS_ENV, NOTES_MINE_ENV, loadHere } from "./folder-computer.ts";
 import { signinTurn } from "./signin-turn.ts";
 import type { SigninTurn } from "./signin-turn.ts";
 import { LaunchError, createLocalLauncher } from "../../agent/src/drivers/cli/launcher.ts";
@@ -419,7 +419,7 @@ export async function spawnCli(
   o: { wrapOf?: typeof sandboxWrap; onEgress?: EgressWatch; onAside?: AsideTold; signin?: { wall?: string; root?: string } } = {},
 ): Promise<CliProcess> {
   const { signinBack, signinNo, edge: edgeKeys, ...launch } = spec;
-  const { [RULE_ENV]: ruleText, [ACCESS_ENV]: accessText, [BRINGS_ENV]: trusted, ...rest } = launch.env;
+  const { [RULE_ENV]: ruleText, [ACCESS_ENV]: accessText, [BRINGS_ENV]: trusted, [NOTES_MINE_ENV]: notesMine, ...rest } = launch.env;
   const rule = ruleFromEnv(ruleText);
   const asked = accessFromEnv(accessText);
   const taken = takeCredentialFiles(rest);
@@ -511,7 +511,7 @@ export async function spawnCli(
     // in the person's folder: its own notes, and what it brings once they trusted it (folder-computer.ts)
     let line = signin?.argv ?? argv;
     if (at !== undefined && launch.cwd !== undefined && access?.where === "own")
-      line = loadHere(line, { trusted, at, roots: access.added.map(realOf), work: launch.cwd });
+      line = loadHere(line, { trusted, at, roots: access.added.map(realOf), work: launch.cwd, mine: notesMine === "1" });
     const proc = await createLocalLauncher({
       wrap: (o.wrapOf ?? sandboxWrap)(plan, {
         homeFromScratch: true,

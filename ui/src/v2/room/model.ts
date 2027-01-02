@@ -185,6 +185,9 @@ export const headFor = (project: string, th: Thread): RoomHead =>
 /** What a thread's view looks like to the eye: its messages (with open asks and answers) and what is being said, to tell a re-read that found something new from one that did not. */
 export const viewSig = (v: ThreadView | null): string => (v ? v.messages.map((m) => m.id + (m.k === "ask" && m.answered ? "!" : "") + (m.k === "job" ? m.status : "") + (m.k === "line" ? (m.post?.back ? "~" : "") + (m.ran?.state ?? "") + JSON.stringify([m.text, m.wait]) : "") + (m.k === "m" ? (m.replies ? "+" + m.replies.count + (m.replies.waits ? "?" : "") : "") + JSON.stringify([m.text, m.edited, m.pinned, m.hearts]) : "")).join("|") + "#" + (v.live?.text ?? "") + (v.thread.hidingOff ? "#unhid" : "") : "");
 
+/** The one agent a plain chat belongs to: the one that leads it, else the only one in it. With more and nobody leading: "". The chat wears its colour, on the computer and on the phone. */
+export const soleLead = (faces: readonly string[], lead: string | undefined): string => (lead && faces.includes(lead) ? lead : faces.length === 1 ? faces[0]! : "");
+
 /** The colleague in a chat that is just the two of you: no agent in it, and one person besides you. Else "". */
 export function colleagueOf(faces: readonly string[], people: readonly string[] | undefined, me: string): string {
   const others = (people ?? []).filter((p) => p !== me);

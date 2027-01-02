@@ -88,7 +88,7 @@ export interface Edge {
   events: string[];
 }
 
-const OLD_SCREENS = '<script>try{if(innerWidth>=720)sessionStorage.setItem("vyre.old","1")}catch{}</script>';
+const OLD_SCREENS = '<script>try{if(innerWidth>=720)sessionStorage.setItem("vyre.walk.old","1")}catch{}</script>';
 
 /** edge() for a kept walk of an old screen. Only computers have them, so a phone-sized page is not marked. Goes when the last such walk goes. */
 export const edgeOld = (dist: string, daemonUrl: string | (() => string), tls?: { key: string; cert: string }, port = 0): Promise<Edge> => edge(dist, daemonUrl, tls, port, { old: true });
@@ -99,7 +99,7 @@ export function edge(
   daemonUrl: string | (() => string),
   tls?: { key: string; cert: string },
   port = 0,
-  /** Only for a walk of an old screen that is still kept: every page carries the mark `?old` sets. Ask through edgeOld(). */
+  /** Only for a walk of an old screen that is still kept: every page carries the walk mark (apps/app/src/v2/front.ts), which no address can set. Ask through edgeOld(). */
   o: { old?: boolean } = {},
 ): Promise<Edge> {
   // a function gives the daemon's address when the first request needs it: the edge can listen (and so hold its port) before the daemon it fronts has finished starting

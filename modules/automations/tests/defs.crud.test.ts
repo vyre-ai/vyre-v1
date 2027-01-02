@@ -518,3 +518,10 @@ test("the owner is asked for a yes only when they wrote or pressed something in 
   await run({ callerCap: "gate.release", approvedBy: alice.id });
   assert.equal((await get(h, mine)).kind, "space");
 });
+
+test("the stopped line says what the Run said when its code has no words of its own", async () => {
+  const { stoppedWhy } = await import("../handlers/defs.ts");
+  assert.equal(stoppedWhy({ errorCode: "some.new_code", summary: "That address is not a public host." }), "that address is not a public host");
+  assert.equal(stoppedWhy({ errorCode: "agent_paused", summary: "raw" }), "this agent is paused, so it did not answer");
+  assert.equal(stoppedWhy({ errorCode: "some.new_code" }), "something went wrong that Vyre has no words for yet");
+});

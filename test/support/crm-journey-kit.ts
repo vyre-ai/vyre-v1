@@ -192,6 +192,7 @@ export function shots(dir: string, journey: string): Shots {
 }
 
 export function hostErrors(d: Daemon): string {
+  if (!d.sink) return ""; // a browser walk passes a space with no log handle: never hide the server's own answer
   d.sink.flush();
   const rows = new DatabaseSync(d.paths.logs, { readOnly: true })
     .prepare(

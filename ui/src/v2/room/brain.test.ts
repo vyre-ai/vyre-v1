@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readBrain } from "./brain.ts";
-import { brain } from "./brain-maps.ts";
+import { brain, brainSet } from "./brain-maps.ts";
 import type { Brain } from "./queries.ts";
 import type { RoomState } from "./view.ts";
 import type { SurfaceData } from "../surface.ts";
@@ -54,4 +54,51 @@ test("the list is coming only while the release\x27s own stands in for it, and w
   assert.equal((await read({ source: "shipped", refreshing: false, failed: true }))?.coming, undefined);
   assert.equal((await read({ source: "live", refreshing: true, failed: false }, { wait: true }))?.coming, undefined);
   assert.equal(sent.at(-1)?.["wait"], true);
+});
+
+/** A project chat on a small server: what was asked, and the answers to it. */
+const project = (o: { agents?: object[]; reach?: string; own?: boolean } = {}) => {
+  const thread = { kind: "chat", projectId: "prj_1", ...(o.reach ? { reach: o.reach } : {}), agents: o.agents ?? [] };
+  const asked: [string, Record<string, unknown>][] = [];
+  const call = (async (cap: string, i: Record<string, unknown>) => {
+    asked.push([cap, i]);
+    if (cap === "threads.get") return { thread };
+    if (cap === "agents.list") return { agents: o.own === false ? [] : [{ agentId: "agt_own", assistant: true, kind: "assistant" }] };
+    if (cap === "engine.accounts.list") return { accounts: [{ ref: "acc_1", title: "Claude", status: "ok", driver: "claude" }] };
+    if (cap === "engine.models.list") return { models: ["a", "b", "c"].map((m) => ({ model: m, title: m.toUpperCase(), allowed: true, isDefault: m === "a" })), ...(i["threadId"] === "thr_main" ? { picked: { model: "c" } } : {}) };
+    if (cap === "engine.account.resolve") return { accountRef: "acc_1", model: i["threadId"] === "thr_main" ? "c" : "b" };
+    return {};
+  }) as never;
+  const read = (lead = "") => brain.out!({ thread }, { thread: "thr_1", agent: lead, main: "thr_main" }, undefined as never, call) as Promise<Brain | null>;
+  return { asked, call, read };
+};
+
+test("before the first message in a project nobody leads, the model is the one your own agent will answer with", async () => {
+  const got = await project().read();
+  assert.equal(got?.agent, "agt_own");
+  assert.equal(got?.model, "b");
+});
+
+test("in a thread the project's lead is not in yet, the model is the one it has in the main chat", async () => {
+  const got = await project().read("agt_lead");
+  assert.equal(got?.agent, "agt_lead");
+  assert.equal(got?.model, "c");
+});
+
+test("in a project chat for chosen people the lead does not come in, your own agent does", async () => {
+  assert.equal((await project({ reach: "people" }).read("agt_lead"))?.agent, "agt_own");
+});
+
+test("with no agent of your own and no lead there is nobody to choose a model for", async () => {
+  assert.equal(await project({ own: false }).read(), null);
+});
+
+test("a model picked before the first message brings the agent in first; one who is there is not added again", async () => {
+  const set = async (p: ReturnType<typeof project>, agent: string) => {
+    await brainSet.input!({ thread: "thr_1", agent, lead: "", model: "a" }, p.call);
+    return p.asked.filter(([cap]) => cap === "threads.add_agent").map(([, i]) => i);
+  };
+  assert.deepEqual(await set(project(), "agt_own"), [{ threadId: "thr_1", agentId: "agt_own", mode: "listen" }]);
+  assert.deepEqual(await set(project({ agents: [{ agentId: "agt_own", mode: "listen" }] }), "agt_own"), []);
+  assert.deepEqual(await set(project(), "agt_gone"), [], "one who was taken out of the chat is not brought back");
 });

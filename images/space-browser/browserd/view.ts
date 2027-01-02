@@ -93,6 +93,8 @@ export function createScreencastHub(o: HubOptions): Hub {
 
   /** How far down the front page is scrolled, as Chrome says with each moving picture. */
   let scrolled = 0;
+  // how far the page is zoomed out: a phone shows a page not made for phones whole and small, and a pointer is pressed in the page's own dots
+  let zoom = 1;
   const scrollers = new Set<(y: number) => void>();
   const push = (jpeg: Buffer, sharp = false): void => {
     last = jpeg;
@@ -123,10 +125,14 @@ export function createScreencastHub(o: HubOptions): Hub {
     const c = await b.attach(t.id);
     conn = c;
     target = t.id;
+    zoom = 1;
     c.on("Page.screencastFrame", (p) => {
       const data = p["data"];
       // a closed line's late frame is the old size
-      const y = (p["metadata"] as { scrollOffsetY?: unknown } | undefined)?.scrollOffsetY;
+      const m = p["metadata"] as { scrollOffsetY?: unknown; pageScaleFactor?: unknown } | undefined;
+      if (conn === c && typeof m?.pageScaleFactor === "number" && m.pageScaleFactor > 0) zoom = m.pageScaleFactor;
+      // told in the picture's dots, as the screen counts them
+      const y = typeof m?.scrollOffsetY === "number" ? Math.round(m.scrollOffsetY * zoom) : undefined;
       // said before the picture it belongs to, so the screen has it when that one is drawn
       if (typeof y === "number" && conn === c && y !== scrolled) {
         scrolled = y;
@@ -290,7 +296,7 @@ export function createScreencastHub(o: HubOptions): Hub {
     },
     scale: (width, height) => {
       const x = screen && width ? width / screen.width : 1;
-      return { x, y: screen && height ? height / screen.height : x };
+      return { x: x * zoom, y: (screen && height ? height / screen.height : x) * zoom };
     },
   };
 }
@@ -693,7 +699,7 @@ export function startViewServer(d: ViewDeps): ViewServer {
         req2 = { op: "button", n: m.n, down: m.t === "down", ...(count ? { count } : {}), ...(mods ? { mods } : {}) };
       else if (m.t === "key" && typeof m.name === "string" && m.name.length <= 32)
         req2 = { op: "key", name: m.name, down: m.down === true, ...(mods ? { mods } : {}) };
-      else if (m.t === "scroll") req2 = { op: "scroll", dx: Number(m.dx ?? 0), dy: Number(m.dy ?? 0) };
+      else if (m.t === "scroll") req2 = { op: "scroll", dx: Number(m.dx ?? 0) / view.hub.scale().x, dy: Number(m.dy ?? 0) / view.hub.scale().y };
       else if (m.t === "type" && typeof m.text === "string" && m.text.length <= 2000)
         req2 = { op: "type", text: m.text };
       const go = m.t === "go" ? goOf(m) : null;

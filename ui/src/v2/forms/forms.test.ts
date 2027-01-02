@@ -18,7 +18,7 @@ const FIELDS = [
 /** Choose a record type in the list box (the stand-in element does not list it among the pressable things). */
 const pick = (el: ReturnType<typeof fakeEl>, value: string): void => { for (const f of el._l["change"] ?? []) f({ target: { dataset: { in: "type" }, value } }); };
 
-function open(over: { rows?: unknown[]; total?: number; next?: string; listFails?: boolean; answer?: Record<string, unknown>; fields?: unknown[]; id?: string; copy?: boolean } = {}) {
+function open(over: { rows?: unknown[]; total?: number; next?: string; listFails?: boolean; answer?: Record<string, unknown>; fields?: unknown[]; id?: string; copy?: boolean; answers?: unknown; bookings?: unknown } = {}) {
   const rows = over.rows ?? [row(1)];
   const acts: [string, Record<string, unknown>][] = [];
   const opens: unknown[] = [];
@@ -38,6 +38,10 @@ function open(over: { rows?: unknown[]; total?: number; next?: string; listFails
           const form = (rows as { formId: string }[]).find((r) => r.formId === (i as { formId: string }).formId);
           return { form, fields: over.fields ?? [{ field: "name", mode: "ask", prefillKey: "who", step: 1 }], settings: {} };
         }
+        if (q === "forms.answers") return over.answers ?? { rows: [], total: 0 };
+        if (q === "forms.bookings") return over.bookings ?? { bookings: [], total: 0 };
+        if (q === "forms.titlekey") return "name";
+        if (q === "forms.records") return (i as { ids: string[] }).ids.filter((x) => x !== "rec_gone").map((id) => ({ id, fields: { name: `Person ${id}` } }));
         return null;
       },
       watch: () => () => {},
@@ -286,4 +290,51 @@ test("a booking page is made with its host, length and time zone, and asks for n
   assert.deepEqual([input["name"], input["recordType"], input["lengthMinutes"], input["bufferMinutes"]], ["Intro call", "client", 30, 0]);
   assert.equal(typeof input["timeZone"], "string");
   assert.equal(h.acts.length, 1);
+});
+
+test("a form shows who answered, newest first, opens the record, and shows more on a press", async () => {
+  const rows = Array.from({ length: 8 }, (_, i) => ({ recordId: i === 1 ? "rec_gone" : `rec_${i}`, at: Date.UTC(2026, 11, 17) - i * 60_000, matched: false }));
+  const f = open({ rows: [row(8, { state: "published" })], id: "frm_8", answers: { rows, total: 8 } });
+  await tick();
+  assert.match(f.text(), /Answers.*Person rec_0.*A record you cannot open.*Person rec_4/s);
+  assert.doesNotMatch(f.text(), /Person rec_5/);
+  press(f.el, "entry");
+  assert.deepEqual(f.opens, [{ kind: "data", id: "client~rec_0" }]);
+  press(f.el, "morerows");
+  await tick();
+  assert.match(f.text(), /Person rec_7/);
+  assert.equal(f.acts.length, 0);
+});
+
+test("a booking page shows the ones to come first and says which were cancelled", async () => {
+  const day = 86_400_000, now = Date.UTC(2026, 11, 17);
+  const b = (id: string, at: number, state = "confirmed") => ({ recordId: id, startsAt: at, endsAt: at + 1_800_000, state });
+  const f = open({ rows: [row(0, { kind: "booking", state: "published" })], id: "frm_0", bookings: { bookings: [b("rec_past", now - day), b("rec_off", now + day, "cancelled"), b("rec_next", now + 2 * day)], total: 3 } });
+  await tick();
+  assert.match(f.text(), /Bookings.*Person rec_next.*Person rec_off.*Cancelled.*Person rec_past/s);
+});
+
+test("a draft nobody answered has no answers part; a live one says there are none yet", async () => {
+  const draft = open({ rows: [row(0)], id: "frm_0" });
+  await tick();
+  assert.doesNotMatch(draft.text(), /No answers yet/);
+  const live = open({ rows: [row(0, { state: "published" })], id: "frm_0" });
+  await tick();
+  assert.match(live.text(), /No answers yet/);
+});
+
+test("delete asks first, Keep it changes nothing, Delete it removes the form from the list", async () => {
+  const h = open({ rows: [row(1), row(2)] });
+  await tick();
+  press(h.el, "Form 1Client · 1 answerDraft");
+  await tick();
+  press(h.el, "Delete this form");
+  assert.match(h.text(), /Delete Form 1\? Its link stops working/);
+  press(h.el, "Keep it");
+  assert.equal(h.acts.length, 0);
+  press(h.el, "Delete this form");
+  press(h.el, "Delete it");
+  await tick();
+  assert.deepEqual(h.acts, [["forms.delete", { formId: "frm_1" }]]);
+  assert.match(h.text(), /Form 1 is deleted\./);
 });

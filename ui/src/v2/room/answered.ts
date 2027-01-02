@@ -1,8 +1,10 @@
 // What became of a request for a yes, said in the chat where it was asked: allowed, denied, or closed with no answer.
 // A message only points at the request. The answer and what was asked come from the server, which tells them only to somebody who may see the request, so no message can claim an answer nobody gave.
 import { visibleWords } from "../../../../lib/visible-text.ts";
+import { outsideAsked } from "../../../../lib/outside-tool-words.ts";
 import type { CapMap } from "../../../../generated/types.ts";
 import type { LiveCall, LiveClient } from "../provider/types.ts";
+import { heldOf } from "./held.ts";
 import { holdView } from "./hold.ts";
 import type { Message, RawHold } from "./queries.ts";
 import { clip } from "./unseen.ts";
@@ -19,7 +21,9 @@ export function requestIn(b: { type: string; data?: unknown }): string | undefin
 /** What was asked, in the words of its card without who asks, and the name of the thing it is about: Create an agent, "Bookkeeper". The name is the agent's own text, so it stands in quotes and hides nothing. */
 function asked(raw: RawHold): string {
   const { question, subject, rows } = holdView(raw, { agent: "", nameOf: () => undefined, yours: () => "" });
-  const what = question.replace(/^ (wants to|asks you to:|asks:) /, "").trim();
+  // an outside tool's own name alone ("ask wiki question") does not say what was allowed
+  const held = heldOf(raw.blocks);
+  const what = outsideAsked(held.cap, held.input) ?? question.replace(/^ (wants to|asks you to:|asks:) /, "").trim();
   const name = visibleWords(subject ?? rows.find((r) => r.label === "Name" || r.label === "Title")?.text ?? "").trim();
   return what.charAt(0).toUpperCase() + what.slice(1) + (name && !what.includes(name) ? `, "${name}"` : "");
 }

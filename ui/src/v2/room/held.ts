@@ -10,7 +10,7 @@ import { visibleWords } from "../../../../lib/visible-text.ts";
 import { COMMAND_CAP, KEY_CAP, keyCommandRows } from "../../../../lib/key-command.ts";
 import { GONE, goneId } from "../../../../lib/gone-words.ts";
 import { GONE_PHRASES, HOLD_PHRASES } from "../../../../lib/hold-phrases.ts";
-import { appName, hubById } from "../../../../lib/mcp-hubs.ts";
+import { outsideTool } from "../../../../lib/outside-tool-words.ts";
 import type { Outward } from "../../../../lib/outward.ts";
 
 type Obj = Record<string, unknown>;
@@ -63,15 +63,6 @@ export function heldOf(blocks: readonly { type: string; data: unknown }[]): Held
 
 /** "Mira asks you to: send the invoices". */
 export const askLine = (agent: string, what: string): string => `${agent} asks you to: ${what.charAt(0).toLowerCase()}${what.slice(1)}`;
-
-/** A change made through an outside tool server: "send message in Slack" for a hub tool (the hub names the app in the tool), the tool's own words for any other server. */
-function outsideTool(input: Obj): { phrase: string; hub?: string; fields: Obj } | null {
-  const tool = text(input["tool"]);
-  if (!tool) return null;
-  const hub = hubById(text(input["server"]));
-  const words = (hub ? tool.replace(/^[A-Za-z0-9]+[_-]/, "") : tool).replace(/[_-]+/g, " ").trim().toLowerCase();
-  return { phrase: hub ? `${words} in ${appName(hub.appOf(tool))}` : words, ...(hub ? { hub: hub.name } : {}), fields: obj(input["input"]) };
-}
 
 /** The app has its own words for this step and they say what it is done to. Not so for an outside tool, a name we do not know, or a step that carries only ids. */
 export const saysAll = (cap: string, input: Obj, rows: number): boolean => cap !== "engine.mcp.call" && !!(HOLD_PHRASES[cap] ?? GONE_PHRASES[cap]) && (rows > 0 || Object.keys(input).length === 0);

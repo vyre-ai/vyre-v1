@@ -72,8 +72,9 @@ function keep(line) {
   }
 }
 
+let FOLDER_DOWN = [];
 const init = () =>
-  out({ type: "system", subtype: "init", session_id: session, mcp_servers: [{ name: "vyre", status: "connected" }] });
+  out({ type: "system", subtype: "init", session_id: session, mcp_servers: [{ name: "vyre", status: "connected" }, ...FOLDER_DOWN] });
 /** The first 12 hex of the SHA-256 of a text, through the platform's Web Crypto (no crypto import in a host fixture, boundary B3). */
 async function sha12(text) {
   const d = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
@@ -699,7 +700,8 @@ async function run(raw) {
     reply([["a", "b", "c"].map((k) => `${k}=${seen.includes(`writefile ${k}.txt`) ? "yes" : "no"}`).join(" ")]);
     return;
   }
-  if (lastLine === "rawecho") {
+  // a turn woken by an answered folder card is asked to take up the message that waited: show what it was given
+  if (lastLine === "rawecho" || lastLine.endsWith("that was waiting for this.")) {
     reply([raw]);
     return;
   }

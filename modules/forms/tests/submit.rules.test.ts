@@ -421,7 +421,7 @@ test("rendered page: steps, captcha widget, file chooser, hidden prefill, theme 
   assert.match(html, /<input type="hidden" data-field="src" data-prefill="utm_x">/);
   assert.match(html, /<div class="cf-turnstile" data-sitekey="SITE"><\/div>/);
   assert.match(html, /<script src="https:\/\/captcha\.example\/api\.js" async defer><\/script>/);
-  assert.match(html, /:root\{--vf-accent:#123456\}/, "a safe theme value is kept");
+  assert.match(html, /:root\{--vf-accent:#123456;--vf-on-accent:#fff\}/, "a safe theme value is kept, with white words on it");
   assert.doesNotMatch(html, /evil\.example/, "a theme value that loads something is dropped");
   assert.doesNotMatch(html, /background:red/, "a theme value cannot end its declaration");
   assert.match(html, /<img class="vf-cover" src="https:\/\/cdn\.example\/c\.png" alt="">/);

@@ -26,6 +26,8 @@
 .v2-shell .x7-panel.x7-c2.x7-tile>.x7-pic{position:absolute;left:0;right:0;bottom:0;height:104px;margin:0}
 .v2-shell .x7-tile .x7-pic svg.g{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .v2-shell .x7-tile .x7-pic .fc{position:absolute;left:0;top:0;width:40px;height:40px;offset-rotate:0deg;offset-anchor:50% 90%;offset-distance:100%}
+/* where the picture has dots the face stands above its dot, not on top of it */
+.v2-shell .x7-tile .x7-pic .fc.on{offset-anchor:50% 113%}
 .v2-shell .x7-tile .x7-pic .fc>*{display:block;transition:transform .3s cubic-bezier(.3,1.6,.5,1)}
 .v2-shell .x7-tile:hover .x7-pic .fc>*{transform:translateY(-3px)}
 .v2-shell .x7-tile .x7-pic .ends{position:absolute;bottom:8px;left:var(--e);right:var(--e);display:flex;gap:12px}

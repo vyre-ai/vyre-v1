@@ -1,6 +1,6 @@
 // What a person can do to a row of the Apps place, one capability call each, as plain functions: the place wires them to its menus and the tests call them directly. A call that Gate holds
 // for a yes comes back `held`; the words say so and point at the task, and nothing else changes until it is approved.
-import type { AppsData } from "./data.tsx";
+import type { AppsData } from "../../../v2/editor/data.tsx";
 import { heldOf } from "./model.ts";
 import type { AppRow, RowAction } from "./model.ts";
 

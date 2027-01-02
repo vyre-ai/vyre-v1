@@ -85,6 +85,6 @@ test("use_tool is named by the tool it runs, and only a plain name counts", () =
 
 test("the same step several times in a row is one line", () => {
   assert.equal(saidTimes("Read an email", 3), "Read 3 emails");
-  assert.equal(saidTimes("Searched your email", 2), "Searched your email, 2 times");
+  assert.equal(saidTimes("Searched your email", 2), "Searched your email 2 times");
   assert.equal(saidTimes("Read an email", 1), "Read an email");
 });

@@ -126,8 +126,12 @@ export interface TState {
   /** What an export or a delete came to: the line under the toolbar, with "Open" the file or "Undo". */
   note?: { text: string; file?: string; back?: DRow[]; column?: { col: Col; at: number } } | null;
   /** The question under way about one column: its new name, or whether to remove it. */
-  colAsk?: { what: "name"; k: string; t: string; value: string } | { what: "gone"; k: string; t: string; rows: number; token: string; confirm: string[] } | { what: "kind"; k: string; t: string; to: string; lost: number; token: string; confirm: string[] } | null;
+  /** columns this person hid from this table, until the page is loaded again */
+  hidden?: { k: string; t: string }[];
+  colAsk?: { what: "label"; k: string; t: string; to: string } | { what: "choices"; k: string; t: string; titles: string[]; added: string; why: string; word: "stage" | "choice" } | { what: "name"; k: string; t: string; value: string } | { what: "gone"; k: string; t: string; rows: number; token: string; confirm: string[] } | { what: "kind"; k: string; t: string; to: string; lost: number; token: string; confirm: string[] } | null;
   focusColName?: boolean;
+  /** What changed on this table lately, shown with the add-column box. */
+  changes?: Array<{ text: string; at: number }>;
   rows: DRow[];
   sort: [string, number];
   view: string;
@@ -169,6 +173,9 @@ export interface TState {
   newtype?: string;
   newchoices?: string;
   newcur?: string;
+  /** A new link column: the table it points to, and the tables there are to point to. */
+  newto?: string;
+  newtables?: Array<{ id: string; name: string }>;
   histOpen: Ref | null;
   fill: Fill | null;
   pend: Pend | null;
@@ -220,7 +227,7 @@ export interface CellEdit {
   value: Cell;
   rowId?: Cell;
 }
-export type DataAct = SurfaceAction & { id?: string; cells?: CellEdit[]; row?: number; key?: string; value?: Cell };
+export type DataAct = SurfaceAction & { id?: string; cells?: CellEdit[]; row?: number; key?: string; value?: Cell; toId?: string; unlink?: boolean };
 
 export interface Mounts {
   /** the change that could not be brought back */

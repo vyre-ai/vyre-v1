@@ -17,28 +17,26 @@ const OPTIONS = [
 ];
 
 const HEADINGS = [
-  ["skill", "Skills"],
-  ["command", "Commands"],
-  ["agent", "Helper agents"],
+  ["skill", "Skill"],
+  ["command", "Command"],
+  ["agent", "Helper agent"],
 ] as const;
 
 /** The card's words: everything a yes would load, by name, and for a tool server what it starts. */
 export function trustPrompt(items: readonly Item[]): string {
   const lines = ["This folder brings its own tools. Do you trust it?"];
-  for (const [kind, heading] of HEADINGS) {
-    const names = items.filter((i) => i.kind === kind).map((i) => i.name);
-    if (names.length > 0) lines.push(`${heading}: ${names.join(", ")}`);
-  }
+  for (const [kind, heading] of HEADINGS) lines.push(...items.filter((i) => i.kind === kind).map((i) => `${heading}: ${i.name}`));
   const servers = items.filter((i) => i.kind === "server");
-  if (servers.length > 0) lines.push("Tool servers (programs that run where the agent works):", ...servers.map((s) => `- ${s.name}: ${s.detail ?? ""}`), "A tool server runs this folder\x27s files as they are then. A later change to those files is not asked about. It starts only when the chat is on Auto.");
+  lines.push(...servers.map((s) => `Tool server ${s.name}: ${s.detail ?? ""}`));
+  if (servers.length > 0) lines.push("A tool server runs this folder's files as they are then, and later changes are not asked about. It starts only on Auto.");
   return lines.join("\n");
 }
 
-/** Whether the person a turn acts for has said yes to this list. Not yet: the card goes into the chat, once per chat. `tooMany`: the list does not fit on a card, so nobody can say yes to it. */
+/** Whether the person a turn acts for has said yes to this list. Not yet: the card goes into the chat, once per chat. `waiting`: the card is there and unanswered, so the turn holds. `tooMany`: the list does not fit on a card, so nobody can say yes to it. */
 export async function folderTrust(
   ctx: ChatCtx,
   input: { threadId: string; folderId: string; agentId: string; items: Item[] },
-): Promise<{ trusted: boolean; tooMany?: boolean }> {
+): Promise<{ trusted: boolean; tooMany?: boolean; waiting?: boolean }> {
   ensure(ctx.db);
   const t = threadBy(ctx.db, input.threadId);
   if (!t || !canSpeak(ctx, t)) raise(ctx, "validation.not_found", "That chat does not exist or is not yours.");
@@ -51,7 +49,11 @@ export async function folderTrust(
   if (ctx.db.all("SELECT 1 FROM chat_folder_trust WHERE person = ? AND folder = ? AND fingerprint = ?", ...key).length > 0) return { trusted: true };
   if (input.items.length === 0) return { trusted: false };
   if (prompt.length > MAX_PROMPT) return { trusted: false, tooMany: true };
-  if (ctx.db.all("SELECT 1 FROM chat_folder_ask WHERE person = ? AND folder = ? AND fingerprint = ? AND thread = ?", ...key, t.id).length > 0) return { trusted: false };
+  const before = ctx.db.all("SELECT block FROM chat_folder_ask WHERE person = ? AND folder = ? AND fingerprint = ? AND thread = ?", ...key, t.id)[0] as { block: string } | undefined;
+  if (before) {
+    const card = blockBy(ctx.db, before.block);
+    return card && card.state !== "done" ? { trusted: false, waiting: true } : { trusted: false };
+  }
   const asked = await questionIn(ctx, t, { prompt, mode: "single", options: OPTIONS, offer: true }, { id: input.agentId, kind: "agent", gate: true });
   if (asked.blockId === undefined) return { trusted: false };
   const data = blockBy(ctx.db, asked.blockId)!.data as { prompt: unknown; options: unknown };
@@ -62,7 +64,7 @@ export async function folderTrust(
     ...key,
     JSON.stringify([data.prompt, data.options]),
   );
-  return { trusted: false };
+  return { trusted: false, waiting: true };
 }
 
 export interface FolderAsk {

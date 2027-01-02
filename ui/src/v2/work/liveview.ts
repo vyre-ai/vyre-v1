@@ -5,7 +5,7 @@
 import type { StreamHandle, StreamHandlers, StreamState } from "../surface.ts";
 import { tabsIn } from "./tabs.ts";
 import type { RealTab, TabMove } from "./tabs.ts";
-import { deskSize, fingerScroll, phoneSize, typingBox } from "./phone-live.ts";
+import { deskSize, fingerScroll, phoneSize, tallSize, typingBox } from "./phone-live.ts";
 import { createReader } from "./video.ts";
 import type { Picture, Reader } from "./video.ts";
 import { createScrollAhead } from "./scroll.ts";
@@ -97,6 +97,9 @@ export function keyMessages(e: { key: string; ctrlKey?: boolean; metaKey?: boole
   return press(name, mods & 1 ? (mods & ~1) | 2 : mods);
 }
 
+/** The most a phone's page may change in height and still be a bar, not a keyboard. */
+const BAR = 120;
+
 /** The pointer shapes a page may ask for; any other word is not put on the view. */
 const SHAPES = new Set(["default", "none", "context-menu", "help", "pointer", "progress", "wait", "cell", "crosshair", "text", "vertical-text", "alias", "copy", "move", "no-drop", "not-allowed", "grab", "grabbing", "all-scroll", "col-resize", "row-resize", "n-resize", "e-resize", "s-resize", "w-resize", "ne-resize", "nw-resize", "se-resize", "sw-resize", "ew-resize", "ns-resize", "nesw-resize", "nwse-resize", "zoom-in", "zoom-out"]);
 
@@ -130,6 +133,8 @@ export function createLiveView(deps: LiveDeps): LiveHandle {
   /** The last message sent when the browser refused one: the first one it takes after that ends what was said about it. */
   let refusedAt: number | null = null;
 
+  /** A press made while only watching. It is the one that asks for the controls, so it goes to the page once they are there. */
+  let missed: { x: number; y: number; w: number; h: number } | null = null;
   /** How wide a phone was told to show the page; 0 while it is wide. */
   let told = 0;
   const say = (text: string | null): void => {
@@ -160,8 +165,9 @@ export function createLiveView(deps: LiveDeps): LiveHandle {
   /** A phone that holds the controls says its size, so it gets the page as a phone sees it. */
   const sizeNow = () => phoneSize(el) ?? deskSize(el);
   let toldHeight = 0;
+  const sizeFor = () => (control ? sizeNow() : deskSize(el) ?? tallSize(el));
   const tellSize = (): void => {
-    const size = ready ? (control ? sizeNow() : deskSize(el)) : null;
+    const size = ready ? sizeFor() : null;
     if (!size) return;
     told = size.width;
     toldHeight = size.height;
@@ -309,10 +315,18 @@ export function createLiveView(deps: LiveDeps): LiveHandle {
   };
   /** A tap with a finger. A mouse has already said everything by the time the browser calls it a click. */
   const onPress = (e: MouseEvent): void => {
+    if (!control && !expected) {
+      // whoever asks for the controls does so in this same press, further up the page; nobody else may use it later
+      if (e.detail !== 0 && !(touching && finger.dragged()) && !(e.target as Element).closest("button, input, textarea")) {
+        missed = place(e);
+        // the window hears this press last of all
+        window.addEventListener("click", () => (missed = null), { once: true });
+      }
+      return;
+    }
     if (!touching) return;
     if (failed) return open();
     if (finger.dragged()) return;
-    if (!control && !expected) return;
     const p = place(e);
     send({ t: "move", ...p });
     send({ t: "down", n: LEFT_BUTTON });
@@ -366,11 +380,10 @@ export function createLiveView(deps: LiveDeps): LiveHandle {
     e.preventDefault();
     typing.letters(e.clipboardData?.getData("text") ?? "");
   });
-  // turned on its side the phone has another width; its keyboard coming up changes only the height, which is not told
+  // turned on its side the phone has another width. A bar coming or going changes the height a little and is told too; the keyboard takes far more, and is not told
   const turned = new ResizeObserver(() => {
-    // a phone is told again only for a new width; a computer's panel for a new shape too
-    const size = sizeNow();
-    if (size && (size.width !== told || ("desk" in size && size.height !== toldHeight))) tellSize();
+    const size = sizeFor();
+    if (size && (size.width !== told || (size.height !== toldHeight && ("desk" in size || Math.abs(size.height - toldHeight) <= BAR)))) tellSize();
   });
   turned.observe(el);
   el.addEventListener("pointerdown", onDown);
@@ -425,7 +438,13 @@ export function createLiveView(deps: LiveDeps): LiveHandle {
     expect(on) {
       expected = on;
       drop();
-      if (on) el.focus({ preventScroll: true });
+      if (!on) return;
+      el.focus({ preventScroll: true });
+      if (!missed) return;
+      send({ t: "move", ...missed });
+      send({ t: "down", n: LEFT_BUTTON });
+      send({ t: "up", n: LEFT_BUTTON });
+      missed = null;
     },
     keyboard: () => typing.el.focus(),
     dispose() {

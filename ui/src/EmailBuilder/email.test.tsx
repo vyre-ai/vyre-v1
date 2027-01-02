@@ -389,7 +389,7 @@ test("the email style drives the compiled HTML: width, font, text size, padding,
   ])
     assert.ok(html.includes(part), part);
   assert.ok(
-    compile2(BLOCKS).includes("max-width:600px") && compile2(BLOCKS).includes("#5B5BD6"),
+    compile2(BLOCKS).includes("max-width:600px") && compile2(BLOCKS).includes("#0D0D0D"),
     "the default style is Northwind",
   );
   const dark = compile2(BLOCKS, { style: st, dark: true });
@@ -534,7 +534,7 @@ test("the subject row has Suggest 5 and no A/B test; preview text starts empty w
   const html = renderToStaticMarkup(<EmailBuilder {...base} previewText={undefined} />);
   assert.ok(html.includes('data-testid="em-suggest"') && html.includes("Suggest 5") && !html.includes("A/B"));
   assert.ok(!html.includes('data-testid="em-subjectb"'));
-  assert.match(html, /The grey line after the subject in the inbox/);
+  assert.match(html, /Shown after the subject/);
   assert.match(html, /0\/90/);
 });
 

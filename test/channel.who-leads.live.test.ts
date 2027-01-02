@@ -311,3 +311,14 @@ test("in a chat for chosen people inside a project, those people choose the lead
   await okAs(d, NOAH, "engine.set_mode", { threadId: chat, agentId: mine, mode: "lead" });
   assert.deepEqual(await modes(chat), { [mine]: "lead" });
 });
+
+test("an agent just added to a chat that is already running can be made its lead at once, before anyone writes", async () => {
+  const [first, second] = [await agent(NOAH, "Runs here"), await agent(NOAH, "Just added")];
+  const { projectId } = await project("Already running");
+  const chat = await threadOf(NOAH, projectId, { reach: "people", people: [MIA] });
+  await okAs(d, NOAH, "threads.add_agent", { threadId: chat, agentId: first, mode: "lead" });
+  await okAs(d, NOAH, "engine.set_mode", { threadId: chat, agentId: first, mode: "lead" });
+  await okAs(d, NOAH, "threads.add_agent", { threadId: chat, agentId: second, mode: "listen" });
+  const now = await okAs(d, NOAH, "engine.set_mode", { threadId: chat, agentId: second, mode: "lead" });
+  assert.equal(now.leadAgentId, second);
+});

@@ -5,9 +5,9 @@ import type { ReactElement } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { Row } from "../../../../../../../ui/src/Row/index.tsx";
 import type { CapMap } from "../../../../../../../generated/types.ts";
-import { useAppsData } from "../data.tsx";
-import { Button, Card, Select, s as ui } from "../editor-ui.tsx";
-import { errorMessage } from "../mutations.ts";
+import { useAppsData } from "../../../../v2/editor/data.tsx";
+import { Button, Card, Select, s as ui } from "../../../../v2/editor/editor-ui.tsx";
+import { errorMessage } from "../../../../v2/editor/mutations.ts";
 import { SCOPE_TITLE, entryOf, isSecretVar, mergeEnv, parseEnv } from "./model.ts";
 import type { EnvEntry, EnvRow, EnvScope, Site } from "./model.ts";
 

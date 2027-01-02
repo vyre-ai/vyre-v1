@@ -31,6 +31,13 @@ export function deskSize(box: Element): (Size & { desk: true; scale?: number }) 
   return { width: wide, height: within((wide * height) / width, 400, 1400), desk: true, ...(scale > 1 ? { scale } : {}) };
 }
 
+/** The shape for a touch screen that only watches: still the wide page, made tall enough to fill the box, so it is not a thin strip. */
+export function tallSize(box: Element): (Size & { desk: true }) | null {
+  const { width, height } = box.getBoundingClientRect();
+  if (width <= 0 || height <= 0) return null;
+  return { width: 900, height: within((900 * height) / width, 400, 1400), desk: true };
+}
+
 /** A phone shows its keyboard only for a field: this one is unseen, and its letters are pressed on the page as keys. A password field, so the phone neither corrects nor remembers them. */
 export function typingBox(press: (key: string) => void): { el: HTMLInputElement; letters(text: string): void } {
   const el = document.createElement("input");

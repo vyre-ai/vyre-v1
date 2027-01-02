@@ -93,6 +93,8 @@ export interface ProjectInfo {
   folderId?: string;
   /** it has no goal, and you may give it one */
   noGoal?: true;
+  /** the agent that leads its goal, in the goal's own chat and not here; unset when its goals have different leads */
+  goalLead?: string;
   /** its main chat is refused to this person */
   shut?: true;
 }
@@ -199,7 +201,7 @@ export interface Crew {
 /** A finished reply's work: how long it took, and each step with what it did. */
 export interface Worked {
   secs: number;
-  steps: { title: string; did: string; /** who wrote it, when it is what a person wrote while it worked */ from?: string; /** how many steps this one line stands for, when more than one */ n?: number; /** it did not work */ failed?: true; /** what it touched, when that is a thing a press opens */ ref?: string }[];
+  steps: { title: string; did: string; /** who wrote it, when it is what a person wrote while it worked */ from?: string; /** how many steps this one line stands for, when more than one */ n?: number; /** such a line said as one step, so the line under the reply does not count them a second time */ one?: string; /** it did not work */ failed?: true; /** what it touched, when that is a thing a press opens */ ref?: string }[];
 }
 
 /** One thing an agent saved to memory about the person reading. */
@@ -244,7 +246,7 @@ export interface Queries {
   "room.threads": { in: { project: string }; out: Thread[] };
   /** the project behind a window's id, and what hangs off it (project-data.ts) */
   "room.goalcount": { in: { projectId: string }; out: number | null };
-  "room.goalstates": { in: { projectId: string }; out: { status: string }[] | null };
+  "room.goalstates": { in: { projectId: string }; out: { status: string; lead?: string }[] | null };
   "room.goal": { in: { id: string }; out: { projectId?: string; lead?: string } | null };
   "room.record": { in: { projectId: string }; out: { name: string; recordId?: string; channelId?: string; folderId?: string; lead?: string; mark?: string } | null };
   /** on: a voice hears this person; unset: nobody added a voice key yet; off: this person turned Talk off */
@@ -284,7 +286,7 @@ export interface Queries {
   "room.full": { in: { thread: string; agent: string }; out: { pct: number } | null };
   /** who answers this person here, as the AI menu needs it: "" when nobody who is here does */
   "room.answering": { in: { thread: string; agent: string }; out: string };
-  "room.brain": { in: { thread: string; agent: string; wait?: true }; out: Brain | null };
+  "room.brain": { in: { thread: string; agent: string; /** the project's main chat */ main?: string; wait?: true }; out: Brain | null };
   /** which model really wrote one reply (engine.turn.of_message); null when no turn is recorded */
   "room.kept": { in: Record<string, never>; out: KeptFact[] };
   "room.wrote": { in: { thread: string; messageId: string }; out: Wrote | null };

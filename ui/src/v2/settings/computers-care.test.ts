@@ -104,3 +104,12 @@ test("a member looks after only their own computer, and a refusal is said", asyn
   assert.deepEqual(s.acts, [["settings.machine-set", { machineId: "device:dev_1", drain: false }]]);
   assert.ok(s.text().includes("New work is still stopped. You may not change that computer."), s.text());
 });
+
+test("a computer is called what Compute Manager calls it, not the technical name it joined with", async () => {
+  const s = await screen(admin({
+    "settings.computers": { servers: [{ serverId: "srv_main", name: "walk", state: "healthy", role: "space" }] },
+    "settings.machines": { machines: [{ ...MAIN, name: "Harbor Co" }] },
+  }));
+  assert.ok(s.text().includes("Harbor Co , the main computer."), s.text());
+  assert.ok(!s.text().includes("walk"), s.text());
+});

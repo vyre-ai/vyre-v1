@@ -83,7 +83,8 @@ for (const [name, s] of Object.entries(sizes)) {
       await seen("Always allowed").first().waitFor();
       await seen(/Drafter/).first().waitFor();
       // the rules sit under the list of what waits: bring them into the picture
-      await seen(/Drafter can /).first().scrollIntoViewIfNeeded();
+      // the page redraws while its parts load, so the line can be replaced under the scroll: try again on the new one
+      await waitFor(() => seen(/Drafter can /).first().scrollIntoViewIfNeeded({ timeout: 2_000 }).then(() => true, () => null));
       await both("4-settings");
 
       await page.goto(`${origin}/v2/c/${chat}`);

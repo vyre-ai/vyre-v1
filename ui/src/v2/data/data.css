@@ -170,7 +170,7 @@
 .dt-nr:where(.v2-data,.v2-data *) input::placeholder{color:var(--ink4)}
 .dt-nh:where(.v2-data,.v2-data *){position:absolute;right:0;top:0;line-height:var(--rowh);font-size:12.5px;font-weight:400;color:var(--ink3)}
 .dt-nr:hover:where(.v2-data,.v2-data *){background:none;box-shadow:none}
-.dt-ncw:where(.v2-data,.v2-data *){position:absolute;right:-30px;top:0;height:36px;display:flex;align-items:center}
+.dt-ncw:where(.v2-data,.v2-data *){position:absolute;right:0;top:0;height:36px;display:flex;align-items:center}
 .dt-nc2:where(.v2-data,.v2-data *){width:24px;height:24px;display:grid;place-items:center;border-radius:50%;color:var(--ink3);opacity:0;transition:opacity .12s}.dt-nc2:where(.v2-data,.v2-data *) .ic{width:14px;height:14px}
 .dt-thr:hover:where(.v2-data,.v2-data *) .dt-nc2,.dt-nc2:focus-visible:where(.v2-data,.v2-data *){opacity:1}.dt-nc2:hover:where(.v2-data,.v2-data *){background:var(--field);color:var(--ink)}
 .dt-ncw.open:where(.v2-data,.v2-data *){right:-8px;top:calc(100% + 6px);height:auto;flex-direction:column;align-items:flex-start;gap:6px;padding:10px;z-index:12;background:var(--raised);border-radius:12px;box-shadow:0 0 0 1px var(--line2),0 12px 32px color-mix(in srgb,black 16%,transparent)}
@@ -232,6 +232,7 @@
 .dt-th.fx:hover:where(.v2-data,.v2-data *) .dt-tip{display:block}
 .dt-fxs:where(.v2-data,.v2-data *){display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:13.5px;color:var(--ink2)}
 .dt-fxs:where(.v2-data,.v2-data *)>span:nth-child(2){flex:1;min-width:0;text-wrap:pretty}.dt-fxs:where(.v2-data,.v2-data *) b{font-weight:600;color:var(--ink)}
+.dt-fxch:where(.v2-data,.v2-data *)>span:nth-child(2){display:flex;flex-wrap:wrap;gap:8px}.dt-fxch:where(.v2-data,.v2-data *) input{width:150px}.dt-fxch:where(.v2-data,.v2-data *) .dt-ncch{width:290px}
 .dt-fxs:where(.v2-data,.v2-data *) button{flex:none;font-size:13px;color:var(--ink3)}.dt-fxs:where(.v2-data,.v2-data *) button:hover{color:var(--ink)}
 .dt-fxl:where(.v2-data,.v2-data *){flex:none;line-height:0}
 .dt-gh:where(.v2-data,.v2-data *){display:flex;align-items:baseline;gap:10px;width:100%;padding:16px 0 7px;border-bottom:1px solid var(--line);font-size:13.5px}
@@ -314,7 +315,7 @@ button.dt-cl:hover:where(.v2-data,.v2-data *){color:var(--ink)}
 @container (max-width:760px){
   .dt-notes:where(.v2-data,.v2-data *){column-count:2}
   .dt-hx:where(.v2-data,.v2-data *){padding-left:0}
-  .dt-ncw:where(.v2-data,.v2-data *){right:-26px}
+  .dt-ncw:where(.v2-data,.v2-data *){right:0}
   .dt-ck:where(.v2-data,.v2-data *){left:-21px;width:16px;height:16px;margin-top:-8px}.dt-thr:where(.v2-data,.v2-data *) .dt-ck{margin-top:-8px}
   .dt-pane:where(.v2-data,.v2-data *){padding:24px 24px 56px}
   .dt-lh:where(.v2-data,.v2-data *) .dt-lw,.dt-lr:where(.v2-data,.v2-data *)>.dt-lw{display:none}
@@ -435,3 +436,7 @@ button.dt-cl:hover:where(.v2-data,.v2-data *){color:var(--ink)}
 /* on a table wider than the page the plus lies over the last column name, so it sits above the names */
 .v2-data .dt-ncw:not(.open){z-index:9}
 .v2-data .dt-ncw:not(.open) .dt-nc2:not(:hover){background:var(--main)}
+/* the data screen says the count with its noun; the table's own stays for a screen reader */
+.v2-data .dt-gridhost .tb-foot{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);padding:0}
+/* the add button sits at the end of the header, inside the row lines, and the last column makes room */
+@container (min-width:561px){.v2-data .dt-tbl:has(.dt-nc2) .tb-hc:last-child{padding-right:28px}.v2-data .dt-tbl:has(.dt-nc2) .tb-hc:last-child .tb-hm{right:30px}}

@@ -353,6 +353,7 @@ test("a local folder and a GitHub mount send nothing from here and keep no waiti
   const w = harness();
   const local = await call(w, "mounts.add", {
     into: "fld_into",
+    mode: "server_copy",
     source: { kind: "local", deviceId: "dev_mac", localPath: "/Users/maya/Contracts" },
   });
   const localId = String(local["mountId"]);

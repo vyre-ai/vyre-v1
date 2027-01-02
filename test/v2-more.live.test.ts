@@ -1,13 +1,10 @@
-// Every line behind a window's "More" opens an old page on a real company, in a real browser: it shows the thing it was asked for, never an empty page or "not here".
+// Every line behind a window's "More" opens a 2.0 window on a real company, in a real browser: it shows the thing it was asked for, never an empty page or "not here".
 // Needs VYRE_APP_DIST; without it the test says so and skips.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { session } from "../apps/app/tests/viewers-harness.test.ts";
 import { ownAgent } from "../fixtures/own-agent.ts";
 import { samplePdf } from "../modules/esign/fixtures/pdf.ts";
-import type { OlderId } from "../ui/src/v2/older.ts";
-import { olderAddress } from "../apps/app/src/v2/older.ts";
-import { pageById } from "../apps/app/src/console/shell/nav.ts";
 import { jobsFor, newPlace } from "../ui/src/v2/more.ts";
 
 process.env["VYRE_DEV_LICENSE"] = "1"; // a project needs a licensed Space
@@ -43,13 +40,13 @@ test("every More line lands on a page with something on it", { timeout: 600_000 
       { kind: "room", surface: "room", id: "g1", projectId: project },
     ];
     const jobs = new Map(windows.flatMap((w) => jobsFor(w)).map((j) => [j.id, j.label]));
-    const owner = { kind: "team" as const, permissions: new Set(["console.access", "records.export", "schema.manage", ...[...jobs.keys()].map((id) => pageById(id)?.needs).filter((n) => n !== undefined)]) };
     const bad: string[] = [];
     let n = 0;
     for (const [id, label] of jobs) {
-      const place = newPlace(id); // a line may open a 2.0 window instead of an old page
+      const place = newPlace(id);
       if (place === "add-project" || id.startsWith("here:")) continue; // done where you are, no page to open (add-project is the name box on Home, pressed in ui/src/v2/shell/more-button.test.ts)
-      const address = place === null ? olderAddress(id as OlderId, owner) : place.includes(":") ? `/v2/${place.replace(":", "?view=")}` : `/v2/w/${place}`; // a place has no view in its address, the page alone has
+      if (place === null) { bad.push(`${label} (${id}): opens no 2.0 window`); continue; }
+      const address = place.includes(":") ? `/v2/${place.replace(":", "?view=")}` : `/v2/w/${place}`; // a place has no view in its address, the page alone has
       assert.ok(address, `${id} has no address`);
       await page.goto("about:blank");
       await page.goto(`${web.origin}${address}`);
@@ -64,8 +61,7 @@ test("every More line lands on a page with something on it", { timeout: 600_000 
         else if (place === "learn:apps") await page.getByRole("button", { name: "Add a skill or connector" }).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
         // these two have no list: the log has its filters, spend has its total
         else if (place === "settings:audit" || place === "settings:spend") await page.getByText(place === "settings:audit" ? /audit log/i : /Spent this month/).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
-        else if (place !== null) await page.locator(".tk-list, .tk-q[data-key=none]").filter({ visible: true }).first().waitFor({ timeout: 30_000 });
-        else await page.getByTestId("shell").or(page.getByText("Back to Vyre 2.0")).first().waitFor({ timeout: 30_000 });
+        else await page.locator(".tk-list, .tk-q[data-key=none]").filter({ visible: true }).first().waitFor({ timeout: 30_000 });
         if (want) await page.getByText(want).filter({ visible: true }).first().waitFor({ timeout: 20_000 });
         // a page still saying it is opening has not drawn yet
         await page.getByText(/^Opening /).first().waitFor({ state: "hidden", timeout: 30_000 });

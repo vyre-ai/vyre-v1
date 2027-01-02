@@ -7,7 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { TestContext } from "node:test";
 import { SECTIONS, resolve, sectionOf, tabOf } from "../src/console/shell/sections.ts";
-import { bootFreshSpace, claimOnEdge, edgeOld, dismissOnboarding } from "./real-app-harness.test.ts";
+import { bootFreshSpace, claimOnEdge, edgeOld, dismissOnboarding, ownAgent } from "./real-app-harness.test.ts";
 import { openConsolePage } from "./console-nav.ts";
 import { guardCrashes } from "./crash-guard.ts";
 
@@ -98,6 +98,8 @@ export async function runPagesParity(t: TestContext, opts: ParityOptions, pw: Pl
       assert.equal(r.status, 200, `${cap}: ${JSON.stringify(r.data)}`);
       return r.data;
     }; // eslint-disable-line @typescript-eslint/no-explicit-any
+    // a phone shows the new screens, and somebody with no agent of their own is shown the first-start welcome there
+    await ownAgent(api);
     const roles = (await api("access.roles.list", {})).roles as { id: string; name: string }[];
     const roleId = (name: string): string => roles.find((r) => r.name === name)!.id;
     const join = async (

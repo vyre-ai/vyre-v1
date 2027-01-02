@@ -156,8 +156,8 @@ export function makeComputerCare(c: CareDeps) {
 
   /** What goes under one row of computers.ts. */
   const under = (s: NetRow): string => { const m = find(s); return m ? lines(m) : ""; };
-  /** The name to head that row with: the one a person gave it, when there is one. */
-  const title = (s: NetRow, name: string): string => find(s)?.nickname || name;
+  /** What to call that row: what Compute Manager calls the same computer. The name it joined with only when Vyre knows nothing else of it. */
+  const title = (s: NetRow, name: string): string => { const m = find(s); return m?.nickname || m?.name || name; };
 
   /** The computers that have no row of their own above (people's own computers, and everything when there are no rows). */
   function rest(shown: NetRow[], heading: string): string {

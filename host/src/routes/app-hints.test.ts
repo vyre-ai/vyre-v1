@@ -54,7 +54,7 @@ function told(address: string, o: { session?: boolean; phone?: boolean; kept?: s
       ...(o.hasAgent ? { "vyre.has-agent": "1" } : {}),
       ...(o.ui ? { "vyre.ui.v1": JSON.stringify({ lastPlace: o.ui }) } : {}),
     }),
-    sessionStorage: store(o.kept ? { "vyre.old": o.kept } : {}),
+    sessionStorage: store(o.kept ? { "vyre.walk.old": o.kept } : {}),
     matchMedia: () => ({ matches: o.phone === true }),
     addEventListener: (_: string, f: () => void) => loaded.push(f),
     window: { requestIdleCallback: (f: () => void) => f() },
@@ -98,10 +98,8 @@ test("somebody signed in who has not been seen with an agent here may be shown t
   assert.deepEqual(told("/", { session: true, phone: true, hasAgent: true }).now, ["first", "home", "talk", "phone"], "once seen, it is not fetched for nothing");
 });
 
-test("a tab that is kept on the old screens gets their files", () => {
-  for (const [at, o] of [["/chat?old", {}], ["/chat", { kept: "1" }], ["/chat", { kept: "page" }]] as const)
-    assert.deepEqual(told(at, { session: true, ...o }).now, ["first", "home", "chats", "old"], at);
-  assert.deepEqual(told("/", { session: true, hasAgent: true, kept: "page" }).now, ["first", "home", "computer"], "the plain address leaves the old page");
+test("a walk of an old screen gets their files", () => {
+  assert.deepEqual(told("/chat", { session: true, kept: "1" }).now, ["first", "home", "chats", "old"]);
 });
 
 test("a page gets its hints before the stylesheet, which would hold their script back; a page whose scripts name no such files is sent as it is", () => {

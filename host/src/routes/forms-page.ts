@@ -170,6 +170,7 @@ function themeVars(theme: Record<string, unknown> | undefined): string {
   const t = theme ?? {};
   const pairs: [string, string | undefined][] = [
     ["--vf-accent", safeCss(t.accent)],
+    ["--vf-on-accent", safeCss(t.accent) && "#fff"],
     ["--vf-bg", safeCss(t.background)],
     ["--vf-text", safeCss(t.text)],
     ["--vf-font", safeCss(t.font)],
@@ -183,8 +184,8 @@ function themeVars(theme: Record<string, unknown> | undefined): string {
 }
 
 const BASE_CSS = `
-:root{--vf-accent:#3b6ef6;--vf-bg:#fff;--vf-text:#1d1d1f;--vf-muted:#6e6e73;--vf-line:#d2d2d7;--vf-radius:8px;--vf-width:560px;--vf-font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
-@media (prefers-color-scheme:dark){:root:not([data-themed]){--vf-bg:#1c1c1e;--vf-text:#f5f5f7;--vf-muted:#98989d;--vf-line:#3a3a3c}}
+:root{--vf-accent:var(--vf-text);--vf-on-accent:var(--vf-bg);--vf-bg:#fff;--vf-text:#0d0d0d;--vf-muted:#6e6e73;--vf-line:#d2d2d7;--vf-radius:8px;--vf-width:560px;--vf-font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-themed]){--vf-bg:#1c1c1e;--vf-text:#ececec;--vf-muted:#98989d;--vf-line:#3a3a3c}}
 *{box-sizing:border-box}
 main a{color:var(--vf-accent)}
 body{margin:0;background:var(--vf-bg);color:var(--vf-text);font:16px/1.45 var(--vf-font)}
@@ -201,13 +202,13 @@ input:focus,textarea:focus,select:focus,button:focus-visible{outline:2px solid v
 .vf-consent input{width:auto;margin-top:3px}
 .vf-actions{display:flex;gap:10px;justify-content:space-between;margin-top:8px}
 button{font:inherit;font-weight:600;padding:10px 18px;border-radius:var(--vf-radius);border:1px solid var(--vf-line);background:transparent;color:inherit;cursor:pointer}
-button.vf-primary{background:var(--vf-accent);border-color:var(--vf-accent);color:#fff;margin-left:auto}
+button.vf-primary{background:var(--vf-accent);border-color:var(--vf-accent);color:var(--vf-on-accent);margin-left:auto}
 button:disabled{opacity:.55;cursor:default}
 .vf-error{color:#c9342b;font-size:14px;margin:6px 0 0}
 .vf-banner{border:1px solid var(--vf-line);border-radius:var(--vf-radius);padding:12px 14px;margin:0 0 16px}
 .vf-steps{color:var(--vf-muted);font-size:13px;margin:0 0 12px}
 .vf-days{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin:0 0 12px}
-.vf-days button[aria-pressed=true],.vf-times button[aria-pressed=true]{background:var(--vf-accent);border-color:var(--vf-accent);color:#fff}
+.vf-days button[aria-pressed=true],.vf-times button[aria-pressed=true]{background:var(--vf-accent);border-color:var(--vf-accent);color:var(--vf-on-accent)}
 .vf-times{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
 [hidden]{display:none!important}
 `;

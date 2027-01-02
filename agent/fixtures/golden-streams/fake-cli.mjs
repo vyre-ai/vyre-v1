@@ -140,7 +140,10 @@ function say(text) {
       type: "system",
       subtype: "init",
       session_id: session,
-      mcp_servers: [{ name: "vyre", status: "connected" }],
+      mcp_servers: [
+        { name: "vyre", status: "connected" },
+        ...(text === "folderdown" ? [{ name: "folder_notes", status: "failed" }] : []),
+      ],
     }),
   );
   out(

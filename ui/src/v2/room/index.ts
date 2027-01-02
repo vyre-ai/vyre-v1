@@ -13,6 +13,7 @@ import { holdDate } from "./held-date.ts";
 import { heldPress } from "../files/press.ts";
 import { createRoom } from "./room.ts";
 import { createHosted } from "./hosted.ts";
+import { shownHere } from "./offer.ts";
 import { putSecrets } from "./needs.ts";
 import { bindEditor } from "./mail-edit.ts";
 import { askHold } from "./ask-hold.ts";
@@ -203,7 +204,7 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
   const shown = createShown(root, () => ctx);
   const older = olderTalk(root, "#rm-scroll");
   /* the Activity panel in the host's place beside the chat, when the host has one */
-  const hosted = createHosted(doc, () => ctx, () => sidePanel(room.state), drawFaces, (e) => press(e));
+  const hosted = createHosted(doc, () => ctx, () => sidePanel(room.state), drawFaces, (e) => press(e), () => shownHere(room.state)?.title ?? "");
   const takeSide = (side: SurfaceCtx["side"]): void => {
     hosted.take(side ?? null);
     room.state.hosted = side ? { shown: side.shown, tabs: side.tabs, fresh: !!side.fresh, window: side.window, ask: side.ask, toggle: side.toggle } : null;

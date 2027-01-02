@@ -14,6 +14,8 @@ interface TypeDetail {
   plural: string;
   titleField: string;
   syncedFrom?: string;
+  /** the table's own privacy label; a column with none of its own has this one */
+  label?: string;
   fields: FieldDef[];
 }
 interface TypeSummary {
@@ -49,7 +51,7 @@ function defOf(raw: unknown, input: unknown): TableDef | null {
   if (!d) return null;
   const id = (input as { id: string }).id;
   // the first eight, and every column a person added here
-  const cols = d.fields.filter((f, i) => i < 8 || f.key.startsWith("added_")).map((f, i) => colOf(f, f.key === d.titleField || i === 0));
+  const cols = d.fields.filter((f, i) => i < 8 || f.key.startsWith("added_")).map((f, i) => colOf({ ...f, ...(!f.label && d.label ? { label: d.label } : {}) }, f.key === d.titleField || i === 0));
   const lead = cols.find((c) => c.k === d.titleField) ?? cols[0];
   if (!lead) return null;
   return {
@@ -167,6 +169,11 @@ export const maps: LiveMaps = {
             st: "",
           })),
     },
+    "data.type-changes": {
+      cap: "schema.changes.list",
+      input: (i) => ({ type: (i as { id: string }).id, limit: 5 }),
+      out: (raw) => (raw as { changes: { summary: string; at: number }[] }).changes.map((c) => ({ text: c.summary, at: c.at })),
+    },
     "data.column-trash": {
       cap: "schema.trash.list",
       input: () => ({}),
@@ -228,6 +235,15 @@ export const maps: LiveMaps = {
         return { ok: true };
       },
     },
+    "data.link": {
+      cap: "records.relate",
+      input: (i) => {
+        const a = i as { id: string; rowId?: string; key: string; toId: string; unlink: boolean };
+        if (!a.rowId) throw new DataError("A new row could not be added.");
+        return { type: a.id, recordId: a.rowId, field: a.key, toId: a.toId, unlink: a.unlink };
+      },
+      out: () => ({ ok: true }),
+    },
     "data.add-row": {
       cap: "records.create",
       input: (i) => {
@@ -250,9 +266,9 @@ export const maps: LiveMaps = {
       cap: "schema.diff",
       input: (i) => ({ ops: [{ op: "field.drop", type: (i as { id: string }).id, field: (i as { key: string }).key }] }),
       out: (raw) => {
-        const d = raw as { previewToken: string; items: Array<{ itemKey: string; destructive: boolean; rows?: number }>; problems: Array<{ message: string }> };
+        const d = raw as { previewToken: string; items: Array<{ itemKey: string; destructive: boolean; affectedRows?: number }>; problems: Array<{ message: string }> };
         const gone = d.items.filter((x) => x.destructive);
-        return { previewToken: d.previewToken, confirm: gone.map((x) => x.itemKey), rows: Math.max(0, ...gone.map((x) => x.rows ?? 0)), why: d.problems[0]?.message ?? "" };
+        return { previewToken: d.previewToken, confirm: gone.map((x) => x.itemKey), rows: Math.max(0, ...gone.map((x) => x.affectedRows ?? 0)), why: d.problems[0]?.message ?? "" };
       },
     },
     "data.column-remove": {
@@ -268,6 +284,22 @@ export const maps: LiveMaps = {
       input: (i) => {
         const a = i as { id: string; key: string; title: string };
         return { ops: [{ op: "field.update", type: a.id, field: a.key, def: { title: a.title } }] };
+      },
+      out: () => ({ ok: true }),
+    },
+    "data.column-choices": {
+      cap: "schema.apply",
+      input: (i) => {
+        const a = i as { id: string; key: string; options: Record<string, unknown> };
+        return { ops: [{ op: "field.update", type: a.id, field: a.key, def: { options: a.options } }] };
+      },
+      out: () => ({ ok: true }),
+    },
+    "data.column-label": {
+      cap: "schema.set_label",
+      input: (i) => {
+        const a = i as { id: string; key: string; label: string };
+        return { type: a.id, field: a.key, label: a.label };
       },
       out: () => ({ ok: true }),
     },
@@ -319,8 +351,11 @@ export const maps: LiveMaps = {
     "data.add-column": {
       cap: "schema.apply",
       input: (i) => {
-        const a = i as { id: string; key: string; name?: string; kind?: string; choices?: unknown[]; currency?: string };
-        const options = a.choices ? { choices: a.choices } : a.currency ? { currency: a.currency } : undefined;
+        const a = i as { id: string; key: string; name?: string; kind?: string; choices?: unknown[]; currency?: string; to?: string; inverse?: string; inverseTitle?: string };
+        // a link is two columns, one on each table
+        if (a.kind === "link") return { ops: [{ op: "relation.add", type: a.id, field: a.key, def: { to: a.to, inverse: a.inverse, title: a.name, inverseTitle: a.inverseTitle } }] };
+        // a status column keeps its list as stages
+        const options = a.choices ? (a.kind === "status" ? { stages: a.choices } : { choices: a.choices }) : a.currency ? { currency: a.currency } : undefined;
         // a column worked out from a sentence has no name, and the server refuses it: there is no capability for it yet (GAPS.md, 6)
         return { ops: [{ op: "field.add", type: a.id, field: a.key, def: { type: a.kind ?? "text", title: a.name, ...(options ? { options } : {}) } }] };
       },

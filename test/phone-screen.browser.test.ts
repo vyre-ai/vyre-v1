@@ -36,7 +36,7 @@ async function freePort(): Promise<number> {
 }
 
 async function world(t: TestContext) {
-  const site = http.createServer((req, res) => res.writeHead(200, { "content-type": "text/html" }).end(SITE(req.headers["user-agent"] ?? "")));
+  const site = http.createServer((req, res) => res.writeHead(200, { "content-type": "text/html" }).end(req.url === "/wide" ? `<!doctype html><body style="margin:0;height:2000px">a page not made for phones` : SITE(req.headers["user-agent"] ?? "")));
   await new Promise<void>((r) => site.listen(0, "127.0.0.1", r));
   t.after(() => site.close());
   const browser = await chromium.launch({ args: ["--window-size=1280,800"] });
@@ -107,6 +107,24 @@ test("a phone with the controls gets a phone's width and name, and closing it br
   await w.shows("1280 phone version");
   await w.page.reload();
   await w.shows("1280 wide version");
+});
+
+test("on a page not made for phones, a press lands where the finger was", async (t) => {
+  const w = await world(t);
+  await w.page.goto(new URL("/wide", w.page.url()).href);
+  const phone = await w.open();
+  await phone.say(PHONE);
+  await w.shows("980 undefined");
+  await w.page.evaluate(() => addEventListener("click", (e) => document.body.setAttribute("data-at", `${e.clientX * visualViewport!.scale} ${e.clientY * visualViewport!.scale}`)));
+  // the zoom is read from the picture's own note, so wait for one of this page
+  await until(() => w.hub.scale().x, (x) => x < 0.5);
+  const at = { x: 195, y: 300, w: 390, h: 700 };
+  await phone.say({ t: "move", ...at });
+  await phone.say({ t: "down", n: 1 });
+  await phone.say({ t: "up", n: 1 });
+  const got = await until(() => w.page.evaluate(() => document.body.getAttribute("data-at")), Boolean);
+  const [x, y] = got!.split(" ").map(Number);
+  assert.ok(Math.abs(x! - 195) < 3 && Math.abs(y! - 300) < 3, `the press landed at ${got}, the finger was at 195 300`);
 });
 
 test("the same page opened on a computer after the phone left is wide", async (t) => {

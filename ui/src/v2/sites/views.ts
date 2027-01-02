@@ -3,6 +3,7 @@ import { pickHtml } from "../pick.ts";
 import { esc } from "../esc.ts";
 import { shape } from "../shape.ts";
 import { siteState } from "./model.ts";
+import type { Picked } from "./from-computer.ts";
 import type { Note } from "./model.ts";
 import type { Site, SiteList, VaultKey } from "./queries.ts";
 
@@ -50,14 +51,20 @@ export function listHtml(v: { list: SiteList | null | undefined; failed: boolean
   return `${head}${search}<ul class="ws-list" data-list>${rowsHtml(sites, v.find)}</ul>`;
 }
 
-export function newHtml(v: { typed: Record<string, string>; keys: readonly VaultKey[]; busy: boolean; notes: readonly Note[] }): string {
+export function newHtml(v: { typed: Record<string, string>; keys: readonly VaultKey[]; busy: boolean; notes: readonly Note[]; picked?: Picked | null }): string {
   const t = v.typed;
-  return `<button type="button" class="ws-back" data-a="back">Websites</button><h1>New website</h1>
-<p class="ws-q">Vyre builds it from a GitHub project and puts it online. Only people in this Space can open it until you change that.</p>
-${field("Name", "name", t["name"] ?? "")}
-${field("GitHub project", "repo", t["repo"] ?? "", 'type="text" placeholder="github.com/company/website"')}
+  const p = v.picked;
+  const from = p
+    ? `<div class="ws-l"><span>From this computer</span><p>${esc(p.zip ? p.files[0]!.name : `${p.name}, ${p.files.length} file${p.files.length === 1 ? "" : "s"}`)}</p></div><div class="ws-acts">${button("unpick", "Choose something else", { quiet: true, off: v.busy })}</div>`
+    : `${field("GitHub project", "repo", t["repo"] ?? "", 'type="text" placeholder="github.com/company/website"')}
 ${field("Branch (leave empty for the usual one)", "branch", t["branch"] ?? "")}
 ${choice("Key for a private project", "token", t["token"] ?? "", "None, the project is public", v.keys.filter((k) => k.github))}
 <p class="ws-q">For a private project, save a GitHub token in the Vault with GitHub in its name.</p>
+<p class="ws-q">Or publish what is on this computer.</p>
+<div class="ws-acts">${button("choosefolder", "Choose a folder", { quiet: true })}${button("choosezip", "Choose a .zip", { quiet: true })}</div>`;
+  return `<button type="button" class="ws-back" data-a="back">Websites</button><h1>New website</h1>
+<p class="ws-q">Vyre builds it from a GitHub project or a folder and puts it online. Only people in this Space can open it until you change that.</p>
+${field("Name", "name", t["name"] ?? "")}
+${from}
 ${notesHtml(v.notes)}<div class="ws-acts">${button("create", v.busy ? "Making it" : "Make and publish", { off: v.busy })}</div>`;
 }

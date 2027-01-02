@@ -1,9 +1,7 @@
 # Each line is a press in 2.0 that still opens an old page (scripts/old-pages.test.ts); x2 means the file has two. Did the job inside 2.0? Take out its line only, or lower its number, and leave the empty lines: then two people can do it on the same day.
 
 
-ui/src/v2/more.ts automation:
 
-ui/src/v2/more.ts automations-all
 
 
 
@@ -12,9 +10,7 @@ ui/src/v2/more.ts dial
 
 
 
-ui/src/v2/more.ts forms
 
-ui/src/v2/more.ts list:AUTOMATIONS x4
 
 
 
@@ -24,14 +20,6 @@ ui/src/v2/more.ts numbers
 
 
 
-ui/src/v2/more.ts record-types
-
-
-
-
-
-
-ui/src/v2/more.ts sites
 
 
 
@@ -75,7 +63,12 @@ ui/src/v2/more.ts sites
 
 
 
-ui/src/v2/settings/settings.ts /console?old
+
+
+
+
+
+
 
 
 

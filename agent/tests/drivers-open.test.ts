@@ -88,7 +88,7 @@ interface Rig {
   used: unknown[];
 }
 
-function rig(over: Partial<SessionOpenerDeps> = {}, callTool?: ToolRunner, folder?: () => string): Rig {
+function rig(over: Partial<SessionOpenerDeps> = {}, callTool?: ToolRunner, folder?: () => string, mine?: () => boolean): Rig {
   const r = {
     launches: [] as string[][],
     envs: [] as Array<Readonly<Record<string, string>>>,
@@ -155,6 +155,7 @@ function rig(over: Partial<SessionOpenerDeps> = {}, callTool?: ToolRunner, folde
         ...spec,
         ...(account ? { account } : {}),
         ...(folder ? { folder: folder() } : {}),
+        ...(mine?.() ? { notesMine: true } : {}),
         turnId: "turn_1",
         traceId: TRACE,
       } as SessionSpec);
@@ -736,4 +737,27 @@ test("the files a Codex turn refreshed are handed to the host's save with the it
   assert.equal(saved.length, 1);
   await claudeLauncher.opener.close();
   for (const h of homes) fs.rmSync(h, { recursive: true, force: true });
+});
+
+test("a chat that gets shared never gets the process started while it was only the asker's, which holds their own notes", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vyre-open-mine-"));
+  let mine = true;
+  const g = rig({}, undefined, () => dir, () => mine);
+  try {
+    const say = async (body: string): Promise<void> => {
+      g.engine.receive({ threadId: "T1", author: { kind: "person", id: "dana" }, body });
+      await g.engine.idle("T1");
+    };
+    await ask(g, "one", agent("#Dana_Claude"));
+    await say("two");
+    assert.equal(g.launches.length, 1, "while it stays private the process is kept");
+    assert.equal(g.envs[0]!["VYRE_FOLDER_NOTES_MINE"], "1");
+    mine = false;
+    await say("three");
+    assert.equal(g.launches.length, 2, "shared: a new process");
+    assert.equal(g.envs[1]!["VYRE_FOLDER_NOTES_MINE"], undefined);
+  } finally {
+    await g.opener.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

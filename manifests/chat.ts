@@ -2289,7 +2289,7 @@ export default defineManifest({
         agentId: id.agent,
         items: t.arr(t.obj({ kind: t.enm("skill", "command", "agent", "server"), name: t.str({ maxLength: 200 }), detail: t.opt(t.str({ maxLength: 400 })) }), { maxItems: 100 }),
       },
-      out: { trusted: t.bool(), tooMany: t.opt(t.bool()) },
+      out: { trusted: t.bool(), tooMany: t.opt(t.bool()), waiting: t.opt(t.bool()) },
       on: ["thread", "/threadId"],
       level: "use",
       // asked again it answers the same and puts no second card
@@ -2352,10 +2352,10 @@ export default defineManifest({
     }),
     write(
       "chat.open_tab",
-      "Open beside the chat; chat 'main' leaves a thread. why: offer only. not_confirmed: may be open",
+      "Open beside the chat; chat 'main' leaves a thread. offer: button",
       {
-        in: { ...threadT, targetType: t.str({ examples: ["file"] }), targetId: t.str(), title: t.opt(t.str()), why: t.opt(t.str()) },
-        out: { opened: t.bool(), reason: t.opt(t.enm("disabled_by_person", "no_device", "not_on_screen", "not_confirmed", "unknown_kind")) },
+        in: { ...threadT, targetType: t.str({ examples: ["file"] }), targetId: t.str(), title: t.opt(t.str()), offer: t.opt(t.bool()), why: t.opt(t.str()) },
+        out: { opened: t.bool(), reason: t.opt(t.enm("disabled_by_person", "no_device", "not_on_screen", "not_confirmed", "unknown_kind", "offered")) },
         on: ["thread", "/threadId"],
         level: "use",
         emits: ["tab.opened", "message.received", "thread.unarchived"],

@@ -49,7 +49,7 @@ export interface NodeProc {
 }
 /** Starts a CLI engine process here, inside this machine's sandbox. Rejects with an `error.code` of engine.* when it cannot (not installed, no sandbox). */
 export interface NodeLauncher {
-  spawn(spec: { argv: readonly string[]; cwd?: string; env: Readonly<Record<string, string>> }): Promise<NodeProc>;
+  spawn(spec: { argv: readonly string[]; cwd?: string; at?: string; env: Readonly<Record<string, string>> }): Promise<NodeProc>;
   /** The folder an engine for this person and process works in, made if missing, laid out the way this machine's sandbox requires (modules/engine/sandbox.ts workFolder: short hashed
    *  segments on Windows). Without it: `<data dir>/work/<person>/<process>`, the Mac and Linux layout. */
   workFolder?(person: string, proc: string): string;

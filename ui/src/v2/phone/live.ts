@@ -20,6 +20,7 @@ import { uploadActs } from '../upload-maps.ts';
 import { maps as roomMaps, messageOf, projectThreadOf, threadOf } from '../room/live.ts';
 import type { Message, Thread as RoomThread, ThreadView } from '../room/queries.ts';
 import { maps as shellMaps } from '../shell/live.ts';
+import { screensNamed } from '../screens-named.ts';
 import { CHECK_STEPS } from '../shell/home.ts';
 import { moneyOf } from '../shell/util.ts';
 import { kind, stage, state } from '../shell/tile.ts';
@@ -207,13 +208,16 @@ const mailAct = (k: string): LiveMap => {
 
 /** Find anything: the shell's search hits, grouped by what they are. */
 const KIND_WORDS: Record<string, [string, string]> = { project: ['Projects', 'Project'], agent: ['Agents', 'Agent'], person: ['People', 'Person'], place: ['Places', 'Place'] };
-const findOf = (q: string, hits: Hit[]): FindResult => {
+const findOf = (q: string, found: Hit[]): FindResult => {
   const groups: FindResult['groups'] = [];
-  for (const k of ['project', 'agent', 'person', 'place']) {
+  // a screen called what was typed stands first
+  const screens = screensNamed(q);
+  const hits = [...screens, ...found];
+  for (const k of screens.length ? ['place', 'project', 'agent', 'person'] : ['project', 'agent', 'person', 'place']) {
     const items = hits.filter((h) => h.kind === k).map((h) => ({ t: h.title, r: h.sub || KIND_WORDS[k]![1], open: h.open ?? { kind: k, id: h.id } }));
     if (items.length) groups.push({ kind: KIND_WORDS[k]![0], items });
   }
-  const wait = (hits as { reading?: unknown }).reading;
+  const wait = (found as { reading?: unknown }).reading;
   return { q, groups, ...(typeof wait === 'number' && Number.isInteger(wait) && wait > 0 ? { reading: wait } : {}) };
 };
 
@@ -336,6 +340,7 @@ export const maps: LiveMaps = {
     'room.live': get(roomMaps, 'room.live'),
     'room.kept': get(roomMaps, 'room.kept'),
     'room.running': get(roomMaps, 'room.running'),
+    'room.work': get(roomMaps, 'room.work'),
     'room.hold': get(roomMaps, 'room.hold'),
     'room.install.plan': get(roomMaps, 'room.install.plan'),
     'room.command.where': get(roomMaps, 'room.command.where'),

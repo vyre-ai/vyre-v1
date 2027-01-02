@@ -5,7 +5,7 @@ import { createFakeReplica, createScreenHooks } from "../../../../../../client/s
 import type { Row } from "../../../../../../client/src/index.ts";
 import { screensById } from "../../../../../../generated/screens.ts";
 import type { CapMap } from "../../../../../../generated/types.ts";
-import type { AppsData } from "./data.tsx";
+import type { AppsData } from "../../../v2/editor/data.tsx";
 import type { DomainRow, FormRow, SiteRow, TemplateRow } from "./model.ts";
 
 export const SAMPLE_NOW = Date.UTC(2025, 9, 24, 10, 0, 0);

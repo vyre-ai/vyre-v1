@@ -38,7 +38,7 @@ const DRIVE = ["M5.500 2.500h5l3 5.500-2.500 4.500h-6L2.500 8z"];
 const DESKTOP = ["M2 3h12v8H2z", "M6 13.500h4M8 11v2.500"];
 
 const KEYS: Record<string, StepLook> = {
-  ai: L(SPARK, "#9A8CFF", "#5B5BD6"),
+  ai: L(SPARK, "#6B6B6B", "#0D0D0D"),
   interview: L(BRIEF, "#F7C25E", "#E08A1E"),
   sessions: L(CHAT, "#7DBBFF", "#3B7DE0"),
   folders: L(FOLDER, "#7CC4F5", "#3C9BD8"),
@@ -52,13 +52,13 @@ const KEYS: Record<string, StepLook> = {
   sign_in: L(LOCK, "#8A90A0", "#454A57"),
   people: L(USERS, "#FFA3C0", "#E0568A"),
   invites: L(MAIL, "#86CBF8", "#3C7BD8"),
-  agents: L(SERVER, "#AE9BFF", "#5B5BD6"),
+  agents: L(SERVER, "#6B6B6B", "#0D0D0D"),
   shared: L(DRIVE, "#FFD07A", "#E08A1E"),
   mine: L(MAIL, "#7DBBFF", "#3B7DE0"),
   apps: L(DESKTOP, "#5AD8BC", "#1F9E8A"),
-  personal: L(HOME, "#9A8CFF", "#5B5BD6"),
+  personal: L(HOME, "#6B6B6B", "#0D0D0D"),
 };
-const FALLBACK = L(SPARK, "#9A8CFF", "#5B5BD6");
+const FALLBACK = L(SPARK, "#6B6B6B", "#0D0D0D");
 
 /** `agents` means "meet them" for a member and "set up where they run" for an owner: the look is the same tile either way. */
 export const stepLook = (_flow: FlowKind, key: string): StepLook =>

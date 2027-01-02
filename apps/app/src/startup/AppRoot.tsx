@@ -93,7 +93,7 @@ function AppRoute(): ReactElement {
       markV2Entry();
       p = p.replace(/^\/v2/, "");
       loc.history?.replaceState({ vyreV2: true }, "", `${p}${loc.location?.search ?? ""}${loc.location?.hash ?? ""}`);
-    } else if (/^\/join\//.test(p) && (loc.history?.state?.vyreV2 || !keepsOld(loc.location?.search ?? ""))) markV2Entry();
+    } else if (/^\/join\//.test(p) && (loc.history?.state?.vyreV2 || !keepsOld())) markV2Entry();
     setPath(p);
     warmSignedIn(p);
     // /open/site/<short name> is a service site's own address asking to be opened (open-service), not an item for the shell to hold
@@ -102,7 +102,7 @@ function AppRoute(): ReactElement {
   }, []);
   const token = path === null ? null : claimToken(path);
   const home = (): void => {
-    const next = keepsOld("") ? "/chat" : "/v2";
+    const next = keepsOld() ? "/chat" : "/v2";
     replacePath(next);
     setPath(next);
   };

@@ -117,9 +117,9 @@ const OFFERABLE: ReadonlySet<string> = new Set(["file", "page"]);
 
 export async function openTabChecked(
   ctx: ChatCtx,
-  input: { threadId: string; targetType: string; targetId: string; title?: string; why?: string },
+  input: { threadId: string; targetType: string; targetId: string; title?: string; offer?: boolean; why?: string },
 ) {
-  const offer = !!input.why?.trim();
+  const offer = input.offer === true;
   if (ctx.principal.kind === "agent") {
     // The person's tab setting is about tabs opening by themselves; an offer opens nothing until pressed. A setting that cannot be read is the default, which is on.
     if (!offer) try {

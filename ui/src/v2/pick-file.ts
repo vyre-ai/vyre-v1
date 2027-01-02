@@ -8,6 +8,8 @@ export interface PickOptions {
   multiple?: boolean;
   /** Open the camera rather than a file list: "environment" is the back one, "user" the front. */
   capture?: "environment" | "user";
+  /** A whole folder: every file in it, each saying where it was (webkitRelativePath). */
+  folder?: boolean;
 }
 export type PickFile = (o?: PickOptions) => Promise<File[] | null>;
 
@@ -65,6 +67,7 @@ export function createPickFile(env: PickEnv = browserEnv()): PickFile {
         if (input.setAttribute) input.setAttribute("capture", o.capture);
         else input.capture = o.capture;
       }
+      if (o.folder) input.setAttribute?.("webkitdirectory", "");
       input.hidden = true;
       const done = (v: File[] | null): void => {
         choosing = false;

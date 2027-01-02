@@ -12,13 +12,14 @@ import { textOf } from "./vnode.ts";
 const NOW = 1797498000000;
 const said = (messageId: string, threadSeq: number, id: string, body: string) => ({ messageId, threadSeq, author: { kind: id.startsWith("agt_") ? "agent" : "person", id }, kind: "text", body, blocks: [], createdAt: NOW - 900 + threadSeq });
 
-async function boot(opts: { messages?: unknown[]; lead?: string; agents?: boolean; refuse?: string; threads?: unknown[]; start?: string[]; noMain?: boolean; private?: boolean; askFails?: number; view?: string; own?: unknown; goal?: Record<string, unknown> } = {}) {
+async function boot(opts: { messages?: unknown[]; lead?: string; agents?: boolean; refuse?: string; threads?: unknown[]; start?: string[]; noMain?: boolean; private?: boolean; askFails?: number; view?: string; own?: unknown; goal?: Record<string, unknown>; goals?: { status: string; leadAgentId: string }[] } = {}) {
   const calls: { cap: string; input: Record<string, unknown> }[] = [];
   const now = { lead: opts.lead, askFails: opts.askFails ?? 0 };
   const messages = opts.messages ?? [];
   const answers: Record<string, (i: Record<string, unknown>) => unknown> = {
     // the goal still names an agent, but the main chat has no lead, so nobody answers there
     "goals.get": () => ({ goal: { id: "goal_web", projectId: "prj_web", leadAgentId: "agt_mira", ...opts.goal } }),
+    "goals.list": () => ({ goals: opts.goals ?? [] }),
     "agents.list": () => (opts.own instanceof Error ? Promise.reject(opts.own) : { agents: opts.own ? [opts.own] : [] }),
     "projects.get": () => ({ project: { projectId: "prj_web", title: "New site", channelId: "chn_web" } }),
     "channels.get": () => ({ channel: { channelId: "chn_web", ...(opts.noMain ? {} : { mainThreadId: "th_main" }), agents: now.lead ? [{ agentId: now.lead, mode: "lead" }] : [{ agentId: "agt_mira", mode: "listen" }] } }),
@@ -73,6 +74,26 @@ test("nobody leads and you have no agent: how to call someone, and no promise", 
   await settle();
   assert.ok(text().includes("Write @ and a name to ask someone."));
   assert.ok(!text().includes("will answer"));
+});
+
+test("a goal with a lead: the page never says nobody leads, and says where the lead answers", async () => {
+  const goals = [{ status: "active", leadAgentId: "agt_mira" }, { status: "done", leadAgentId: "agt_otto" }];
+  const mine = (await boot({ own: OTTO, goals })), none = await boot({ goals });
+  await settle();
+  assert.ok(mine.text().includes("Otto Reyes will answer.") && mine.text().includes("Mira leads the goal, in the goal’s own chat. Here your own agent answers."));
+  assert.ok(none.text().includes("Mira leads the goal, in the goal’s own chat.") && none.text().includes("Write @ and a name to ask someone here."));
+  const own = await boot({ own: OTTO, goals: [{ status: "active", leadAgentId: "agt_otto" }] });
+  await settle();
+  assert.ok(own.text().includes("Otto Reyes will answer."));
+  for (const r of [mine, none, own]) assert.ok(!r.text().includes(NOBODY));
+});
+
+test("goals that are over, or led by different agents, name no lead", async () => {
+  for (const goals of [[{ status: "done", leadAgentId: "agt_mira" }], [{ status: "active", leadAgentId: "agt_mira" }, { status: "active", leadAgentId: "agt_otto" }]]) {
+    const { text } = await boot({ own: OTTO, goals });
+    await settle();
+    assert.ok(text().includes(NOBODY));
+  }
 });
 
 test("when your own agent could not be read, nothing is claimed", async () => {

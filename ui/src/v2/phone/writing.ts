@@ -15,6 +15,8 @@ import { writingDots } from '../room/work.ts';
 import { holdFold } from '../room/fold.ts';
 import { COLOURS, recipe } from '../faces/shapes.ts';
 import { NOTHING_RUNS } from '../room/send-now.ts';
+import { isDoing, waiting as waitsFor } from '../room/rows.ts';
+import type { WorkTruth } from '../room/work-truth.ts';
 import type { LiveNow, Moved, Running } from '../room/queries.ts';
 import type { SurfaceCtx } from '../surface.ts';
 import { I } from './icons.ts';
@@ -102,12 +104,25 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
   const leftRunning = (): LeftRun[] =>
     running.map((r) => ({ id: r.id, name: r.by ? nameIn(r.by) : 'A command', face: r.by ? h('span', { cls: 'wk-mine', data: { by: r.by } }) : null, began: r.began, secs: Math.max(0, Math.round((host.ctx().now() - r.began) / 1000)), mayStop: r.mayStop && may }));
 
+  /** What the work log says of this chat, null until it is read. */
+  let truth: WorkTruth | null = null;
+
+  /** "Juno is waiting for your answer", under the last reply, in the computer chat's words. A question card on screen says it itself, and an agent whose reply is arriving is not waiting. */
+  const waitingLine = (root: ParentNode, runs: WorkRun[]): VNode | null => {
+    const row = truth?.rows.find((r) => r.kind === 'agent' && r.state === 'needs_you');
+    const by = row?.agentId;
+    if (!row || !by || runs.some((r) => r.by === by)) return null;
+    if (row.waitsFor?.kind !== 'signin' && root.querySelector('[data-askcard]')) return null;
+    const words = row.waitsFor ? waitsFor(row.waitsFor) : 'Needs you';
+    return h('div', { cls: 'ph-waits', data: { key: 'ph-waits' }, attrs: { role: 'status' } }, h('span', { cls: 'wk-mine', data: { by, state: 'needs' } }), h('b', null, isDoing(nameIn(by), words)));
+  };
+
   /** One part of the work, drawn into `home`: changed where it stands, added before `before`, or taken away. */
   const place = (home: Element, cls: string, part: VNode | null, before: Element | null): void => {
     const was = home.querySelector(`:scope > .${cls}:not(.wk-leaving)`); // a sheet on its way out is not the real one
     if (!part) return was?.remove();
     const now = materialize(doc, part) as HTMLElement;
-    for (const face of Array.from(now.querySelectorAll('.wk-mine') as ArrayLike<HTMLElement>)) face.innerHTML = who(face.dataset['by'] ?? '', 22, 'thinking', host.people()); // standard-ok: the app's own face drawing
+    for (const face of Array.from(now.querySelectorAll('.wk-mine') as ArrayLike<HTMLElement>)) face.innerHTML = who(face.dataset['by'] ?? '', 22, face.dataset['state'] === 'needs' ? 'needs' : 'thinking', host.people()); // standard-ok: the app's own face drawing
     if (was) morph(was, now);
     else home.insertBefore(now, before);
   };
@@ -127,6 +142,7 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
     for (const row of old.values()) row.remove();
     const box = root.querySelector('.cm');
     const runs = atWork();
+    if (chat) place(chat, 'ph-waits', waitingLine(root, runs), null);
     const open = runs.find((r) => r.id === work);
     // the work the sheet was open for has ended: it stays shut until the work line is tapped again
     if (work && !open) {
@@ -234,6 +250,7 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
     live.reset();
     [at, line, may, running] = [thread, null, false, []];
     work = null;
+    truth = null;
     tell('');
     if (!thread) return;
     const ctx = host.ctx();
@@ -279,7 +296,15 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
       });
     };
     tick();
-    off = [() => stream.close(), ctx.data.watch('room.live', { thread }, read), () => cancel()];
+    const readWork = (v: unknown): void => {
+      const w = v as WorkTruth | null;
+      if (!here() || JSON.stringify(w) === JSON.stringify(truth)) return;
+      truth = w;
+      repaint();
+    };
+    // a chat that cannot say what is at work says nothing of it: the chat itself is not held up
+    void ctx.data.get('room.work', { thread }).then(readWork, () => undefined);
+    off = [() => stream.close(), ctx.data.watch('room.live', { thread }, read), ctx.data.watch('room.work', { thread }, readWork), () => cancel()];
     void ctx.data
       .get('session.me')
       .catch(() => null)

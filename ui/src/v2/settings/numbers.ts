@@ -4,6 +4,15 @@
 import type { Dyn } from "./dyn.ts";
 import { esc as E } from "./esc.ts";
 import { held } from "./held.ts";
+import type { LiveMap, LiveMaps } from "../provider/types.ts";
+
+// The page asks for each of these by its own name. A name with no entry here is answered with nothing on a real server, and the whole part stays hidden.
+const passing = (cap: string): LiveMap => ({ cap, input: (i) => (i && typeof i === "object" ? (i as Record<string, unknown>) : {}) });
+const named = (...caps: string[]): Record<string, LiveMap> => Object.fromEntries(caps.map((c) => [c, passing(c)]));
+export const numberMaps: LiveMaps = {
+  get: named("telephony.number.list", "telephony.number.search", "access.principals.list", "access.groups.list", "mail.mailbox.list"),
+  act: named("telephony.number.buy", "telephony.number.release", "telephony.number.assign", "telephony.number.set_route", "telephony.number.set_hours", "telephony.number.set_recording"),
+};
 
 type Kind = "person" | "agent" | "inbox" | "group";
 interface Window { day: number; start: string; end: string }

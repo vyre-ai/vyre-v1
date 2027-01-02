@@ -3,6 +3,8 @@ import { pauseOn } from "../upload-early.ts";
 import type { SurfaceCtx } from "../surface.ts";
 import { addFiles, said } from "./add.ts";
 import type { Added } from "./add.ts";
+import { addTree, saidTree, treeOf, walk } from "./add-folder.ts";
+import type { AddedTree, Entry, Tree } from "./add-folder.ts";
 import { ADD } from "./view.ts";
 import type { Note } from "./note.ts";
 
@@ -16,6 +18,8 @@ export interface Adding {
   bar(): string;
   /** Open the picker, inside the person's press. False when nothing can be added where they are. */
   choose(): boolean;
+  /** The same, for a whole folder. */
+  chooseFolder(): boolean;
 }
 
 /** Shown like folders, but nothing of a person's own goes into them as a file. */
@@ -45,6 +49,30 @@ export function createAdding(o: {
     await o.refresh();
   }
 
+  async function addFolder(read: () => Promise<Tree>, to: Folder): Promise<void> {
+    if (busy) return o.note.say("Still adding the last ones. Add these again when that is done.");
+    busy = true;
+    o.note.say("Reading the folder.");
+    let r: AddedTree;
+    try {
+      r = await addTree(o.ctx().data, o.ctx().putBlob, to.id, await read(), (done, of) => o.note.say(`Adding ${done + 1} of ${of} files.`), pauseOn(o.ctx()));
+    } catch {
+      return o.note.say("That folder could not be read.");
+    } finally {
+      busy = false;
+    }
+    o.note.say(saidTree(r, to.name) || "There was nothing in that folder to add.", r.folders.length || r.added.length ? () => takeBackTree(r) : undefined);
+    await o.refresh();
+  }
+
+  /** A new folder is taken back whole; files that came beside no folder, one by one. */
+  async function takeBackTree(r: AddedTree): Promise<string> {
+    if (!r.folders.length) return takeBack(r.added);
+    const left: string[] = [];
+    for (const f of r.folders) await o.ctx().data.act("files.place.removeFolder", { folderId: f.folderId }).catch(() => left.push(f.name)); // standard-ok: the names that stayed are said below
+    return left.length ? `Could not remove ${left.join(", ")}.` : "Removed again.";
+  }
+
   async function takeBack(all: Added["added"]): Promise<string> {
     const left: string[] = [];
     for (const f of all) await o.ctx().data.act("files.place.remove", { fileId: f.fileId }).catch(() => left.push(f.name)); // standard-ok: the names that stayed are said below
@@ -57,6 +85,17 @@ export function createAdding(o: {
     if (!to || !pick) return false;
     void pick({ multiple: true }).then(
       (files) => (files ? add(files, to) : undefined),
+      () => undefined, // standard-ok: a second press while the picker is open
+    );
+    return true;
+  }
+
+  function chooseFolder(): boolean {
+    const to = o.target();
+    const pick = o.ctx().pickFile;
+    if (!to || !pick) return false;
+    void pick({ folder: true }).then(
+      (files) => (files ? addFolder(async () => treeOf(files), to) : undefined),
       () => undefined, // standard-ok: a second press while the picker is open
     );
     return true;
@@ -103,13 +142,20 @@ export function createAdding(o: {
         return o.note.say(`Files cannot be added to ${no.dataset["name"] ?? "that"} itself.`);
       }
       const to = on ? { id: on.dataset["id"] ?? "", name: on.dataset["name"] ?? "" } : o.target();
-      if (to) void add(Array.from(e.dataTransfer?.files ?? []), to);
+      if (!to) return;
+      // taken now: a browser forgets what was dropped as soon as this returns
+      const entries = Array.from(e.dataTransfer?.items ?? [])
+        .map((i) => i.webkitGetAsEntry?.() as Entry | null | undefined)
+        .filter((x): x is Entry => !!x);
+      if (entries.some((x) => x.isDirectory)) void addFolder(() => walk(entries), to);
+      else void add(Array.from(e.dataTransfer?.files ?? []), to);
     },
     { signal },
   );
 
   return {
-    bar: () => (o.target() ? `<button data-a="add" aria-label="Add files"${busy ? " disabled" : ""}>${ADD}<span>Add files</span></button>` : ""),
+    bar: () => (o.target() ? `<button data-a="add" aria-label="Add files"${busy ? " disabled" : ""}>${ADD}<span>Add files</span></button><button data-a="addfolder" aria-label="Upload folder"${busy ? " disabled" : ""}>${ADD}<span>Upload folder</span></button>` : ""),
     choose,
+    chooseFolder,
   };
 }

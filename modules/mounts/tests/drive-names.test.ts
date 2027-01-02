@@ -144,6 +144,7 @@ test("a folder on a computer: a file name Files cannot hold is shown under a saf
   const w = harness();
   const add = await call(w, "mounts.add", {
     into: "fld_into",
+    mode: "server_copy",
     source: { kind: "local", deviceId: "dev_mac", localPath: "/Users/maya/Contracts" },
   });
   const mountId = String(add["mountId"]);

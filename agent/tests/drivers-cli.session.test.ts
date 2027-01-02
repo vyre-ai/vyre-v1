@@ -219,6 +219,14 @@ test("Vyre's tools not connecting ends the turn at once and stops the process", 
   await session.close();
 });
 
+test("a folder's tool server that did not start is named once, and the turn goes on", async () => {
+  const session = await claude().open(specOf());
+  const said = async () => JSON.stringify(await collect(session.send(turnOf("folderdown"))));
+  assert.match(await said(), /tool server \\"notes\\" did not start/);
+  assert.doesNotMatch(await said(), /did not start/);
+  await session.close();
+});
+
 test("a process that crashes mid-turn gives an error with what it said on stderr, never a hang", async () => {
   const session = await claude().open(specOf());
   const events = await collect(session.send(turnOf("die")));

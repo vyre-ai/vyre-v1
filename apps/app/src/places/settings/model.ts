@@ -204,8 +204,8 @@ export interface SpaceRowDef {
 }
 
 const yes = [
-  { value: "server_copy", label: "Yes" },
   { value: "live_only", label: "No" },
+  { value: "server_copy", label: "Yes" },
 ];
 const sr = (
   key: string,
@@ -511,7 +511,7 @@ export const SPACE_ROWS: readonly SpaceRowDef[] = [
     "Files",
     "Local folders keep a server copy",
     { kind: "choice", options: yes },
-    "Yes keeps a copy on the Space server, so a folder is there when the computer is off.",
+    "No leaves the files on the computer. Yes keeps a copy on the Space server for when that computer is off.",
   ),
   sr(
     "mailgun.region",

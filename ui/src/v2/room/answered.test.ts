@@ -158,3 +158,8 @@ test("one yes is one line: who answered is said on the request's own line, and t
   const other = await open({ ...ALLOWED, blocks: [note("tk_9")] });
   assert.deepEqual(other.lines(), ["Approved by Olivia"]);
 });
+
+test("an outside tool is named as a tool, with the server it is on", async () => {
+  const r = await open({ ...ALLOWED, asks: held("engine.mcp.call", { server: "deepwiki", tool: "ask_wiki_question", input: { repoName: "a/b" } }) });
+  assert.ok(r.lines().includes('Allowed: Use the tool "ask wiki question" from deepwiki'), r.lines().join(" | "));
+});

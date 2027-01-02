@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NewSiteSheet } from "./NewSiteSheet.tsx";
-import { AppsDataProvider } from "./data.tsx";
+import { AppsDataProvider } from "../../../v2/editor/data.tsx";
 
 test("New site marks the open tab as the chosen one, and only that one", () => {
   const html = renderToStaticMarkup(

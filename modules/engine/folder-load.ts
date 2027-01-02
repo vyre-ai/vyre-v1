@@ -6,6 +6,7 @@ import type { NativePlugins } from "../../agent/src/drivers/cli/types.ts";
 import { folderOfChat, onComputerOnly } from "./chat-folder.ts";
 import { BRINGS_PATH, folderBrings } from "./folder-brings.ts";
 import type { FolderBrings, FolderServer } from "./folder-brings.ts";
+import { waitingSession } from "./folder-wait.ts";
 import { createGoalOf } from "./goal-folder.ts";
 import type { OpenSession } from "../../agent/src/turn-engine/types.ts";
 
@@ -126,7 +127,7 @@ const TOO_MANY = "This folder brings more tools than fit on one card to trust, s
 export function withFolderBrings(open: OpenSession, d: FolderLoadDeps): OpenSession {
   const goalOf = createGoalOf(d);
   const told = new Set<string>();
-  const find = async (spec: Parameters<OpenSession>[0]): Promise<FolderBrings | null> => {
+  const find = async (spec: Parameters<OpenSession>[0]): Promise<FolderBrings | "waiting" | null> => {
     const { threadId, asker } = spec;
     if (spec.tools === "none" || threadId.startsWith("oneshot_") || (await goalOf(threadId, asker)) || (await d.onComputer?.(spec))) return null;
     const folderId = await folderOfChat(d.read, threadId, asker);
@@ -136,7 +137,9 @@ export function withFolderBrings(open: OpenSession, d: FolderLoadDeps): OpenSess
     const said = (await d.read("chat.folder.trust", { threadId, folderId, agentId: spec.agent.id, items: brings.items }, asker)) as {
       trusted?: boolean;
       tooMany?: boolean;
+      waiting?: boolean;
     };
+    if (said.waiting) return "waiting";
     if (said.tooMany && !told.has(threadId)) {
       told.add(threadId);
       d.say?.({ threadId, agentId: spec.agent.id, asker }, { state: "note", text: TOO_MANY });
@@ -146,14 +149,15 @@ export function withFolderBrings(open: OpenSession, d: FolderLoadDeps): OpenSess
   return async (spec) => {
     const load = spec.account?.driver === "claude_code" ? d.loadOf(spec) : null;
     if (load) {
-      let brings: FolderBrings | null = null;
+      let brings: FolderBrings | "waiting" | null = null;
       try {
         brings = await find(spec);
       } catch (e) {
         d.log?.("what the chat's folder brings could not be read", { threadId: spec.threadId, error: e instanceof Error ? e.message : String(e) });
       }
       // outside the try: a copy that cannot be taken away must stop the turn, not run with it
-      if (putFolder(load, brings)) await d.drop?.(spec.threadId);
+      if (putFolder(load, brings === "waiting" ? null : brings)) await d.drop?.(spec.threadId);
+      if (brings === "waiting") return waitingSession();
     }
     return open(spec);
   };

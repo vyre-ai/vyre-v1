@@ -1,5 +1,4 @@
-// The jobs behind "More" done to the end on the old page: start in a /v2 window, press More and its line,
-// do the job with the old page's own buttons, check it through the API, and press "Back to Vyre 2.0".
+// The jobs of a chat, a project and the Data page done to the end in 2.0, and checked through the API.
 // The two mail jobs are in v2-more-jobs-mail.live.test.ts.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -32,23 +31,7 @@ async function job(t: test.TestContext, page: Page, name: string, run: () => Pro
 
 const where = (page: Page): string => { const u = new URL(page.url()); return u.pathname + u.search; };
 
-/** Open the /v2 window, press More and its line, and wait for the old page. Answers where we started. */
-async function behindMore(page: Page, origin: string, path: string, line: string): Promise<string> {
-  await page.goto(origin + path);
-  await page.locator('button[data-act="more"]').last().click({ timeout: 20_000 });
-  const started = where(page);
-  await page.getByRole("menuitem", { name: line, exact: true }).click({ timeout: 5_000 });
-  await page.getByTestId("back-to-vyre").waitFor({ timeout: 15_000 });
-  return started;
-}
-
-async function backTo(page: Page, started: string): Promise<void> {
-  await page.getByTestId("back-to-vyre").click({ timeout: 5_000 });
-  await page.waitForURL((u: URL) => u.pathname + u.search === started, { timeout: 10_000 });
-  await page.locator('button[data-act="more"]').last().waitFor({ timeout: 15_000 });
-}
-
-test("jobs behind More: delete a chat, rename a project, export records, change an automation step", { timeout: 240_000 }, async (t) => {
+test("jobs behind More: delete a chat, rename a project, export records", { timeout: 240_000 }, async (t) => {
   const s = await session(t).catch((e) => { console.log("BODYFAIL " + String(e.stack).slice(0, 900)); throw e; });
   if (!s) return;
   const { page, web } = s;
@@ -126,16 +109,6 @@ test("jobs behind More: delete a chat, rename a project, export records, change 
     }
     await page.setViewportSize({ width: 1440, height: 900 });
 
-    await job(t, page, "change an automation step and save", async () => {
-      const definition = { triggers: [{ key: "manual" }], nodes: [{ id: "n1", key: "records.find", input: { type: "contact" }, next: ["n2"] }, { id: "n2", key: "stop", input: { outcome: "failed", message: "old words" } }] };
-      const automationId = (await s.call("automations.create", { name: "Harbour digest", idempotencyKey: "a", definition })).automation.id;
-      const started = await behindMore(page, web.origin, `/v2/w/loop/${automationId}`, "Change steps or retry a run");
-      await page.getByTestId("sv-step-n2").click({ timeout: 15_000 });
-      await page.getByTestId("field-message").fill("new words");
-      await page.getByTestId("close-inspector").click({ timeout: 5_000 });
-      await until(async () => (JSON.stringify(await s.call("automations.get", { automationId })).includes("new words") ? true : null), "the step is saved with new words");
-      await backTo(page, started);
-    });
   } finally {
     await s.close();
   }

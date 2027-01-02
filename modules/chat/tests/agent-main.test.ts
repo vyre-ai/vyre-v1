@@ -63,6 +63,14 @@ test("a chat they already have becomes the main one: the one with the latest mes
   for (const id of [a, b, c]) assert.ok(threadBy(hn.db, id), "all of them are still there");
 });
 
+test("a chat about a folder is never taken as the main one", async () => {
+  const hn = world();
+  const folder = await started(hn);
+  say(hn, folder);
+  hn.db.run("UPDATE chat_thread SET folderId = ? WHERE id = ?", "fld_1", folder);
+  assert.notEqual((await main(hn)).threadId, folder);
+});
+
 test("a chat with somebody else in it, about something, or of a project is never taken", async () => {
   const hn = world();
   const other = await started(hn);

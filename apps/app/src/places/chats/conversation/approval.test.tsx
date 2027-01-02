@@ -482,8 +482,8 @@ test("a held install draws as a card: what it is, what it does, what it needs, t
   assert.deepEqual(excerptLines(input, "install.apply"), [
     { label: "What", text: "pdf-tools (a skill)" },
     { label: "It does", text: "Reads, splits and fills in PDF forms for your agents." },
-    { label: "Needs", text: "Network: api.example.com. Vault: none." },
-    { label: "Pinned to", text: "a41f9c2" },
+    { label: "Needs", text: "Connects to: api.example.com. Keys it uses: none." },
+    { label: "Exact version", text: "a41f9c2" },
     { label: "For", text: "Everyone in the Space" },
   ]);
   assert.equal(
@@ -502,7 +502,7 @@ test("a held install draws as a card: what it is, what it does, what it needs, t
 
       "install.apply",
     )[3]!.text,
-    "Not pinned. It is their server.",
+    "Can change at any time. It runs on their server.",
   );
 });
 

@@ -1,41 +1,10 @@
-// Where each old screen is, and who may open it. The Console is for people with console.access in a Team Space, and each of its pages has its own permission (console/shell/nav.ts).
-// A Personal Space has no Console: its Space pages are in the old Settings. The way back to 2.0 is kept in this tab (BackToNew.tsx).
+// What a 2.0 screen asks the app about a person (ui/src/v2/older.ts). No address of an old screen is made here: nothing in 2.0 opens one.
 import type { Older, OlderId } from "../../../../ui/src/v2/older.ts";
 import { pageById } from "../console/shell/nav.ts";
-import { formatHash, placeForSubject } from "../shell/hash/hash.ts";
 import { PHONE_BELOW } from "../shell/session/mobile-map.ts";
 import type { SpaceKind } from "../shell/providers/runtime.tsx";
 import { openDial } from "./dial-door.ts";
 import { leaveOld, moveForSure } from "./front.ts";
-import type { PhoneScreen } from "./phone-nav.ts";
-
-interface Where {
-  /** The Console page in a Team Space. */
-  console?: string;
-  /** An old page anybody signed in may ask for; the page itself refuses what they may not do. */
-  page?: string;
-  /** The job itself needs one of these rights: without any of them there is no line. */
-  needs?: readonly string[];
-}
-
-type Page1 = Exclude<OlderId, `${string}:${string}` | "dial">;
-
-const WHERE: Record<Page1, Where> = {
-  "record-types": { page: "/records#screen=records.types", needs: ["schema.manage"] },
-  "automations-all": { page: "/automations" },
-  forms: { page: "/sites#screen=apps.forms" },
-  sites: { page: "/sites#screen=apps.sites" },
-  numbers: { console: "numbers" },
-};
-
-/** Old places whose page is not named after the place. */
-const OLD_PATH: Readonly<Record<string, string>> = { chats: "chat", inbox: "mail" };
-
-/** The address with ?old before its hash. */
-const asOld = (page: string): string => {
-  const [path, hash] = page.split("#");
-  return hash === undefined ? `${path}?old` : `${path}?old#${hash}`;
-};
 
 export interface Who {
   kind: SpaceKind;
@@ -51,25 +20,6 @@ export const phoneWindow = (): boolean => {
   const width = (globalThis as { innerWidth?: number }).innerWidth ?? 0;
   return width > 0 && width < PHONE_BELOW;
 };
-
-/** The address of the old screen for this person, or null. A thing's own address carries ?old: without it the front (front.ts) sends it straight back to 2.0. */
-export function olderAddress(id: OlderId, who: Who): string | null {
-  const at = id.indexOf(":");
-  if (at > 0) {
-    const type = id.slice(0, at);
-    const place = placeForSubject(type);
-    return place === null ? null : `/${OLD_PATH[place] ?? place}?old#${formatHash({ subject: { type, id: id.slice(at + 1) } })}`;
-  }
-  const w = WHERE[id as Page1];
-  if (w.needs && !(who.permissions ? w.needs.some((n) => who.permissions!.has(n)) : who.plain !== true)) return null;
-  if (w.page !== undefined) return asOld(w.page);
-  if (w.console !== undefined && who.kind !== "personal") {
-    const page = pageById(w.console);
-    const may = who.permissions ? who.permissions.has("console.access") && page !== undefined && who.permissions.has(page.needs) : who.plain !== true;
-    return may && page ? `/console#screen=console.page&page=${page.id}` : null;
-  }
-  return null;
-}
 
 export const BACK_KEY = "vyre.v2.back";
 
@@ -102,33 +52,14 @@ export const goBack = (): void => {
 
 export const savedBack = (): string | null => backAddress((globalThis as Page).sessionStorage?.getItem(BACK_KEY) ?? null);
 
-/** The page the person is on, told to open `at` again when they come back. A phone screen with no address of its own goes along in `phone`. */
-const backTo = (pathname: string, search: string, at?: string, state?: unknown): string => {
-  const screen = (state as { vyrePhone?: { screen?: PhoneScreen } } | null | undefined)?.vyrePhone?.screen;
-  if (!at && !screen) return `${pathname}${search}`;
-  const q = new URLSearchParams(search);
-  if (screen) q.set("phone", [screen.surface, screen.view, screen.id].join("~"));
-  if (at) {
-    const start = (q.get("start") ?? "").split(",").filter((t) => t !== "" && !t.startsWith("page="));
-    q.set("start", [...start, `page=${at}`].join(","));
-  }
-  return `${pathname}?${q.toString()}`;
-};
-
-const goOld = (address: string, at?: string): void => {
-  const g = globalThis as Page;
-  if (!g.location) return;
-  g.sessionStorage?.setItem(BACK_KEY, backTo(g.location.pathname, g.location.search, at, g.history?.state));
-  g.location.assign(address);
-};
-
 export const createOlder =
-  (who: Who, go: (address: string, at?: string) => void = goOld): Older =>
+  (who: Who): Older =>
   (id) => {
     // calling a number is done right here, on the card (dialing.ts)
     if (id === "dial") return () => openDial();
-    const address = olderAddress(id, who);
-    if (address === null) return who.kind === "personal" ? "absent" : null;
-    if (address.startsWith("/console") && (who.narrow ?? phoneWindow)()) return "computer";
-    return (at) => (at === undefined ? go(address) : go(address, at));
+    // "numbers" only says who may keep the company phone numbers: their page is in 2.0 Settings (ui/src/v2/more.ts)
+    if (who.kind === "personal") return "absent";
+    const may = who.permissions ? who.permissions.has("console.access") && who.permissions.has(pageById("numbers")!.needs) : who.plain !== true;
+    if (!may) return null;
+    return (who.narrow ?? phoneWindow)() ? "computer" : () => {};
   };

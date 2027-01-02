@@ -5,14 +5,14 @@ import { why } from "../why.ts";
 import { siteActs } from "./acts.ts";
 import type { Page } from "./acts.ts";
 import { refusal, running } from "./model.ts";
-import type { Domains, EnvList, Logs, Site, SiteList, VaultKey, Versions } from "./queries.ts";
+import type { Domains, Backups, EnvList, Logs, Site, SiteList, VaultKey, Versions } from "./queries.ts";
 import { siteHtml } from "./site-views.ts";
 import { listHtml, newHtml, rowsHtml } from "./views.ts";
 
 /** How often a website that is publishing is read again. */
 const AGAIN_MS = 2500;
 
-const empty = (): Page => ({ site: null, failed: false, versions: undefined, domains: undefined, env: undefined, keys: [], records: null, log: null, typed: {}, sure: "", busy: false, notes: [] });
+const empty = (): Page => ({ site: null, failed: false, versions: undefined, domains: undefined, env: undefined, backups: undefined, said: [], keys: [], records: null, log: null, typed: {}, sure: "", busy: false, notes: [] });
 
 export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   let ctx = ctx0;
@@ -125,6 +125,25 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     draw();
   };
 
+  /** The database's backups; while one is being made, they are read again shortly. */
+  let stopBackups: (() => void) | null = null;
+  const noBackups = (): void => {
+    stopBackups?.();
+    stopBackups = null;
+  };
+  const readBackups = async (): Promise<void> => {
+    const mine = at;
+    noBackups();
+    await part<Backups>(
+      "sites.backups",
+      (got) => (page.backups = got),
+      (said) => (page.backups = typeof page.backups === "object" ? page.backups : said),
+    );
+    if (mine !== at || gone || typeof page.backups !== "object" || !page.backups.backups.some((b) => b.state === "queued" || b.state === "running")) return;
+    noBackups();
+    stopBackups = ctx.later(AGAIN_MS, () => void readBackups());
+  };
+
   /** The website and its versions; while one is publishing, both are read again shortly. */
   const reread = async (): Promise<void> => {
     const mine = at;
@@ -141,15 +160,17 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     void readDomains();
     void readEnv();
     void readKeys();
+    void readBackups();
   };
 
   const go = (to: "list" | "site" | "new", id = ""): void => {
     const from = openId;
     at++;
     wait();
+    noBackups();
     screen = to;
     openId = id;
-    Object.assign(page, empty());
+    Object.assign(page, empty(), { picked: null });
     draw();
     if (to === "list") {
       (from ? find1("open", from) : find1("new"))?.focus();
@@ -207,6 +228,8 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       reread,
       readDomains,
       readEnv,
+      readBackups,
+      el,
     }),
     open: (id) => go("site", id),
     new: () => go("new"),
@@ -289,6 +312,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     unmount(): void {
       gone = true;
       wait();
+      noBackups();
       ac.abort();
       off();
       el.innerHTML = "";

@@ -16,6 +16,9 @@ for (const theme of ["light", "dark"] as const) {
     await s.waitFor("[data-a=password]");
     await s.waitFor("[data-a=adddomain]");
     await s.waitFor("[data-a=addenv]");
+    await s.waitFor("[data-a=dbdownload]");
+    await s.press("[data-a=dbask]", "Enter");
+    await s.waitFor("[data-in=dbName]");
     assert.ok((await s.page.evaluate<number>(wide)) <= 420);
     await s.press("[data-a=back]", "Escape");
     await s.waitFor("[data-a=new]");

@@ -6,9 +6,9 @@ import { createElement, useEffect, useRef, useState } from "react";
 import type { ReactElement } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import type { CapMap } from "../../../../../../generated/types.ts";
-import { useAppsData } from "./data.tsx";
-import type { AppsData } from "./data.tsx";
-import { actionKey, errorMessage } from "./mutations.ts";
+import { useAppsData } from "../../../v2/editor/data.tsx";
+import type { AppsData } from "../../../v2/editor/data.tsx";
+import { actionKey, errorMessage } from "../../../v2/editor/mutations.ts";
 import { foundLines, repoOf } from "./site/model.ts";
 import type { Plan } from "./site/model.ts";
 

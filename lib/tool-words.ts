@@ -55,6 +55,7 @@ export const CLOSED: ReadonlySet<string> = new Set([
 /** The most used tools: what the person who asked reads when it is done, and while it runs. */
 export const OFTEN: Readonly<Record<string, readonly [string, string]>> = {
   // the agent's own ways of keeping track and talking to others: their names mean nothing to a person
+  search_query: ["Searched your workspace", "Searching your workspace"], search_related: ["Looked for related things", "Looking for related things"], search_titles: ["Looked up names", "Looking up names"],
   steps_keep: ["Noted what is left to do", "Noting what is left to do"], helper_note: ["Sent a note about the job", "Sending a note about the job"], chat_ask: ["Asked a question", "Asking a question"], chat_answer: ["Answered a question", "Answering a question"],
   task_ask: ["Asked about the task", "Asking about the task"], task_block: ["Said the task is stuck", "Saying the task is stuck"], task_decide: ["Decided on a task", "Deciding on a task"], task_review: ["Checked a task", "Checking a task"], table_rows: ["Read a table", "Reading a table"],
   browser_screenshot: ["Took a picture of the page", "Taking a picture of the page"], computer_screenshot: ["Took a picture of the screen", "Taking a picture of the screen"], sub_task_model: ["Picked an AI model for a smaller job", "Picking an AI model for a smaller job"], models_for_helpers: ["Looked at which AI models helpers can use", "Looking at which AI models helpers can use"],

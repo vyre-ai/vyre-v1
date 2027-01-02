@@ -159,7 +159,7 @@ test("the card says how much more the work may spend, and what saving makes", ()
   );
   assert.equal(
     wantsFromInput("runs.budget.set", { runId: "run_a", usdMicros: 2_500_000, tokens: 200_000 }),
-    "let this work spend up to $2.50 and use up to 200,000 tokens",
+    "let this work spend up to $2.50 and use up to 200,000 tokens (AI usage)",
   );
   assert.equal(
     wantsFromInput("runs.budget.set", { runId: "run_a", clear: true }),

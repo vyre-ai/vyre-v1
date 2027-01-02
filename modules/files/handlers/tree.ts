@@ -1858,6 +1858,7 @@ async function folderCreate(ctx: Ctx, input: unknown): Promise<{ folder: FolderO
   const o = rec(ctx, input);
   const parent = liveFolder(ctx, reqStr(ctx, o, "parentId"));
   const name = cleanName(ctx, reqStr(ctx, o, "name"));
+  await staysOnItsComputer(ctx, parent.id);
   if (nameTaken(ctx, String(parent.id), name))
     fail(ctx, "validation.duplicate", "That name is already in this folder.");
   const review = optBool(ctx, o, "reviewChanges");
@@ -1954,7 +1955,10 @@ async function folderMove(ctx: Ctx, input: unknown): Promise<{ folder: FolderOut
     dest = up;
   }
   if (isRoot(row)) fail(ctx, "validation.precondition_failed", "A root folder stays where it is.");
-  if (String(dest.id) !== String(row.parent_id)) mayPutIn(ctx, String(dest.id));
+  if (String(dest.id) !== String(row.parent_id)) {
+    mayPutIn(ctx, String(dest.id));
+    await staysOnItsComputer(ctx, dest.id);
+  }
   keepsArtifact(ctx, row);
   await keepsInAgentFolder(ctx, { type: "folder", id: String(row.id) }, String(row.id), String(dest.id));
   if (String(dest.id) === String(row.id) || underPath(dest, row)) {
@@ -2230,7 +2234,22 @@ function writeFile(ctx: Ctx, folder: Row, p: PreparedFile, taken?: Set<string>):
 }
 
 /** One file into a folder. The caller has read the folder. */
+/** A folder added from a computer with no copy here (a live only local mount): what is added in Vyre would never reach it, so nothing is added. */
+async function staysOnItsComputer(ctx: Ctx, folderId: unknown): Promise<void> {
+  const from = sourceOfFolder(ctx, String(folderId));
+  if (from?.provider !== "Local folder") return;
+  let mount: { kind?: unknown; mode?: unknown } | undefined;
+  try {
+    mount = ((await ctx.call("mounts.get", { mountId: from.mountId })) as { mount?: { kind?: unknown; mode?: unknown } }).mount;
+  } catch {
+    return; // a mount that is gone: the folder is an ordinary one again
+  }
+  if (mount?.kind === "local" && mount.mode === "live_only")
+    fail(ctx, "validation.precondition_failed", "This folder stays on your computer. Add files there.");
+}
+
 async function createFileIn(ctx: Ctx, folder: Row, o: Record<string, unknown>): Promise<{ file: FileOut }> {
+  await staysOnItsComputer(ctx, folder.id);
   return writeFile(ctx, folder, await prepareFile(ctx, o));
 }
 
@@ -2252,6 +2271,7 @@ async function filesCreateMany(ctx: Ctx, input: unknown): Promise<{ files: FileO
   if (!Array.isArray(list) || list.length === 0 || list.length > CREATE_MANY_MAX)
     fail(ctx, "validation.bad_input", "The input is not valid.", { field: "files" });
   // Everything is read, checked and hashed first (that awaits and writes nothing); a call that adds up to more than 25 MB is refused here, before anything is written
+  await staysOnItsComputer(ctx, folder.id);
   const prepared: PreparedFile[] = [];
   let total = 0;
   for (const one of list as unknown[]) {
@@ -2478,7 +2498,10 @@ async function filesMove(ctx: Ctx, input: unknown): Promise<{ file: FileOut }> {
   const name = nextName === undefined ? String(file.name) : cleanName(ctx, nextName);
   const fromFolder = String(file.folder_id);
   if (fromFolder === String(dest.id) && name === String(file.name)) return { file: fileOutC(ctx, file) };
-  if (fromFolder !== String(dest.id)) mayPutIn(ctx, String(dest.id));
+  if (fromFolder !== String(dest.id)) {
+    mayPutIn(ctx, String(dest.id));
+    await staysOnItsComputer(ctx, dest.id);
+  }
   guardPolicyName(ctx, name, String(file.id));
   await keepsInAgentFolder(ctx, { type: "file", id: String(file.id) }, fromFolder, String(dest.id));
   await staysInHeldFolder(ctx, "file", fromFolder, dest.id);
@@ -2521,6 +2544,7 @@ async function filesCopy(ctx: Ctx, input: unknown): Promise<{ file: FileOut }> {
   const dest = liveFolder(ctx, reqStr(ctx, o, "toFolderId"));
   const name = cleanName(ctx, optStr(ctx, o, "name") ?? String(file.name));
   guardPolicyName(ctx, name);
+  await staysOnItsComputer(ctx, dest.id);
   if (nameTaken(ctx, String(dest.id), name)) fail(ctx, "validation.duplicate", "That name is already in this folder.");
   const id = nid(ctx, "fil");
   const now = ctx.now();

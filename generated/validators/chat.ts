@@ -28,6 +28,7 @@ const L_37a24273b7: Leaf = { "t":["string"],"en":["\"fold\"","\"promote\"","\"la
 const L_3b5a81a5db: Leaf = { "t":["string"],"en":["\"save\"","\"dismiss\""] };
 const L_3b8cedbcae: Leaf = { "t":["string"],"en":["\"keyword\"","\"meaning\"","\"hybrid\""] };
 const L_3cc0753870: Leaf = { "t":["string"], re: new RegExp("^aut_[a-z0-9]+$") };
+const L_3d0d6639b4: Leaf = { "t":["string"],"en":["\"disabled_by_person\"","\"no_device\"","\"not_on_screen\"","\"not_confirmed\"","\"unknown_kind\"","\"offered\""] };
 const L_446a505861: Leaf = { "t":["string"] };
 const L_4e52c2cb42: Leaf = { "t":["string"],"en":["\"user\"","\"assistant\"","\"tool\"","\"system\""] };
 const L_4e5de93d34: Leaf = { "t":["string"],"xl":4000 };
@@ -81,7 +82,6 @@ const L_a9c3a0be62: Leaf = { "t":["string"], re: new RegExp("^vrq_[a-z0-9]+$") }
 const L_ad86febf23: Leaf = { "t":["string"], re: new RegExp("^fil_[a-z0-9]+$") };
 const L_ae085c7a07: Leaf = { "t":["integer"],"mn":1,"mx":1000 };
 const L_af6a3acc3a: Leaf = { "t":["string"], re: new RegExp("^agt_[a-z0-9]+$") };
-const L_b0d4f26d22: Leaf = { "t":["string"],"en":["\"disabled_by_person\"","\"no_device\"","\"not_on_screen\"","\"not_confirmed\"","\"unknown_kind\""] };
 const L_b358976762: Leaf = { "t":["integer"],"mn":1 };
 const L_b4b5c74e17: Leaf = { "t":["string"], re: new RegExp("^pln_[a-z0-9]+$") };
 const L_b51a95635b: Leaf = { "t":["string"],"en":["\"lead\"","\"listen\""] };
@@ -464,6 +464,21 @@ if ("restricted" in o0) lf(o0["restricted"], p + "/restricted", e, L_d2db619344)
 }
 }
 
+function d_s_4ff18bd4de(v: unknown, p: string, e: string[]): void {
+{
+const x0 = v;
+const g0 = typeOf(x0);
+const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
+if (g0 === "object") {
+if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
+if (!("opened" in o0)) e.push(p + "/opened" + ': required');
+if ("opened" in o0) lf(o0["opened"], p + "/opened", e, L_d2db619344);
+if ("reason" in o0) lf(o0["reason"], p + "/reason", e, L_3d0d6639b4);
+}
+}
+}
+}
+
 function d_s_5404bc664a(v: unknown, p: string, e: string[]): void {
 {
 const x0 = v;
@@ -763,21 +778,6 @@ if (!("threads" in o0)) e.push(p + "/threads" + ': required');
 if ("threads" in o0) d_s_94e4c5d7d2(o0["threads"], p + "/threads", e);
 if ("next" in o0) lf(o0["next"], p + "/next", e, L_446a505861);
 if ("total" in o0) lf(o0["total"], p + "/total", e, L_5585f7c65b);
-}
-}
-}
-}
-
-function d_s_a888d91a71(v: unknown, p: string, e: string[]): void {
-{
-const x0 = v;
-const g0 = typeOf(x0);
-const b0: string[] = []; lf(x0, p, b0, L_941f74a340); if (b0.length) e.push(...b0);
-if (g0 === "object") {
-if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
-if (!("opened" in o0)) e.push(p + "/opened" + ': required');
-if ("opened" in o0) lf(o0["opened"], p + "/opened", e, L_d2db619344);
-if ("reason" in o0) lf(o0["reason"], p + "/reason", e, L_b0d4f26d22);
 }
 }
 }
@@ -2670,6 +2670,7 @@ if (g0 === 'object') { const o0 = x0 as Record<string, unknown>;
 if (!("trusted" in o0)) e.push(p + "/trusted" + ': required');
 if ("trusted" in o0) lf(o0["trusted"], p + "/trusted", e, L_d2db619344);
 if ("tooMany" in o0) lf(o0["tooMany"], p + "/tooMany", e, L_d2db619344);
+if ("waiting" in o0) lf(o0["waiting"], p + "/waiting", e, L_d2db619344);
 }
 }
 }
@@ -3669,6 +3670,7 @@ if ("threadId" in o0) lf(o0["threadId"], p + "/threadId", e, L_f25dbcf559);
 if ("targetType" in o0) lf(o0["targetType"], p + "/targetType", e, L_446a505861);
 if ("targetId" in o0) lf(o0["targetId"], p + "/targetId", e, L_446a505861);
 if ("title" in o0) lf(o0["title"], p + "/title", e, L_446a505861);
+if ("offer" in o0) lf(o0["offer"], p + "/offer", e, L_d2db619344);
 if ("why" in o0) lf(o0["why"], p + "/why", e, L_446a505861);
 }
 }
@@ -7746,7 +7748,7 @@ export const validators: Record<string, { in: Check; out: Check }> = {
   "chat.note_offer.make@1": { in: c_chat$note_offer$make_v1_in, out: c_chat$note_offer$make_v1_out },
   "chat.noted@1": { in: c_chat$noted_v1_in, out: c_chat$noted_v1_out },
   "chat.open_as_chat@1": { in: c_chat$open_as_chat_v1_in, out: d_s_996f941972 },
-  "chat.open_tab@1": { in: c_chat$open_tab_v1_in, out: d_s_a888d91a71 },
+  "chat.open_tab@1": { in: c_chat$open_tab_v1_in, out: d_s_4ff18bd4de },
   "chat.own_thread@1": { in: c_chat$own_thread_v1_in, out: c_chat$own_thread_v1_out },
   "chat.pace_of@1": { in: c_chat$pace_of_v1_in, out: c_chat$pace_of_v1_out },
   "chat.people_status@1": { in: c_chat$people_status_v1_in, out: c_chat$people_status_v1_out },

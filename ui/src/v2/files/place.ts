@@ -6,7 +6,7 @@ export interface FileIn { fileId: string; folderId?: string; name: string; kind?
 export interface FolderIn { folderId: string; parentId?: string; name: string; fileCount: number; folderCount: number; updatedAt?: number; createdBy?: string; source?: { provider: string } }
 export interface RootIn { key: string; title: string; folderId?: string; count: number; folderCount?: number }
 export interface ListIn { key: string; plural: string; rowCount: number; system?: boolean; syncedFrom?: string }
-export interface DriveIn { folderId: string; name: string; provider: string; state: string }
+export interface DriveIn { folderId: string; name: string; provider: string; state: string; kind?: string; mode?: string; localPath?: string }
 export interface DatabaseIn { databaseId: string; name: string }
 export interface TableIn { id: string; schema: string; name: string }
 /** A page an agent published: its own folder holds its files, and Files shows the page instead of them. */
@@ -160,6 +160,13 @@ export async function readAgain(data: SurfaceData, id: string, had: number): Pro
   return at;
 }
 
+/** A folder that is live on someone\x27s computer is never copied here, so it lists nothing though it is not empty. The path is told only to the person whose computer it is. */
+async function staysThere(data: SurfaceData, id: string): Promise<{ stays?: { path?: string } }> {
+  const r = await get<{ mounts: DriveIn[] }>(data, "files.place.drives").catch(() => ({ mounts: [] })); // standard-ok: an unread list leaves the folder reading as it did
+  const m = r.mounts.find((d) => d.folderId === id && d.kind === "local" && d.mode === "live_only");
+  return m ? { stays: m.localPath ? { path: m.localPath } : {} } : {};
+}
+
 /** Open a folder, a drive or Company. Company is the lists first, then what is in shared knowledge. */
 export async function loadInside(data: SurfaceData, id: string, cursor?: string): Promise<Inside> {
   if (isDatabase(id)) {
@@ -168,7 +175,10 @@ export async function loadInside(data: SurfaceData, id: string, cursor?: string)
     return { nodes, total: nodes.length };
   }
   const pages = await loadPages(data).catch(() => new Map<string, SiteIn>()); // the folder still opens, with the files themselves
-  if (id !== COMPANY_ID) return page(data, id, pages, cursor);
+  if (id !== COMPANY_ID) {
+    const inside = await page(data, id, pages, cursor);
+    return cursor || inside.nodes.length ? inside : { ...inside, ...(await staysThere(data, id)) };
+  }
   const knowledge = (await roots(data)).find((r) => r.key === "shared_knowledge")?.folderId;
   const [lists, shared] = await Promise.all([
     cursor ? Promise.resolve<ListIn[]>([]) : get<{ types: ListIn[] }>(data, "files.place.lists").then(workLists),

@@ -157,6 +157,10 @@ test("Production Space switcher uses two real saved sessions with isolated runti
       },
       { left, right },
     );
+    // the walk mark for the two old file pages below: the address alone opens nothing old (apps/app/src/v2/front.ts)
+    await page.addInitScript(() => {
+      if (location.origin === "https://tauri.localhost" && location.search.startsWith("?old")) sessionStorage.setItem("vyre.walk.old", "1");
+    });
     const errors: string[] = [],
       authority: boolean[] = [],
       closed: string[] = [];
@@ -232,7 +236,7 @@ test("Production Space switcher uses two real saved sessions with isolated runti
     const personalFile = await seedFile(personal, left, "Personal"),
       teamFile = await seedFile(team, right, "Team");
     await page.goto(
-      // the Space button of the old screens is what this walk presses; without ?old the address opens the 2.0 file page
+      // the Space button of the old screens is what this walk presses; without the walk mark the address opens the 2.0 file page
       "https://tauri.localhost/files?old&space=" + encodeURIComponent(left.baseUrl) + "#subject=file:" + personalFile,
     );
     await page.getByTestId("file-viewer").waitFor({ timeout: 30000 });

@@ -122,7 +122,7 @@ export interface CommandOptions {
 /** What a decoder makes of one output line. The driver turns these into DriverEvents. */
 export type CliEvent =
   | { type: "session"; id: string }
-  | { type: "mcp"; status: "ok" | "failed"; detail?: string }
+  | { type: "mcp"; status: "ok" | "failed"; detail?: string; server?: string }
   | { type: "text"; text: string }
   | { type: "thinking"; text: string }
   /** A tool the CLI ran itself (through MCP or one of its own). Vyre's tools were already run by the MCP server; this only shows the activity. */

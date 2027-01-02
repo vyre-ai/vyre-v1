@@ -155,8 +155,8 @@ export const DEFAULT_EMAIL_STYLE: EmailStyle = {
     email: "#FFFFFF",
     text: "#18181A",
     muted: "#6B6B73",
-    links: "#5B5BD6",
-    button: "#5B5BD6",
+    links: "#0D0D0D",
+    button: "#0D0D0D",
     buttonText: "#FFFFFF",
   },
 };
@@ -708,15 +708,17 @@ function each<T, R>(items: readonly T[], make: (item: T, index: number) => R): R
   return out;
 }
 
-function textStyle(b: EmailBlock): StyleProp<TextStyle> {
+/** A block as the sent email paints it: the design's own colours, never the editor's. */
+function textStyle(b: EmailBlock, c: EmailStyle["colors"]): StyleProp<TextStyle> {
   const align = b.align ?? "left";
   if (b.kind === "heading")
     return [
       s.textBlock,
+      { color: c.text },
       { fontSize: b.size ?? 24, lineHeight: Math.round((b.size ?? 24) * 1.2), fontWeight: "700", textAlign: align },
     ];
-  if (b.kind === "footer") return [s.textBlock, { fontSize: 12, lineHeight: 19, color: "#6B6B73", textAlign: align }];
-  return s.textBlock;
+  if (b.kind === "footer") return [s.textBlock, { fontSize: 12, lineHeight: 19, color: c.muted, textAlign: align }];
+  return [s.textBlock, { color: c.text }];
 }
 
 function Btn(p: {
@@ -1298,7 +1300,7 @@ export function EmailBuilder(props: EmailBuilderViewProps): ReactElement {
           accessibilityLabel="Preview text"
           testID="em-preview-text"
           value={previewText}
-          placeholder="The grey line after the subject in the inbox"
+          placeholder="Shown after the subject"
           placeholderTextColor="var(--ink-4)"
           style={s.envInput}
           onChangeText={(t) => {
@@ -1350,7 +1352,7 @@ export function EmailBuilder(props: EmailBuilderViewProps): ReactElement {
       >
         {isTextual(b.kind) && editing !== b.id ? (
           <Text
-            style={textStyle(b)}
+            style={textStyle(b, style.colors)}
             testID={`em-text-${b.id}`}
             onPress={() => {
               setSelected(b.id);
@@ -1369,7 +1371,7 @@ export function EmailBuilder(props: EmailBuilderViewProps): ReactElement {
           </Text>
         ) : null}
         {b.kind === "footer" && b.unsub === true && editing !== b.id ? (
-          <Text style={[s.footLinks, { textAlign: b.align ?? "left" }]} testID={`em-unsub-${b.id}`}>
+          <Text style={[s.footLinks, { color: style.colors.links, textAlign: b.align ?? "left" }]} testID={`em-unsub-${b.id}`}>
             Unsubscribe · Email preferences
           </Text>
         ) : null}
@@ -1381,7 +1383,11 @@ export function EmailBuilder(props: EmailBuilderViewProps): ReactElement {
             value={b.text ?? ""}
             placeholder="Type here"
             placeholderTextColor="#a1a1a6"
-            style={b.kind === "button" ? s.btnBlock : textStyle(b)}
+            style={
+              b.kind === "button"
+                ? [s.btnBlock, { backgroundColor: style.colors.button, color: style.colors.buttonText }]
+                : textStyle(b, style.colors)
+            }
             onFocus={() => setSelected(b.id)}
             onBlur={() => setEditing((e) => (e === b.id ? null : e))}
             onChangeText={(t) => changeBlocks(editBlock(blocks, b.id, { text: t }), "Edited text")}
@@ -1441,7 +1447,7 @@ export function EmailBuilder(props: EmailBuilderViewProps): ReactElement {
             {b.text !== undefined && b.text !== "" ? b.text : (b.field ?? "").replaceAll("_", " ")}
           </Text>
         ) : null}
-        {b.kind === "html" ? <Text style={s.htmlBlock}>{b.text ?? ""}</Text> : null}
+        {b.kind === "html" ? <Text style={[s.htmlBlock, { color: style.colors.text }]}>{b.text ?? ""}</Text> : null}
         {b.kind === "columns" ? (
           <View style={s.cols}>
             {each(b.children ?? [], (c) => (
@@ -1507,10 +1513,10 @@ export function EmailBuilder(props: EmailBuilderViewProps): ReactElement {
         </ScrollView>
       ) : null}
       {mode === "visual" && tab !== "preview" ? (
-        <ScrollView style={s.scroll} contentContainerStyle={s.page}>
-          <View style={[s.card, focus && s.cardFocus]} testID="em-card">
+        <ScrollView style={[s.scroll, { backgroundColor: style.colors.page }]} contentContainerStyle={s.page}>
+          <View style={[s.card, { backgroundColor: style.colors.email }, focus && s.cardFocus]} testID="em-card">
             {blocks.length === 0 ? (
-              <Text style={s.empty}>Add a block from the left, or press Ask.</Text>
+              <Text style={[s.empty, { color: style.colors.muted }]}>Add a block, or press Ask.</Text>
             ) : (
               each(blocks, (b) => blockView(b, 0))
             )}
@@ -2164,6 +2170,16 @@ export function EmailBuilder(props: EmailBuilderViewProps): ReactElement {
       style={[s.root, focus && s.rootFocus]}
     >
       {focus ? null : head}
+      {sendError ? (
+        <Text accessibilityRole="alert" style={s.sendLine} testID="em-send-error">
+          {sendError}
+        </Text>
+      ) : null}
+      {sent ? (
+        <Text style={s.sendLine} testID="em-sent">
+          {props.testSendLabel === undefined ? "Test email sent." : "Preview ready below."}
+        </Text>
+      ) : null}
       {focus ? null : commentsBar}
       {focus ? null : envelope}
       <View style={[s.main, narrow && s.mainNarrow]}>
@@ -2180,16 +2196,6 @@ export function EmailBuilder(props: EmailBuilderViewProps): ReactElement {
         </Text>
       ) : null}
       {menu.element}
-      {sendError ? (
-        <Text accessibilityRole="alert" style={s.sendLine} testID="em-send-error">
-          {sendError}
-        </Text>
-      ) : null}
-      {sent ? (
-        <Text style={s.sendLine} testID="em-sent">
-          {props.testSendLabel === undefined ? "Test email sent to you." : "Preview ready below."}
-        </Text>
-      ) : null}
     </View>
   );
 }
@@ -2287,6 +2293,7 @@ const s = StyleSheet.create({
     borderBottomColor: "var(--line)" as string,
     paddingVertical: 4,
     flexWrap: "wrap",
+    columnGap: 12,
   },
   mainNarrow: { flexDirection: "column" },
   paneNarrow: {
@@ -2314,15 +2321,22 @@ const s = StyleSheet.create({
   page: { paddingTop: 28, paddingHorizontal: 24, paddingBottom: 120 },
   card: { alignSelf: "center", width: "100%", maxWidth: 600, backgroundColor: "#FFFFFF", paddingVertical: 8 },
   cardFocus: { marginTop: 40 },
-  blk: { borderWidth: 1.5, borderColor: "transparent", paddingHorizontal: 20, paddingVertical: 6 },
+  blk: {
+    borderWidth: 1.5,
+    borderColor: "transparent",
+    borderRadius: 6,
+    marginHorizontal: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+  },
   blkOver: { borderColor: "var(--accent-line)" as string },
   blkOn: { borderColor: "var(--accent)" as string },
-  footLinks: { color: "#5B5BD6", fontSize: 12, lineHeight: 19, textDecorationLine: "underline" },
+  footLinks: { color: "#0D0D0D", fontSize: 12, lineHeight: 19, textDecorationLine: "underline" },
   textBlock: { color: "#18181A", fontSize: 15, lineHeight: 22, minHeight: 22, padding: 0 },
   btnBlock: {
     alignSelf: "flex-start",
     color: "#FFFFFF",
-    backgroundColor: "#4F46E5",
+    backgroundColor: "#0D0D0D",
     fontSize: 14,
     fontWeight: "600",
     paddingHorizontal: 18,
@@ -2553,12 +2567,13 @@ const s = StyleSheet.create({
     borderRadius: 8,
     backgroundColor: "var(--raised)" as string,
   },
-  // a quiet centred line under the editor (what the last send did), in the flow: nothing floats over the page
+  // a quiet line over the fields, in line with them (what the last send did), in the flow: nothing floats over the page
   sendLine: {
-    alignSelf: "center",
     color: "var(--ink-2)" as string,
     fontSize: 12.5,
-    paddingVertical: 6,
-    paddingHorizontal: 12,
+    lineHeight: 18,
+    paddingTop: 12,
+    paddingBottom: 2,
+    paddingHorizontal: 14,
   },
 });

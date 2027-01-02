@@ -90,7 +90,7 @@ function render(o: Opts) {
     if (ts.focusEd) { ts.focusEd = false; const n = el.querySelector<HTMLInputElement>('input.dt-ed'); if (n) { n.focus({ preventScroll: true }); if (ts.edit && !ts.edit.typed) n.select(); else n.setSelectionRange(n.value.length, n.value.length); revealV(el, n); } }
     else if (ts.focusCell && ts.cur && !ts.edit) { ts.focusCell = false; const b = el.querySelector<HTMLInputElement>(`.dt-c[data-i="${ts.cur.i}"][data-c="${ts.cur.c}"]`); if (b) { b.focus({ preventScroll: true }); revealV(el, b); } }
     if (ts.focusNr) { ts.focusNr = false; const n = el.querySelector<HTMLInputElement>('[data-a=nr]'); if (n) { n.focus({ preventScroll: true }); revealV(el, n); } }
-    if (ts.focusColName) { ts.focusColName = false; const n = el.querySelector<HTMLInputElement>("[data-a=colin]"); if (n) { n.focus({ preventScroll: true }); n.select(); } }
+    if (ts.focusColName) { ts.focusColName = false; const n = el.querySelector<HTMLInputElement>("[data-a=colin],[data-a=colch]"); if (n) { n.focus({ preventScroll: true }); n.select(); } }
     if (ts.focusNc) { ts.focusNc = false; const n = el.querySelector<HTMLInputElement>('[data-a=ncin]'); if (n) n.focus({ preventScroll: true }); }
     if (ts.focusConf) { ts.focusConf = false; const n = el.querySelector<HTMLInputElement>('[data-a=fillok]'); if (n) n.focus({ preventScroll: true }); }
   }
@@ -129,6 +129,13 @@ function wire(el: HTMLElement): void {
   const tg = (e: Event): HTMLElement => e.target as HTMLElement;
   const on = <K extends keyof HTMLElementEventMap>(t: K, f: (e: HTMLElementEventMap[K]) => void): void => { el.addEventListener(t, f); offs.push(() => el.removeEventListener(t, f)); };
   const redo = () => { if (Z.g) render(Z.g); };
+  /** The tables a new link column may point to, read when a person asks for one. */
+  const askTables = async (o: Opts, s: TState): Promise<void> => {
+    if (s.newtables) return;
+    const got = await V.ctx.data.get("data.list").catch(() => null);
+    s.newtables = (Array.isArray(got) ? (got as Array<{ id: string; name: string }>) : []).map((t) => ({ id: t.id, name: t.name }));
+    if (!V.dead) render(o);
+  };
   const focusSel = (q: string) => { const n = el.querySelector<HTMLInputElement>(q); if (n) { n.focus({ preventScroll: true }); if (n.select) n.select(); } };
   on('click', (e) => {
     const o = Z.g; if (!o) return; Z.f.dismiss();
@@ -172,7 +179,7 @@ function wire(el: HTMLElement): void {
     else if (a === 'fhers') { if (s.clash) { s.histOpen = { i: s.clash.i, k: s.clash.k }; redo(); } }
     else if (a === 'fillok') { const f = s.fill; s.fill = null; if (f) applyOps(o, id, s, f.ops, f.done); s.focusCell = true; redo(); }
     else if (a === 'fillno') { s.fill = null; s.focusCell = true; redo(); }
-    else if (a === 'ncopen') { s.newcol = ''; s.newtype = 'text'; s.newchoices = ''; s.newcur = 'USD'; s.focusNc = true; Z.f.readGone(o, id, s); redo(); }
+    else if (a === 'ncopen') { s.newcol = ''; s.newtype = 'text'; s.newchoices = ''; s.newcur = 'USD'; s.newto = ''; s.focusNc = true; Z.f.readGone(o, id, s); redo(); }
     else if (a === 'ncback') { Z.f.bringBack(o, id, s, b.dataset.k ?? ''); redo(); }
     else if (a === 'cedit') { const i = +(b.dataset.i ?? ""), ce = TB(id).cardEdit, r = s.rows[i]; if (!ce || !r) return; if (s.edit) commitEdit(o, id, s, { silent: true }); s.edit = { i, k: ce, c: -1, val: String(r[ce]), orig: String(r[ce]), typed: false, dd: null, err: '', t0: s.tick, card: true }; s.focusEd = true; redo(); }
     else if (a === 'm') { const m = (b.dataset.m ?? ""), i = +(b.dataset.i ?? ""); s.menu = s.menu && s.menu.m === m && s.menu.i === i ? null : { m, i }; redo(); }
@@ -204,9 +211,13 @@ function wire(el: HTMLElement): void {
     else if (d === 'ed') { const s = TS(id); if (s.edit) { s.edit.val = (tg(e) as HTMLInputElement).value; s.edit.typed = true; s.edit.dd = null; s.edit.err = ''; render(o); } }
     else if (d === 'nr') { TS(id).nrv = (tg(e) as HTMLInputElement).value; render(o); }
     else if (d === 'colin') { const c = TS(id).colAsk; if (c?.what === 'name') c.value = (tg(e) as HTMLInputElement).value; }
+    else if (d === 'collabel') { const c = TS(id).colAsk; if (c?.what === 'label') c.to = (tg(e) as HTMLSelectElement).value; }
+    else if (d === 'colch') { const c = TS(id).colAsk; const n = tg(e) as HTMLInputElement; if (c?.what === 'choices') c.titles[Number(n.dataset.i)] = n.value; }
+    else if (d === 'colchadd') { const c = TS(id).colAsk; if (c?.what === 'choices') c.added = (tg(e) as HTMLInputElement).value; }
     else if (d === 'colkind') { const c = TS(id).colAsk; if (c?.what === 'kind') { Object.assign(c, { to: (tg(e) as HTMLSelectElement).value, lost: 0, token: '' }); render(o); } }
     else if (d === 'ncin') TS(id).newcol = (tg(e) as HTMLInputElement).value;
-    else if (d === 'ncty') { TS(id).newtype = (tg(e) as HTMLSelectElement).value; render(o); if (TS(id).newtype === 'choice') focusSel('[data-a=ncch]'); }
+    else if (d === 'ncty') { TS(id).newtype = (tg(e) as HTMLSelectElement).value; render(o); if (TS(id).newtype === 'choice' || TS(id).newtype === 'status') focusSel('[data-a=ncch]'); if (TS(id).newtype === 'link') void askTables(o, TS(id)); }
+    else if (d === 'ncto') TS(id).newto = (tg(e) as HTMLSelectElement).value;
     else if (d === 'ncch') TS(id).newchoices = (tg(e) as HTMLInputElement).value;
     else if (d === 'nccur') TS(id).newcur = (tg(e) as HTMLSelectElement).value;
     else if (d === 'bulk') TS(id).bdraft = (tg(e) as HTMLInputElement).value;
@@ -230,8 +241,8 @@ function wire(el: HTMLElement): void {
       else if (e.key === 'ArrowUp') { e.preventDefault(); const last = s.order[s.order.length - 1]; if (last != null) { s.cur = { i: last, c: 0 }; s.focusCell = true; render(o); } }
       return;
     }
-    if (s && d === 'colin') { if (e.key === 'Enter') { e.preventDefault(); Z.f.columnPress(o, id, s, 'colok'); render(o); } else if (e.key === 'Escape') { s.colAsk = null; render(o); } return; }
-    if (s && (d === 'ncin' || d === 'ncty' || d === 'ncch' || d === 'nccur')) { if (e.key === 'Enter') { e.preventDefault(); addColumn(o, id, s, s.newcol || ''); render(o); if (s.newcol != null && s.newtype === 'choice') focusSel('[data-a=ncch]'); } else if (e.key === 'Escape') { s.newcol = null; render(o); } return; }
+    if (s && (d === 'colin' || d === 'colch' || d === 'colchadd')) { if (e.key === 'Enter') { e.preventDefault(); Z.f.columnPress(o, id, s, 'colok'); render(o); } else if (e.key === 'Escape') { s.colAsk = null; render(o); } return; }
+    if (s && (d === 'ncin' || d === 'ncty' || d === 'ncch' || d === 'nccur' || d === 'ncto')) { if (e.key === 'Enter') { e.preventDefault(); addColumn(o, id, s, s.newcol || ''); render(o); if (s.newcol != null && (s.newtype === 'choice' || s.newtype === 'status')) focusSel('[data-a=ncch]'); } else if (e.key === 'Escape') { s.newcol = null; render(o); } return; }
     if (e.key === 'Escape') {
       if (o.view === 'table' && s) { if (d === 'svname') s.saving = null; else if (s.fill) { s.fill = null; s.focusCell = true; } else if (s.prov) s.prov = null; else if (s.hm) s.hm = null; else if (s.histOpen) s.histOpen = null; else if (s.menu) s.menu = null; else if (s.blk) { s.blk = null; s.anchor = null; } else if (s.cur && t.classList && t.classList.contains('dt-c')) s.cur = null; else return; render(o); }
       return;

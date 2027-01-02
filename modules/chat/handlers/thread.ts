@@ -708,9 +708,9 @@ export async function answerBlock(ctx: ChatCtx, input: { threadId: string; block
   const picks = (Array.isArray(given) ? given : [given])
     .map((a) => (a !== null && typeof a === "object" ? String((a as { other?: unknown }).other ?? "") : label(a)))
     .filter((x) => x !== "");
-  // a no to a folder wakes nobody: the agent goes on as it was
-  if (trust && !keepTrust(ctx, trust, block.data as Record<string, unknown>, given)) return { ok: true };
-  if (picks.length > 0) await tellAgent(ctx, t, block, `Answered: ${picks.join(", ")}`);
+  // a folder's card held the first message back, so a no wakes the agent too; a yes for a card that no longer says what was written wakes nobody
+  if (trust && !keepTrust(ctx, trust, block.data as Record<string, unknown>, given) && given !== "no") return { ok: true };
+  if (picks.length > 0) await tellAgent(ctx, t, block, `Answered: ${picks.join(", ")}${trust ? ". Now answer the message above that was waiting for this." : ""}`);
   return { ok: true };
 }
 

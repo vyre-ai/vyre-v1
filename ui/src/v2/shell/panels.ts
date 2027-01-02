@@ -35,7 +35,7 @@ export function accountHtml(o: AccountOpts): string {
   return (
     `<div class="sg-menu x7-acct" role="menu" aria-label="Account"><div class="sg-mh">${personHtml(o.me, 32)}<span><b>${esc(o.me.name)}</b><span class="dim">${esc([o.role, o.email ?? o.me.email].filter(Boolean).join(" \u00b7 "))}</span></span></div>` +
     `<div class="x7-ml"><span>Spaces</span><button class="ib" data-act="space-add" aria-label="New space" title="New space">${ic("plus")}</button></div>${spaces}` +
-    `<i class="sep"></i>${row("open-tool", 'data-k="team"', "person", "Team")}${row("open-tool", 'data-k="computers"', "monitor", "Compute Manager")}${row("open-tool", 'data-k="ai"', "gauge", "AI accounts")}${row("open-tool", 'data-k="skills"', "plug", "Skills & Connectors")}` +
+    `<i class="sep"></i>${row("open-tool", 'data-k="team"', "person", "Team")}${row("open-tool", 'data-k="computers"', "monitor", "Compute Manager")}${row("open-tool", 'data-k="ai"', "gauge", "AI accounts")}${row("open-tool", 'data-k="skills"', "plug", "Skills & Connectors")}${row("open-tool", 'data-k="apps"', "apps", "Apps")}` +
     `<i class="sep"></i>${row("open-tool", 'data-k="customize"', "sliders", "Customize")}${row("open-tool", 'data-k="settings"', "gear", "Settings")}${row("look", `data-k="${dark ? "light" : "dark"}"`, dark ? "sun" : "moon", dark ? "Light" : "Dark")}` +
     `${row("add-phone", "", "phone", "Add your iPhone")}${row("away-toggle", `aria-checked="${o.away}"`, "cup", away, o.away ? `<span class="x7-grow"></span>${ic("check")}` : "", "menuitemcheckbox")}${row("report", "", "flag", "Feedback")}` +
     `<i class="sep"></i>${row("signout", "", "signout", "Sign out")}</div>`

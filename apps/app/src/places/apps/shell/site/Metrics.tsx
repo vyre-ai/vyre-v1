@@ -5,7 +5,7 @@ import type { ReactElement } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSpaceZone } from "../../../../../../../ui/src/Time/index.tsx";
 import { deviceZone } from "../../../../../../../lib/zones.ts";
-import { useRead } from "../editor-ui.tsx";
+import { useRead } from "../../../../v2/editor/editor-ui.tsx";
 import { Chart } from "./Chart.tsx";
 import { MenuButton } from "./parts.tsx";
 import { cards, edgeLabels, summary } from "./ops-model.ts";

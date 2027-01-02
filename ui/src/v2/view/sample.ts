@@ -371,7 +371,13 @@ const livePage = (i: unknown): unknown => {
 export const sample: SampleSet = {
   ...signSample,
   ...shareSample,
-  "page.open": livePage,
+  // sit_new is a page still being published: it is not there the first two times it is asked for
+  "page.open": (i) => {
+    if ((i as { id: string }).id !== "sit_new") return livePage(i as never);
+    const g = globalThis as { __pageAsked?: number };
+    if ((g.__pageAsked = (g.__pageAsked ?? 0) + 1) <= 2) throw new DataError("There is no site by that name that you can see.", "resource.not_found");
+    return livePage({ id: "sit_numbers" } as never);
+  },
   "page.changed": () => ((globalThis as { __pageGone?: boolean }).__pageGone ? { gone: true } : { updatedAt: pageAt() }),
   "file.get": (i) => {
     const id = (i as { id?: string } | undefined)?.id ?? "pricing";

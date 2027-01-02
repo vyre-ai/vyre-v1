@@ -183,6 +183,12 @@ export interface Thread {
   older?: number | undefined;
   /** Your message that called an agent who is not in this chat (../room/absent.ts). */
   absent?: Absent | null;
+  /** In a project chat no agent leads: the person's own agent, who answers there; null when they have none, absent until it is read. */
+  mine?: { name: string } | null;
+  /** In a project chat that is older than the project's lead: that lead, who comes in and answers (./answers.ts). */
+  comes?: string;
+  /** Its goal is paused: nobody answers. */
+  paused?: boolean;
   /** What its messages saved to memory (../room/kept-read.ts). */
   kept?: Kept;
   /** The goals of this chat that are still a draft (../start.ts). */

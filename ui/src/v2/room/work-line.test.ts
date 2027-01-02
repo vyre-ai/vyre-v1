@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { workedHead, workedLine, workedView } from "./work.ts";
-import { savedLines } from "./saved-steps.ts";
+import { foldLines, savedLines } from "./saved-steps.ts";
 import { toolSaid } from "../../../../lib/tool-said.ts";
 import { findAll, textOf } from "./vnode.ts";
 
@@ -31,4 +31,20 @@ test("no inner name of a tool is shown, also in a reply kept with one", () => {
   const lines = savedLines({ steps: [{ say: "Used step keep", state: "done" }, { say: "Read an email", state: "done" }] }, []);
   assert.deepEqual(lines.map((l) => l.title), ["Noted what is left to do", "Read an email"]);
   assert.equal(workedLine({ secs: 60, steps: lines }), "Worked 1 min: read an email");
+});
+
+test("a quick command still shows its line; quick reading waits for the pointer", () => {
+  const ran = { secs: 1, steps: [{ title: "Ran a command", did: "Done." }] };
+  assert.equal(workedHead("m1", ran, false), null);
+  assert.equal(textOf(findAll(workedView("m1", ran, false)!, (n) => n.cls === "workl")[0]!), "Worked 1 sec: ran a command");
+  const read = { secs: 1, steps: [{ title: "Read plan.md", did: "Done." }] };
+  assert.equal(workedView("m1", read, false), null);
+  assert.notEqual(workedHead("m1", read, false), null);
+});
+
+test("steps done several times are counted once, and the search over everything has its own words", () => {
+  const kept = { steps: [...Array(4).fill({ say: toolSaid("memory_search", true).done, state: "done" }), ...Array(2).fill({ say: toolSaid("search_query", true).done, state: "done" }), ...Array(2).fill({ say: "Read an email", state: "done" })] };
+  const steps = foldLines(kept, savedLines(kept, []));
+  assert.equal(workedLine({ secs: 10, steps }), "Worked 10 sec: searched memory 4 times, searched your workspace 2 times and 2 more");
+  assert.equal(workedLine({ secs: 10, steps: steps.slice(2) }), "Worked 10 sec: read 2 emails");
 });

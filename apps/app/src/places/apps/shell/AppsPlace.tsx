@@ -16,8 +16,8 @@ import { States } from "../../../../../../ui/src/States/index.tsx";
 import { VirtualList } from "../../../../../../ui/src/VirtualList/index.tsx";
 import type { CapMap } from "../../../../../../generated/types.ts";
 import { openKitBuilder, runAction } from "./actions.ts";
-import { AppsDataProvider, useAppsData, useOptionalAppsData, useScreenQuery } from "./data.tsx";
-import type { AppsData } from "./data.tsx";
+import { AppsDataProvider, useAppsData, useOptionalAppsData, useScreenQuery } from "../../../v2/editor/data.tsx";
+import type { AppsData } from "../../../v2/editor/data.tsx";
 import { AppsSurface } from "./Surfaces.tsx";
 import { NewSiteSheet } from "./NewSiteSheet.tsx";
 import {
@@ -34,8 +34,8 @@ import {
 } from "./model.ts";
 import type { AppRow, DomainRow, GroupKey, RowAction } from "./model.ts";
 
-export { AppsDataProvider } from "./data.tsx";
-export type { AppsData, AppsNav } from "./data.tsx";
+export { AppsDataProvider } from "../../../v2/editor/data.tsx";
+export type { AppsData, AppsNav } from "../../../v2/editor/data.tsx";
 
 export type AppsRoute =
   | { kind: "list"; group?: GroupKey | undefined }

@@ -109,7 +109,7 @@ export const emptyDraft = (into: string): Draft => ({
   q: "",
   name: null,
   who: { mode: "me" },
-  copy: "server_copy",
+  copy: "live_only",
   review: null,
   branch: "main",
   into,

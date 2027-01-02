@@ -128,7 +128,7 @@ export function plainSaid(say: string): string {
 export function saidTimes(say: string, n: number): string {
   if (n < 2) return say;
   const m = /^(\p{L}+) an? ([\p{L} ]+?)( (?:in|on|to|from|for|with|of) [\p{L} ]+)?$/u.exec(say);
-  if (!m) return `${say}, ${n} times`;
+  if (!m) return `${say} ${n} times`;
   const noun = m[2] ?? "";
   const many = /[^aeiou]y$/.test(noun) ? `${noun.slice(0, -1)}ies` : /(s|x|sh|ch)$/.test(noun) ? `${noun}es` : `${noun}s`;
   return `${m[1]} ${n} ${many}${m[3] ?? ""}`;

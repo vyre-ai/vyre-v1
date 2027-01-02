@@ -1513,9 +1513,9 @@ async function settingFlag(ctx: Ctx, which: "git" | "cloud_mount" | "plain"): Pr
 async function localDefaultMode(ctx: Ctx): Promise<MountMode> {
   try {
     const v = obj(obj(await ctx.call("settings.get", { key: "files.local_mount_default" }))["row"])["value"];
-    return v === "live_only" ? "live_only" : "server_copy";
+    return v === "server_copy" ? "server_copy" : "live_only";
   } catch {
-    return "server_copy";
+    return "live_only";
   }
 }
 

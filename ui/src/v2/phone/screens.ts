@@ -37,6 +37,7 @@ import type { SettingsUi } from './settings.ts';
 import { keepNames, person, viewThread, viewThreads } from './threads.ts';
 import { timed } from './said-at.ts';
 import type { People } from './threads.ts';
+import { whoAnswers } from './answers.ts';
 import { findAbsent } from '../room/absent.ts';
 import { fillKept } from '../room/kept-read.ts';
 import { oldWordsFromMessages } from '../room/old-words.ts';
@@ -418,7 +419,7 @@ export async function loadScreen(v: string, env: Env): Promise<void> {
           seen = p;
           // a chat drawn from its own list of drafts keeps them until a pause read changes them: an empty first read does not erase it
           if (first && p === null && g in (D.thread.drafts ?? {})) return;
-          D.thread = { ...D.thread, drafts: noteDraft(D.thread.drafts ?? {}, g, p) };
+          D.thread = { ...D.thread, drafts: noteDraft(D.thread.drafts ?? {}, g, p), ...(g === pid ? { paused: p?.paused === true } : {}) };
           env.render();
         });
       }
@@ -438,6 +439,13 @@ export async function loadScreen(v: string, env: Env): Promise<void> {
       env.render();
     };
     void lineFor(D.thread);
+    // an empty project chat with no lead of its own says who will answer (./answers.ts)
+    if (from.name === 'phone.projectThreads' && !D.thread.messages.length && !D.thread.thread.lead)
+      void whoAnswers(ctx.data, String(from.input['projectId'] ?? ''), D.thread.thread.who).then((who) => {
+        if (env.ctx().id !== id || !D.thread) return;
+        D.thread = { ...D.thread, ...who };
+        env.render();
+      });
     // what the replies saved to memory, read beside the chat; the marks stay while the chat is read again
     const kept = (D.thread.kept ??= {});
     const marksFor = (t: Thread): Promise<void> => fillKept(ctx.data, kept, tid, t.messages).then((more) => {

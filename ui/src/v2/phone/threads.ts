@@ -18,7 +18,7 @@ import { optionsIn } from '../options.ts';
 import { composer, face, urgentWhy } from './home.ts';
 import { namedIn } from '../../../../lib/route.ts';
 import { COLOURS, faceKnown, recipe } from '../faces/shapes.ts';
-import { colleagueOf } from '../room/model.ts';
+import { colleagueOf, soleLead } from '../room/model.ts';
 import { workedLine } from '../room/work.ts';
 import { oldChat } from './old.ts';
 import type { AskMessage, CardMessage } from '../room/card.ts';
@@ -212,8 +212,13 @@ function untouched(t: Thread, p: People, still: boolean): string {
   const to = colleagueOf(t.thread.who, t.thread.people, p.me);
   const agents = t.thread.who.filter((k) => k.startsWith('agt_'));
   const only = t.project.id === 'c' && agents.length === 1 ? nameOf(agents[0]!, p) : '';
-  const line = to ? `${nameOf(to, p).split(' ')[0]} gets your message. ` : only && only !== 'An agent' ? `${only} will answer. ` : '';
-  return `<p class="wempty">${E(line)}No messages yet. Start with the box below.</p>`;
+  // in a project only its lead answers unasked: an agent that just listens may be a colleague's own
+  const leads = t.thread.lead || t.comes;
+  const lead = t.project.id !== 'c' && leads && !p.closed?.includes(leads) ? nameOf(leads, p) : '';
+  const named = only || lead;
+  const line = to ? `${nameOf(to, p).split(' ')[0]} gets your message. ` : named && named !== 'An agent' ? `${named} will answer. ` : !t.thread.lead && t.mine ? `${t.mine.name}, your own agent, will answer. ` : '';
+  const start = !to && !t.thread.lead && t.mine === null ? 'Write @ and a name to ask someone.' : 'Start with the box below.';
+  return `<p class="wempty">${E(line)}No messages yet. ${start}</p>`;
 }
 
 const cut = (text: string, at: number): string => (text.length > at ? text.slice(0, at - 1).trimEnd() + '\u2026' : text);
@@ -299,13 +304,14 @@ export function viewThread(t: Thread, open: Record<string, boolean>, draft: stri
   const inline = t.messages.map((m, i) => (stands(m) ? '' : message(m, shown, i, p, t.drafts ?? {}, t.absent, m === pick, i < answered, t.kept)));
   const group = waiting.length ? `<div data-askgroup>${waiting.map((id) => `<div data-askcard="${E(id)}"></div>`).join('')}</div>${moreFor(mineAsks.filter((x) => !waiting.includes(x.id)).length)}` : '';
   // a chat with one agent takes that agent's colour, on the box and on your own bubbles, as on the computer
-  const colour = (t.of && faceKnown(t.of.agent) && COLOURS[recipe(t.of.agent).colour]?.body) || '';
-  return `<div class="sc"><div class="edge"></div>${needLine(t, asks)}<div class="at pg thr"><div class="chat${short || (d && !long) ? ' has-dr' : ''}"${colour ? ` data-tint style="--c:${E(colour)}"` : ''}>${t.older === undefined ? '' : '<button class="ms-earlier" data-a="earlier">Show earlier messages</button>'}${talk(inline, t.messages, going)}${t.messages.length || going || a ? '' : untouched(t, p, !!d)}${long ? line : ''}<div data-asklinks></div></div></div>${top(t.of && !t.of.back ? nameOf(t.of.agent, p) : t.thread.n || (to ? nameOf(to, p) : 'Chat'), t.of ? '' : t.project.n, `<button class="rbtn vg vg-btn" data-a="chatmenu" aria-label="Chat options" title="Chat options">${I.more}</button>${chrome ? `<button class="rbtn vg vg-btn" data-a="chromeopen" data-id="${E(chrome)}" aria-label="Chrome and terminal" title="Chrome and terminal">${I.monitor}</button>` : ''}<button class="rbtn vg vg-btn" data-a="huddle" data-id="${E(t.thread.id)}" aria-label="Huddle" title="Huddle">${I.wave}</button>`, !t.of ? (t.project.n && t.project.id !== 'c' ? { goal: t.project.id } : { renames }) : t.of.back ? { up: { thread: `c:${t.of.back}`, n: nameOf(t.of.agent, p) } } : { threads: t.of.agent })}<div class="cm-dock">${t.thread.hidingOff ? `<p class="ms-unhid" role="status">${HIDING_OFF}</p>` : ''}${group || pinned}${short ? `<button class="sh-name" data-a="shorter">Rename to ${E(short.to)}</button>` : ''}${line && !long ? line : ''}${composer(box, draft, true, colour, boxFace(t, draft, p))}${under}</div></div>`;
+  const mate = t.of?.agent ?? (t.project.id === 'c' && !to ? soleLead(t.thread.who, t.thread.lead) : '');
+  const colour = (mate && faceKnown(mate) && COLOURS[recipe(mate).colour]?.body) || '';
+  return `<div class="sc"><div class="edge"></div>${needLine(t, asks)}<div class="at pg thr"><div class="chat${short || (d && !long) ? ' has-dr' : ''}"${colour ? ` data-tint style="--c:${E(colour)}"` : ''}>${t.older === undefined ? '' : '<button class="ms-earlier" data-a="earlier">Show earlier messages</button>'}${talk(inline, t.messages, going)}${t.messages.length || going || a ? '' : untouched(t, p, !!d || t.paused === true)}${long ? line : ''}<div data-asklinks></div></div></div>${top(t.of && !t.of.back ? nameOf(t.of.agent, p) : t.thread.n || (to ? nameOf(to, p) : 'Chat'), t.of ? '' : t.project.n, `<button class="rbtn vg vg-btn" data-a="chatmenu" aria-label="Chat options" title="Chat options">${I.more}</button>${chrome ? `<button class="rbtn vg vg-btn" data-a="chromeopen" data-id="${E(chrome)}" aria-label="Chrome and terminal" title="Chrome and terminal">${I.monitor}</button>` : ''}<button class="rbtn vg vg-btn" data-a="huddle" data-id="${E(t.thread.id)}" aria-label="Huddle" title="Huddle">${I.wave}</button>`, !t.of ? (t.project.n && t.project.id !== 'c' ? { goal: t.project.id } : { renames }) : t.of.back ? { up: { thread: `c:${t.of.back}`, n: nameOf(t.of.agent, p) } } : { threads: t.of.agent })}<div class="cm-dock">${t.thread.hidingOff ? `<p class="ms-unhid" role="status">${HIDING_OFF}</p>` : ''}${group || pinned}${short ? `<button class="sh-name" data-a="shorter">Rename to ${E(short.to)}</button>` : ''}${line && !long ? line : ''}${composer(box, draft, true, colour, boxFace(t, draft, p))}${under}</div></div>`;
 }
 
 /** A chat read again carries codes for names and no members: keep what the screen already says. */
 export function keepNames(chat: Thread, shown: Thread | null | undefined): Thread {
-  const read = { ...chat, ...(shown?.drafts && !chat.drafts ? { drafts: shown.drafts } : {}), ...(shown?.kept && !chat.kept ? { kept: shown.kept } : {}) };
+  const read = { ...chat, ...(shown?.drafts && !chat.drafts ? { drafts: shown.drafts } : {}), ...(shown?.kept && !chat.kept ? { kept: shown.kept } : {}), ...(shown?.mine !== undefined ? { mine: shown.mine } : {}), ...(shown?.comes ? { comes: shown.comes } : {}), ...(shown?.paused ? { paused: true } : {}) };
   if (!shown || (read.thread.n && read.project.n !== read.project.id)) return read;
   const project = read.project.n === read.project.id ? shown.project.n : read.project.n;
   return { ...read, project: { ...read.project, n: project }, thread: { ...read.thread, n: read.thread.n || shown.thread.n, who: read.thread.who.length ? read.thread.who : shown.thread.who, ...(read.thread.people ?? shown.thread.people ? { people: read.thread.people ?? shown.thread.people! } : {}) } };

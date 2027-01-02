@@ -2,7 +2,7 @@ import type { ReactElement } from "react";
 import { Text, View } from "react-native";
 import { checkFormHtml, checkFormJs, generateFormHtml } from "../../../../../../lib/form-source.ts";
 import type { PreviewField } from "./form-design.ts";
-import { Button, TextBox, s } from "./editor-ui.tsx";
+import { Button, TextBox, s } from "../../../v2/editor/editor-ui.tsx";
 
 export interface FormCodeProps {
   html: string;

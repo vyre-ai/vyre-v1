@@ -76,6 +76,8 @@ export interface SideHost {
   ask(open: boolean): void;
   /** The panel button: hide the right side, or show it. */
   toggle(): void;
+  /** What the panel holds now: its tab carries that name, or "Activity" again with "". */
+  name?(title: string): void;
 }
 export interface SurfaceCtx {
   /** which screen of the module */
@@ -107,11 +109,13 @@ export interface SurfaceCtx {
   /** Where the shell is, as an address ("" is Home, "p/<project>", "p/<project>/t/<thread>", "c/<id>", "w/<kind>[/<id>]"). Only the shell reads it; the host keeps it in the browser's address. */
   place?: string;
   /** Ask the person for a file. Host-owned: it works only on a person's gesture (a press or key that is still fresh) and rejects without one; resolves the files, or null when they cancel. */
-  pickFile?: ((o?: { accept?: string; multiple?: boolean; capture?: "environment" | "user" }) => Promise<File[] | null>) | undefined;
+  pickFile?: ((o?: { accept?: string; multiple?: boolean; capture?: "environment" | "user"; folder?: boolean }) => Promise<File[] | null>) | undefined;
   /** Host-owned: a socket to a speech service, on the short-lived address talk.session gave out (never a path of this Space, which is what `data` is for). Absent: nothing can listen. */
   speechSocket?: ((url: string, protocols: string[]) => import("../Composer/talk.ts").TalkSocket) | undefined;
   /** Host-owned: open the sheet where a voice key is added; true once one is saved. Call it from a person's press. Absent where there is no such sheet. */
   voiceSetup?: ((only?: "space") => Promise<boolean>) | undefined;
+  /** Host-owned: the email designer, over the page; no id starts a new email. Settles when the person closes it. Absent on sample data. */
+  emailDesigns?: { open(id?: string): Promise<void> } | undefined;
   /** Host-owned: the app's own sheet for connecting a folder, which is then shared with the agent when one is named. Null when the person closed it. `computer`: a folder of this computer can be chosen here. Absent on sample data. */
   folders?: { computer: boolean; connect(source: string, agent?: string): Promise<{ name: string; folderId: string; shared: boolean } | null> } | undefined;
   /** True when the shell's one box is not there for this window (a conversation is beside it): a surface that takes words shows its own. */

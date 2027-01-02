@@ -5,7 +5,7 @@ import type { PreviewOptions } from "./form-preview.ts";
 import type { PreviewField } from "./form-design.ts";
 import { formPreviewHtml } from "./form-preview.ts";
 import { States } from "../../../../../../ui/src/States/index.tsx";
-import { Button, s } from "./editor-ui.tsx";
+import { Button, s } from "../../../v2/editor/editor-ui.tsx";
 import { FormCode } from "./FormCode.tsx";
 import { belowPhone } from "../../../../../../ui/src/SidePane/layout.ts";
 import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";

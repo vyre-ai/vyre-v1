@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { serverBlock, visibleBlock } from "../src/places/apps/shell/email-design.ts";
+import { serverBlock, visibleBlock } from "../src/v2/editor/email-design.ts";
 
 test("visual columns, saved blocks, merge tokens, button URLs and HTML convert to real server blocks", () => {
   const blocks = [

@@ -327,6 +327,8 @@ html[data-mode="dark"] [data-v2old]{--win:#212121;--side:#171717;--rail:#171717;
 body:has(.v2) #vyre-overlay-root :is(div,span,input,textarea,button,select,h1,h2,h3),[data-v2old] :is(div,span,button){font-family:var(--ui)!important}
 body:has(.v2) #vyre-overlay-root [role="dialog"]{border-radius:18px!important}
 body:has(.v2) #vyre-overlay-root [data-dlgbtn],[data-v2old] [role="button"]{border-radius:999px!important}
+/* a block of an email design is pressed like a button but is a box on a page: it keeps the small corner, not the pill */
+[data-v2old] [role="button"][data-testid^="em-block-"]{border-radius:6px!important}
 
 /* The report box's button is ink like every other one, also where it is drawn outside the pop-up layer */
 body:has(.v2) [data-testid="report-sheet"]{--accent:#0d0d0d;--accent-ink:#ffffff}

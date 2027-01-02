@@ -74,6 +74,10 @@ export function mountLivePage(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hi
     stage.replaceChildren(fr);
   };
 
+  // A page an agent is still publishing is named in the chat before the server can hand it out: "no such page" is waited out before it is said.
+  const WAITS = [500, 1000, 2000, 3000, 4000];
+  let tries = 0;
+
   /** Each open asks for a new one-time address, so the frame is made again only for a newer version. */
   async function load(): Promise<void> {
     const g = ++gen;
@@ -89,6 +93,13 @@ export function mountLivePage(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hi
       }
     } catch (e) {
       if (gone || g !== gen) return;
+      const wait = !page && (e as { code?: string }).code?.endsWith("not_found") ? WAITS[tries++] : undefined;
+      if (wait !== undefined) {
+        ctx.later(wait, () => {
+          if (!gone && g === gen) void load();
+        });
+        return;
+      }
       failed = (e as { sentence?: string }).sentence ?? "The page could not be opened.";
     }
     root.dataset["ready"] = "1";
@@ -105,6 +116,7 @@ export function mountLivePage(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hi
         draw();
       } else if (b.dataset["a"] === "retry") {
         page = null;
+        tries = 0;
         draw();
         void load();
       }
@@ -147,6 +159,7 @@ export function mountLivePage(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hi
       ctx = { ...ctx, ...p };
       if (ctx.id !== before) {
         page = null;
+        tries = 0;
         off();
         stage.replaceChildren();
         void load();

@@ -7,9 +7,9 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Row } from "../../../../../../../ui/src/Row/index.tsx";
 import { useSpaceZone, useWhenText } from "../../../../../../../ui/src/Time/index.tsx";
 import { deviceZone } from "../../../../../../../lib/zones.ts";
-import { useAppsData } from "../data.tsx";
-import { actionKey, errorMessage, mutate } from "../mutations.ts";
-import { Button, Select, TextBox, useRead } from "../editor-ui.tsx";
+import { useAppsData } from "../../../../v2/editor/data.tsx";
+import { actionKey, errorMessage, mutate } from "../../../../v2/editor/mutations.ts";
+import { Button, Select, TextBox, useRead } from "../../../../v2/editor/editor-ui.tsx";
 import { LogLines, MenuButton, StepMark } from "./parts.tsx";
 import {
   RUN_WORD,

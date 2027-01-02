@@ -69,6 +69,8 @@ export const addDays = (iso: string, n: number): string => new Date((dnum(iso) +
 /** A day in words. The year is left out when it is this one (`today`). */
 export const fdate = (at: string, today = "2026"): string => {
   const iso = dayOf(at);
+  // an empty cell stays empty, and something that is not a day is shown as it was written
+  if (!/^\d{4}-\d\d-\d\d/.test(iso)) return at === "undefined" ? "" : at;
   return `${+iso.slice(8, 10)} ${MON[+iso.slice(5, 7) - 1]}${iso.slice(0, 4) === today.slice(0, 4) ? "" : " " + iso.slice(0, 4)}`;
 };
 export const dow = (iso: string): number => new Date(dnum(iso) * 864e5).getUTCDay();

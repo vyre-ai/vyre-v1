@@ -794,7 +794,7 @@ export function harness(
   const levelFor = new Map<string, string>();
   const settings: Record<string, unknown> = {
     "files.review_changes": { git: true, cloud_mount: true, plain: false },
-    "files.local_mount_default": "server_copy",
+    "files.local_mount_default": "live_only",
     ...(o.settings ?? {}),
   };
   let clock = o.now ?? NOW;

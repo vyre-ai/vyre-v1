@@ -478,7 +478,7 @@ export function validateDoc(ctx: Ctx, input: unknown): EmailDoc {
 const FONT = "Arial,Helvetica,sans-serif";
 const INK = "#18181A";
 const MUTED = "#6B6B73";
-const LINK = "#5B5BD6";
+const LINK = "#0D0D0D";
 const CARD = "#FFFFFF";
 const BG = "#F4F4F5";
 

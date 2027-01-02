@@ -66,7 +66,7 @@ export function isDoing(name: string, doing: string): string {
 }
 
 /** What it waits for, in words that go after "is". */
-function waiting(w: WaitsFor | undefined): string {
+export function waiting(w: WaitsFor | undefined): string {
   if (w?.kind === "signin") return "Waiting for you to sign in" + (w.site ? " to " + w.site : "");
   if (w?.kind === "answer") return "Waiting for your answer";
   return "Waiting for you";

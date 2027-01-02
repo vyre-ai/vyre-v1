@@ -188,5 +188,5 @@ export function containedPlan(dataDir: string, programRead?: readonly string[]):
 export async function nodeFolderBrings(input: unknown, dataDir: string): Promise<ReturnType<typeof answerBrings>> {
   const folders = (input as { folders?: unknown } | null)?.folders;
   const added = (Array.isArray(folders) ? folders : []).map((f) => addedFolder(String(f), dataDir)).filter((f): f is string => f !== null);
-  return answerBrings(input, (at) => folderHere(at, { where: "own", added } as unknown as EngineAccess));
+  return answerBrings(input, (at) => folderHere(at, { where: "own", added } as unknown as EngineAccess), added.map((f) => fs.realpathSync(f)));
 }

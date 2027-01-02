@@ -15,6 +15,7 @@ import { sayFailure } from "./say-failure.ts";
 import { refusedBySpace } from "../shell/session/kept.ts";
 import { useOptionalShellRuntime } from "../shell/providers/runtime.tsx";
 import { useFolderConnect } from "./folder-connect.tsx";
+import { useEmailDesigns } from "./email-design-sheet.tsx";
 import { createAppClock } from "./clock.ts";
 import { openSocket } from "./socket.ts";
 import { createSurfaceHost, NO_PAGE } from "./host.ts";
@@ -89,6 +90,7 @@ export function V2Surface(props: V2SurfaceProps): ReactElement {
   const ref = useRef<HTMLDivElement | null>(null);
   const ctl = useRef<HostController | null>(null);
   const folder = useFolderConnect(rt);
+  const emails = useEmailDesigns(rt, theme, props.place);
   const talk = useRef(useContext(TalkContext));
   talk.current = useContext(TalkContext);
   const latest = useRef(props);
@@ -127,6 +129,7 @@ export function V2Surface(props: V2SurfaceProps): ReactElement {
         ...(client && rt ? { older: createOlder({ kind: rt.space.kind, permissions: rt.permissions, plain: rt.plainRole }) } : {}),
         allowStart: false,
         ...(client && folder.folders ? { folders: folder.folders } : {}),
+        ...(client && emails.designs ? { emailDesigns: emails.designs } : {}),
         ...(talk.current ? { voiceSetup: (only?: "space") => talk.current?.setup(only) ?? Promise.resolve(false) } : {}),
         providerFor: (r, c) => (p.provider ? p.provider(c) : createLiveProvider(client ? (r.client ? r.client(client) : client) : NO_SPACE, r.maps, c)),
         onState: (s: HostState, e) => {
@@ -195,5 +198,5 @@ export function V2Surface(props: V2SurfaceProps): ReactElement {
         )
       : null,
   );
-  return createElement(Fragment, null, shown, folder.sheet);
+  return createElement(Fragment, null, shown, folder.sheet, emails.sheet);
 }

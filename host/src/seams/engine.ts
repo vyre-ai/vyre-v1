@@ -172,6 +172,8 @@ export interface EngineNodes {
     kill(signal?: "SIGTERM" | "SIGKILL"): void;
   }>;
   connected(nodeId: string): boolean;
+  /** One question for a node (what a folder on a computer brings); without it that card is never put to its person. */
+  ask?(nodeId: string, kind: string, input: unknown, timeoutMs?: number): Promise<unknown>;
   /** Is the node's link private? An account key is sent only over one that is. */
   secure(nodeId: string): boolean;
   /** The person's own computers linked to the Space right now (their Vyre app): node id `device:<id>`, the engines each runs (routes/compute-stream.ts DeviceLink). */

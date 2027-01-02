@@ -164,8 +164,8 @@ export function excerptLines(input: Obj, cap?: string): Array<{ label: string; t
 const KIND: Record<string, string> = {
   skill: "a skill",
   plugin: "a plugin",
-  mcp_local: "a local MCP server",
-  mcp_remote: "a remote MCP server",
+  mcp_local: "a tool that runs on your computer",
+  mcp_remote: "a tool that runs on someone else's server",
   site: "a site",
 };
 const FOR: Record<string, string> = { me: "Just you", agent: "This agent", space: "Everyone in the Space" };
@@ -179,8 +179,8 @@ function installLines(input: Obj): Array<{ label: string; text: string }> {
     { label: "What", text: `${text(c["name"])} (${KIND[text(c["kind"])] ?? text(c["kind"])})` },
     ...(c["runs"] ? [{ label: "Runs this command", text: shownCommand(c["runs"] as { command: string; args: string[] }) }] : []),
     { label: "It does", text: text(c["summary"]) },
-    { label: "Needs", text: `Network: ${list(needs["domains"])}. Vault: ${list(needs["vaultKeys"])}.` },
-    { label: commit ? "Pinned to" : "Version", text: commit ? commit.slice(0, 7) : "Not pinned. It is their server." },
+    { label: "Needs", text: `Connects to: ${list(needs["domains"])}. Keys it uses: ${list(needs["vaultKeys"])}.` },
+    { label: commit ? "Exact version" : "Version", text: commit ? commit.slice(0, 7) : "Can change at any time. It runs on their server." },
     { label: "For", text: FOR[text(input["for"])] ?? text(input["for"]) },
   ];
 }

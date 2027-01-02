@@ -12,7 +12,7 @@ export const RECORDS = [
 ];
 
 /** The page as a company sees it on 1 May 2028: no sample behind it, every write is kept for the test to read. */
-export async function openReal(fields: object[], records: object[], { theme = "light", timezone, answers = {}, ...o }: { syncedFrom?: string; theme?: "light" | "dark"; timezone?: string; answers?: Record<string, unknown> } = {}): Promise<Harness> {
+export async function openReal(fields: object[], records: object[], { theme = "light", timezone, answers = {}, ...o }: { syncedFrom?: string; label?: string; theme?: "light" | "dark"; timezone?: string; answers?: Record<string, unknown> } = {}): Promise<Harness> {
   const input = { id: "customers" };
   const type = { key: "customers", title: "Customer", plural: "Customers", titleField: "company", fields, ...o };
   const def = maps.get!["data.table.def"]!.out!({ types: [type] }, input) as TableDef;

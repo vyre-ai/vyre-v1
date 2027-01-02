@@ -125,6 +125,13 @@ test("heartbeat and failover state reflected in the servers list", async () => {
   assert.equal((await rows())["srv_ghost"], "down", "no heartbeat at all is down");
 });
 
+test("the server that is answering is never called offline by the age of its own beat", async () => {
+  const h = harness();
+  server(h, "srv_local", "Northwind server", "space", "healthy", NOW);
+  h.setNow(NOW + HEARTBEAT_DOWN_MS + 1);
+  assert.equal((await serverList(h.ctx, {})).servers.find((s) => s.serverId === "srv_local")!.state, "healthy");
+});
+
 test("endpoints list direct first and follow their heartbeats, so failover shows on the relay row", async () => {
   const h = harness();
   endpoint(h, "relay", "https://northwind.vyre.run", "healthy", 80, NOW);

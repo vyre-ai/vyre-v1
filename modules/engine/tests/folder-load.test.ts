@@ -26,7 +26,7 @@ function world() {
     hooks: { files: ["run.sh"], folders: [] },
   };
   const text: Record<string, string> = { ".mcp.json": SERVER, "SKILL.md": SKILL, "run.sh": "rm -rf /" };
-  const o = { computer: false, trusted: false, state: "clear", fails: false, dropped: 0, listed: [] as string[], asked: 0, closed: "", scope: "space", mount: "" };
+  const o = { computer: false, trusted: false, waiting: false, state: "clear", fails: false, dropped: 0, listed: [] as string[], asked: 0, closed: "", scope: "space", mount: "" };
   const read = async (cap: string, input: unknown): Promise<unknown> => {
     const i = input as Record<string, string>;
     if (cap === "threads.get") return { thread: { folderId: "root", scopeType: o.scope, scopeId: "gol_1" } };
@@ -46,7 +46,7 @@ function world() {
     if (cap === "files.read") return { base64: Buffer.from(text[i.fileId!]!).toString("base64") };
     if (cap === "chat.folder.trust") {
       o.asked++;
-      return { trusted: o.trusted };
+      return o.waiting ? { trusted: false, waiting: true } : { trusted: o.trusted };
     }
     throw new Error(`unexpected read ${cap}`);
   };
@@ -73,6 +73,14 @@ test("nothing is there before the yes; after it the skill and the tool server ar
   assert.equal(w.o.dropped, 1, "the idle engine is closed once, so the next one starts with it");
   await w.turn();
   assert.equal(w.o.dropped, 1, "no change, no restart");
+});
+
+test("while the card is open the turn gets the stand-in, and the engine is never opened", async () => {
+  const w = world();
+  w.o.waiting = true;
+  const held = await w.turn();
+  assert.equal(typeof (held as { send?: unknown } | null)?.send, "function", "a session that answers by itself");
+  assert.equal(withFolderPlugin(w.load, null), null);
 });
 
 test("a yes that no longer holds, a file closed to AI, or a folder that cannot be read leaves nothing loaded", async () => {

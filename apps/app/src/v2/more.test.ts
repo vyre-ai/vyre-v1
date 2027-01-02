@@ -1,11 +1,10 @@
-// Every line behind a window's "More" opens an old page that stays on screen; none is a dead end.
+// Every line behind a window's "More" opens a 2.0 window or does its job right there; none is a dead end and none opens an old page.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { jobsFor, newPlace } from "../../../../ui/src/v2/more.ts";
 import { pageById } from "../console/shell/nav.ts";
 import { registry } from "../../../../ui/src/v2/registry.ts";
-import { frontAddress } from "./front.ts";
-import { createOlder, olderAddress } from "./older.ts";
+import { createOlder } from "./older.ts";
 
 const KINDS = ["mail", "files", "file", "data", "autos", "run", "running", "loop", "vault", "team", "settings", "ai", "customize", "sys", "apps"];
 const VIEWS: Record<string, readonly string[]> = { settings: ["team", "members", "general", "spend", "audit", "numbers"], learn: ["apps"] };
@@ -20,7 +19,7 @@ const need = ["console.access", "records.delete", "records.export", "schema.mana
 for (const w of windows) for (const j of jobsFor(w)) { const n = pageById(j.id)?.needs; if (n) need.push(n); }
 const owner = { kind: "team", permissions: new Set(need) } as const;
 
-test("each job has an address, a Console page that exists, and the front leaves it alone", () => {
+test("each job is a 2.0 window or is done right there: no line opens an old page", () => {
   let seen = 0;
   for (const w of windows) {
     for (const j of jobsFor(w)) {
@@ -42,14 +41,9 @@ test("each job has an address, a Console page that exists, and the front leaves 
         seen++;
         continue;
       }
-      const address = olderAddress(j.id, owner);
-      assert.ok(address, `${w.kind}: ${j.id} leads nowhere`);
-      const u = new URL(address, "http://vyre");
-      const moved = frontAddress({ pathname: u.pathname, search: u.search, hash: u.hash });
-      assert.equal(moved, null, `${j.id}: ${address} is sent on to ${moved}`);
-      seen++;
+      assert.fail(`${w.kind}: ${j.id} is neither a 2.0 window nor done in this one`);
     }
   }
-  // every line counts, new page or old: the old ones only get fewer
-  assert.ok(seen > 30, String(seen));
+  // every line counts
+  assert.ok(seen > 20, String(seen));
 });

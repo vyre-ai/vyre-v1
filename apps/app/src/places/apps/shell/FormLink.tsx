@@ -3,7 +3,7 @@ import type { ReactElement } from "react";
 import { Text, View } from "react-native";
 import { copyLinkText, linkOrigin, NO_LINK_WORDS } from "../../../share/rows.ts";
 import { notices } from "../../../shell/noticeslot/model.ts";
-import { Button, s } from "./editor-ui.tsx";
+import { Button, s } from "../../../v2/editor/editor-ui.tsx";
 
 export function FormLink({ url, embed }: { url: string; embed?: string }): ReactElement {
   const whole = url.startsWith("/") ? (linkOrigin() ? `${linkOrigin()}${url}` : "") : url;
