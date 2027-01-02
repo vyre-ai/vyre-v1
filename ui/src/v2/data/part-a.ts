@@ -122,7 +122,7 @@ const isTableKind = (s: TState) => s.view !== 'board' && s.view !== 'cards';
 /* ---------- table helpers ---------- */
 const cell = (c: Col, r: DRow) => {
   const v = cval(c, r);
-  if (v == null) return c.custom ? '' : '\u2014';
+  if (v == null) return c.custom ? '' : '-';
   if (c.date === 'rel') return frel(String(v)); if (c.date === 'abs') return fdate(String(v));
   if (c.money) return money(Number(v));
   if (c.k === 'rating') return v + ' of 5';
