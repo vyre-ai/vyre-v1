@@ -261,7 +261,7 @@ export function sourceOf(inp: SourceIn): Source {
   }
   if (id === "reviews" && key === "name") {
     const email = r["source"] === "Email";
-    const when = fdate(str("date"));
+    const when = fdate(str("date"), TODAY);
     return { kind: "outside", lines: [email ? `Email, ${when}. Written in by Mira.` : `${str("source")}, ${when}. Written in by Mira.`, OUTSIDE_LINE], outside: true, main: email ? { label: "Open the email", open: { kind: "mail", id: "mail-rev-" + i } } : { label: "Open the review", open: led }, history: hs };
   }
   if (id === "customers") return { kind: "read", lines: ["Google Sheets: Customers 2026, read at 14:02."], main: { label: "Open the sheet", open: led }, history: hs };

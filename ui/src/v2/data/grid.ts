@@ -84,7 +84,7 @@ export function installGrid(Z: Scope): void {
   function askRemove(o: Opts, id: string, s: TState, i: number): void {
     const r = s.rows[i];
     if (!r) return;
-    s.saved = `Asked ${castName("jordan")} to approve taking ${r.name} off the list. Reason on file: ${String(r.why).toLowerCase()}, ${fdate(String(r.added))}.`;
+    s.saved = `Asked ${castName("jordan")} to approve taking ${r.name} off the list. Reason on file: ${String(r.why).toLowerCase()}, ${fdate(String(r.added), V.TODAY)}.`;
     s.undo = null;
     s.open = null;
     Z.f.act(o, { type: "ask", kind: "dnc-remove", to: "jordan", person: r.name, why: r.why, count: 1, table: id });

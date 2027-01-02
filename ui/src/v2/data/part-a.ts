@@ -123,7 +123,7 @@ const isTableKind = (s: TState) => s.view !== 'board' && s.view !== 'cards';
 const cell = (c: Col, r: DRow) => {
   const v = cval(c, r);
   if (v == null) return c.custom ? '' : '-';
-  if (c.date === 'rel') return frel(String(v)); if (c.date === 'abs') return fdate(String(v));
+  if (c.date === 'rel') return frel(String(v)); if (c.date === 'abs') return fdate(String(v), V.TODAY);
   if (c.money) return money(Number(v));
   if (c.k === 'rating') return v + ' of 5';
   if (c.num && typeof v === 'number') return v.toLocaleString('en-US');
@@ -278,7 +278,7 @@ const kindOf = (c: Col) => (c.ty === 'enum' ? (c.k === 'owner' ? 'person' : 'cho
 const choicesOf = (s: TState, c: Col) => (c.k === 'owner' ? [`${CastName("jordan")}`, `${CastName("priya")}`, 'Sam'] : distinct(s, c.k));
 const lockMsg = (id: string, c: Col) => { const t = TB(id); if (t.readonly) return t.readonly; if (t.locked && t.locked[c.k]) return t.locked[c.k]; if (c.val) return `${c.t} is worked out from other columns. Change those instead.`; return ''; };
 const UNIT = (c: Col) => (c.money || c.k === 'amount' || c.k === 'price' ? ['pre', '$'] : c.k === 'seats' ? ['suf', 'seats'] : c.k === 'rating' ? ['suf', 'of 5'] : c.k === 'customers' ? ['suf', 'customers'] : null);
-const curText = (c: Col, r: DRow) => { const v = cval(c, r); if (v == null) return ''; if (c.date) return fdate(String(v)); return String(v); };
+const curText = (c: Col, r: DRow) => { const v = cval(c, r); if (v == null) return ''; if (c.date) return fdate(String(v), V.TODAY); return String(v); };
 const saveText = (id: string, s: TState) => { const c = TB(id); if (s.moved || c.own) return 'Saved.'; if (id === 'customers') return 'Saved to Google Sheets: Customers 2026.'; if (id === 'deals') return c.down ? 'Kept in Vyre. HubSpot is not answering, so it goes there when it does.' : 'Saved to HubSpot.'; return 'Saved.'; };
 const srcLabel = (id: string) => (id === 'customers' ? 'the sheet' : id === 'deals' ? 'HubSpot' : id === 'invoices' ? 'the database' : 'the start');
 const who = (by: string, id: string) => (by === 'jordan' ? 'You' : by === 'src' ? `Set in ${srcLabel(id)}` : NAMES[by] || by);

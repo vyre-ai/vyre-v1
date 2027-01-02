@@ -111,19 +111,19 @@ function mAdd(o: Opts) {
     const first = def.cols[0]?.k ?? "name";
     const o: Partial<Pick<Table, "lead" | "detail" | "newRow">> = {};
     const lines: Record<string, (r: DRow) => string> = {
-      customers: (r) => `${r.seats} ${r.seats === 1 ? "seat" : "seats"}, renews ${fdate(String(r.renew))}`,
-      deals: (r) => `${money(Number(r.amount))}, close ${fdate(String(r.close))}`,
+      customers: (r) => `${r.seats} ${r.seats === 1 ? "seat" : "seats"}, renews ${fdate(String(r.renew), V.TODAY)}`,
+      deals: (r) => `${money(Number(r.amount))}, close ${fdate(String(r.close), V.TODAY)}`,
       invoices: (r) => `${money(Number(r.amount))}, ${String(r.status).toLowerCase()}`,
       plans: (r) => `${money(Number(r.price))} a seat, ${r.customers} customers`,
       reviews: (r) => `${r.rating} of 5, ${String(r.source).toLowerCase()}`,
-      dnc: (r) => `${r.why}, ${fdate(String(r.added))}`,
+      dnc: (r) => `${r.why}, ${fdate(String(r.added), V.TODAY)}`,
       notes: (r) => String(r.text || r.link || ""),
       leads: (r) => `${r.stage}, ${r.seats} seats`,
     };
     const line = lines[id] ?? ((r: DRow) => String(r[first] ?? ""));
     if (id === "dnc") {
       o.lead = (s: TState) => `${nf(s.rows.length)} people are never contacted. Every send is checked against this list first, and <button class="dt-wd" data-a="held" aria-expanded="${!!s.held}">${V.HELD.length} were held back this week</button>.`;
-      o.detail = (r: DRow) => `${r.why} on ${fdate(String(r.added))}. ${DNCWHY[String(r.why)] ?? ""}`;
+      o.detail = (r: DRow) => `${r.why} on ${fdate(String(r.added), V.TODAY)}. ${DNCWHY[String(r.why)] ?? ""}`;
     }
     if (id === "notes") o.lead = () => "Yours alone. Take a note, paste a link, or keep one from a chat.";
     if (def.newPh) {

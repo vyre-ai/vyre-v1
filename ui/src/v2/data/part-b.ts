@@ -202,7 +202,7 @@ function boardHtml(id: string, s: TState, rows: DRow[]) {
 
 function noteCards(id: string, s: TState, rows: DRow[]) {
   const c = TB(id);
-  return `<div class="dt-notes">${rows.map((r) => `<article class="dt-nc"><h3>${E(r.name)}</h3>${r.text ? `<p>${E(r.text)}</p>` : ''}${r.link ? `<button class="dt-nl" data-a="nlink" data-n="${E(r.link)}">${LINKI}<b>${E(r.link)}</b><span>${E(r.host)}</span></button>` : ''}<footer>${r.agent ? `<button class="dt-no" data-a="norig" data-k="${r.agent}">${E(r.from)}</button>` : `<span>${E(r.from)}</span>`}<time>${fdate(String(r.added))}</time></footer></article>`).join('')}</div>${rows.length ? '' : '<p class="dt-none">Nothing matches. Try a shorter word.</p>'}<div class="dt-foot"><span class="dt-cnt">${nf(rows.length)} of ${nf(s.rows.length)} ${NOUN1(c, s.rows.length)}</span></div>`;
+  return `<div class="dt-notes">${rows.map((r) => `<article class="dt-nc"><h3>${E(r.name)}</h3>${r.text ? `<p>${E(r.text)}</p>` : ''}${r.link ? `<button class="dt-nl" data-a="nlink" data-n="${E(r.link)}">${LINKI}<b>${E(r.link)}</b><span>${E(r.host)}</span></button>` : ''}<footer>${r.agent ? `<button class="dt-no" data-a="norig" data-k="${r.agent}">${E(r.from)}</button>` : `<span>${E(r.from)}</span>`}<time>${fdate(String(r.added), V.TODAY)}</time></footer></article>`).join('')}</div>${rows.length ? '' : '<p class="dt-none">Nothing matches. Try a shorter word.</p>'}<div class="dt-foot"><span class="dt-cnt">${nf(rows.length)} of ${nf(s.rows.length)} ${NOUN1(c, s.rows.length)}</span></div>`;
 }
 function cardsHtml(id: string, s: TState, rows: DRow[]) {
   const c = TB(id);
