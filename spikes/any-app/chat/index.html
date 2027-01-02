@@ -1,0 +1,15 @@
+<!doctype html><meta charset="utf-8"><title>Test Chat</title>
+<style>body{margin:0;display:flex;height:100vh;font:14px sans-serif}nav{width:200px;background:#eee;padding:10px}main{flex:1;display:flex;flex-direction:column}#list{flex:1;overflow:auto;padding:10px}#bar{display:flex;border-top:1px solid #ccc;padding:10px}#box{flex:1;min-height:24px;border:1px solid #aaa;padding:6px}nav div{padding:6px;cursor:pointer}</style>
+<nav aria-label="People"><input id="find" placeholder="Find a person"><div role="button" tabindex="0" data-to="Priya">Priya</div><div role="button" tabindex="0" data-to="Robin">Robin</div></nav>
+<main><h2 id="who">Priya</h2><div id="list" role="log" aria-label="Messages"></div>
+<div id="bar"><div id="box" role="textbox" aria-multiline="true" aria-label="Message" contenteditable="true"></div><button id="send" aria-label="Send" disabled>&#10148;</button></div></main>
+<script>
+const { ipcRenderer } = require("electron"); const $ = (x) => document.getElementById(x);
+// like the real ones, the button wakes up only after a true input event; text put there without one can not be sent
+let text = ""; const box = $("box"), send = $("send");
+box.addEventListener("input", () => { text = box.innerText.trim(); send.disabled = text === ""; });
+const go = (how) => { if (!text) return; const p = document.createElement("p"); p.textContent = "You: " + text; $("list").append(p); ipcRenderer.send("arrived", { to: $("who").textContent, text, how }); text = ""; box.innerHTML = ""; send.disabled = true; };
+send.addEventListener("click", () => go("button"));
+box.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); go("enter"); } });
+for (const d of document.querySelectorAll("[data-to]")) d.addEventListener("click", () => { $("who").textContent = d.dataset.to; });
+</script>

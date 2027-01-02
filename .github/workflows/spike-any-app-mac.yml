@@ -1,5 +1,5 @@
-# One question, asked on a rented Mac and never on a person's: can an agent read and press inside any app's window from behind, without moving the pointer or bringing the window forward?
-# Runs by hand or on its own branch only. No secrets, read-only token.
+# One question, asked on a rented Mac and never on a person's: can an agent type and send in a web-built app (Slack's kind) from behind, with the pointer still and the front window unchanged?
+# Runs by hand or on its own branch only. No secrets, read-only token, no Vyre code.
 name: spike-any-app-mac
 on:
   workflow_dispatch:
@@ -20,20 +20,29 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - name: Get the driver, no install scripts
+      - name: Get the driver, Electron and the two watchers
         run: |
-          mkdir -p "$RUNNER_TEMP/drv" "$RUNNER_TEMP/out" && cd "$RUNNER_TEMP/drv"
-          npm init -y >/dev/null && npm install --ignore-scripts @trycua/cua-driver@0.91.0
-          du -sh node_modules/@trycua/*
+          mkdir -p "$RUNNER_TEMP/drv" "$RUNNER_TEMP/el" "$RUNNER_TEMP/out"
+          cd "$RUNNER_TEMP/drv" && npm init -y >/dev/null && npm install --ignore-scripts @trycua/cua-driver@0.91.0
+          cd "$RUNNER_TEMP/el" && npm init -y >/dev/null && npm install --ignore-scripts electron@45.8.3 && node node_modules/electron/install.js
+          cp -R "$GITHUB_WORKSPACE/spikes/any-app/chat" "$RUNNER_TEMP/chat"
           printf 'import CoreGraphics\nlet p = CGEvent(source: nil)!.location\nprint(Int(p.x), Int(p.y))\n' > "$RUNNER_TEMP/pointer.swift"
           swiftc "$RUNNER_TEMP/pointer.swift" -o "$RUNNER_TEMP/out/pointer"
-      - name: Press, type and read from behind
-        run: node spikes/any-app/act.mjs "$RUNNER_TEMP/drv/node_modules/@trycua/cua-driver/dist/index.js" "$RUNNER_TEMP/out"
+          swiftc "$GITHUB_WORKSPACE/spikes/any-app/watch.swift" -o "$RUNNER_TEMP/watch"
+      - name: Get Slack, for its sign-in window only
+        continue-on-error: true
+        timeout-minutes: 4
+        run: brew install --cask slack
+      - name: Type and send from behind
+        run: |
+          "$RUNNER_TEMP/watch" > "$RUNNER_TEMP/out/watch.txt" & W=$!
+          node spikes/any-app/web.mjs "$RUNNER_TEMP/drv/node_modules/@trycua/cua-driver/dist/index.js" "$RUNNER_TEMP/out" "$RUNNER_TEMP/el/node_modules/electron/dist/Electron.app" "$RUNNER_TEMP/chat"
+          kill $W
       - name: Picture of the screen
         if: always()
         run: screencapture -x "$RUNNER_TEMP/out/screen.png" || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: any-app-${{ matrix.os }}
+          name: web-app-${{ matrix.os }}
           path: ${{ runner.temp }}/out
