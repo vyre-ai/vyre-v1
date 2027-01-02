@@ -267,9 +267,9 @@ function parseDate(t0: string, c?: Col | null) {
     const day = +m[1], pad = (n: number) => String(n).padStart(2, '0');
     const mk = (y: number) => `${y}-${pad(mi + 1)}-${pad(day)}`, ok = (iso: string) => +iso.slice(5, 7) === mi + 1 && +iso.slice(8, 10) === day;
     if (m[3]) { const iso = mk(+m[3]); return ok(addDays(iso, 0)) ? iso : null; }
-    const ahead = c && c.ty === 'ahead', a = mk(2026);
+    const y = +V.TODAY.slice(0, 4), ahead = c && c.ty === 'ahead', a = mk(y);
     if (!ok(addDays(a, 0))) return null;
-    return ahead ? (a >= V.TODAY ? a : mk(2027)) : (a <= V.TODAY ? a : mk(2025));
+    return ahead ? (a >= V.TODAY ? a : mk(y + 1)) : (a <= V.TODAY ? a : mk(y - 1));
   }
   return null;
 }
