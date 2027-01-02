@@ -185,7 +185,7 @@ export interface RoomState {
   /** Files waiting on the box, by thread, and the threads whose send is out. */
   files: Record<string, File[]>;
   /** The last send that carried files: which went, how many are stored, and whether it failed. */
-  upload: Record<string, { files: File[]; stored: number; failed: boolean }>;
+  upload: Record<string, { files: File[]; stored: number; failed: boolean; text?: string; had?: number }>;
   sending: Record<string, boolean>;
   /** one plain sentence when an action was refused or failed; gone at the next action */
   notice: string | null;
@@ -600,6 +600,15 @@ function repliesView(s: RoomState, r: Replies, mine: boolean): VNode {
   return h("button", { cls: "rm-replies" + (mine ? " mine" : "") + (r.waits ? " ask" : ""), act: "beside", data: { id: r.thread }, attrs: { type: "button" } }, repliesLine(r, names));
 }
 
+function goingView(up: RoomState["upload"][string]): VNode {
+  const shown = up.files.map((f) => {
+    const c = chipOf(f);
+    return c.src ? h("img", { cls: "rm-goimg", attrs: { alt: c.name }, draw: { kind: "own", paint: (el) => el.setAttribute("src", c.src as string) } }) : h("span", { cls: "v-chip" }, h("span", null, c.name));
+  });
+  const count = up.files.length > 1 && up.stored < up.files.length ? `Uploading ${up.stored + 1} of ${up.files.length}` : null;
+  return h("div", { cls: "msg mine", data: { mk: "going" } }, h("div", null, h("div", { cls: "rm-gofiles" }, shown), up.text ? bubble(up.text) : null, h("div", { cls: "tm", attrs: { role: "status" } }, count, ticks("sending"))));
+}
+
 export function listView(s: RoomState): VNode {
   const v = s.view;
   if (!v) return h("div", { cls: "rm-conv" }, s.lost || s.gone ? h("p", { cls: "rm-empty", attrs: { role: "alert" } }, s.lost ?? SHUT) : firstWords(s.first ?? []));
@@ -637,6 +646,9 @@ export function listView(s: RoomState): VNode {
     if (said(v, s.me, e.text) > (e.had ?? 0)) continue;
     out.push(h("div", { cls: "msg mine", data: { mk: "unsent-" + e.key } }, h("div", null, bubble(e.text), h("div", { cls: "tm", attrs: { role: "status" } }, ticks("sending")))));
   }
+  // a message with files shows at once, with its pictures from this computer, while they go up
+  const going = s.sending[v.thread.id] ? s.upload[v.thread.id] : undefined;
+  if (going && said(v, s.me, going.text ?? "") <= (going.had ?? 0)) out.push(goingView(going));
   // the reply being written; what else an agent does stands under it (work-side.ts)
   const work = underChat(s);
   const working = rowsOf(v.live ?? s.live);

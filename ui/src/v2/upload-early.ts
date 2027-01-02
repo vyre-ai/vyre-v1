@@ -1,11 +1,17 @@
 // A picked file starts going up at once, so Send has little left to do. Nothing is filed until Send; a file taken away again is deleted on the server.
-import { DIRECT_BYTES, STREAM_BYTES } from "../../../lib/file-limits.ts";
+import { STREAM_BYTES } from "../../../lib/file-limits.ts";
 import { fileBody } from "./file-body.ts";
 import type { Uploading } from "./file-body.ts";
+import { shrunk } from "./shrink.ts";
 import type { SurfaceCtx } from "./surface.ts";
+
+/** Over this a picked file goes up at once; under it, it travels with Send. */
+const EARLY_BYTES = 32 * 1024;
 
 interface Early {
   blob: Promise<string | null>;
+  /** what goes: a large picture is made smaller first */
+  send: Promise<File>;
   wait: Uploading["wait"];
   taken: boolean;
 }
@@ -13,9 +19,10 @@ const early = new WeakMap<object, Early>();
 
 export function startUploads(files: readonly File[], up: Uploading): void {
   for (const file of files) {
-    if (early.has(file) || !up.put || file.size <= DIRECT_BYTES || file.size > STREAM_BYTES) continue;
-    const e: Early = { blob: Promise.resolve(null), wait: up.wait, taken: false };
-    e.blob = fileBody({ ...up, stopped: () => e.taken }, file.name, file, file.type || "application/octet-stream")
+    if (early.has(file) || !up.put || file.size <= EARLY_BYTES || file.size > STREAM_BYTES) continue;
+    const e: Early = { blob: Promise.resolve(null), send: shrunk(file), wait: up.wait, taken: false };
+    e.blob = e.send
+      .then((small) => fileBody({ ...up, ahead: true, stopped: () => e.taken }, small.name, small, small.type || "application/octet-stream"))
       // a failure is not said here: Send tries again and says why if that fails too
       .then((body) => ("blobId" in body ? body.blobId : null))
       .catch(() => null);
@@ -23,10 +30,10 @@ export function startUploads(files: readonly File[], up: Uploading): void {
   }
 }
 
-/** The blob a picked file already went up as, or null when it has to go up now. `wait`: the pause its screen gave. */
-export async function uploaded(file: object): Promise<{ blobId: string | null; wait: Uploading["wait"] }> {
+/** The blob a picked file already went up as, or null when it has to go up now. `file`: what to send then, when it was made smaller. `wait`: the pause its screen gave. */
+export async function uploaded(file: object): Promise<{ blobId: string | null; file: File | undefined; wait: Uploading["wait"] }> {
   const e = early.get(file);
-  return { blobId: e ? await e.blob : null, wait: e?.wait };
+  return { blobId: e ? await e.blob : null, file: e ? await e.send : undefined, wait: e?.wait };
 }
 
 /** The file is filed, or its blob is gone: forget what was sent early. */

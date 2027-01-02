@@ -47,7 +47,7 @@ test('when it does not go, the words and the files stay and the reason is said',
   await p.evaluate(() => void ((window as unknown as Win).__fail = 'Couldn\u2019t reach Vyre.'));
   await p.click('.cm [data-a="send"]');
   await p.waitForSelector('.cm-note');
-  assert.equal(await p.innerText('.cm-note'), 'Couldn\u2019t reach Vyre. Your words and files are still here.');
+  assert.equal(await p.innerText('.cm-note'), 'Didn\u2019t send.');
   assert.deepEqual(await chips(p), ['notes.txt']);
   assert.equal(await p.inputValue('[data-in="draft"]'), 'Read this');
 });

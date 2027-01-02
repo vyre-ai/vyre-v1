@@ -119,3 +119,40 @@ test("/healthz carries the packaged origin, so the desktop app can tell a Space 
   );
   assert.equal(run("/local/daemon/stop", "tauri://localhost").set["access-control-allow-origin"], undefined);
 });
+
+test("The packaged app sends a file over 256 KB: the real preflight, then the PUT to its upload slot, and reads it back", async () => {
+  const space = await bootSpace();
+  try {
+    const call = async (cap: string, body: unknown) => {
+      const r = await fetch(`${space.url}/v1/${cap.replace(".", "/")}`, { method: "POST", headers: { authorization: `Bearer ${space.token}`, "content-type": "application/json", "idempotency-key": `cors-${cap}` }, body: JSON.stringify(body) });
+      const j = (await r.json()) as { data: { url: string } };
+      assert.equal(r.status, 200, JSON.stringify(j));
+      return j.data;
+    };
+    const bytes = new Uint8Array(400 * 1024).fill(7);
+    const slot = await call("files.upload_url", { size: bytes.length, mime: "image/png" });
+    const address = new URL(slot.url, space.url);
+    for (const origin of ["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"]) {
+      const pre = await fetch(address, { method: "OPTIONS", headers: { origin, "access-control-request-method": "PUT", "access-control-request-headers": "authorization, content-type" } });
+      assert.equal(pre.status, 204);
+      assert.equal(pre.headers.get("access-control-allow-origin"), origin);
+      assert.equal(pre.headers.get("access-control-allow-methods"), "PUT");
+    }
+    const no = await fetch(address, { method: "OPTIONS", headers: { origin: "https://evil.example", "access-control-request-method": "PUT" } });
+    assert.equal(no.headers.get("access-control-allow-origin"), null);
+    const wider = await fetch(address, { method: "OPTIONS", headers: { origin: "tauri://localhost", "access-control-request-method": "DELETE" } });
+    assert.equal(wider.status, 403);
+    for (const path of ["/spaces/x/blobs/", "/spaces/x/blobs/other", "/spaces/x"]) {
+      const r = await fetch(space.url + path, { method: "OPTIONS", headers: { origin: "tauri://localhost", "access-control-request-method": "PUT" } });
+      assert.equal(r.headers.get("access-control-allow-origin"), null, path);
+    }
+    const anon = await fetch(address, { method: "PUT", headers: { origin: "tauri://localhost", "content-type": "image/png" }, body: bytes });
+    assert.equal(anon.status, 401);
+    const put = await fetch(address, { method: "PUT", headers: { origin: "tauri://localhost", authorization: `Bearer ${space.token}`, "content-type": "image/png" }, body: bytes });
+    assert.equal(put.status, 200, await put.clone().text());
+    assert.equal(put.headers.get("access-control-allow-origin"), "tauri://localhost");
+  } finally {
+    await space.stop();
+    fs.rmSync(space.dir, { recursive: true, force: true });
+  }
+});

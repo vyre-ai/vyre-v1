@@ -471,7 +471,8 @@
 .v2-room .rm-paused{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-bottom:8px;padding:0 4px;font-size:13px;color:var(--ink2)}
 .v2-room .rm-paused .rm-hud{color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
 .v2-room .rm-files { margin-bottom: 8px; align-items: center; }
-.v2-room .rm-sending { font-size: 13px; color: var(--ink3); }
+.v2-room .rm-gofiles { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-bottom: 4px; }
+.v2-room .rm-goimg { display: block; max-width: 280px; max-height: 220px; border-radius: 14px; object-fit: contain; }
 .v2-room button.blk { display: block; width: 100%; text-align: left; font: inherit; font-size: 13.5px; color: inherit; border: 0; cursor: pointer; }
 /* the chat's own menu: the same panel as .rm-pop, hung under the head instead of over the composer */
 .v2-room .rm-pop.rm-chat { top: calc(100% + 4px); bottom: auto; width: 280px; max-height: min(680px, calc(100dvh - 130px)); overflow-y: auto; white-space: normal; text-align: left; }

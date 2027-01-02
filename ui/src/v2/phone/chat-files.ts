@@ -2,11 +2,11 @@
 import { feedbackWords, openReportProblem } from '../../States/report-event.ts';
 import { chipOf, fileChipsHtml, letGo } from '../file-chips.ts';
 import { again, forget, keyFor, replace } from '../outbox.ts';
+import { filesNotSent } from '../send-why.ts';
 import { boxOf, sendFiles } from './send.ts';
 import { pickedUp, takenAway } from '../upload-early.ts';
 import type { SendHost } from './send.ts';
 
-export const KEPT = 'Your words and files are still here.';
 
 export interface PhoneFilesHost extends SendHost {
   /** The screen in front, so files chosen for one chat never go to another. */
@@ -57,7 +57,7 @@ export function createPhoneFiles(h: PhoneFilesHost): PhoneFiles {
       if (h.place() === at) h.sent(text);
     } catch (e) {
       going.delete(at);
-      if (h.place() === at) h.say(`${(e as { sentence?: string } | null)?.sentence ?? 'That did not send.'} ${KEPT}`);
+      if (h.place() === at) h.say(filesNotSent(e));
     }
     h.render();
   }

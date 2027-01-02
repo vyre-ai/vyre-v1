@@ -1,14 +1,13 @@
 // Files on the new chat's box: chosen with the plus, shown above the box, and kept there until the message they go with is on the server.
 import type { SurfaceCtx } from "../surface.ts";
 import { PICKED } from "../../../../lib/choices.ts";
-import { again, forget, isPress, replace } from "../outbox.ts";
+import { again, forget, isPress, replace, said } from "../outbox.ts";
 import { letGo } from "../file-chips.ts";
 import { pickedUp, takenAway } from "../upload-early.ts";
+import { filesNotSent, NOT_SENT } from "../send-why.ts";
 import { atWork } from "./queued.ts";
 import type { RoomState } from "./view.ts";
 
-export const KEPT = "Your words and files are still here.";
-const ONLY_WORDS = " If you close Vyre, only the words are kept.";
 
 export interface RoomFiles {
   /** The files waiting in the thread in front. */
@@ -70,7 +69,10 @@ export function createFiles(ctx: () => SurfaceCtx, state: RoomState, repaint: ()
       replace({ key: mine.key, me: state.me, thread, text: t, at: ctx().now(), held: true, files: files.map((f) => f.name).join(", "), mark });
       const quote = state.msg?.quote?.thread === thread ? state.msg.quote : undefined;
       state.sending[thread] = true;
-      const up = { files, stored: 0, failed: false };
+      const up = { files, stored: 0, failed: false, text: t, had: state.view ? said(state.view, state.me, t) : 0 };
+      // the message is in the chat from this press on, so the box is free
+      const cleared = state.draft.trim() === t;
+      if (cleared) state.draft = "";
       state.upload[thread] = up;
       const onStored = (n: number): void => {
         up.stored = n;
@@ -79,7 +81,7 @@ export function createFiles(ctx: () => SurfaceCtx, state: RoomState, repaint: ()
       state.notice = null;
       state.pop = null;
       repaint();
-      let why = "That did not send.";
+      let why = NOT_SENT;
       let ok = false;
       let message: string | undefined;
       const busy = atWork(state);
@@ -88,22 +90,24 @@ export function createFiles(ctx: () => SurfaceCtx, state: RoomState, repaint: ()
         ok = !!r?.ok;
         message = r?.message;
       } catch (e) {
-        why = (e as { sentence?: string }).sentence ?? why;
+        why = filesNotSent(e);
       }
-      delete state.sending[thread];
       if (!ok) {
+        delete state.sending[thread];
+        if (cleared && t && state.view?.thread.id === thread) state.draft = state.draft.trim() ? `${t} ${state.draft}` : t;
         up.failed = true;
-        if (state.view?.thread.id === thread) state.notice = `${why} ${KEPT}${t ? ONLY_WORDS : ""}`;
+        if (state.view?.thread.id === thread) state.notice = why;
         return repaint();
       }
       tried.delete(thread);
+      // the server's copy is read in first, so the message never blinks out
+      await sent(thread, message, busy);
+      delete state.sending[thread];
       delete state.upload[thread];
       letGo(files);
       if (quote && state.msg?.quote === quote) delete state.msg.quote;
       forget(mine.key);
       state.files[thread] = (state.files[thread] ?? []).filter((f) => !files.includes(f));
-      if (state.view?.thread.id === thread && state.draft.trim() === t) state.draft = "";
-      await sent(thread, message, busy);
       repaint();
     },
   };

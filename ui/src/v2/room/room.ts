@@ -891,7 +891,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     const old = takeOld(thread, state.me, ctx.now()).filter((t) => !state.draft || late.has(t));
     if (old.length) state.draft = [...old, state.draft].filter(Boolean).join(" ");
     const lost = lostFiles(thread, state.me);
-    if (lost && !files.list().length) state.notice = `Choose ${lost} again. Only your words were kept.`;
+    if (lost && !files.list().length) state.notice = `Choose ${lost} again.`;
     msg.finish();
     void resend(state.me, ctx.now(), post).then(() => alive && repaint());
   }

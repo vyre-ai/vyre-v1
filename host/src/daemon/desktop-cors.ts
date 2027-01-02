@@ -4,12 +4,17 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 const origins = new Set(["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"]);
 const methods = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"]);
 const headers = new Set(["accept", "authorization", "content-type", "idempotency-key", "x-vyre-trace"]);
+// an upload slot or a file's bytes, by the blob's own address and nothing else under /spaces/
+const blob = /^\/spaces\/[^/]+\/blobs\/blb_[a-f0-9]{32}$/;
+const blobMethods = new Set(["GET", "PUT"]);
 export function packagedOrigin(value: string | undefined): value is string {
   return typeof value === "string" && origins.has(value);
 }
 export function desktopCors(req: IncomingMessage, res: ServerResponse): boolean {
   const pathname = (req.url ?? "").split("?")[0] ?? "";
+  const isBlob = blob.test(pathname);
   if (
+    !isBlob &&
     pathname !== "/healthz" &&
     !pathname.startsWith("/v1/") &&
     !pathname.startsWith("/sync/") &&
@@ -33,7 +38,7 @@ export function desktopCors(req: IncomingMessage, res: ServerResponse): boolean 
         : [];
     if (
       typeof method !== "string" ||
-      !methods.has(method) ||
+      !(isBlob ? blobMethods : methods).has(method) ||
       Array.isArray(requested) ||
       list.some((h) => !headers.has(h))
     ) {

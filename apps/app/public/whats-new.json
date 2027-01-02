@@ -1,11 +1,9 @@
 {
-  "version": "2.0.1-beta.42",
+  "version": "2.0.1-beta.43",
   "lines": [
     "This is a beta: an early version, with changes that are still being tested.",
-    "The old screens are closed: every old address now opens its new page.",
-    "A folder from your computer stays on it. A chat there sees your real files and your folder notes.",
-    "Design emails in the new look, and upload a whole folder or a website from your computer.",
-    "Search now finds Apps, Websites and Forms by name.",
-    "On a phone, taps land where you touch in the agent's browser, and phone numbers show in Settings."
+    "The Mac app can send files and screenshots again: anything over 256 KB was being turned away.",
+    "A message shows as soon as you press Send, and a pasted screenshot goes smaller and starts uploading at once.",
+    "A send that fails now says \"Didn\u2019t send.\" with Try again."
   ]
 }

@@ -86,23 +86,20 @@ function leadWord(s: RoomState, lead: string): VNode {
 function filesRow(files: File[], up: RoomState["upload"][string] | undefined, sending: boolean): VNode {
   const at = up?.files[up.stored];
   const failed = !sending && !!up?.failed;
-  const goes = up?.files.length ?? 0;
   return h(
     "div",
     { cls: "v-chips rm-files" },
     files.map((f, i) => {
       const c = chipOf(f);
-      const state = f !== at ? "" : sending ? " going" : failed ? " failed" : "";
       return h(
         "span",
-        { cls: "v-chip" + (c.src ? " pic" : "") + state, attrs: { title: c.name } },
+        { cls: "v-chip" + (c.src ? " pic" : "") + (failed && f === at ? " failed" : ""), attrs: { title: c.name } },
         c.src ? h("img", { attrs: { alt: "" }, draw: { kind: "own", paint: (el) => el.setAttribute("src", c.src as string) } }) : null,
         h("span", null, c.name),
         !c.src && c.size ? h("small", null, sizeWords(c.size)) : null,
         sending ? null : h("button", { act: "drop-file", data: { k: String(i) }, attrs: { type: "button", "aria-label": "Remove " + c.name } }, "\u00d7"),
       );
     }),
-    sending ? h("span", { cls: "rm-sending", attrs: { role: "status" } }, goes > 1 && up && up.stored < goes ? `Uploading ${up.stored + 1} of ${goes}` : "Sending\u2026") : null,
     failed ? h("button", { cls: "v-again", act: "send-files", attrs: { type: "button" } }, "Try again") : null,
   );
 }
@@ -123,6 +120,8 @@ function box(s: RoomState): VNode | null {
   const thread = s.view?.thread.id ?? "";
   const files = s.files[thread] ?? [];
   const sending = !!s.sending[thread];
+  // what is going up now is drawn in the chat, not in the box
+  const waiting = sending ? files.filter((f) => !s.upload[thread]?.files.includes(f)) : files;
   const canSend = !sending && (s.draft.trim() !== "" || files.length > 0);
   const listening = !!s.talk?.on;
   const can = !!s.talk?.can && !s.guest;
@@ -142,7 +141,7 @@ function box(s: RoomState): VNode | null {
     "div",
     { cls: "rm-comp v-box" + (one ? " one" : ""), vars: edge ? { "--c": edge } : {} },
     s.view?.thread.hidingOff ? h("div", { cls: "rm-unhid", attrs: { role: "status" } }, HIDING_OFF) : null,
-    files.length ? filesRow(files, s.upload[thread], sending) : null,
+    waiting.length ? filesRow(waiting, s.upload[thread], sending) : null,
     quoteLine(s),
     h(
       "div",

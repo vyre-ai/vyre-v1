@@ -12,6 +12,8 @@ export interface Uploading {
   wait?: (ms: number) => Promise<void>;
   /** The person took the file away: no more pieces go, and the caller deletes what is there. */
   stopped?: () => boolean;
+  /** Going up before Send: even a small file takes an upload address, so its bytes are there when Send is pressed. */
+  ahead?: boolean;
 }
 
 /** The pauses before the second, third and fourth try. */
@@ -45,7 +47,7 @@ export async function fileBody(up: Uploading, name: string, source: Uint8Array |
   const read = async (from: number, to: number): Promise<Uint8Array> =>
     source instanceof Uint8Array ? source.subarray(from, to) : new Uint8Array(await source.slice(from, to).arrayBuffer());
   const whole = async (): Promise<Uint8Array> => (source instanceof Uint8Array ? source : new Uint8Array(await source.arrayBuffer()));
-  if (size <= DIRECT_BYTES) return { base64: toBase64(await whole()) };
+  if (size <= DIRECT_BYTES && !(up.ahead && up.put && size > 0)) return { base64: toBase64(await whole()) };
   if (size > STREAM_BYTES) throw new Error(`${name} is ${megabytes(size)}. Files up to ${megabytes(STREAM_BYTES)} can be sent.`);
   const put = up.put;
   if (!put) throw new Error(`${name} cannot be sent from this device.`);

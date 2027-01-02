@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { keepIn } from "../outbox.ts";
+import { NOT_SENT } from "../send-why.ts";
 import { DataError, NOT_REACHED } from "../provider/types.ts";
 import { createSampleData } from "./sample.ts";
 import type { SurfaceCtx } from "../surface.ts";
@@ -48,10 +49,10 @@ for (const [how, press] of [
   });
 }
 
-test("a send that could not get through says the connection failed, not the browser's raw sentence", async () => {
+test("a send that could not get through says it did not send, not the browser's raw sentence", async () => {
   const room = await answering(new DataError(NOT_REACHED, "network", undefined, new TypeError("Failed to fetch")));
   void room.act("send");
   await settle();
   assert.equal(room.state.draft, "Call them on Monday");
-  assert.equal(room.state.notice, NOT_REACHED);
+  assert.equal(room.state.notice, NOT_SENT);
 });

@@ -74,7 +74,9 @@ export async function uploadAttachments(
   threadId?: string,
 ): Promise<string[]> {
   if (files.length === 0) return [];
-  return storeFiles(data, await uploadFolder(data, threadId), files, key, onStored);
+  // the folder is looked up while what was picked finishes going up
+  const [folder] = await Promise.all([uploadFolder(data, threadId), ...files.map((f) => uploaded(f.file as object))]);
+  return storeFiles(data, folder, files, key, onStored);
 }
 
 /** Store each file in a folder and return their ids, in order (the same rules as an attachment: fileBody: in the call or through the upload address; a taken name gets (2), (3), then a random tag). */
@@ -89,13 +91,17 @@ export async function storeFiles(
   try {
     for (const [i, f] of files.entries()) {
       if (!isBlob(f.file)) throw new Error(`${f.name} cannot be read`);
-      const source = f.file;
-      const mime = f.mime || source.type || "application/octet-stream";
-      const ready = await uploaded(source);
+      const picked = f.file;
+      const ready = await uploaded(picked);
+      // a picture made smaller is another kind of file, with its own name
+      const smaller = ready.file && ready.file !== picked ? ready.file : undefined;
+      const name = smaller?.name ?? f.name;
+      const mime = smaller?.type || f.mime || picked.type || "application/octet-stream";
+      const source: BlobLike = ready.file ?? picked;
       const send = async (): Promise<FileBody> =>
         fileBody(
           { slot: (input) => data.call("files.upload_url", input), put: data.putBlob, ...(ready.wait ? { wait: ready.wait } : {}) },
-          f.name,
+          name,
           // a picked file is read a piece at a time; anything else that only hands over its bytes is read whole
           source instanceof Blob ? source : new Uint8Array(await source.arrayBuffer()),
           mime,
@@ -109,7 +115,7 @@ export async function storeFiles(
         try {
           made = (await data.call("files.create", {
             folderId,
-            name: nameFor(f.name, n),
+            name: nameFor(name, n),
             content,
             mime,
             idempotencyKey: `${key}:${i}:${n}${again}`,
@@ -119,7 +125,7 @@ export async function storeFiles(
           if (early && /blob is not in the store/.test(String((e as Error).message))) {
             early = false;
             again = ":again"; // a refused try is never run again under its own key
-            spent(source);
+            spent(picked);
             content = await send();
             n--;
             continue;
@@ -128,7 +134,7 @@ export async function storeFiles(
         }
       }
       if (!made) throw new Error(`${f.name} could not be saved`);
-      spent(source);
+      spent(picked);
       ids.push(made.file.fileId);
       onStored?.(ids.length);
     }
